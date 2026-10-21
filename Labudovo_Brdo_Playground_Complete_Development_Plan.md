@@ -1,4 +1,4 @@
-# Labudovo Brdo: Playground — Complete Development Plan
+# LBPlayground — Complete Development Plan
 
 > **Scope:** Complete implementation roadmap, architecture decisions, Codex working rules, and the first stabilization sprint in one Markdown document. This plan intentionally excludes development-hour estimates, deadlines, and calendar schedules. Gameplay parameters and test acceptance durations remain included where they describe game behavior or verification.
 
@@ -13,7 +13,7 @@
 5. Codex project rules
 6. Sprint 01 issues and acceptance tests
 
-**Project:** Terrace Tanks first, then a shared multi-mode Android playground  
+**Project:** LBPlayground platform; LBTanks is the first game
 **Baseline:** Godot 4.7.2 / GDScript / Compatibility renderer / Android landscape  
 **Network:** ENet over UDP 2456, authoritative Linux dedicated server on Ubuntu 24.04 VPS  
 **VPS constraints:** One vCPU, 826 MiB RAM, 1 GiB swap, ~5.1 GB disk free at last check; four existing PM2/Node apps must remain available.  
@@ -21,7 +21,7 @@
 
 ## Product decision
 
-**Ship one enjoyable game first**. Terrace Tanks must be a fun, reliable, 2-player online Android game before work expands to other modes. Do not sacrifice game feel, device stability, or map correctness to add a long feature list.
+**Ship one enjoyable game first**. LBTanks must be a fun, reliable, 2-player online Android game before work expands to other modes. Do not sacrifice game feel, device stability, or map correctness to add a long feature list.
 
 Core priorities:
 1. Correctness and responsiveness.
@@ -130,7 +130,7 @@ Core priorities:
 
 **Exit gate**: A 30-minute online session completes without server crashes, stuck controls or incorrect scores; repeatable server rollbacks; 2-player capacity proven and higher counts advertised only if measured.
 
-## Deferred Playground roadmap (after Terrace Tanks v1.0)
+## Deferred Playground roadmap (after LBTanks v1.0)
 
 Order by reuse value:
 1. Shared account-free nickname/room/lobby/mode-selection shell.
@@ -169,7 +169,7 @@ You are implementing and debugging an **existing** Godot 4.7.2 / GDScript multip
 - Native Android-first low-poly 3D multiplayer, 2 players proven first and 8 targeted after benchmarking.
 - Godot authoritative headless Linux dedicated server (Ubuntu 24.04, one vCPU, ~826 MiB RAM, 1 GiB swap) at UDP port 2456.
 - Continue supporting four unrelated Node/PM2 apps already on the VPS.
-- Build first complete game: Terrace Tanks; later extend to Playground modes. Real Yellow sector from Labudovo Brdo map data is essential but is not yet part of the v0.2 project.
+- Build first complete game: LBTanks; later extend to Playground modes. Real Yellow sector from Labudovo Brdo map data is essential but is not yet part of the v0.2 project.
 
 ### Before editing
 1. Read `ROADMAP.md`, `README.md`, `project.godot`, `scripts/main.gd`, `scripts/virtual_stick.gd`, and current scenes. Read the actual contents; do not assume a component exists.

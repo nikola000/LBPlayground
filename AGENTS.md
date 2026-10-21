@@ -1,0 +1,22 @@
+# LBPlayground / LBTanks project rules
+
+Read ROADMAP.md, SPRINT_01.md, README.md, project.godot, scripts/main.gd,
+scripts/virtual_stick.gd and affected scenes before changing behavior.
+The complete source plan is Labudovo_Brdo_Playground_Complete_Development_Plan.md.
+
+- Work on the existing Godot 4.7.2 / GDScript project. Keep changes small.
+- Preserve a Git baseline and use a dedicated issue branch. Never label an unverified baseline stable.
+- Stay within v0.2.1 stabilization until the sprint exit gate passes.
+- Server alone decides movement, collision, projectiles, damage, score and match state.
+- Preserve ENet UDP 2456, 30 Hz physics and lightweight snapshots near 15 Hz.
+- Solo players must be able to move/aim; competitive matches require two players.
+- Never flash tank visibility for spawn protection.
+- Touch controls own independent finger IDs and reset outside bounds/on focus loss.
+- Inspect scripts with Godot; structural checks alone do not verify gameplay.
+- Run solo and two-client local network checks after meaningful changes. Record real output.
+- Record physical Android testing separately from synthetic/headless tests.
+- No invented neighborhood map, large rewrite, new modes or matchmaking in this sprint.
+- Never deploy or modify the VPS/PM2 apps without explicit authorization.
+- Report causes, changed files, commands, test results, limitations and next issue.
+- Product names: LBPlayground is the platform; LBTanks is the tank game.
+- Existing terrace-tanks.service/binary paths and TERRACE_V02_READY log marker are legacy operational identifiers; coordinate any migration instead of breaking deployment checks.

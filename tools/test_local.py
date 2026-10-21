@@ -14,9 +14,11 @@ def launch(name, args):
     return process
 try:
     server = launch('server', ['--quit-after', '1800', '--', '--server'])
-    time.sleep(2)
-    if server.poll() is not None:
-        raise RuntimeError('server exited before clients started; inspect tests/server.log')
+    deadline = time.monotonic() + 10
+    while 'TERRACE_V02_READY' not in (root / 'tests' / 'server.log').read_text(encoding='utf-8'):
+        if server.poll() is not None or time.monotonic() > deadline:
+            raise RuntimeError('server not ready; inspect tests/server.log')
+        time.sleep(0.1)
     first = launch('client1', ['--script', 'res://tests/local_client.gd', '--', '--keyboard'])
     time.sleep(3)
     second = launch('client2', ['--script', 'res://tests/local_client.gd'])
@@ -24,7 +26,10 @@ try:
     for log in logs: log.flush()
     outputs = [(root / 'tests' / (name + '.log')).read_text(encoding='utf-8') for name in ['client1', 'client2']]
     for output in outputs: print(output)
-    sys.exit(0 if all(c == 0 for c in codes) and all('failures=[]' in o and 'SCRIPT ERROR' not in o for o in outputs) else 1)
+    server_output = (root / 'tests' / 'server.log').read_text(encoding='utf-8')
+    unexpected = [line for output in outputs + [server_output] for line in output.splitlines() if ('SCRIPT ERROR' in line or line.startswith(('ERROR:', 'WARNING:'))) and line != 'ERROR: Failed to read the root certificate store.']
+    if unexpected: print('UNEXPECTED:', unexpected)
+    sys.exit(0 if all(c == 0 for c in codes) and all('failures=[]' in o for o in outputs) and not unexpected else 1)
 finally:
     for process in processes:
         if process.poll() is None:

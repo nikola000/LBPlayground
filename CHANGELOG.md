@@ -1,5 +1,14 @@
 # Changelog
 
+## Sprint 01 - LBPlayground / LBTanks
+
+- Named the Godot platform LBPlayground and the first game LBTanks.
+- Preserved Git baseline and introduced ROADMAP.md, SPRINT_01.md and AGENTS.md.
+- Added real five-minute solo acceptance, stale-input and reconnect verification.
+- Extended two-client test to verify remote movement and independent turret aim.
+- Full local results are in reports/Sprint01_evidence.md; Android/visual gates remain open.
+
+
 ## v0.2 stabilization (2026-10-21)
 
 - Removed shield visibility blinking and enabled authoritative solo practice.

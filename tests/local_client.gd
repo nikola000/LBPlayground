@@ -11,6 +11,9 @@ var stopped: bool = false
 var stop_position: Vector2
 var keyboard_down: bool = false
 var failures: Array[String] = []
+var remote_origins: Dictionary = {}
+var remote_moved: bool = false
+var aim_confirmed: bool = false
 
 func _initialize() -> void:
 	game = load("res://scenes/main.tscn").instantiate()
@@ -29,7 +32,7 @@ func _process(delta: float) -> bool:
 		if not started:
 			started = true
 			start_position = mine[0]
-		if elapsed < 2.0:
+		if elapsed < 2.0 or ("--keyboard" in OS.get_cmdline_user_args() and elapsed > 4.0 and elapsed < 4.7):
 			if "--keyboard" in OS.get_cmdline_user_args():
 				if not keyboard_down:
 					var key := InputEventKey.new()
@@ -52,8 +55,19 @@ func _process(delta: float) -> bool:
 		if elapsed > 1.0 and elapsed < 2.0:
 			moved = moved or start_position.distance_to(mine[0]) > 1.0
 			acknowledged = acknowledged or (int(mine[9]) > 0 and float(mine[10]) > 0.9)
+		var desired_aim := Vector2.RIGHT if "--keyboard" in OS.get_cmdline_user_args() else Vector2.UP
+		game.local_aim._set_value(desired_aim)
+		if elapsed > 1.0:
+			aim_confirmed = aim_confirmed or absf(angle_difference(float(mine[2]), atan2(-desired_aim.x, -desired_aim.y))) < 0.05
 		if game.targets.size() == 2 and game.current_result.get("active", false):
 			saw_two = true
+			for peer in game.targets:
+				if int(peer) == game.multiplayer.get_unique_id():
+					continue
+				var remote_pos: Vector2 = game.targets[peer][0]
+				if not remote_origins.has(peer):
+					remote_origins[peer] = remote_pos
+				remote_moved = remote_moved or remote_pos.distance_to(remote_origins[peer]) > 0.5
 		if elapsed > 5.0 and not stopped:
 			stopped = true
 			stop_position = mine[0]
@@ -66,8 +80,10 @@ func _process(delta: float) -> bool:
 		if not moved: failures.append("no authoritative movement")
 		if not acknowledged: failures.append("no server input acknowledgement")
 		if not saw_two: failures.append("two-player match not observed")
+		if not remote_moved: failures.append("remote movement not observed")
+		if not aim_confirmed: failures.append("turret aim not replicated")
 		if game.ping_ms < 0: failures.append("no ping reply")
-		print("LOCAL_TEST moved=%s ack=%s two=%s ping=%d failures=%s" % [moved, acknowledged, saw_two, game.ping_ms, failures])
+		print("LOCAL_TEST moved=%s ack=%s two=%s remote=%s aim=%s ping=%d failures=%s" % [moved, acknowledged, saw_two, remote_moved, aim_confirmed, game.ping_ms, failures])
 		game._reset_connection("test complete")
 		quit(0 if failures.is_empty() else 1)
 	return false

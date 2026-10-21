@@ -1,5 +1,5 @@
 extends Node3D
-## Terrace Tanks v0.2: one authoritative headless server, one shared match.
+## LBPlayground / LBTanks v0.2: one authoritative headless server, one shared match.
 ## All damage, movement, cooldowns, respawns and results run on the server.
 
 const PORT: int = 2456
@@ -769,7 +769,7 @@ func _build_ui() -> void:
 	var menu := VBoxContainer.new()
 	menu.add_theme_constant_override("separation", 10)
 	menu_panel.add_child(menu)
-	menu.add_child(_make_label("TERRACE TANKS", 30, Color("ffcf70")))
+	menu.add_child(_make_label("LBPLAYGROUND / LBTANKS", 30, Color("ffcf70")))
 	menu.add_child(_make_label("LABUDOVO BRDO · ONLINE BATTLE v0.2", 16, Color("b1c6d5")))
 	menu.add_child(_make_label("Server IP", 16, Color.WHITE))
 	server_field = LineEdit.new()
@@ -798,7 +798,7 @@ func _build_ui() -> void:
 	var left_info := VBoxContainer.new()
 	left_info.add_theme_constant_override("separation", 5)
 	top.add_child(left_info)
-	left_info.add_child(_make_label("TERRACE TANKS  ·  FIRST TO 5", 19, Color("ffcf70")))
+	left_info.add_child(_make_label("LBTANKS  ·  FIRST TO 5", 19, Color("ffcf70")))
 	match_label = _make_label("Waiting for players", 20, Color("d7e5e8"))
 	left_info.add_child(match_label)
 	health_label = _make_label("100 HP", 24, Color("9bf3bd"))

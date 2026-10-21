@@ -1,5 +1,5 @@
 [Unit]
-Description=Terrace Tanks v0.2 Godot dedicated multiplayer
+Description=LBPlayground / LBTanks v0.2 Godot dedicated multiplayer
 Wants=network-online.target
 After=network-online.target
 

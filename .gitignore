@@ -4,3 +4,5 @@
 *.aab
 
 tests/*.log
+
+tests/*-result.json

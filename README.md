@@ -1,4 +1,4 @@
-# Labudovo Brdo: Terrace Tanks v0.2 — First Playable Online Battle
+# LBPlayground / LBTanks v0.2 — First Playable Online Battle
 
 This release extends the *working v0.1 ENet connection test* into an arcade tank battle. It retains the same Godot project style, UDP port **2456**, Linux dedicated-server flow, and Android export method, but **changes the RPC/network protocol**. **Update the VPS binary and every Android APK together.**
 
@@ -17,6 +17,8 @@ This release extends the *working v0.1 ENet connection test* into an arcade tank
 - Lightweight client-side hit/muzzle flashes and three small procedurally generated sound effects.
 - One shared room of up to eight connections (only **two players initially tested in v0.1**; v0.2 capacity not benchmarked).
 - Single test arena with six fixed cover obstacles. **Real Labudovo Brdo Yellow-sector map is not imported yet.**
+
+The project/platform is **LBPlayground**; the first game is **LBTanks**. See [ROADMAP.md](ROADMAP.md) and [SPRINT_01.md](SPRINT_01.md) for current work and reproducible tests. The existing workspace folder and server service paths retain their historical names.
 
 ## Controls
 

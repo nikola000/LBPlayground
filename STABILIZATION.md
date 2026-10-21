@@ -41,3 +41,10 @@ Godot executable: `C:/Program Files/Godot/Godot_v4.7.2-stable_win64_console.exe`
 - Combat kills/respawn, full five-minute/score endings, rematch, reconnect, packet loss and 500 ms stale-input handling still need runtime regression coverage. Existing damage/collision logic was preserved; no client prediction/lag compensation added.
 - Windows certificate-store warnings occurred in sandbox runtime runs; they did not prevent loopback ENet. No VPS readiness claim is made.
 - Deployment remains blocked on successful manual local movement and synchronization verification.
+
+## Sprint 01 continuation
+
+Project/platform is now LBPlayground; the tank game is LBTanks. The five-minute
+solo test and extended two-client remote movement/aim checks passed. See
+[SPRINT_01.md](SPRINT_01.md) and [recorded evidence](reports/Sprint01_evidence.md).
+Physical Android and visible camera/synchronization checks remain pending.
