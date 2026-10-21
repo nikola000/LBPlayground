@@ -265,4 +265,4 @@ Use `SPRINT_01.md` and only tackle items scoped to v0.2.1. Do not add map import
 
 ## Next Action
 
-Open the existing `terrace_tanks_v02` Godot project in VS Code and give Codex the **Issue TANK-001 and TANK-002** instruction from Sprint 01. Confirm the solo movement fix through a locally running headless server before tackling the remaining sprint issues. Do not deploy to the VPS until the user approves and Android/client–server checks are complete.
+Open the existing `LBPlayground` Godot project in VS Code and give Codex the **Issue TANK-001 and TANK-002** instruction from Sprint 01. Confirm the solo movement fix through a locally running headless server before tackling the remaining sprint issues. Do not deploy to the VPS until the user approves and Android/client–server checks are complete.

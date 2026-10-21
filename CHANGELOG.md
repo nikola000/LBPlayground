@@ -1,5 +1,13 @@
 # Changelog
 
+## Startup cache recovery
+
+- Updated active paths to D:/LB/LBPlayground after folder rename.
+- Added reversible project/runtime shader-cache recovery helper and separate manual server logs.
+- Confirmed four graphical cache startup passes and short local network regression.
+- Recorded user confirmation that movement is calm; physical Android testing remains open.
+
+
 ## Sprint 01 - LBPlayground / LBTanks
 
 - Named the Godot platform LBPlayground and the first game LBTanks.

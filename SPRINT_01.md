@@ -31,7 +31,8 @@ competitive timer. This sprint extends acceptance coverage rather than rewriting
 - [x] Input acknowledgement, release, timeout and reconnect included in test harness.
 - [x] Solo timer/score stay unchanged; alive tank stays visible; shield expires.
 - [x] Full 300-second acceptance run evidence recorded.
-- [ ] Human visible-window movement/camera confirmation.
+- [x] User reports movement is now calm after the camera correction.
+- [ ] Full five-minute visible-window session explicitly confirmed.
 
 ## Reproduce locally (PowerShell from project root)
 
@@ -59,7 +60,7 @@ The scripts connect only to 127.0.0.1 and clean up only their own child processe
 - Two visible local windows: independent movement/aiming and remote visual synchronization.
 - Android: record device/OS, perform at least 20 simultaneous drive/aim/FIRE maneuvers,
   drag outside controls, release, background/resume and check for stuck input.
-- ADB is not available on PATH in the current environment; no real-device result claimed.
+- ADB was found at `C:/Users/Bogdan/AppData/Local/Android/Sdk/platform-tools/adb.exe`; `adb devices -l` returned no connected devices. No real-device result claimed.
 - TANK-003/TANK-004/TANK-005 remain partially verified. Do not mark v0.2.1 signed off.
 
 ## Current run
@@ -72,3 +73,20 @@ See [recorded output and exact commands](reports/Sprint01_evidence.md).
 
 The v0.2.1 milestone remains open pending visible camera/synchronization and
 physical Android verification. No production deployment performed.
+
+## Folder rename and startup follow-up
+
+- Workspace is now `D:/LB/LBPlayground`; Godot and Git open successfully there.
+- User confirmed that movement is calm; this is user-reported visual evidence,
+  not confirmation of the full Android or five-minute manual session.
+- TANK-005 development overlay completion remains pending. Startup cache recovery
+  takes priority after the reported GLES3 `_load_from_cache` header error.
+- `tools/reset_shader_cache.ps1` backs up only generated shader cache and refuses
+  to run while a Godot process for this project is active.
+
+- Cache recovery completed: four real OpenGL startup passes (editor and game,
+  each with regenerated and existing cache), no cache/header errors. See
+  [cache recovery evidence](reports/Cache_recovery_evidence.md).
+- Renamed-folder regression passed: parser, synthetic input, 17 structural checks,
+  short solo timeout/reconnect and two-client remote movement/aim.
+- Current follow-up branch: `sprint01/cache-recovery`.

@@ -9,7 +9,7 @@ No VPS access or deployment was performed.
 
 Godot project/platform: LBPlayground. Tank game: LBTanks.
 Updated project configuration, menu/HUD, plan, README and systemd description.
-Workspace remains D:/LB/terrace_tanks_v02. Existing deployment filenames,
+Workspace at the time of this test was D:/LB/terrace_tanks_v02. It has since been renamed to D:/LB/LBPlayground. Existing deployment filenames,
 service name and TERRACE_V02_READY marker retain compatibility with documented
 operations. Gameplay RPC signature is unchanged from the preserved baseline.
 No v0.1 archive was recovered; no claim of preserving/tagging a working v0.1 release.

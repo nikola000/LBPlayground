@@ -18,7 +18,7 @@ This release extends the *working v0.1 ENet connection test* into an arcade tank
 - One shared room of up to eight connections (only **two players initially tested in v0.1**; v0.2 capacity not benchmarked).
 - Single test arena with six fixed cover obstacles. **Real Labudovo Brdo Yellow-sector map is not imported yet.**
 
-The project/platform is **LBPlayground**; the first game is **LBTanks**. See [ROADMAP.md](ROADMAP.md) and [SPRINT_01.md](SPRINT_01.md) for current work and reproducible tests. The existing workspace folder and server service paths retain their historical names.
+The project/platform is **LBPlayground**; the first game is **LBTanks**. See [ROADMAP.md](ROADMAP.md) and [SPRINT_01.md](SPRINT_01.md) for current work and reproducible tests. The workspace is now `D:\LB\LBPlayground`. Server service paths retain their historical names.
 
 ## Controls
 
@@ -31,13 +31,13 @@ The camera follows your tank. One game instance is a player, *not* the host: no 
 
 ## Fast Windows local test **before** touching the VPS
 
-1. Unzip this entire archive to a new folder such as `D:\LB\terrace_tanks_v02`. **Do not overwrite v0.1.**
+1. Unzip this entire archive to a new folder such as `D:\LB\LBPlayground`. **Do not overwrite v0.1.**
 2. Open `project.godot` in **Godot 4.7.2 stable** (regular/GDScript edition).
 3. Let Godot import its three small WAVs. Run the project once with F6/F5 to catch parser errors.
 4. Launch a server from PowerShell in a separate terminal (update the paths):
 
    ```powershell
-   & "C:\Program Files\Godot\Godot_v4.7.2-stable_win64_console.exe" --headless --path "D:\LB\terrace_tanks_v02" -- --server
+   & "C:\Program Files\Godot\Godot_v4.7.2-stable_win64_console.exe" --headless --path "D:\LB\LBPlayground" --log-file "D:\LB\LBPlayground\tests\server-manual.log" -- --server
    ```
 
 5. You should see `TERRACE_V02_READY udp=2456 max_clients=8 physics_fps=30`. Open **two** client windows using Godot's `Debug > Run Multiple Instances` (2 instances), or run the project twice with a non-headless Godot executable.
@@ -66,9 +66,9 @@ You already have `terrace-tanks.service`, ~5.1 GB available disk, 1 GiB swap and
 In Windows PowerShell (replace your local paths):
 
 ```powershell
-scp "D:\LB\terrace_tanks_v02\build\server\terrace-tanks.x86_64" root@87.106.165.69:/tmp/terrace-tanks-v02.x86_64
+scp "D:\LB\LBPlayground\build\server\terrace-tanks.x86_64" root@87.106.165.69:/tmp/terrace-tanks-v02.x86_64
 # Only if Linux export produced a separate .pck:
-scp "D:\LB\terrace_tanks_v02\build\server\terrace-tanks.pck" root@87.106.165.69:/tmp/terrace-tanks-v02.pck
+scp "D:\LB\LBPlayground\build\server\terrace-tanks.pck" root@87.106.165.69:/tmp/terrace-tanks-v02.pck
 ```
 
 ### 2. Back up v0.1, replace and start
@@ -117,7 +117,7 @@ You must also reinstall the previous **v0.1 Android APK** if you roll back, beca
 2. Enable **INTERNET** permission in the Android export preset.
 3. Use **Landscape** orientation and Compatibility renderer from `project.godot`.
 4. If v0.1 is already installed on the phone, use the same package name and signing key to update it. If using a different key, uninstall the old test APK first (you may lose its local app settings). Godot's export configuration stores this information **outside this ZIP** in your local editor settings / export preset.
-5. Export a **debug** APK to e.g. `build/android/TerraceTanks-v02.apk`; install the same APK on both Android phones.
+5. Export a **debug** APK to e.g. `build/android/LBTanks-v02.apk`; install the same APK on both Android phones.
 6. After local verification, enter server IP `87.106.165.69` manually. The server must already log `TERRACE_V02_READY`.
 
 ## Minimal post-deploy resource check
@@ -140,3 +140,19 @@ If memory becomes tight, stop only the `terrace-tanks` service and use the rollb
 - Server-side tank/cover collision is currently **2D simplified circle-versus-rectangle logic**, not rigidbody physics. The arena is *not* the OSM Labudovo Brdo map. The map can be ported into the same collision model later.
 - HUD/art controls are tuned primarily for 1280×720 landscape and are not yet fully configurable.
 - Real Android, local two-client combat and VPS memory benchmarks for v0.2 are still required before calling it production-ready.
+
+## Shader cache recovery
+
+If Compatibility rendering reports `_load_from_cache: header != String(shader_file_header)`,
+save and close the Godot editor and local server, then run from the project root:
+
+```powershell
+powershell -NoProfile -File tools/reset_shader_cache.ps1 -IncludeRuntime
+```
+
+The helper refuses to run while a Godot process for this project is active. It renames
+`.godot/shader_cache` and, with `-IncludeRuntime`, the LBPlayground user-data
+shader cache to timestamped backups beside each. No assets or saved game data
+are removed. Start Godot normally
+to rebuild it; a headless parser check alone cannot validate GLES3 shader loading.
+Keep manual server/client log files separate using `--log-file`.
