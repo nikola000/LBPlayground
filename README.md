@@ -1,0 +1,140 @@
+# Labudovo Brdo: Terrace Tanks v0.2 — First Playable Online Battle
+
+This release extends the *working v0.1 ENet connection test* into an arcade tank battle. It retains the same Godot project style, UDP port **2456**, Linux dedicated-server flow, and Android export method, but **changes the RPC/network protocol**. **Update the VPS binary and every Android APK together.**
+
+**Stabilization status (2026-10-21):** Godot 4.7.2 parser and automated loopback server/two-client movement tests have been run. See [STABILIZATION.md](STABILIZATION.md) for exact results and remaining manual tests. Default connection is now `127.0.0.1`. **Do not deploy until manual local movement and synchronization checks also pass.**
+
+## What's new in v0.2
+
+- Server-authoritative acceleration-style arcade controls: W/S or left stick for forward/reverse; A/D or left stick for steering. Movement constrained by tanks, covers and borders.
+- Independent turret aim with mouse, arrow keys, or right thumbstick.
+- Hold left mouse/Space/FIRE for repeated shells; 0.65-second cooldown.
+- Authoritative shell flight and collisions with arena cover and enemy tanks (swept collision with short segments to reduce tunnelling).
+- 100 HP; 34 damage per hit; 2.5-second respawn and 1.5-second protection.
+- Five-minute matches, first to five kills wins; at time limit, highest kill count wins or tie is a draw.
+- Health, kills, deaths, match timer, and simple score readout.
+- A rematch vote once the match ends. All connected players must vote to restart.
+- Lightweight client-side hit/muzzle flashes and three small procedurally generated sound effects.
+- One shared room of up to eight connections (only **two players initially tested in v0.1**; v0.2 capacity not benchmarked).
+- Single test arena with six fixed cover obstacles. **Real Labudovo Brdo Yellow-sector map is not imported yet.**
+
+## Controls
+
+| Device | Move forward/back | Steer hull | Aim turret | Fire |
+| --- | --- | --- | --- | --- |
+| Android | Left stick vertical | Left stick horizontal | Right stick | Hold FIRE button |
+| Windows desktop | W / S | A / D | Mouse or arrow keys | Left mouse or Space |
+
+The camera follows your tank. One game instance is a player, *not* the host: no mobile phone needs Termux or to host the server.
+
+## Fast Windows local test **before** touching the VPS
+
+1. Unzip this entire archive to a new folder such as `D:\LB\terrace_tanks_v02`. **Do not overwrite v0.1.**
+2. Open `project.godot` in **Godot 4.7.2 stable** (regular/GDScript edition).
+3. Let Godot import its three small WAVs. Run the project once with F6/F5 to catch parser errors.
+4. Launch a server from PowerShell in a separate terminal (update the paths):
+
+   ```powershell
+   & "C:\Program Files\Godot\Godot_v4.7.2-stable_win64_console.exe" --headless --path "D:\LB\terrace_tanks_v02" -- --server
+   ```
+
+5. You should see `TERRACE_V02_READY udp=2456 max_clients=8 physics_fps=30`. Open **two** client windows using Godot's `Debug > Run Multiple Instances` (2 instances), or run the project twice with a non-headless Godot executable.
+6. Change the IP field in both clients to `127.0.0.1` and click `CONNECT TO SERVER`.
+7. Verify steering, independent turret aim, covers blocking movement/shells, three hits killing a tank, respawn, first-to-five match end and two rematch votes. Test one client disconnect/reconnect.
+8. Keep Godot's Debugger/Output panel open during testing and fix any errors before exporting.
+
+### Server-only smoke check
+
+While the two clients run, look for `JOIN`, `KILL`, `ROUND_OVER`, `ROUND_START` in the server console. Expect `ROUND_START clients=2` when the second client joins.
+
+## Export Linux dedicated server from Windows
+
+1. Open `Project > Export`. Add **Linux** preset, architecture **x86_64**.
+2. Ensure Godot **4.7.2 export templates** are installed.
+3. Under export preset resources choose **Export as dedicated server** (or equivalent dedicated-server option for this Godot version). A *normal* Linux export also works if launched with `--headless -- --server`, but includes unnecessary assets and can consume more disk.
+4. Export to `build/server/terrace-tanks.x86_64` within a new local build folder. If a `terrace-tanks.pck` appears separately, transfer it too.
+5. Use exactly the **same source project revision** to export the Android APK.
+
+## Upgrade your existing Ubuntu 24.04 VPS safely
+
+You already have `terrace-tanks.service`, ~5.1 GB available disk, 1 GiB swap and UDP 2456 in UFW. Your server is **one CPU core / 826 MiB RAM**, also hosting ShapeDuel, Undercover and two other Node services. Do **not** install the Godot editor on the VPS or stop PM2.
+
+### 1. Copy newly exported files to staging
+
+In Windows PowerShell (replace your local paths):
+
+```powershell
+scp "D:\LB\terrace_tanks_v02\build\server\terrace-tanks.x86_64" root@87.106.165.69:/tmp/terrace-tanks-v02.x86_64
+# Only if Linux export produced a separate .pck:
+scp "D:\LB\terrace_tanks_v02\build\server\terrace-tanks.pck" root@87.106.165.69:/tmp/terrace-tanks-v02.pck
+```
+
+### 2. Back up v0.1, replace and start
+
+On Ubuntu (root shell):
+
+```bash
+systemctl stop terrace-tanks
+mkdir -p /opt/terrace-tanks/backup-v01
+cp -a /opt/terrace-tanks/terrace-tanks.x86_64 /opt/terrace-tanks/backup-v01/
+if test -e /opt/terrace-tanks/terrace-tanks.pck; then
+  cp -a /opt/terrace-tanks/terrace-tanks.pck /opt/terrace-tanks/backup-v01/
+fi
+install -m 755 /tmp/terrace-tanks-v02.x86_64 /opt/terrace-tanks/terrace-tanks.x86_64
+# IMPORTANT: remove any stale v0.1 PCK; re-install v0.2 PCK if exported separately
+rm -f /opt/terrace-tanks/terrace-tanks.pck
+if test -e /tmp/terrace-tanks-v02.pck; then
+  install -m 644 /tmp/terrace-tanks-v02.pck /opt/terrace-tanks/terrace-tanks.pck
+fi
+systemctl start terrace-tanks
+systemctl status terrace-tanks --no-pager
+journalctl -u terrace-tanks -n 30 --no-pager
+```
+
+**The `rm` here only removes an adjacent PCK after copying it to the backup, and only in the existing game-server directory.** You do not need to touch your PM2-managed games or Nginx.
+
+Expect `TERRACE_V02_READY ...`. If you see `TERRACE_SERVER_READY`, you are still running the **old** v0.1 build. If both run simultaneously, one will fail to bind UDP 2456.
+
+### Roll back server to v0.1 if required
+
+```bash
+systemctl stop terrace-tanks
+cp -a /opt/terrace-tanks/backup-v01/terrace-tanks.x86_64 /opt/terrace-tanks/terrace-tanks.x86_64
+rm -f /opt/terrace-tanks/terrace-tanks.pck
+if test -e /opt/terrace-tanks/backup-v01/terrace-tanks.pck; then
+  cp -a /opt/terrace-tanks/backup-v01/terrace-tanks.pck /opt/terrace-tanks/terrace-tanks.pck
+fi
+systemctl start terrace-tanks
+```
+
+You must also reinstall the previous **v0.1 Android APK** if you roll back, because v0.2 packets are incompatible.
+
+## Export and install the new Android APK
+
+1. `Project > Export > Add > Android`. Install Godot **4.7.2** templates if necessary.
+2. Enable **INTERNET** permission in the Android export preset.
+3. Use **Landscape** orientation and Compatibility renderer from `project.godot`.
+4. If v0.1 is already installed on the phone, use the same package name and signing key to update it. If using a different key, uninstall the old test APK first (you may lose its local app settings). Godot's export configuration stores this information **outside this ZIP** in your local editor settings / export preset.
+5. Export a **debug** APK to e.g. `build/android/TerraceTanks-v02.apk`; install the same APK on both Android phones.
+6. After local verification, enter server IP `87.106.165.69` manually. The server must already log `TERRACE_V02_READY`.
+
+## Minimal post-deploy resource check
+
+```bash
+free -h
+swapon --show
+systemctl status terrace-tanks --no-pager
+journalctl -u terrace-tanks -n 70 --no-pager
+ps -eo pid,comm,rss,%cpu --sort=-rss | head -15
+ss -lunp | grep ':2456'
+```
+
+If memory becomes tight, stop only the `terrace-tanks` service and use the rollback procedure. Swap helps prevent sudden OOM, but does not provide fast physical memory.
+
+## Scope / limitations
+
+- **No authentication, room codes or lobby yet.** All users connecting to UDP 2456 join one shared match; do not widely publish the IP.
+- There is no lag compensation or client movement prediction yet. The server simulates at 30 Hz; inputs send at 20 Hz; snapshots are sent at 15 Hz and clients interpolate. Latency will affect responsiveness on mobile internet.
+- Server-side tank/cover collision is currently **2D simplified circle-versus-rectangle logic**, not rigidbody physics. The arena is *not* the OSM Labudovo Brdo map. The map can be ported into the same collision model later.
+- HUD/art controls are tuned primarily for 1280×720 landscape and are not yet fully configurable.
+- Real Android, local two-client combat and VPS memory benchmarks for v0.2 are still required before calling it production-ready.

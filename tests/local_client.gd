@@ -1,0 +1,73 @@
+﻿extends SceneTree
+
+var game: Node
+var elapsed: float = 0.0
+var start_position: Vector2
+var started: bool = false
+var moved: bool = false
+var acknowledged: bool = false
+var saw_two: bool = false
+var stopped: bool = false
+var stop_position: Vector2
+var keyboard_down: bool = false
+var failures: Array[String] = []
+
+func _initialize() -> void:
+	game = load("res://scenes/main.tscn").instantiate()
+	root.add_child(game)
+	call_deferred("begin")
+
+func begin() -> void:
+	game.server_field.text = "127.0.0.1"
+	game._connect_or_disconnect()
+	print("BEGIN status=", game.menu_status.text, " dedicated=", game.is_dedicated)
+
+func _process(delta: float) -> bool:
+	elapsed += delta
+	if game.connected and game.targets.has(game.multiplayer.get_unique_id()):
+		var mine: Array = game.targets[game.multiplayer.get_unique_id()]
+		if not started:
+			started = true
+			start_position = mine[0]
+		if elapsed < 2.0:
+			if "--keyboard" in OS.get_cmdline_user_args():
+				if not keyboard_down:
+					var key := InputEventKey.new()
+					key.physical_keycode = KEY_W
+					key.pressed = true
+					Input.parse_input_event(key)
+					Input.flush_buffered_events()
+					keyboard_down = true
+			else:
+				game.local_drive._set_value(Vector2(0.0, -1.0))
+		else:
+			game.local_drive.reset()
+			if keyboard_down:
+				var key := InputEventKey.new()
+				key.physical_keycode = KEY_W
+				key.pressed = false
+				Input.parse_input_event(key)
+				Input.flush_buffered_events()
+				keyboard_down = false
+		if elapsed > 1.0 and elapsed < 2.0:
+			moved = moved or start_position.distance_to(mine[0]) > 1.0
+			acknowledged = acknowledged or (int(mine[9]) > 0 and float(mine[10]) > 0.9)
+		if game.targets.size() == 2 and game.current_result.get("active", false):
+			saw_two = true
+		if elapsed > 5.0 and not stopped:
+			stopped = true
+			stop_position = mine[0]
+		if elapsed > 6.0 and stopped and stop_position.distance_to(mine[0]) > 0.05:
+			failures.append("movement continued after release")
+		for visual in game.visual_tanks.values():
+			if not visual["root"].visible:
+				failures.append("live tank hidden")
+	if elapsed > 7.0:
+		if not moved: failures.append("no authoritative movement")
+		if not acknowledged: failures.append("no server input acknowledgement")
+		if not saw_two: failures.append("two-player match not observed")
+		if game.ping_ms < 0: failures.append("no ping reply")
+		print("LOCAL_TEST moved=%s ack=%s two=%s ping=%d failures=%s" % [moved, acknowledged, saw_two, game.ping_ms, failures])
+		game._reset_connection("test complete")
+		quit(0 if failures.is_empty() else 1)
+	return false

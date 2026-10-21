@@ -1,0 +1,23 @@
+[Unit]
+Description=Terrace Tanks v0.2 Godot dedicated multiplayer
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=terrace
+Group=terrace
+WorkingDirectory=/opt/terrace-tanks
+Environment=HOME=/var/lib/terrace-tanks
+ExecStart=/opt/terrace-tanks/terrace-tanks.x86_64 --headless -- --server
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+StateDirectory=terrace-tanks
+LimitNOFILE=4096
+
+[Install]
+WantedBy=multi-user.target
