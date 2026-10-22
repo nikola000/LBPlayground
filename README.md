@@ -6,7 +6,7 @@ This release extends the *working v0.1 ENet connection test* into an arcade tank
 
 ## What's new in v0.2
 
-- Server-authoritative acceleration-style arcade controls: W/S for forward/reverse and A/D for steering; Android left stick chooses movement direction with automatic hull steering. Movement constrained by tanks, covers and borders.
+- Server-authoritative arcade controls: W/S for forward/reverse and A/D for steering; Android left stick chooses movement direction with automatic hull steering. Movement constrained by tanks, covers and borders.
 - Independent turret aim with mouse, arrow keys, or right thumbstick.
 - Hold left mouse/Space/FIRE for repeated shells; 0.65-second cooldown.
 - Authoritative shell flight and collisions with arena cover and enemy tanks (swept collision with short segments to reduce tunnelling).
@@ -180,3 +180,26 @@ It permits only the configured Godot executable's inbound UDP 2456 traffic to
 `192.168.137.1` from `192.168.137.0/24`. Use that address in the phone's Server IP.
 Remove just this test rule later with the same command plus `-Remove`.
 See [physical phone connection evidence](reports/Android_LAN_connection_evidence.md).
+
+## Core combat verification (Sprint 02)
+
+The v0.3 verification work is tracked in [SPRINT_02.md](SPRINT_02.md).
+With local UDP 2456 free, run these sequentially from the project root:
+
+```powershell
+$godotExe = 'C:/Program Files/Godot/Godot_v4.7.2-stable_win64_console.exe'
+& $godotExe --headless --path . --script res://tests/combat_rules.gd --log-file D:/LB/LBPlayground/tests/combat-rules.log -- --server
+python tools/test_combat.py
+```
+
+The first test advances controlled simulation ticks, including five-minute
+leader/draw boundaries. The second runs ten real-time, controlled two-client
+ENet duels: five normal and five with 10% application-level input drops and
+40-120 ms queued delay. It checks both clients' health/score views, rematch
+agreement, reconnect and projectile/event replication. It uses server-owned
+test spawn positions in a clear lane; clients never set authoritative positions.
+
+Each network run writes isolated logs and a result.json under build/combat-tests/.
+The latest summary is also copied to tests/combat-network-result.json.
+Use --matches=1 --impaired-all for a short diagnostic. These scripts never
+connect to the VPS, and test files are excluded from game exports.

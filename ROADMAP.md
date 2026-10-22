@@ -3,7 +3,9 @@
 Platform: **LBPlayground**. First game: **LBTanks**.
 
 The source plan is [Complete Development Plan](Labudovo_Brdo_Playground_Complete_Development_Plan.md).
-Current work is limited to [Sprint 01](SPRINT_01.md), milestone v0.2.1 stabilization.
+Local stabilization was accepted in [Sprint 01](SPRINT_01.md). The user authorized
+[Sprint 02](SPRINT_02.md), verification of existing v0.3 core combat. Network jitter
+and release logging remain open follow-ups; no broad feature expansion is authorized.
 
 Do not start map import, additional games, matchmaking or broad refactoring until the stabilization exit gate passes. The real Yellow-sector map requires the original geographic source assets. Production deployment needs explicit approval after local and Android checks.
 
@@ -12,7 +14,7 @@ Do not start map import, additional games, matchmaking or broad refactoring unti
 | Version | Result | Current status |
 | --- | --- | --- |
 | v0.2.1 | Stable input and local networking | Local acceptance passed; deployed VPS and Android/PC internet movement smoke tests passed |
-| v0.3 | Verified core combat | Pending |
+| v0.3 | Verified core combat | 38 rule checks and ten controlled ENet duels passed; reliable lifecycle/physical acceptance pending |
 | v0.4 | Android controls and UX | Pending |
 | v0.5 | Real Yellow-sector map | Pending original geographic assets |
 | v0.6 | Lobby, compatibility and online flow | Pending |
@@ -21,3 +23,6 @@ Do not start map import, additional games, matchmaking or broad refactoring unti
 
 Deployment evidence: [VPS deployment and rollback](reports/VPS_deployment_evidence.md).
 Full internet combat/endurance acceptance remains open.
+
+Core combat evidence: [Sprint 02](reports/Sprint02_combat_evidence.md).
+Next issue: TANK-006, reliable match/score lifecycle delivery.

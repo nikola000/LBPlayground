@@ -1,5 +1,13 @@
 # Changelog
 
+## Core combat verification (2026-10-22)
+
+- Added controlled server-rule checks and real local ENet combat acceptance.
+- Audit client/server health and scores, unanimous rematches, reconnect and input delay/loss behavior.
+- Added isolated per-run evidence and local CPU/RAM sampling.
+- Passed 38 controlled rules and ten real-time loopback duels, including delayed/dropped inputs and rejoin.
+- Production gameplay and deployed builds are unchanged by this verification work.
+
 ## Join stutter and server presets (2026-10-22)
 
 - Preserve existing position and held input when a second player starts a match; rematches still reset spawns.
