@@ -84,10 +84,21 @@ phone, not a manual multi-finger play session. Game was left open and connected.
 APK: build/android/LBTanks-directional.apk
 SHA256: 9bfa0250192037f15a5bc96a63b5bb4e8e28510feace889a96e57f5e7e84423d
 
+## User acceptance follow-up - 2026-10-22
+
+User confirmed "movement is okay now" on the installed directional build.
+After being asked to check PC at 127.0.0.1 alongside Android at 192.168.137.1,
+independent tank movement/stopping on both screens, and phone movement while
+aiming and firing, the user replied "its all fine". Record this as user-reported
+PASS for steering feel, phone/PC visual movement synchronization, release and
+basic simultaneous move/aim/FIRE. No new instrumented run was performed for
+this confirmation; duration, maneuver count and combat outcomes were not specified.
+
 ## Remaining gates
 
-User feel/comfort confirmation, five-minute visible touch play, 20 simultaneous
-move/aim/FIRE maneuvers, outside-bound drag and background/resume on Android,
-and two visible client synchronization/combat checks remain open. Final headless
-network checks verify snapshot movement, not all visual/combat behavior.
+Five-minute visible play, 20 simultaneous move/aim/FIRE maneuvers,
+outside-bound drag and background/resume on Android remain unconfirmed.
+Damage, respawn, match end and rematch still need explicit combat acceptance.
+Earlier intermittent ENet warnings remain unexplained; local acceptance does
+not establish long-duration or internet reliability.
 No VPS deployment or server protocol change performed.

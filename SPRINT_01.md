@@ -57,7 +57,7 @@ The scripts connect only to 127.0.0.1 and clean up only their own child processe
 ## Remaining physical/manual gates
 
 - Five minutes of visible keyboard driving: both directions, steering, aim, camera and release.
-- Two visible local windows: independent movement/aiming and remote visual synchronization.
+- Phone plus visible PC: user reported independent movement/stopping and visual synchronization pass (2026-10-22).
 - Android: record device/OS, perform at least 20 simultaneous drive/aim/FIRE maneuvers,
   drag outside controls, release, background/resume and check for stuck input.
 - Initial baseline had no attached Android device. Follow-up physical Android results are recorded below; the full multitouch acceptance gate remains open.
@@ -71,8 +71,8 @@ PASS: 300-second solo acceptance, 303.8 seconds total with timeout/reconnect,
 PASS: two local clients, both local and remote movement and turret aim, ping 7 ms.
 See [recorded output and exact commands](reports/Sprint01_evidence.md).
 
-The v0.2.1 milestone remains open pending visible camera/synchronization and
-physical Android verification. No production deployment performed.
+The v0.2.1 milestone remains open pending the remaining duration, Android
+edge-case and combat acceptance checks below. No production deployment performed.
 
 ## Folder rename and startup follow-up
 
@@ -123,3 +123,16 @@ physical Android verification. No production deployment performed.
 - Full five-minute touch play, simultaneous drive/aim/FIRE and background/resume
   remain pending. No VPS deployment.
 - See [exact results and limits](reports/Directional_steering_evidence.md).
+
+## User local acceptance follow-up (2026-10-22)
+
+- [x] User confirms directional Android movement feels okay.
+- [x] User reports phone/PC movement, stopping and visual synchronization are fine.
+- [x] Basic phone move/aim/FIRE accepted as part of the requested local check.
+- [ ] Explicit five-minute visible session and 20 simultaneous maneuvers.
+- [ ] Physical Android outside-bound drag and background/resume acceptance.
+- [ ] Explicit damage/respawn, match-end and rematch acceptance.
+
+These are user-reported manual results; no timing or maneuver count was supplied.
+Next stabilization check: Android interruption/release and combat lifecycle.
+VPS deployment has not been requested or performed.
