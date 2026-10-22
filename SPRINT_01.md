@@ -60,7 +60,7 @@ The scripts connect only to 127.0.0.1 and clean up only their own child processe
 - Two visible local windows: independent movement/aiming and remote visual synchronization.
 - Android: record device/OS, perform at least 20 simultaneous drive/aim/FIRE maneuvers,
   drag outside controls, release, background/resume and check for stuck input.
-- ADB was found at `C:/Users/Bogdan/AppData/Local/Android/Sdk/platform-tools/adb.exe`; `adb devices -l` returned no connected devices. No real-device result claimed.
+- Initial baseline had no attached Android device. Follow-up physical Android results are recorded below; the full multitouch acceptance gate remains open.
 - TANK-003/TANK-004/TANK-005 remain partially verified. Do not mark v0.2.1 signed off.
 
 ## Current run
@@ -108,3 +108,18 @@ physical Android verification. No production deployment performed.
 - [x] Resolved hotspot Public-profile inbound blocking with a narrowly scoped rule.
 - [ ] Manual five-minute touch session and 20 simultaneous drive/aim/FIRE maneuvers.
 - Evidence: [Android LAN connection](reports/Android_LAN_connection_evidence.md).
+
+## Android directional steering (2026-10-22)
+
+- Branch: `sprint01/directional-stick`. Left stick now points in map direction;
+  automatic hull steering sends existing bounded throttle/steer inputs.
+- Legacy control reproduction: sideways stick spins with zero translation.
+  New control: 14.24 units right and 15.34 left, then stops on release.
+- Parser, synthetic input, directional math, short solo timeout/reconnect and
+  two-client movement/remote synchronization checks passed.
+- Physical Android 14: installed new APK, edited server address using native
+  keyboard, joined UDP 2456, dragged right and observed matching server input;
+  release returned client/server throttle and steering to zero.
+- Full five-minute touch play, simultaneous drive/aim/FIRE and background/resume
+  remain pending. No VPS deployment.
+- See [exact results and limits](reports/Directional_steering_evidence.md).

@@ -426,7 +426,7 @@ func _connection_failed() -> void:
 	_reset_connection("Connection failed. Check the IP and UDP 2456.")
 
 func _server_disconnected() -> void:
-	_reset_connection("VPS disconnected. Reconnect to play.")
+	_reset_connection("Server disconnected. Reconnect to play.")
 
 func _connect_or_disconnect() -> void:
 	if connected:
@@ -529,8 +529,12 @@ func _send_input() -> void:
 	var keyboard_steer: float = Input.get_axis("tank_left", "tank_right")
 	var keyboard_throttle: float = Input.get_axis("tank_reverse", "tank_forward")
 	var drive: Vector2 = local_drive.get("value")
-	var throttle: float = clampf(keyboard_throttle - drive.y, -1.0, 1.0)
-	var steer: float = clampf(keyboard_steer + drive.x, -1.0, 1.0)
+	var drive_intent := Vector2.ZERO
+	var my_id: int = multiplayer.get_unique_id()
+	if targets.has(my_id):
+		drive_intent = _directional_drive_intent(drive, float(targets[my_id][1]))
+	var throttle: float = clampf(keyboard_throttle + drive_intent.x, -1.0, 1.0)
+	var steer: float = clampf(keyboard_steer + drive_intent.y, -1.0, 1.0)
 	var analog_aim: Vector2 = local_aim.get("value")
 	var arrows: Vector2 = Vector2(
 		float(int(Input.is_physical_key_pressed(KEY_RIGHT)) - int(Input.is_physical_key_pressed(KEY_LEFT))),
@@ -557,6 +561,23 @@ func _send_input() -> void:
 	last_input = Vector2(throttle, steer)
 	input_sequence += 1
 	submit_input.rpc_id(1, throttle, steer, aim, fire, input_sequence)
+
+func _directional_drive_intent(stick: Vector2, hull_yaw: float) -> Vector2:
+	# Point in map direction; send bounded throttle/steer intent to the server.
+	var strength: float = clampf(stick.length(), 0.0, 1.0)
+	if strength <= 0.12:
+		return Vector2.ZERO
+	var desired_yaw: float = atan2(-stick.x, -stick.y)
+	var error: float = angle_difference(hull_yaw, desired_yaw)
+	var drive_sign: float = 1.0
+	# Reverse when that reaches the direction with less hull rotation.
+	if absf(error) > PI * 0.5:
+		drive_sign = -1.0
+		desired_yaw = wrapf(desired_yaw + PI, -PI, PI)
+		error = angle_difference(hull_yaw, desired_yaw)
+	var throttle: float = drive_sign * strength * maxf(0.0, cos(error))
+	var steer: float = -clampf(error / (TURN_SPEED * 0.30), -1.0, 1.0)
+	return Vector2(throttle, steer)
 
 func _mouse_aim() -> Vector2:
 	if not targets.has(multiplayer.get_unique_id()):
@@ -787,7 +808,7 @@ func _build_ui() -> void:
 	menu.add_child(connect_btn)
 	menu_status = _make_label("Solo practice is available; two players start a match.", 17, Color("c5d6df"))
 	menu.add_child(menu_status)
-	menu.add_child(_make_label("W/S throttle · A/D turn · mouse aim · click/Space fire\nAndroid: move stick + aim stick + FIRE", 15, Color("adc0c7")))
+	menu.add_child(_make_label("W/S throttle · A/D turn · mouse aim · click/Space fire\nAndroid: left stick = move direction; right stick = aim; hold FIRE", 15, Color("adc0c7")))
 
 	hud = Control.new()
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -836,7 +857,7 @@ func _build_ui() -> void:
 	local_drive.offset_top = -210.0
 	local_drive.offset_bottom = -20.0
 	hud.add_child(local_drive)
-	var drive_hint := _make_label("DRIVE", 17, Color("f0f4ec"))
+	var drive_hint := _make_label("MOVE", 17, Color("f0f4ec"))
 	drive_hint.anchor_top = 1.0
 	drive_hint.anchor_bottom = 1.0
 	drive_hint.offset_left = 94.0

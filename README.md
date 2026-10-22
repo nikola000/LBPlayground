@@ -6,7 +6,7 @@ This release extends the *working v0.1 ENet connection test* into an arcade tank
 
 ## What's new in v0.2
 
-- Server-authoritative acceleration-style arcade controls: W/S or left stick for forward/reverse; A/D or left stick for steering. Movement constrained by tanks, covers and borders.
+- Server-authoritative acceleration-style arcade controls: W/S for forward/reverse and A/D for steering; Android left stick chooses movement direction with automatic hull steering. Movement constrained by tanks, covers and borders.
 - Independent turret aim with mouse, arrow keys, or right thumbstick.
 - Hold left mouse/Space/FIRE for repeated shells; 0.65-second cooldown.
 - Authoritative shell flight and collisions with arena cover and enemy tanks (swept collision with short segments to reduce tunnelling).
@@ -24,8 +24,10 @@ The project/platform is **LBPlayground**; the first game is **LBTanks**. See [RO
 
 | Device | Move forward/back | Steer hull | Aim turret | Fire |
 | --- | --- | --- | --- | --- |
-| Android | Left stick vertical | Left stick horizontal | Right stick | Hold FIRE button |
+| Android | Left stick points in map direction | Automatic; reverses when closer | Right stick | Hold FIRE button |
 | Windows desktop | W / S | A / D | Mouse or arrow keys | Left mouse or Space |
+
+Hold the Android left stick toward the desired map direction; release to stop. The hull turns automatically and uses reverse when that needs less rotation. Stick distance controls speed. Keyboard controls retain throttle/steering. See [directional steering evidence](reports/Directional_steering_evidence.md).
 
 The camera follows your tank. One game instance is a player, *not* the host: no mobile phone needs Termux or to host the server.
 

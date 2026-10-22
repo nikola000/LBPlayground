@@ -2,6 +2,7 @@
 
 var game: Node
 var elapsed: float = 0.0
+var startup_elapsed: float = 0.0
 var start_position: Vector2
 var started: bool = false
 var moved: bool = false
@@ -26,8 +27,15 @@ func begin() -> void:
 	print("BEGIN status=", game.menu_status.text, " dedicated=", game.is_dedicated)
 
 func _process(delta: float) -> bool:
-	elapsed += delta
+	if not started:
+		startup_elapsed += delta
+		if startup_elapsed > 10.0:
+			failures.append("connection timeout before movement scenario")
+			print("LOCAL_TEST failures=", failures)
+			quit(1)
+			return false
 	if game.connected and game.targets.has(game.multiplayer.get_unique_id()):
+		elapsed += delta
 		var mine: Array = game.targets[game.multiplayer.get_unique_id()]
 		if not started:
 			started = true
@@ -54,7 +62,7 @@ func _process(delta: float) -> bool:
 				keyboard_down = false
 		if elapsed > 1.0 and elapsed < 2.0:
 			moved = moved or start_position.distance_to(mine[0]) > 1.0
-			acknowledged = acknowledged or (int(mine[9]) > 0 and float(mine[10]) > 0.9)
+			acknowledged = acknowledged or (int(mine[9]) > 0 and absf(float(mine[10])) > 0.9)
 		var desired_aim := Vector2.RIGHT if "--keyboard" in OS.get_cmdline_user_args() else Vector2.UP
 		game.local_aim._set_value(desired_aim)
 		if elapsed > 1.0:

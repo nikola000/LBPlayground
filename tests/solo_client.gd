@@ -18,6 +18,7 @@ var reconnect_ms: int = 0
 var old_peer: int = 0
 var snapshots: int = 0
 var last_snapshot: int = 0
+const DRIVE_ACTIONS = ["tank_forward", "tank_reverse", "tank_left", "tank_right"]
 
 func _initialize() -> void:
 	for arg in OS.get_cmdline_user_args():
@@ -69,7 +70,9 @@ func _process(_delta: float) -> bool:
 	if elapsed >= duration:
 		if not stale_started:
 			stale_started = true
-			game.local_drive._set_value(Vector2(0.0, -0.35))
+			game.local_drive.reset()
+			for action in DRIVE_ACTIONS: Input.action_release(action)
+			Input.action_press("tank_forward", 0.35)
 			game._send_input()
 			game.set_physics_process(false)
 		if elapsed > duration + 1.0 and not stale_sampled:
@@ -79,6 +82,7 @@ func _process(_delta: float) -> bool:
 			check(float(mine[10]) == 0.0 and float(mine[11]) == 0.0, "stale input not cleared")
 			check(pos.distance_to(stale_origin) < 0.05, "movement after timeout")
 			old_peer = game.multiplayer.get_unique_id()
+			for action in DRIVE_ACTIONS: Input.action_release(action)
 			game._reset_connection("solo acceptance reconnect")
 			game.set_physics_process(true)
 			reconnect_ms = now
@@ -96,7 +100,12 @@ func _process(_delta: float) -> bool:
 	elif phase == 2: drive.y = 0.35
 	elif phase == 4: drive.x = 0.35
 	elif phase == 6: drive.x = -0.35
-	game.local_drive._set_value(drive)
+	game.local_drive.reset()
+	for action in DRIVE_ACTIONS: Input.action_release(action)
+	if drive.y < 0.0: Input.action_press("tank_forward", -drive.y)
+	elif drive.y > 0.0: Input.action_press("tank_reverse", drive.y)
+	if drive.x < 0.0: Input.action_press("tank_left", -drive.x)
+	elif drive.x > 0.0: Input.action_press("tank_right", drive.x)
 	var aim := Vector2.RIGHT if phase < 4 else Vector2.UP
 	game.local_aim._set_value(aim)
 	if fraction > 0.8:
@@ -123,6 +132,7 @@ func _process(_delta: float) -> bool:
 	return false
 
 func finish() -> void:
+	for action in DRIVE_ACTIONS: Input.action_release(action)
 	for item in coverage: check(coverage[item], "missing maneuver: " + item)
 	print("SOLO_TEST seconds=%.1f snapshots=%d coverage=%s stale=%s reconnect=%s failures=%s" % [float(Time.get_ticks_msec() - start_ms) / 1000.0, snapshots, coverage, stale_sampled, reconnect_ms > 0, failures])
 	if game.connected: game._reset_connection("test complete")

@@ -1,5 +1,13 @@
 # Changelog
 
+## Android directional steering (2026-10-22)
+
+- Left stick now chooses map movement direction with automatic hull steering and reverse.
+- Preserved keyboard throttle/steering, independent aim and authoritative UDP 2456 RPCs.
+- Added before/after directional movement regression and updated keyboard/network harnesses.
+- Installed APK on Android 14; verified native address editing, local join, rightward drag and neutral server input on release.
+- Added tests/.gdignore to exclude test scripts/screenshots from game export.
+
 ## Android LAN connection (2026-10-22)
 
 - Added a scoped, reversible Windows hotspot firewall helper for Godot UDP 2456.
