@@ -11,7 +11,7 @@ Do not start map import, additional games, matchmaking or broad refactoring unti
 
 | Version | Result | Current status |
 | --- | --- | --- |
-| v0.2.1 | Stable input and local networking | Local movement, synchronization, resume and combat accepted by user; timed/touch edge-case gates pending |
+| v0.2.1 | Stable input and local networking | Android/PC local functional acceptance passed; VPS/internet testing not performed |
 | v0.3 | Verified core combat | Pending |
 | v0.4 | Android controls and UX | Pending |
 | v0.5 | Real Yellow-sector map | Pending original geographic assets |

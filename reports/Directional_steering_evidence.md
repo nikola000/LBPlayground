@@ -101,10 +101,17 @@ three-hit death/respawn, finish a match and test rematch, the user replied
 "all works". These functional checks pass by user report. No new instrumented
 run or code change accompanied this confirmation.
 
-## Remaining gates
+## Final local acceptance - 2026-10-22
 
-Five-minute visible play, 20 simultaneous move/aim/FIRE maneuvers and explicit
-outside-bound drag on Android remain unconfirmed.
+The user was asked for a final five-minute session, at least 20 simultaneous
+move/aim/FIRE maneuvers and a drag outside the left stick followed by release.
+The reply was "its all working fine". Record the requested checks as
+user-reported PASS, completing the current Android/PC local functional checklist.
+Duration and maneuver count were not independently measured. This confirmation
+is manual acceptance, not a new automated run or code change.
+
+## Remaining limitations
+
 Earlier intermittent ENet warnings remain unexplained; local acceptance does
 not establish long-duration or internet reliability.
 No VPS deployment or server protocol change performed.

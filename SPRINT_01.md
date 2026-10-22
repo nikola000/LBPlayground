@@ -71,8 +71,8 @@ PASS: 300-second solo acceptance, 303.8 seconds total with timeout/reconnect,
 PASS: two local clients, both local and remote movement and turret aim, ping 7 ms.
 See [recorded output and exact commands](reports/Sprint01_evidence.md).
 
-The v0.2.1 milestone remains open pending the remaining duration, Android
-edge-case and combat acceptance checks below. No production deployment performed.
+Local functional acceptance is now complete by automated evidence plus the
+user confirmations below. Internet/VPS reliability is not yet verified. No production deployment performed.
 
 ## Folder rename and startup follow-up
 
@@ -106,7 +106,7 @@ edge-case and combat acceptance checks below. No production deployment performed
 - [x] Phone model 2109119DG, Android 14, joined Windows ENet server on UDP 2456.
 - [x] Verified correct server address, received snapshots and input acknowledgements.
 - [x] Resolved hotspot Public-profile inbound blocking with a narrowly scoped rule.
-- [ ] Manual five-minute touch session and 20 simultaneous drive/aim/FIRE maneuvers.
+- [x] Manual five-minute touch session and 20 simultaneous drive/aim/FIRE maneuvers accepted by user report (see final acceptance below).
 - Evidence: [Android LAN connection](reports/Android_LAN_connection_evidence.md).
 
 ## Android directional steering (2026-10-22)
@@ -120,8 +120,8 @@ edge-case and combat acceptance checks below. No production deployment performed
 - Physical Android 14: installed new APK, edited server address using native
   keyboard, joined UDP 2456, dragged right and observed matching server input;
   release returned client/server throttle and steering to zero.
-- Full five-minute touch play, simultaneous drive/aim/FIRE and background/resume
-  remain pending. No VPS deployment.
+- Follow-up user acceptance covers five-minute touch play, simultaneous
+  drive/aim/FIRE, outside-bound release and background/resume. No VPS deployment.
 - See [exact results and limits](reports/Directional_steering_evidence.md).
 
 ## User local acceptance follow-up (2026-10-22)
@@ -129,14 +129,14 @@ edge-case and combat acceptance checks below. No production deployment performed
 - [x] User confirms directional Android movement feels okay.
 - [x] User reports phone/PC movement, stopping and visual synchronization are fine.
 - [x] Basic phone move/aim/FIRE accepted as part of the requested local check.
-- [ ] Explicit five-minute visible session and 20 simultaneous maneuvers.
+- [x] Five-minute visible Android session and 20 simultaneous maneuvers accepted by user report.
 - [x] User reports Android background/resume works without stuck movement.
-- [ ] Explicit physical Android outside-bound drag acceptance.
+- [x] Android outside-bound drag/release accepted by user report.
 - [x] User reports hit/death/respawn, match completion and rematch work.
 
-These are user-reported manual results; no timing or maneuver count was supplied.
-Functional checks requested in chat passed by user report. Remaining formal
-acceptance: timed session, maneuver count and outside-bound touch release.
+These are user-reported manual results. The final confirmation below accepts
+the requested duration, maneuver count and outside-bound touch release; these
+were not independently timed or counted by the automated harness.
 VPS deployment has not been requested or performed.
 
 ## Combat and resume acceptance (2026-10-22)
@@ -145,3 +145,19 @@ After the requested background/reopen, three-hit death/respawn, match completion
 and rematch checks, the user replied "all works". These checks are recorded as
 user-reported PASS, not a new automated test run. No session duration or repeated
 maneuver count was supplied. No deployment authorization was given.
+
+## Final local acceptance (2026-10-22)
+
+The final requested check was a five-minute session with at least 20 simultaneous
+move/aim/FIRE maneuvers and dragging outside the left stick before release.
+The user replied "its all working fine". Record those requested checks as
+user-reported PASS. No fresh instrumented run, independently measured timing
+or new code change accompanied this confirmation.
+
+The current Android/PC local functional acceptance checklist is complete.
+Earlier baseline notes remain historical: a separate keyboard-only five-minute
+session and recovery of the v0.1 archive were not explicitly confirmed.
+Intermittent ENet warnings from earlier failed CLI attempts remain unexplained;
+the final automated network runs and subsequent manual local play passed.
+Next step is preparing matching build artifacts and a controlled VPS test plan.
+Actual VPS deployment still requires explicit authorization.
