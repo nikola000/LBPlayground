@@ -1,5 +1,13 @@
 # Changelog
 
+## Join stutter and server presets (2026-10-22)
+
+- Preserve existing position and held input when a second player starts a match; rematches still reset spawns.
+- Prepare and reuse tank visuals before connecting; initialize new arrivals at their received pose.
+- Default to the VPS, with editable Online and Local/LAN presets.
+- Add frame/FPS and snapshot timing diagnostics; cover joins, pool reuse and round transitions.
+- Verify real Android at 90 FPS during local/VPS join, movement and firing samples; deploy matching builds with rollback.
+
 ## Authorized VPS test deployment (2026-10-22)
 
 - Exported matching Android/Linux v0.2.1 test builds from a frozen source snapshot.

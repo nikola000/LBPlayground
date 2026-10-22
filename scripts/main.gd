@@ -4,7 +4,7 @@ extends Node3D
 
 const PORT: int = 2456
 const MAX_CLIENTS: int = 8
-const DEFAULT_SERVER: String = "127.0.0.1"
+const DEFAULT_SERVER: String = "87.106.165.69"
 const ARENA_HALF: float = 20.0
 const TANK_RADIUS: float = 1.03
 const MOVE_SPEED: float = 7.8
@@ -52,6 +52,7 @@ var snapshot_clock: float = 0.0
 # Client visuals only.
 var is_dedicated: bool = false
 var connected: bool = false
+var tank_pool: Array[Dictionary] = []
 var visual_tanks: Dictionary = {}   # peer -> {root,turret,health,tag}
 var visual_shells: Dictionary = {}  # shell_id -> MeshInstance3D
 var targets: Dictionary = {}       # peer -> [Vector2,hull_angle,turret_angle,hp,...]
@@ -69,6 +70,8 @@ var fire_held: bool = false
 var fire_touch: int = -1
 var menu_panel: PanelContainer
 var server_field: LineEdit
+var server_online_btn: Button
+var server_local_btn: Button
 var connect_btn: Button
 var menu_status: Label
 var hud: Control
@@ -89,6 +92,11 @@ var ping_ms: int = -1
 var ping_clock: float = 0.0
 var input_focused: bool = true
 var camera_follow_target: Vector3 = Vector3.ZERO
+var snapshot_count: int = 0
+var peak_snapshot_gap_ms: int = 0
+var frame_ms: float = 0.0
+var peak_frame_ms: float = 0.0
+var peak_snapshot_work_us: int = 0
 
 func _ready() -> void:
 	multiplayer.peer_connected.connect(_peer_connected)
@@ -102,7 +110,9 @@ func _ready() -> void:
 		return
 	_configure_input()
 	_build_world()
+	_prepare_tank_pool()
 	_build_ui()
+	_warm_tank_pool()
 	for key in ["shoot", "impact", "boom"]:
 		sound_cache[key] = load("res://assets/audio/%s.wav" % key)
 
@@ -128,8 +138,9 @@ func _peer_connected(id: int) -> void:
 	rematch_votes.clear()
 	print("JOIN peer=%d slot=%d clients=%d" % [id, slot, players.size()])
 	if players.size() >= 2 and not active_match and not finished_match:
-		_start_round()
-	_send_snapshot()
+		_start_round(true)
+	else:
+		_send_snapshot()
 
 func _peer_disconnected(id: int) -> void:
 	if not is_dedicated:
@@ -171,7 +182,7 @@ func _initial_player(slot: int) -> Dictionary:
 		"cd": 0.0, "throttle": 0.0, "steer": 0.0, "aim": Vector2.ZERO, "fire": false, "seq": -1, "input_ms": 0
 	}
 
-func _start_round() -> void:
+func _start_round(keep_positions: bool = false) -> void:
 	shells.clear()
 	rematch_votes.clear()
 	active_match = true
@@ -182,6 +193,11 @@ func _start_round() -> void:
 		var slot: int = int(players[id]["slot"])
 		var fresh: Dictionary = _initial_player(slot)
 		fresh["seq"] = players[id]["seq"]
+		# Joining starts the timer without teleporting or interrupting held input.
+		# An explicit rematch still resets tanks to their spawns.
+		if keep_positions:
+			for field in ["p", "yaw", "turret", "throttle", "steer", "aim", "fire", "input_ms"]:
+				fresh[field] = players[id][field]
 		players[id] = fresh
 	print("ROUND_START clients=%d" % players.size())
 	_send_snapshot()
@@ -416,6 +432,9 @@ func _send_snapshot() -> void:
 
 func _connected_to_server() -> void:
 	connected = true
+	peak_frame_ms = 0.0
+	peak_snapshot_gap_ms = 0
+	peak_snapshot_work_us = 0
 	get_viewport().gui_release_focus()
 	menu_panel.visible = false
 	hud.visible = true
@@ -428,13 +447,17 @@ func _connection_failed() -> void:
 func _server_disconnected() -> void:
 	_reset_connection("Server disconnected. Reconnect to play.")
 
+func _select_server(address: String) -> void:
+	server_field.text = address
+	get_viewport().gui_release_focus()
+
 func _connect_or_disconnect() -> void:
 	if connected:
 		_reset_connection("Disconnected")
 		return
 	var address: String = server_field.text.strip_edges()
 	if address.is_empty():
-		menu_status.text = "Enter the VPS IP"
+		menu_status.text = "Enter a server IP or hostname"
 		return
 	var enet := ENetMultiplayerPeer.new()
 	var err: Error = enet.create_client(address, PORT)
@@ -449,12 +472,11 @@ func _reset_connection(message: String) -> void:
 	input_sequence = 0
 	ping_ms = -1
 	last_snapshot_ms = 0
+	snapshot_count = 0
 	_clear_controls()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
-	for visual in visual_tanks.values():
-		if is_instance_valid(visual["root"]):
-			visual["root"].queue_free()
-	visual_tanks.clear()
+	for id in visual_tanks.keys():
+		_release_tank(int(id))
 	for shot in visual_shells.values():
 		if is_instance_valid(shot):
 			shot.queue_free()
@@ -473,7 +495,12 @@ func _reset_connection(message: String) -> void:
 func receive_snapshot(snapshot: Dictionary) -> void:
 	if is_dedicated:
 		return
-	last_snapshot_ms = Time.get_ticks_msec()
+	var work_started: int = Time.get_ticks_usec()
+	var received_ms: int = Time.get_ticks_msec()
+	if last_snapshot_ms > 0:
+		peak_snapshot_gap_ms = maxi(peak_snapshot_gap_ms, received_ms - last_snapshot_ms)
+	last_snapshot_ms = received_ms
+	snapshot_count += 1
 	current_result = snapshot
 	var raw_players: Dictionary = snapshot.get("p", {})
 	var visible_now: Dictionary = {}
@@ -486,11 +513,11 @@ func receive_snapshot(snapshot: Dictionary) -> void:
 		targets[id] = data
 		if not visual_tanks.has(id):
 			_create_tank(id, int(data[6]), data[0])
+			visual_tanks[id]["root"].rotation.y = float(data[1])
+			visual_tanks[id]["turret"].rotation.y = wrapf(float(data[2]) - float(data[1]), -PI, PI)
 	for id in visual_tanks.keys():
 		if not visible_now.has(id):
-			visual_tanks[id]["root"].queue_free()
-			visual_tanks.erase(id)
-			targets.erase(id)
+			_release_tank(int(id))
 	var seen_shells: Dictionary = {}
 	var incoming_shells: Array = snapshot.get("s", [])
 	for entry in incoming_shells:
@@ -506,6 +533,7 @@ func receive_snapshot(snapshot: Dictionary) -> void:
 			visual_shells.erase(shell_id)
 			shell_targets.erase(shell_id)
 	_update_hud()
+	peak_snapshot_work_us = maxi(peak_snapshot_work_us, Time.get_ticks_usec() - work_started)
 
 @rpc("authority", "call_remote", "reliable")
 func combat_event(kind: int, pos: Vector2) -> void:
@@ -598,6 +626,9 @@ func _mouse_aim() -> Vector2:
 func _process(delta: float) -> void:
 	if is_dedicated:
 		return
+	frame_ms = delta * 1000.0
+	if connected:
+		peak_frame_ms = maxf(peak_frame_ms, frame_ms)
 	_update_debug()
 	for id in visual_tanks.keys():
 		if not targets.has(id):
@@ -686,9 +717,42 @@ func _make_cube(parent: Node3D, cube_size: Vector3, at: Vector3, mat: Material) 
 	parent.add_child(part)
 	return part
 
+func _prepare_tank_pool() -> void:
+	for slot in range(MAX_CLIENTS):
+		tank_pool.append(_build_tank_view(slot))
+
+func _warm_tank_pool() -> void:
+	connect_btn.disabled = true
+	menu_status.text = "Preparing tank visuals..."
+	# Draw all slot colors and label glyphs behind the menu before joining.
+	for _frame in range(3):
+		await get_tree().process_frame
+	for view in tank_pool:
+		view["root"].visible = int(view["peer"]) != 0
+	connect_btn.disabled = false
+	if menu_status.text == "Preparing tank visuals...":
+		menu_status.text = "Solo practice is available; two players start a match."
+
 func _create_tank(id: int, slot: int, initial: Vector2) -> void:
+	var view: Dictionary = tank_pool[slot]
+	view["peer"] = id
+	view["root"].position = Vector3(initial.x, 0.38, initial.y)
+	view["root"].visible = true
+	view["tag"].text = "YOU" if id == multiplayer.get_unique_id() else "P%d" % (slot + 1)
+	view["health"].text = "100 HP"
+	visual_tanks[id] = view
+
+func _release_tank(id: int) -> void:
+	var view: Dictionary = visual_tanks[id]
+	view["root"].visible = false
+	view["peer"] = 0
+	visual_tanks.erase(id)
+	targets.erase(id)
+
+func _build_tank_view(slot: int) -> Dictionary:
 	var root := Node3D.new()
-	root.name = "Tank_%d" % id
+	root.name = "TankSlot_%d" % slot
+	var initial := Vector2(-6.0 + float(slot) * 1.7, 0.0)
 	root.position = Vector3(initial.x, 0.38, initial.y)
 	world_root.add_child(root)
 	var c: Color = COLORS[slot % COLORS.size()]
@@ -713,20 +777,20 @@ func _create_tank(id: int, slot: int, initial: Vector2) -> void:
 	_make_cube(turret, Vector3(0.25, 0.25, 1.65), Vector3(0, 0.0, -0.94), metal_mat)
 	_make_cube(turret, Vector3(0.32, 0.32, 0.38), Vector3(0, 0.0, -1.74), track_mat)
 	var nametag := Label3D.new()
-	nametag.text = "YOU" if id == multiplayer.get_unique_id() else "P%d" % (slot + 1)
+	nametag.text = "YOU P1 P2 P3 P4 P5 P6 P7 P8"
 	nametag.font_size = 42
 	nametag.pixel_size = 0.011
 	nametag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	nametag.position.y = 1.75
 	root.add_child(nametag)
 	var health := Label3D.new()
-	health.text = "100 HP"
+	health.text = "0123456789 HP SHIELD RESPAWNING"
 	health.font_size = 32
 	health.pixel_size = 0.011
 	health.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	health.position.y = 1.29
 	root.add_child(health)
-	visual_tanks[id] = {"root": root, "turret": turret, "health": health, "tag": nametag}
+	return {"root": root, "turret": turret, "health": health, "tag": nametag, "peer": 0}
 
 func _create_shell(id: int, p: Vector2) -> void:
 	var mesh := SphereMesh.new()
@@ -792,7 +856,21 @@ func _build_ui() -> void:
 	menu_panel.add_child(menu)
 	menu.add_child(_make_label("LBPLAYGROUND / LBTANKS", 30, Color("ffcf70")))
 	menu.add_child(_make_label("LABUDOVO BRDO · ONLINE BATTLE v0.2", 16, Color("b1c6d5")))
-	menu.add_child(_make_label("Server IP", 16, Color.WHITE))
+	var server_choices := HBoxContainer.new()
+	server_choices.add_theme_constant_override("separation", 10)
+	menu.add_child(server_choices)
+	server_online_btn = Button.new()
+	server_online_btn.text = "ONLINE (VPS)"
+	server_online_btn.custom_minimum_size = Vector2(185, 42)
+	server_online_btn.pressed.connect(_select_server.bind(DEFAULT_SERVER))
+	server_choices.add_child(server_online_btn)
+	server_local_btn = Button.new()
+	server_local_btn.text = "LOCAL / LAN"
+	server_local_btn.custom_minimum_size = Vector2(185, 42)
+	var local_address: String = "192.168.137.1" if OS.has_feature("android") else "127.0.0.1"
+	server_local_btn.pressed.connect(_select_server.bind(local_address))
+	server_choices.add_child(server_local_btn)
+	menu.add_child(_make_label("Server IP (editable)", 16, Color.WHITE))
 	server_field = LineEdit.new()
 	server_field.text = DEFAULT_SERVER
 	server_field.placeholder_text = "Server IP or hostname"
@@ -1030,6 +1108,8 @@ func _update_debug() -> void:
 	var ack: int = int(mine[9]) if mine.size() > 9 else -1
 	var accepted := Vector2(float(mine[10]), float(mine[11])) if mine.size() > 11 else Vector2.ZERO
 	debug_label.text = "CONNECTED peer=%d UDP %d | ping %d ms | players %d\nInput T/S %.2f / %.2f | sent %d ack %d\nServer T/S %.2f / %.2f | snapshot age %d ms" % [multiplayer.get_unique_id(), PORT, ping_ms, targets.size(), last_input.x, last_input.y, input_sequence, ack, accepted.x, accepted.y, Time.get_ticks_msec() - last_snapshot_ms]
+
+	debug_label.text += "\nFPS %d | frame %.1f ms max %.1f\nSnapshots %d | gap max %d ms | update max %.2f ms" % [Engine.get_frames_per_second(), frame_ms, peak_frame_ms, snapshot_count, peak_snapshot_gap_ms, float(peak_snapshot_work_us) / 1000.0]
 
 func _input(event: InputEvent) -> void:
 	if not connected or not is_instance_valid(local_fire):

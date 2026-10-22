@@ -2,7 +2,7 @@
 
 This release extends the *working v0.1 ENet connection test* into an arcade tank battle. It retains the same Godot project style, UDP port **2456**, Linux dedicated-server flow, and Android export method, but **changes the RPC/network protocol**. **Update the VPS binary and every Android APK together.**
 
-**Stabilization status (2026-10-21):** Godot 4.7.2 parser and automated loopback server/two-client movement tests have been run. See [STABILIZATION.md](STABILIZATION.md) for exact results and remaining manual tests. Default connection is now `127.0.0.1`. **Do not deploy until manual local movement and synchronization checks also pass.**
+**Stabilization status (2026-10-22):** Local acceptance and VPS movement/synchronization smoke tests passed. The join-reset fix and VPS/local presets are installed on Android and deployed to the VPS. See [join/performance evidence](reports/Join_stutter_evidence.md) for tests, builds and remaining network jitter limitations; this is still a test release.
 
 ## What's new in v0.2
 
@@ -19,6 +19,14 @@ This release extends the *working v0.1 ENet connection test* into an arcade tank
 - Single test arena with six fixed cover obstacles. **Real Labudovo Brdo Yellow-sector map is not imported yet.**
 
 The project/platform is **LBPlayground**; the first game is **LBTanks**. See [ROADMAP.md](ROADMAP.md) and [SPRINT_01.md](SPRINT_01.md) for current work and reproducible tests. The workspace is now `D:\LB\LBPlayground`. Server service paths retain their historical names.
+
+## Connection choice
+
+The default server is `87.106.165.69` on UDP **2456**. Press **CONNECT TO SERVER**.
+**ONLINE (VPS)** restores that address. **LOCAL / LAN** selects `127.0.0.1` on
+Windows or the tested PC hotspot `192.168.137.1` on Android. A local server must
+be running; edit the IP for other LAN setups. The game does not silently switch
+between different servers. Updated PC executable/ZIP are in `build/PC/`.
 
 ## Controls
 

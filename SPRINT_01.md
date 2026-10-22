@@ -173,3 +173,17 @@ revoked and deleted afterward. Earlier no-deployment notes above are historical.
 Full results, first-attempt automatic rollback, logging limitation, artifact
 hashes and rollback commands: [VPS evidence](reports/VPS_deployment_evidence.md).
 Full manual internet combat/endurance and capacity testing remain open.
+
+## Join-stutter follow-up (2026-10-22)
+
+- Reproduced a 9.555-unit existing-player teleport when the second peer started
+  a match; retained current movement/position during that transition.
+- Prepared and reused all eight client tank visuals before connecting.
+- Added default VPS and explicit Local/LAN presets, plus FPS/snapshot timing.
+- Local and VPS two-cycle join regression now pass with a 0.182-unit max step.
+- Physical Android stayed at 90 FPS through local/VPS joins, movement and firing.
+- Matching Android/Windows/Linux builds made; phone/PC updated and VPS deployed
+  with backup. Temporary SSH access revoked after verification.
+- Phone still observed network snapshot jitter (lifetime max 312 ms); longer
+  manual Internet play remains required before declaring all lag resolved.
+- [Exact changes, evidence and rollback](reports/Join_stutter_evidence.md).
