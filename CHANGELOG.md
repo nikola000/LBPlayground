@@ -1,5 +1,13 @@
 # Changelog
 
+## Android address-field fix (2026-10-22)
+
+- Restored tapping/editing native menu fields with touch-to-mouse emulation.
+- Filtered duplicate emulated mouse input inside finger-owned virtual sticks.
+- Added select-all, clear button and explicit virtual keyboard support for Server IP.
+- Added GUI regression and retained passing joystick/local multiplayer checks.
+
+
 ## Startup cache recovery
 
 - Updated active paths to D:/LB/LBPlayground after folder rename.

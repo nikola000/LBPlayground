@@ -28,6 +28,17 @@ func run_checks() -> void:
 	drive._input(touch(0, drive_point, true))
 	aim._input(touch(1, aim_point, true))
 	check(drive.value.y < -0.9 and aim.value.x > 0.9, "two-thumb input")
+	var emulated := InputEventMouseButton.new()
+	emulated.device = InputEvent.DEVICE_ID_EMULATION
+	emulated.button_index = MOUSE_BUTTON_LEFT
+	emulated.position = drive.get_global_rect().get_center()
+	emulated.pressed = true
+	drive._input(emulated)
+	emulated = emulated.duplicate()
+	emulated.pressed = false
+	drive._input(emulated)
+	check(drive.value.y < -0.9 and drive.touch_index == 0 and not drive.mouse_active, "emulated mouse changed touch-owned stick")
+
 	drive._input(touch(1, drive_point, false))
 	check(drive.value.y < -0.9, "foreign finger released drive")
 	var drag := InputEventScreenDrag.new()

@@ -26,6 +26,9 @@ func reset() -> void:
 	_set_value(Vector2.ZERO)
 
 func _input(event: InputEvent) -> void:
+	# Native GUI controls need mouse emulation; sticks already own raw touch IDs.
+	if event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION:
+		return
 	if not is_visible_in_tree():
 		return
 	if event is InputEventScreenTouch:

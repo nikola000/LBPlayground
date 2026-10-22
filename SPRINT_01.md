@@ -90,3 +90,13 @@ physical Android verification. No production deployment performed.
 - Renamed-folder regression passed: parser, synthetic input, 17 structural checks,
   short solo timeout/reconnect and two-client remote movement/aim.
 - Current follow-up branch: `sprint01/cache-recovery`.
+
+## Android address-field regression (2026-10-22)
+
+- Re-enabled touch-to-mouse emulation for native GUI fields; virtual sticks now
+  ignore only emulated mouse events while retaining raw finger ownership.
+- Real Windows GUI test reproduces failed editing with emulation off and passes
+  tap/edit/CONNECT with emulation on. Headless-only GUI results were not accepted.
+- Updated APK installed on model 2109119DG, Android 14; physical keyboard and
+  multitouch confirmation remains pending.
+- See [mobile address input evidence](reports/Mobile_address_input_evidence.md).

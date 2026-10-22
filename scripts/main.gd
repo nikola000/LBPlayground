@@ -774,6 +774,10 @@ func _build_ui() -> void:
 	menu.add_child(_make_label("Server IP", 16, Color.WHITE))
 	server_field = LineEdit.new()
 	server_field.text = DEFAULT_SERVER
+	server_field.placeholder_text = "Server IP or hostname"
+	server_field.virtual_keyboard_enabled = true
+	server_field.select_all_on_focus = true
+	server_field.clear_button_enabled = true
 	server_field.custom_minimum_size = Vector2(380, 48)
 	menu.add_child(server_field)
 	connect_btn = Button.new()
@@ -880,7 +884,7 @@ func _build_ui() -> void:
 	local_fire.add_theme_color_override("font_color", Color("ffca83"))
 	local_fire.add_theme_font_size_override("font_size", 22)
 	local_fire.button_down.connect(func() -> void: fire_held = true)
-	local_fire.button_up.connect(func() -> void: fire_held = false)
+	local_fire.button_up.connect(func() -> void: fire_held = fire_touch != -1)
 	hud.add_child(local_fire)
 
 	end_panel = PanelContainer.new()
