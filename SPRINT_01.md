@@ -130,9 +130,18 @@ edge-case and combat acceptance checks below. No production deployment performed
 - [x] User reports phone/PC movement, stopping and visual synchronization are fine.
 - [x] Basic phone move/aim/FIRE accepted as part of the requested local check.
 - [ ] Explicit five-minute visible session and 20 simultaneous maneuvers.
-- [ ] Physical Android outside-bound drag and background/resume acceptance.
-- [ ] Explicit damage/respawn, match-end and rematch acceptance.
+- [x] User reports Android background/resume works without stuck movement.
+- [ ] Explicit physical Android outside-bound drag acceptance.
+- [x] User reports hit/death/respawn, match completion and rematch work.
 
 These are user-reported manual results; no timing or maneuver count was supplied.
-Next stabilization check: Android interruption/release and combat lifecycle.
+Functional checks requested in chat passed by user report. Remaining formal
+acceptance: timed session, maneuver count and outside-bound touch release.
 VPS deployment has not been requested or performed.
+
+## Combat and resume acceptance (2026-10-22)
+
+After the requested background/reopen, three-hit death/respawn, match completion
+and rematch checks, the user replied "all works". These checks are recorded as
+user-reported PASS, not a new automated test run. No session duration or repeated
+maneuver count was supplied. No deployment authorization was given.

@@ -94,11 +94,17 @@ PASS for steering feel, phone/PC visual movement synchronization, release and
 basic simultaneous move/aim/FIRE. No new instrumented run was performed for
 this confirmation; duration, maneuver count and combat outcomes were not specified.
 
+## Combat and resume follow-up - 2026-10-22
+
+After being asked to background/reopen Android without stuck movement, check
+three-hit death/respawn, finish a match and test rematch, the user replied
+"all works". These functional checks pass by user report. No new instrumented
+run or code change accompanied this confirmation.
+
 ## Remaining gates
 
-Five-minute visible play, 20 simultaneous move/aim/FIRE maneuvers,
-outside-bound drag and background/resume on Android remain unconfirmed.
-Damage, respawn, match end and rematch still need explicit combat acceptance.
+Five-minute visible play, 20 simultaneous move/aim/FIRE maneuvers and explicit
+outside-bound drag on Android remain unconfirmed.
 Earlier intermittent ENet warnings remain unexplained; local acceptance does
 not establish long-duration or internet reliability.
 No VPS deployment or server protocol change performed.
