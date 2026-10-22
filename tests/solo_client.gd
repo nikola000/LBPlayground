@@ -55,10 +55,14 @@ func _process(_delta: float) -> bool:
 	check(is_equal_approx(float(game.current_result.get("time", 0)), game.ROUND_LENGTH), "solo timer advanced")
 	check(int(mine[4]) == 0 and int(mine[5]) == 0, "solo score/death changed")
 	check(game.visual_tanks[game.multiplayer.get_unique_id()]["root"].visible, "live tank hidden")
-	check(now - game.last_snapshot_ms < 1000, "snapshots stalled")
+	# A reliable roster can arrive before the first periodic snapshot.
+	var snapshot_since: int = game.last_snapshot_ms
+	if snapshot_since == 0:
+		snapshot_since = reconnect_ms if reconnect_ms > 0 else start_ms
+	check(now - snapshot_since < 1000, "snapshots stalled")
 	if elapsed > 2.0 and reconnect_ms == 0:
 		check(float(mine[8]) <= 0.0, "shield never expired")
-	if game.last_snapshot_ms != last_snapshot:
+	if game.last_snapshot_ms > 0 and game.last_snapshot_ms != last_snapshot:
 		snapshots += 1
 		last_snapshot = game.last_snapshot_ms
 	if reconnect_ms > 0:

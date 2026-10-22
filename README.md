@@ -203,3 +203,27 @@ Each network run writes isolated logs and a result.json under build/combat-tests
 The latest summary is also copied to tests/combat-network-result.json.
 Use --matches=1 --impaired-all for a short diagnostic. These scripts never
 connect to the VPS, and test files are excluded from game exports.
+
+## Reliable match-state verification (TANK-006)
+
+Health, score/death, respawn, roster, match start/result and vote changes now send
+full authoritative baselines through reliable channel 4. Frequent movement/timer
+snapshots remain ordered unreliable on channel 2. Both carry one server serial;
+clients reject older state and duplicate baselines. Rematch votes carry a round ID.
+The debug HUD shows the round, accepted state serial and reliable update count.
+
+This changes the RPC contract. Use matching client/server source builds; the
+previous VPS/APK/PC exports do not contain this change. Do not connect this source
+client to the previous deployed server for acceptance. A version handshake remains
+future work; this issue does not add one.
+
+```powershell
+& $godotExe --headless --path . --script res://tests/lifecycle_ordering.gd --log-file D:/LB/LBPlayground/tests/lifecycle-ordering.log
+python tools/test_combat.py --snapshot-loss
+```
+
+The loss fixture discards every ordinary snapshot after ENet delivery, audits
+real reliable results on both clients, replays duplicate/older baselines and
+checks rematch/rejoin. Last five duels also impair outgoing input intents.
+This is application-level impairment, not a UDP shaper or proof of transport
+retransmission under internet loss. See reports/TANK006_reliable_state_evidence.md.

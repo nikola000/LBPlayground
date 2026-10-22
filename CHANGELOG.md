@@ -1,5 +1,16 @@
 # Changelog
 
+## Reliable match state / TANK-006 (2026-10-22)
+
+- Send authoritative health, death/score, respawn, roster, round/result and vote baselines reliably on channel 4.
+- Sequence reliable baselines and ordinary snapshots together; reject duplicate/older state without accumulating local score.
+- Bind rematch requests to their round and ignore duplicate votes.
+- Add round/state/reliable-update diagnostics and snapshot-loss/ordering regression tests.
+- Preserve authoritative ENet UDP 2456 and the 30/20/15 Hz physics/input/snapshot rates.
+- Passed ten snapshot-loss duels plus two normal duels, ordering, rematch/rejoin and movement regressions.
+- Skip closing transports during reliable roster updates; drain test shutdown acknowledgements.
+- Matching new client/server builds are required; production deployment and physical acceptance remain pending.
+
 ## Core combat verification (2026-10-22)
 
 - Added controlled server-rule checks and real local ENet combat acceptance.

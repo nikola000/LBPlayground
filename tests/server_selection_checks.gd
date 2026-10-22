@@ -21,11 +21,11 @@ func run_checks() -> void:
         check(not view["root"].visible, "unassigned warmup tank visible")
     var sample: Array = [Vector2(3, 4), 1.0, 1.5, 100, 0, 0, 2, 0.0, 0.0, 1, 0.0, 0.0]
     for peer in [11, 22, 33]:
-        game.receive_snapshot({"p": {peer: sample}, "s": []})
+        game.receive_snapshot({"serial": game.last_state_serial + 1, "p": {peer: sample}, "s": []})
         check(game.visual_tanks.size() == 1, "old peer not released")
         check(game.visual_tanks[peer]["root"].get_instance_id() == pool_ids[2], "join allocated a new tank")
         check(game.visual_tanks[peer]["root"].position == Vector3(3, 0.38, 4), "new peer interpolates from stale position")
-        game.receive_snapshot({"p": {}, "s": []})
+        game.receive_snapshot({"serial": game.last_state_serial + 1, "p": {}, "s": []})
     game._reset_connection("selection test complete")
     for view in game.tank_pool:
         check(is_instance_valid(view["root"]) and not view["root"].is_queued_for_deletion(), "disconnect freed tank pool")

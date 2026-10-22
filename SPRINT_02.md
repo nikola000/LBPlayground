@@ -46,7 +46,7 @@ and are excluded from exported games by tests/.gdignore. Five matches use
 normal intent timing, five use 10% application-level intent drops and 40-120ms
 queued delay. These are not ten free-play matches on physical Android devices.
 
-## Critical-event audit
+## Critical-event audit at baseline c1b8267
 
 Existing shoot/impact/death-position combat_event RPCs are reliable. Health,
 score, round start/end, timer and vote state are currently in ordered unreliable
@@ -55,14 +55,32 @@ audit convergence, but this does not prove every short-lived event survives
 snapshot loss. Rich reliable lifecycle/score events remain a follow-up issue.
 No physics/input/RPC rate changes or prediction were introduced.
 
-## Completed automated pass
+## Original automated pass (fc7c4f0)
 
 Ten controlled loopback duels passed in 256.372 seconds: 150 hits, 40 respawns,
 all client/server HP and score views agree, nine unanimous rematches and final
 rejoin pass. Last five matches include delayed/dropped intents. No unexpected
 runtime errors/warnings; all processes exit 0. Existing solo/movement checks pass.
 
-No production game code was changed and no build/deployment was needed.
-Next issue: TANK-006, reliable match/score lifecycle events. v0.3 signoff stays
-open for that delivery coverage and physical/manual combat acceptance.
+That verification commit changed no production game code and needed no deployment.
+The following TANK-006 issue changes network-state delivery. v0.3 signoff stays
+open for physical/manual combat acceptance.
 See [full evidence and failed-diagnostic accounting](reports/Sprint02_combat_evidence.md).
+
+## TANK-006 implementation (local delivery pass)
+
+Issue branch: sprint02/reliable-match-state, based on fc7c4f0.
+Reliable authoritative baselines cover health/death/score, respawn, roster,
+round start/result and rematch votes. Shared state serials reject older snapshots
+and duplicate baselines. Round-tagged votes cannot leak into a later result.
+Normal movement snapshots remain unreliable and the network rates are unchanged.
+
+Ten loopback duels with every ordinary snapshot discarded passed: 150 hits,
+40 respawns, agreeing scores/results, nine unanimous rematches and rejoin.
+Duplicate/older state and stale-round votes are covered.
+Two normal duels with simultaneous client closure, result-HUD checks and the
+final solo/two-client movement regressions also passed without runtime warnings.
+Validation and limitations are recorded in
+[the TANK-006 evidence](reports/TANK006_reliable_state_evidence.md).
+Matching new Android/PC/server exports and physical/manual combat acceptance
+remain pending. The deployed join-fix release is unchanged.

@@ -14,7 +14,7 @@ Do not start map import, additional games, matchmaking or broad refactoring unti
 | Version | Result | Current status |
 | --- | --- | --- |
 | v0.2.1 | Stable input and local networking | Local acceptance passed; deployed VPS and Android/PC internet movement smoke tests passed |
-| v0.3 | Verified core combat | 38 rule checks and ten controlled ENet duels passed; reliable lifecycle/physical acceptance pending |
+| v0.3 | Verified core combat | 38 rule checks and reliable-state snapshot-loss duels passed locally; physical acceptance pending |
 | v0.4 | Android controls and UX | Pending |
 | v0.5 | Real Yellow-sector map | Pending original geographic assets |
 | v0.6 | Lobby, compatibility and online flow | Pending |
@@ -25,4 +25,5 @@ Deployment evidence: [VPS deployment and rollback](reports/VPS_deployment_eviden
 Full internet combat/endurance acceptance remains open.
 
 Core combat evidence: [Sprint 02](reports/Sprint02_combat_evidence.md).
-Next issue: TANK-006, reliable match/score lifecycle delivery.
+TANK-006 local delivery evidence: [reliable match state](reports/TANK006_reliable_state_evidence.md).
+Next gate: matching new client/server builds and physical Android-versus-PC combat acceptance before rollout.

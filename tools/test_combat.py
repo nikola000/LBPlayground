@@ -9,6 +9,8 @@ ROOT=Path(__file__).resolve().parents[1]
 parser=argparse.ArgumentParser()
 parser.add_argument('--matches',type=int,default=10)
 parser.add_argument('--impaired-all',action='store_true')
+parser.add_argument('--simultaneous-leave',action='store_true',help='Close both client sessions together after final reliable acknowledgements')
+parser.add_argument('--snapshot-loss',action='store_true',help='Discard every ordinary snapshot in test clients; duplicate/replay reliable states')
 parser.add_argument('--godot',default=r'C:\Program Files\Godot\Godot_v4.7.2-stable_win64.exe')
 args=parser.parse_args()
 if not 1<=args.matches<=10: parser.error('--matches must be 1..10')
@@ -36,7 +38,8 @@ try:
     while 'TERRACE_V02_READY' not in read(server_log):
         if server.poll() is not None or time.monotonic()>deadline: raise RuntimeError('server startup failed: '+read(server_log))
         time.sleep(.1)
-    clients=[launch(f'client{i}',['--script','res://tests/combat_client.gd'])[0] for i in (1,2)]
+    client_flags=(['--snapshot-loss'] if args.snapshot_loss else [])+(['--simultaneous-leave'] if args.simultaneous_leave else [])
+    clients=[launch(f'client{i}',['--script','res://tests/combat_client.gd']+(['--']+client_flags if client_flags else []))[0] for i in (1,2)]
     start=time.monotonic(); deadline=start+620; next_sample=0; shown=set()
     while any(p.poll() is None for p in [server]+clients):
         for line in read(server_log).splitlines():
@@ -61,10 +64,10 @@ errors=[line for output in outputs for line in output.splitlines() if ('SCRIPT E
 codes=[p.returncode for p,_,_ in children]
 server_result=json.loads(result_path.read_text()) if result_path.exists() else {}
 passed=not error and len(codes)==3 and all(code==0 for code in codes) and not errors and server_result.get('matches')==args.matches and not server_result.get('failures')
-report={'passed':passed,'output_directory':str(run_dir),'requested_matches':args.matches,'impaired_all':args.impaired_all,'harness_error':error,'source_commit':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),'main_sha256':hashlib.sha256((ROOT/'scripts/main.gd').read_bytes()).hexdigest(),'exit_codes':codes,'unexpected_errors':errors,'server':server_result,'resource_samples':samples}
+report={'passed':passed,'output_directory':str(run_dir),'requested_matches':args.matches,'impaired_all':args.impaired_all,'snapshot_loss':args.snapshot_loss,'simultaneous_leave':args.simultaneous_leave,'harness_error':error,'source_commit':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),'main_sha256':hashlib.sha256((ROOT/'scripts/main.gd').read_bytes()).hexdigest(),'exit_codes':codes,'unexpected_errors':errors,'server':server_result,'resource_samples':samples}
 (run_dir/'result.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
 (ROOT/'tests/combat-network-result.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
 for output in outputs[1:]:
-    print('\n'.join(line for line in output.splitlines() if line.startswith(('COMBAT_CLIENT matches=','SCRIPT ERROR','ERROR:'))))
+    print('\n'.join(line for line in output.splitlines() if line.startswith(('COMBAT_CLIENT matches=','LIFECYCLE_DELIVERY','SCRIPT ERROR','ERROR:'))))
 print('COMBAT_ACCEPTANCE passed=',passed,'harness_error=',error,'errors=',errors,flush=True)
 raise SystemExit(0 if passed else 1)

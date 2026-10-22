@@ -23,9 +23,12 @@ var phase_serial: int = 0
 var test_started: int = 0
 var death_clock: Dictionary = {}
 var shot_clock: Dictionary = {}
+var shot_sim: Dictionary = {}
+var shot_sim_intervals_ms: Array[float] = []
 var shot_intervals: Array[int] = []
 var respawn_intervals: Array[int] = []
 var hit_count: int = 0
+var result_finished_at: int = 0
 
 func _ready() -> void:
     for argument in OS.get_cmdline_user_args():
@@ -63,6 +66,7 @@ func _start_round(keep_positions: bool = false) -> void:
     client_reports.clear()
     first_vote_seen = false
     shot_clock.clear()
+    shot_sim.clear()
     death_clock.clear()
     death_sim.clear()
     round_started = Time.get_ticks_msec()
@@ -92,8 +96,11 @@ func _fire_shell(peer: int) -> void:
     if shot_clock.has(peer):
         var interval: int = now - int(shot_clock[peer])
         shot_intervals.append(interval)
-        check(interval >= 600, "fire cooldown below tick/scheduling tolerance")
+        var simulation_ms: float = (simulation_seconds - float(shot_sim[peer])) * 1000.0
+        shot_sim_intervals_ms.append(simulation_ms)
+        check(simulation_ms >= 650.0, "fire cooldown below simulation limit")
     shot_clock[peer] = now
+    shot_sim[peer] = simulation_seconds
     super._fire_shell(peer)
 
 func _damage_tank(target: int, shooter: int, point: Vector2) -> void:
@@ -121,6 +128,7 @@ func _respawn(peer: int) -> void:
 
 func _finish_match(peer: int) -> void:
     super._finish_match(peer)
+    result_finished_at = Time.get_ticks_msec()
     var expected_slot: int = (round_index - 1) % 2
     check(peer == peer_for_slot(expected_slot), "wrong network match winner")
     check(players[peer]["kills"] == 5, "network match did not end at five kills")
@@ -154,6 +162,8 @@ func _physics_process(delta: float) -> void:
     simulation_seconds += delta
     super._physics_process(delta)
     if ending: return
+    if finished_match and Time.get_ticks_msec() - result_finished_at < 350:
+        check(rematch_votes.is_empty(), "stale-round vote was accepted")
     if finished_match and rematch_votes.size() == 1: first_vote_seen = true
     if rejoin_requested and left_seen and client_reports.size() == 2 and active_match:
         var acknowledged: bool = true
@@ -180,7 +190,7 @@ func finish_test() -> void:
         check(hit_count == match_target * 15, "expected exactly fifteen damaging hits per match")
         check(respawn_intervals.size() == match_target * 4, "expected four mid-match respawns per match")
     var summary: Dictionary = {"matches": completed, "results": results, "hits": hit_count,
-        "shot_intervals_ms": shot_intervals, "timing_samples": timing_samples, "respawn_intervals_ms": respawn_intervals,
+        "shot_intervals_ms": shot_intervals, "shot_sim_intervals_ms": shot_sim_intervals_ms, "timing_samples": timing_samples, "respawn_intervals_ms": respawn_intervals,
         "rejoined": left_seen and client_reports.size() == 2, "failures": failures,
         "elapsed_seconds": float(Time.get_ticks_msec() - test_started) / 1000.0}
     var file := FileAccess.open(result_file, FileAccess.WRITE)
@@ -188,5 +198,5 @@ func finish_test() -> void:
     file.close()
     print("COMBAT_NETWORK matches=%d hits=%d respawns=%d rejoined=%s seconds=%.1f failures=%s" % [completed, hit_count, respawn_intervals.size(), summary["rejoined"], summary["elapsed_seconds"], failures])
     announce("done")
-    await get_tree().create_timer(0.3).timeout
+    await get_tree().create_timer(1.2).timeout
     get_tree().quit(0 if failures.is_empty() else 1)

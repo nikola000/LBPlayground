@@ -48,6 +48,8 @@ var winner_id: int = 0
 var time_left: float = ROUND_LENGTH
 var rematch_votes: Dictionary = {}
 var snapshot_clock: float = 0.0
+var state_serial: int = 0
+var round_id: int = 0
 
 # Client visuals only.
 var is_dedicated: bool = false
@@ -58,6 +60,9 @@ var visual_shells: Dictionary = {}  # shell_id -> MeshInstance3D
 var targets: Dictionary = {}       # peer -> [Vector2,hull_angle,turret_angle,hp,...]
 var shell_targets: Dictionary = {}
 var current_result: Dictionary = {}
+var last_state_serial: int = -1
+var last_lifecycle_serial: int = -1
+var lifecycle_count: int = 0
 var input_clock: float = 0.0
 var my_vote: bool = false
 var last_aim: Vector2 = Vector2(0, -1)
@@ -140,7 +145,7 @@ func _peer_connected(id: int) -> void:
 	if players.size() >= 2 and not active_match and not finished_match:
 		_start_round(true)
 	else:
-		_send_snapshot()
+		_send_lifecycle()
 
 func _peer_disconnected(id: int) -> void:
 	if not is_dedicated:
@@ -159,7 +164,7 @@ func _peer_disconnected(id: int) -> void:
 	elif finished_match and rematch_votes.size() >= players.size():
 		_start_round()
 	print("LEFT peer=%d clients=%d" % [id, players.size()])
-	_send_snapshot()
+	_send_lifecycle()
 
 func _available_slot() -> int:
 	for slot in range(MAX_CLIENTS):
@@ -183,6 +188,7 @@ func _initial_player(slot: int) -> Dictionary:
 	}
 
 func _start_round(keep_positions: bool = false) -> void:
+	round_id += 1
 	shells.clear()
 	rematch_votes.clear()
 	active_match = true
@@ -200,7 +206,7 @@ func _start_round(keep_positions: bool = false) -> void:
 				fresh[field] = players[id][field]
 		players[id] = fresh
 	print("ROUND_START clients=%d" % players.size())
-	_send_snapshot()
+	_send_lifecycle()
 
 @rpc("any_peer", "call_remote", "unreliable_ordered", 1)
 func submit_input(throttle: float, steer: float, aim: Vector2, firing: bool, sequence: int) -> void:
@@ -222,17 +228,17 @@ func submit_input(throttle: float, steer: float, aim: Vector2, firing: bool, seq
 	state["fire"] = firing
 
 @rpc("any_peer", "call_remote", "reliable")
-func request_rematch() -> void:
-	if not is_dedicated or not finished_match:
+func request_rematch(voted_round: int) -> void:
+	if not is_dedicated or not finished_match or voted_round != round_id:
 		return
 	var id: int = multiplayer.get_remote_sender_id()
-	if not players.has(id):
+	if not players.has(id) or rematch_votes.has(id):
 		return
 	rematch_votes[id] = true
 	if players.size() >= 2 and rematch_votes.size() >= players.size():
 		_start_round()
 	else:
-		_send_snapshot()
+		_send_lifecycle()
 
 func _physics_process(delta: float) -> void:
 	if is_dedicated:
@@ -368,6 +374,7 @@ func _damage_tank(target_id: int, shooter_id: int, point: Vector2) -> void:
 	t["hp"] = maxi(0, int(t["hp"]) - SHELL_DAMAGE)
 	if int(t["hp"]) > 0:
 		combat_event.rpc(1, point)
+		_send_lifecycle()
 		return
 	t["deaths"] = int(t["deaths"]) + 1
 	t["respawn"] = RESPAWN_SECONDS
@@ -378,6 +385,8 @@ func _damage_tank(target_id: int, shooter_id: int, point: Vector2) -> void:
 		print("KILL shooter=%d target=%d score=%d" % [shooter_id, target_id, int(killer["kills"])])
 		if int(killer["kills"]) >= SCORE_TO_WIN:
 			_finish_match(shooter_id)
+			return
+	_send_lifecycle()
 
 func _respawn(id: int) -> void:
 	var state: Dictionary = players[id]
@@ -388,6 +397,7 @@ func _respawn(id: int) -> void:
 	fresh["kills"] = state["kills"]
 	fresh["deaths"] = state["deaths"]
 	players[id] = fresh
+	_send_lifecycle()
 
 func _finish_time_limit() -> void:
 	var leading: int = -1
@@ -410,11 +420,27 @@ func _finish_match(id: int) -> void:
 	rematch_votes.clear()
 	shells.clear()
 	print("ROUND_OVER winner=%d" % winner_id)
-	_send_snapshot()
+	_send_lifecycle()
 
 func _send_snapshot() -> void:
 	if not is_dedicated or players.is_empty():
 		return
+	receive_snapshot.rpc(_make_snapshot())
+
+func _send_lifecycle() -> void:
+	if not is_dedicated or players.is_empty():
+		return
+	# Infrequent full authoritative baselines; never accumulate score on clients.
+	var snapshot: Dictionary = _make_snapshot()
+	var enet: ENetMultiplayerPeer = multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	for peer in multiplayer.get_peers():
+		# Several disconnect signals can arrive in one poll. Do not send to a
+		# transport that is already closing but still awaits its scene signal.
+		if enet.get_peer(peer).get_state() == ENetPacketPeer.STATE_CONNECTED:
+			receive_lifecycle.rpc_id(peer, snapshot)
+
+func _make_snapshot() -> Dictionary:
+	state_serial += 1
 	var player_data: Dictionary = {}
 	for id in players.keys():
 		var s: Dictionary = players[id]
@@ -422,11 +448,12 @@ func _send_snapshot() -> void:
 	var shell_data: Array = []
 	for s in shells:
 		shell_data.append([s["id"], s["p"]])
-	receive_snapshot.rpc({
+	return {
+		"serial": state_serial, "round": round_id,
 		"p": player_data, "s": shell_data, "active": active_match,
 		"finished": finished_match, "winner": winner_id,
 		"time": time_left, "votes": rematch_votes.size()
-	})
+	}
 
 # ----------------------------- CLIENT NETWORK ------------------------------
 
@@ -473,6 +500,9 @@ func _reset_connection(message: String) -> void:
 	ping_ms = -1
 	last_snapshot_ms = 0
 	snapshot_count = 0
+	last_state_serial = -1
+	last_lifecycle_serial = -1
+	lifecycle_count = 0
 	_clear_controls()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	for id in visual_tanks.keys():
@@ -501,6 +531,25 @@ func receive_snapshot(snapshot: Dictionary) -> void:
 		peak_snapshot_gap_ms = maxi(peak_snapshot_gap_ms, received_ms - last_snapshot_ms)
 	last_snapshot_ms = received_ms
 	snapshot_count += 1
+	_apply_state(snapshot)
+	peak_snapshot_work_us = maxi(peak_snapshot_work_us, Time.get_ticks_usec() - work_started)
+
+@rpc("authority", "call_remote", "reliable", 4)
+func receive_lifecycle(snapshot: Dictionary) -> void:
+	if is_dedicated:
+		return
+	var serial: int = int(snapshot.get("serial", -1))
+	if serial <= last_lifecycle_serial:
+		return
+	last_lifecycle_serial = serial
+	lifecycle_count += 1
+	_apply_state(snapshot)
+
+func _apply_state(snapshot: Dictionary) -> void:
+	var serial: int = int(snapshot.get("serial", -1))
+	if serial <= last_state_serial:
+		return
+	last_state_serial = serial
 	current_result = snapshot
 	var raw_players: Dictionary = snapshot.get("p", {})
 	var visible_now: Dictionary = {}
@@ -533,7 +582,6 @@ func receive_snapshot(snapshot: Dictionary) -> void:
 			visual_shells.erase(shell_id)
 			shell_targets.erase(shell_id)
 	_update_hud()
-	peak_snapshot_work_us = maxi(peak_snapshot_work_us, Time.get_ticks_usec() - work_started)
 
 @rpc("authority", "call_remote", "reliable")
 func combat_event(kind: int, pos: Vector2) -> void:
@@ -855,7 +903,7 @@ func _build_ui() -> void:
 	menu.add_theme_constant_override("separation", 10)
 	menu_panel.add_child(menu)
 	menu.add_child(_make_label("LBPLAYGROUND / LBTANKS", 30, Color("ffcf70")))
-	menu.add_child(_make_label("LABUDOVO BRDO · ONLINE BATTLE v0.2", 16, Color("b1c6d5")))
+	menu.add_child(_make_label("LABUDOVO BRDO Â· ONLINE BATTLE v0.2", 16, Color("b1c6d5")))
 	var server_choices := HBoxContainer.new()
 	server_choices.add_theme_constant_override("separation", 10)
 	menu.add_child(server_choices)
@@ -886,7 +934,7 @@ func _build_ui() -> void:
 	menu.add_child(connect_btn)
 	menu_status = _make_label("Solo practice is available; two players start a match.", 17, Color("c5d6df"))
 	menu.add_child(menu_status)
-	menu.add_child(_make_label("W/S throttle · A/D turn · mouse aim · click/Space fire\nAndroid: left stick = move direction; right stick = aim; hold FIRE", 15, Color("adc0c7")))
+	menu.add_child(_make_label("W/S throttle Â· A/D turn Â· mouse aim Â· click/Space fire\nAndroid: left stick = move direction; right stick = aim; hold FIRE", 15, Color("adc0c7")))
 
 	hud = Control.new()
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -901,7 +949,7 @@ func _build_ui() -> void:
 	var left_info := VBoxContainer.new()
 	left_info.add_theme_constant_override("separation", 5)
 	top.add_child(left_info)
-	left_info.add_child(_make_label("LBTANKS  ·  FIRST TO 5", 19, Color("ffcf70")))
+	left_info.add_child(_make_label("LBTANKS  Â·  FIRST TO 5", 19, Color("ffcf70")))
 	match_label = _make_label("Waiting for players", 20, Color("d7e5e8"))
 	left_info.add_child(match_label)
 	health_label = _make_label("100 HP", 24, Color("9bf3bd"))
@@ -1033,7 +1081,7 @@ func _vote_rematch() -> void:
 	my_vote = true
 	rematch_btn.disabled = true
 	rematch_btn.text = "VOTE SENT"
-	request_rematch.rpc_id(1)
+	request_rematch.rpc_id(1, int(current_result.get("round", -1)))
 
 func _update_hud() -> void:
 	if not connected or current_result.is_empty():
@@ -1046,7 +1094,7 @@ func _update_hud() -> void:
 	var my_id: int = multiplayer.get_unique_id()
 	if players_data.has(my_id):
 		var mine: Array = players_data[my_id]
-		health_label.text = "%d HP  ·  %d KILLS  ·  %d DEATHS" % [int(mine[3]), int(mine[4]), int(mine[5])]
+		health_label.text = "%d HP  Â·  %d KILLS  Â·  %d DEATHS" % [int(mine[3]), int(mine[4]), int(mine[5])]
 		health_label.add_theme_color_override("font_color", Color("9bf3bd") if int(mine[3]) > 35 else Color("ff9d91"))
 	else:
 		health_label.text = "Joining the arena..."
@@ -1109,6 +1157,7 @@ func _update_debug() -> void:
 	var accepted := Vector2(float(mine[10]), float(mine[11])) if mine.size() > 11 else Vector2.ZERO
 	debug_label.text = "CONNECTED peer=%d UDP %d | ping %d ms | players %d\nInput T/S %.2f / %.2f | sent %d ack %d\nServer T/S %.2f / %.2f | snapshot age %d ms" % [multiplayer.get_unique_id(), PORT, ping_ms, targets.size(), last_input.x, last_input.y, input_sequence, ack, accepted.x, accepted.y, Time.get_ticks_msec() - last_snapshot_ms]
 
+	debug_label.text += "\nRound %d | state %d | reliable updates %d" % [int(current_result.get("round", 0)), last_state_serial, lifecycle_count]
 	debug_label.text += "\nFPS %d | frame %.1f ms max %.1f\nSnapshots %d | gap max %d ms | update max %.2f ms" % [Engine.get_frames_per_second(), frame_ms, peak_frame_ms, snapshot_count, peak_snapshot_gap_ms, float(peak_snapshot_work_us) / 1000.0]
 
 func _input(event: InputEvent) -> void:

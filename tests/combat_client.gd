@@ -1,4 +1,5 @@
 extends SceneTree
+var finishing: bool = false
 var game: Node
 var probe: Node
 var launched: int = 0
@@ -24,6 +25,8 @@ var saw_shield: bool = false
 
 func _initialize() -> void:
     game = load("res://scenes/main.tscn").instantiate()
+    if "--snapshot-loss" in OS.get_cmdline_user_args():
+        game.set_script(load("res://tests/lifecycle_client_fixture.gd"))
     probe = load("res://tests/combat_probe.gd").new()
     probe.name = "CombatProbe"
     game.add_child(probe)
@@ -52,6 +55,7 @@ func perform_rejoin() -> void:
     connect_game()
 
 func _process(_delta: float) -> bool:
+    if finishing: return false
     var now: int = Time.get_ticks_msec()
     if not game.connected or not game.targets.has(game.multiplayer.get_unique_id()):
         if now - launched > 15000:
@@ -87,13 +91,20 @@ func _process(_delta: float) -> bool:
         if armed and game.current_result.get("finished", false):
             if not result_sent:
                 result_sent = true
+                if not game.end_panel.visible or game.match_label.text != "MATCH FINISHED":
+                    failures.append("reliable result did not update match HUD")
                 completed += 1
                 finished_at = now
+                # A vote from a previous round must never count in this result.
+                game.request_rematch.rpc_id(1, int(game.current_result["round"]) - 1)
                 var winner: int = int(game.current_result.get("winner", 0))
                 if not game.targets.has(winner) or int(game.targets[winner][4]) != 5:
                     failures.append("client did not observe five-kill winner")
                 probe.report.rpc_id(1, {"kind": "result", "self": game.multiplayer.get_unique_id(), "round": context["round"], "winner": winner, "scores": score_view(), "failures": failures})
-            if int(context["round"]) < int(context["matches"]) and now - finished_at > (500 if slot == 0 else 1100): game._vote_rematch()
+            if int(context["round"]) < int(context["matches"]) and now - finished_at > (500 if slot == 0 else 1100):
+                if not game.my_vote:
+                    game._vote_rematch()
+                    game.request_rematch.rpc_id(1, int(game.current_result["round"])) # duplicate
     elif mode == "rejoin" and slot == 1 and not rejoin_started:
         rejoin_started = true
         call_deferred("perform_rejoin")
@@ -135,6 +146,15 @@ func _process(_delta: float) -> bool:
     return false
 
 func finish() -> void:
+    if finishing: return
+    finishing = true
+    if game.has_method("verify_delivery"): failures.append_array(game.verify_delivery())
     print("COMBAT_CLIENT matches=%d generated=%d dropped=%d rejoined=%s hp=%s shell=%s audio_event=%s shield=%s failures=%s" % [completed, generated, dropped, rejoin_started or rejoin_reported, observed_hp.keys(), saw_shell, saw_audio_event, saw_shield, failures])
+    var mine: Array = game.targets.get(game.multiplayer.get_unique_id(), [])
+    var slot: int = int(mine[6]) if mine.size() > 6 else 0
+    # Drain final reliable acknowledgements; optionally close both peers together.
+    var offset: float = 0.0 if "--simultaneous-leave" in OS.get_cmdline_user_args() else float(slot) * 0.3
+    await create_timer(0.4 + offset).timeout
     if game.connected: game._reset_connection("combat verification complete")
+    await create_timer(0.1).timeout
     quit(0 if failures.is_empty() else 1)
