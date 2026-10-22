@@ -1,5 +1,11 @@
 # Changelog
 
+## Android LAN connection (2026-10-22)
+
+- Added a scoped, reversible Windows hotspot firewall helper for Godot UDP 2456.
+- Verified the Android phone joins, receives snapshots and gets input acknowledgements.
+
+
 ## Android address-field fix (2026-10-22)
 
 - Restored tapping/editing native menu fields with touch-to-mouse emulation.

@@ -100,3 +100,11 @@ physical Android verification. No production deployment performed.
 - Updated APK installed on model 2109119DG, Android 14; physical keyboard and
   multitouch confirmation remains pending.
 - See [mobile address input evidence](reports/Mobile_address_input_evidence.md).
+
+## Physical Android LAN connection (2026-10-22)
+
+- [x] Phone model 2109119DG, Android 14, joined Windows ENet server on UDP 2456.
+- [x] Verified correct server address, received snapshots and input acknowledgements.
+- [x] Resolved hotspot Public-profile inbound blocking with a narrowly scoped rule.
+- [ ] Manual five-minute touch session and 20 simultaneous drive/aim/FIRE maneuvers.
+- Evidence: [Android LAN connection](reports/Android_LAN_connection_evidence.md).

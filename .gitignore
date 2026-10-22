@@ -6,3 +6,6 @@
 tests/*.log
 
 tests/*-result.json
+
+# Temporary on-device verification screenshots
+tests/android-*.png

@@ -156,3 +156,17 @@ shader cache to timestamped backups beside each. No assets or saved game data
 are removed. Start Godot normally
 to rebuild it; a headless parser check alone cannot validate GLES3 shader loading.
 Keep manual server/client log files separate using `--log-file`.
+
+## Windows hotspot: Android can ping but cannot join
+
+For the verified PC hotspot `192.168.137.1/24`, run from an **administrator**
+PowerShell in this project:
+
+```powershell
+powershell -NoProfile -File tools/configure_lan_firewall.ps1
+```
+
+It permits only the configured Godot executable's inbound UDP 2456 traffic to
+`192.168.137.1` from `192.168.137.0/24`. Use that address in the phone's Server IP.
+Remove just this test rule later with the same command plus `-Remove`.
+See [physical phone connection evidence](reports/Android_LAN_connection_evidence.md).
