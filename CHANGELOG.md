@@ -1,5 +1,12 @@
 # Changelog
 
+## Authorized VPS test deployment (2026-10-22)
+
+- Exported matching Android/Linux v0.2.1 test builds from a frozen source snapshot.
+- Backed up and updated only terrace-tanks.service game files on UDP 2456.
+- Verified internet input acknowledgement, movement, aim and synchronization with two PC clients and a physical Android phone.
+- Recorded backup/rollback paths, logging limitations and temporary SSH-key cleanup.
+
 ## Android directional steering (2026-10-22)
 
 - Left stick now chooses map movement direction with automatic hull steering and reverse.

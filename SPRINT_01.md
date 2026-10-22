@@ -161,3 +161,15 @@ Intermittent ENet warnings from earlier failed CLI attempts remain unexplained;
 the final automated network runs and subsequent manual local play passed.
 Next step is preparing matching build artifacts and a controlled VPS test plan.
 Actual VPS deployment still requires explicit authorization.
+
+## Authorized VPS deployment (2026-10-22)
+
+User authorized the next phase with "go ahead" after local acceptance. Matching
+Android/Linux builds from frozen 7a9f729 source were prepared, server files backed
+up and deployed on 87.106.165.69:2456. Two PC internet clients and a physical
+Android/PC movement/synchronization smoke test passed. The temporary SSH key was
+revoked and deleted afterward. Earlier no-deployment notes above are historical.
+
+Full results, first-attempt automatic rollback, logging limitation, artifact
+hashes and rollback commands: [VPS evidence](reports/VPS_deployment_evidence.md).
+Full manual internet combat/endurance and capacity testing remain open.

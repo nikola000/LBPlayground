@@ -11,10 +11,13 @@ Do not start map import, additional games, matchmaking or broad refactoring unti
 
 | Version | Result | Current status |
 | --- | --- | --- |
-| v0.2.1 | Stable input and local networking | Android/PC local functional acceptance passed; VPS/internet testing not performed |
+| v0.2.1 | Stable input and local networking | Local acceptance passed; deployed VPS and Android/PC internet movement smoke tests passed |
 | v0.3 | Verified core combat | Pending |
 | v0.4 | Android controls and UX | Pending |
 | v0.5 | Real Yellow-sector map | Pending original geographic assets |
 | v0.6 | Lobby, compatibility and online flow | Pending |
 | v0.8 | Gameplay and audiovisual polish | Pending |
 | v1.0 | Private Android release | Pending |
+
+Deployment evidence: [VPS deployment and rollback](reports/VPS_deployment_evidence.md).
+Full internet combat/endurance acceptance remains open.
