@@ -27,3 +27,9 @@ Full internet combat/endurance acceptance remains open.
 Core combat evidence: [Sprint 02](reports/Sprint02_combat_evidence.md).
 TANK-006 local delivery evidence: [reliable match state](reports/TANK006_reliable_state_evidence.md).
 Next gate: matching new client/server builds and physical Android-versus-PC combat acceptance before rollout.
+
+Matching local HUD candidate prepared from bf9134f: Windows and Linux exports plus
+the installed Android 0.3.2-hud APK. Windows startup passed; Linux runtime and
+full exported-Windows/Android match acceptance remain pending. HUD appearance and
+feel accepted by user report. [Artifacts and checks](reports/HUD_release_candidate_evidence.md).
+Network-gap investigation is deferred at the user's request; no new VPS deployment.

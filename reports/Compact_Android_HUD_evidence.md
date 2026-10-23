@@ -41,3 +41,9 @@ APK: build/android/LBTanks-hud.apk
 SHA256: 919194cd82a660ab72fc7ae0ff7eda93443e9354818387f67d0fe2468c66c9c6
 
 Full manual Android/PC combat with this HUD, a second Android screen size and long touch-only play remain pending. Network gaps remain unresolved and deliberately deferred; no jitter investigation or claim of lag resolution. No VPS changes or deployment. Old deployed VPS and old PC executable still lack earlier protocol updates; use matching local source/server for this APK.
+
+## User feedback follow-up
+
+User reports the HUD looks fine and feels good. Recorded as visual/feel acceptance,
+not proof of a new full-match or endurance session. Matching release artifacts
+are now in [release candidate evidence](HUD_release_candidate_evidence.md).
