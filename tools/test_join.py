@@ -18,7 +18,7 @@ def wait_text(p, path, needle):
         time.sleep(.1)
 try:
     server, path = launch('server', ['--','--server'])
-    wait_text(server,path,'TERRACE_V02_READY')
+    wait_text(server,path,'LBPLAYGROUND_READY')
     observer, path = launch('observer', ['--script','res://tests/join_client.gd'])
     wait_text(observer,path,'JOIN_OBSERVER_READY')
     time.sleep(3)

@@ -35,7 +35,7 @@ try:
     flags=['--matches='+str(args.matches),'--result-file='+str(result_path)]+(['--impaired-all'] if args.impaired_all else [])
     server,server_log=launch('server',['--script','res://tests/combat_server.gd','--','--server']+flags)
     deadline=time.monotonic()+10
-    while 'TERRACE_V02_READY' not in read(server_log):
+    while 'LBPLAYGROUND_READY' not in read(server_log):
         if server.poll() is not None or time.monotonic()>deadline: raise RuntimeError('server startup failed: '+read(server_log))
         time.sleep(.1)
     client_flags=(['--snapshot-loss'] if args.snapshot_loss else [])+(['--simultaneous-leave'] if args.simultaneous_leave else [])

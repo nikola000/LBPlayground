@@ -1,5 +1,11 @@
 # Changelog
 
+## UI text and startup marker (2026-10-23)
+
+- Replace misencoded separators in menu, controls, match heading and health/score text with ASCII pipes.
+- Rename the startup marker to LBPLAYGROUND_READY and update active test runners/documentation.
+- Preserve legacy service/binary paths and historical logs; no VPS update.
+
 ## Reliable match state / TANK-006 (2026-10-22)
 
 - Send authoritative health, death/score, respawn, roster, round/result and vote baselines reliably on channel 4.

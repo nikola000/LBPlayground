@@ -131,7 +131,7 @@ func _launch_server() -> void:
 		get_tree().quit(1)
 		return
 	multiplayer.multiplayer_peer = enet
-	print("TERRACE_V02_READY udp=%d max_clients=%d physics_fps=%d" % [PORT, MAX_CLIENTS, Engine.physics_ticks_per_second])
+	print("LBPLAYGROUND_READY udp=%d max_clients=%d physics_fps=%d" % [PORT, MAX_CLIENTS, Engine.physics_ticks_per_second])
 
 func _peer_connected(id: int) -> void:
 	if not is_dedicated:
@@ -903,7 +903,7 @@ func _build_ui() -> void:
 	menu.add_theme_constant_override("separation", 10)
 	menu_panel.add_child(menu)
 	menu.add_child(_make_label("LBPLAYGROUND / LBTANKS", 30, Color("ffcf70")))
-	menu.add_child(_make_label("LABUDOVO BRDO Â· ONLINE BATTLE v0.2", 16, Color("b1c6d5")))
+	menu.add_child(_make_label("LABUDOVO BRDO | ONLINE BATTLE v0.2", 16, Color("b1c6d5")))
 	var server_choices := HBoxContainer.new()
 	server_choices.add_theme_constant_override("separation", 10)
 	menu.add_child(server_choices)
@@ -934,7 +934,7 @@ func _build_ui() -> void:
 	menu.add_child(connect_btn)
 	menu_status = _make_label("Solo practice is available; two players start a match.", 17, Color("c5d6df"))
 	menu.add_child(menu_status)
-	menu.add_child(_make_label("W/S throttle Â· A/D turn Â· mouse aim Â· click/Space fire\nAndroid: left stick = move direction; right stick = aim; hold FIRE", 15, Color("adc0c7")))
+	menu.add_child(_make_label("W/S throttle | A/D turn | mouse aim | click/Space fire\nAndroid: left stick = move direction; right stick = aim; hold FIRE", 15, Color("adc0c7")))
 
 	hud = Control.new()
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -949,7 +949,7 @@ func _build_ui() -> void:
 	var left_info := VBoxContainer.new()
 	left_info.add_theme_constant_override("separation", 5)
 	top.add_child(left_info)
-	left_info.add_child(_make_label("LBTANKS  Â·  FIRST TO 5", 19, Color("ffcf70")))
+	left_info.add_child(_make_label("LBTANKS  |  FIRST TO 5", 19, Color("ffcf70")))
 	match_label = _make_label("Waiting for players", 20, Color("d7e5e8"))
 	left_info.add_child(match_label)
 	health_label = _make_label("100 HP", 24, Color("9bf3bd"))
@@ -1094,7 +1094,7 @@ func _update_hud() -> void:
 	var my_id: int = multiplayer.get_unique_id()
 	if players_data.has(my_id):
 		var mine: Array = players_data[my_id]
-		health_label.text = "%d HP  Â·  %d KILLS  Â·  %d DEATHS" % [int(mine[3]), int(mine[4]), int(mine[5])]
+		health_label.text = "%d HP  |  %d KILLS  |  %d DEATHS" % [int(mine[3]), int(mine[4]), int(mine[5])]
 		health_label.add_theme_color_override("font_color", Color("9bf3bd") if int(mine[3]) > 35 else Color("ff9d91"))
 	else:
 		health_label.text = "Joining the arena..."

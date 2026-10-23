@@ -19,4 +19,4 @@ The complete source plan is Labudovo_Brdo_Playground_Complete_Development_Plan.m
 - Never deploy or modify the VPS/PM2 apps without explicit authorization.
 - Report causes, changed files, commands, test results, limitations and next issue.
 - Product names: LBPlayground is the platform; LBTanks is the tank game.
-- Existing terrace-tanks.service/binary paths and TERRACE_V02_READY log marker are legacy operational identifiers; coordinate any migration instead of breaking deployment checks.
+- Preserve legacy terrace-tanks.service/binary paths. The user authorized renaming the startup marker to LBPLAYGROUND_READY; keep active checks consistent. Historical reports/deployed old builds may still show TERRACE_V02_READY.

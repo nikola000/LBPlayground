@@ -50,7 +50,7 @@ The camera follows your tank. One game instance is a player, *not* the host: no 
    & "C:\Program Files\Godot\Godot_v4.7.2-stable_win64_console.exe" --headless --path "D:\LB\LBPlayground" --log-file "D:\LB\LBPlayground\tests\server-manual.log" -- --server
    ```
 
-5. You should see `TERRACE_V02_READY udp=2456 max_clients=8 physics_fps=30`. Open **two** client windows using Godot's `Debug > Run Multiple Instances` (2 instances), or run the project twice with a non-headless Godot executable.
+5. You should see `LBPLAYGROUND_READY udp=2456 max_clients=8 physics_fps=30`. Open **two** client windows using Godot's `Debug > Run Multiple Instances` (2 instances), or run the project twice with a non-headless Godot executable.
 6. Change the IP field in both clients to `127.0.0.1` and click `CONNECT TO SERVER`.
 7. Verify steering, independent turret aim, covers blocking movement/shells, three hits killing a tank, respawn, first-to-five match end and two rematch votes. Test one client disconnect/reconnect.
 8. Keep Godot's Debugger/Output panel open during testing and fix any errors before exporting.
@@ -105,7 +105,7 @@ journalctl -u terrace-tanks -n 30 --no-pager
 
 **The `rm` here only removes an adjacent PCK after copying it to the backup, and only in the existing game-server directory.** You do not need to touch your PM2-managed games or Nginx.
 
-Expect `TERRACE_V02_READY ...`. If you see `TERRACE_SERVER_READY`, you are still running the **old** v0.1 build. If both run simultaneously, one will fail to bind UDP 2456.
+Expect `LBPLAYGROUND_READY ...`. If you see `TERRACE_SERVER_READY`, you are still running the **old** v0.1 build. If both run simultaneously, one will fail to bind UDP 2456.
 
 ### Roll back server to v0.1 if required
 
@@ -128,7 +128,7 @@ You must also reinstall the previous **v0.1 Android APK** if you roll back, beca
 3. Use **Landscape** orientation and Compatibility renderer from `project.godot`.
 4. If v0.1 is already installed on the phone, use the same package name and signing key to update it. If using a different key, uninstall the old test APK first (you may lose its local app settings). Godot's export configuration stores this information **outside this ZIP** in your local editor settings / export preset.
 5. Export a **debug** APK to e.g. `build/android/LBTanks-v02.apk`; install the same APK on both Android phones.
-6. After local verification, enter server IP `87.106.165.69` manually. The server must already log `TERRACE_V02_READY`.
+6. After local verification, enter server IP `87.106.165.69` manually. The server must already log `LBPLAYGROUND_READY`.
 
 ## Minimal post-deploy resource check
 

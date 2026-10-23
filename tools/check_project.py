@@ -11,7 +11,7 @@ checks = {
     'scene refers to script': 'res://scripts/main.gd' in scene,
     'scene is selected': 'res://scenes/main.tscn' in project,
     '30 Hz physics': 'common/physics_ticks_per_second=30' in project,
-    'headless startup': 'TERRACE_V02_READY' in main,
+    'headless startup': 'LBPLAYGROUND_READY' in main,
     'ENet UDP': 'create_server(PORT, MAX_CLIENTS)' in main,
     'authoritative input': 'func submit_input(' in main,
     'projectile collision': 'func _update_shells(' in main,

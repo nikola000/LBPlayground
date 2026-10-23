@@ -15,7 +15,7 @@ def launch(name, args):
 try:
     server = launch('server', ['--quit-after', '1800', '--', '--server'])
     deadline = time.monotonic() + 10
-    while 'TERRACE_V02_READY' not in (root / 'tests' / 'server.log').read_text(encoding='utf-8'):
+    while 'LBPLAYGROUND_READY' not in (root / 'tests' / 'server.log').read_text(encoding='utf-8'):
         if server.poll() is not None or time.monotonic() > deadline:
             raise RuntimeError('server not ready; inspect tests/server.log')
         time.sleep(0.1)

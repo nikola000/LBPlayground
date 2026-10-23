@@ -29,7 +29,7 @@ def unexpected(text):
 try:
     server, server_log = launch('solo-server', ['--quit-after', str((args.seconds + 30) * 120), '--', '--server'])
     deadline = time.monotonic() + 10
-    while 'TERRACE_V02_READY' not in server_log.read_text(encoding='utf-8'):
+    while 'LBPLAYGROUND_READY' not in server_log.read_text(encoding='utf-8'):
         if server.poll() is not None or time.monotonic() > deadline:
             raise RuntimeError('server not ready: ' + server_log.read_text(encoding='utf-8'))
         time.sleep(0.1)
