@@ -40,3 +40,12 @@ Matching test artifacts: build/respawn-fix/release/{windows/LBTanks.exe,android/
 ## Current deployment state
 
 VPS remains on bf9134f from the previous authorized deployment. Updating only the PC executable or APK will not fix server respawn there; the tested server pack must be deployed. No new SSH key/access or VPS changes in this issue. Network-gap investigation remains deferred.
+
+## Authorized deployment follow-up
+
+After user explicitly requested deployment, 374ff78 was deployed to the VPS.
+Isolated Linux startup, Internet PC clients and brief phone/PC control checks
+passed. Temporary SSH authorization revoked. The standalone exported Linux
+regression could not be run through the release template; local spawn checks
+remain the deterministic evidence. [Deployment, limits and rollback](Respawn_VPS_deployment_evidence.md).
+Earlier server-not-deployed statements describe the preceding local phase.

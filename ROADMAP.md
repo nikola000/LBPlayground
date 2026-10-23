@@ -39,3 +39,8 @@ Isolated Linux startup, two Internet PC clients and brief physical phone/PC
 movement/FIRE synchronization checks passed. User-reported local full-match
 acceptance is recorded; full Internet combat/endurance remains open. Temporary
 SSH access revoked. [Deployment and rollback](reports/HUD_VPS_deployment_evidence.md).
+
+374ff78 occupied-spawn fix and aim-to-fire deployed after explicit authorization.
+Linux startup, Internet movement and phone controls smoke passed; repeat the
+occupied-spawn case manually online. Temporary SSH access revoked.
+[Deployment evidence](reports/Respawn_VPS_deployment_evidence.md).

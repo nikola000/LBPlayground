@@ -272,3 +272,13 @@ The local server fix selects free spawn points and permits existing overlaps
 to separate. Matching builds: `build/respawn-fix/release/`. VPS is still on
 bf9134f and needs the new server pack before respawn safety works online.
 [Tests and limitations](reports/Respawn_and_aim_fire_evidence.md).
+
+## Current respawn-fix deployment
+
+374ff78 is now deployed to 87.106.165.69:2456. Use
+`build/respawn-fix/release/windows/LBTanks.exe` and installed Android
+0.3.3-aimfire-spawn (code 7). Safe spawn selection and overlap escape are
+server-side; Android uses AIM + FIRE while held. Internet movement/control
+smoke checks passed; repeat the occupied-spawn case manually online.
+[Deployment evidence and rollback](reports/Respawn_VPS_deployment_evidence.md).
+The preceding local-only respawn status is historical.
