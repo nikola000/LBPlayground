@@ -1,4 +1,4 @@
-# LBPlayground / LBTanks v0.2 — First Playable Online Battle
+# LBPlayground / LBTanks v0.2 â€” First Playable Online Battle
 
 This release extends the *working v0.1 ENet connection test* into an arcade tank battle. It retains the same Godot project style, UDP port **2456**, Linux dedicated-server flow, and Android export method, but **changes the RPC/network protocol**. **Update the VPS binary and every Android APK together.**
 
@@ -148,7 +148,7 @@ If memory becomes tight, stop only the `terrace-tanks` service and use the rollb
 - **No authentication, room codes or lobby yet.** All users connecting to UDP 2456 join one shared match; do not widely publish the IP.
 - There is no lag compensation or client movement prediction yet. The server simulates at 30 Hz; inputs send at 20 Hz; snapshots are sent at 15 Hz and clients interpolate. Latency will affect responsiveness on mobile internet.
 - Server-side tank/cover collision is currently **2D simplified circle-versus-rectangle logic**, not rigidbody physics. The arena is *not* the OSM Labudovo Brdo map. The map can be ported into the same collision model later.
-- HUD/art controls are tuned primarily for 1280×720 landscape and are not yet fully configurable.
+- HUD/art controls are tuned primarily for 1280Ã—720 landscape and are not yet fully configurable.
 - Real Android, local two-client combat and VPS memory benchmarks for v0.2 are still required before calling it production-ready.
 
 ## Shader cache recovery
@@ -252,3 +252,14 @@ and performance diagnostics. Ping and player count remain visible. Android
 0.3.2-hud (code 6) is installed for local testing; use the matching local server.
 See [HUD evidence](reports/Compact_Android_HUD_evidence.md). Network-gap work is
 deferred, manual full-match HUD acceptance remains open, and VPS is unchanged.
+
+## Current VPS build (2026-10-23)
+
+The matching bf9134f HUD/reliable-state/muzzle build is now deployed to
+87.106.165.69:2456 after user authorization. Use
+`build/releases/bf9134f-hud/windows/LBTanks.exe` and Android 0.3.2-hud (code 6),
+then select ONLINE (VPS). Older `build/PC` and old APKs lack protocol updates.
+Linux startup and Internet PC/phone smoke checks passed; full Internet match
+and endurance acceptance remain open. Network-gap investigation stays deferred.
+[Evidence and rollback](reports/HUD_VPS_deployment_evidence.md). Earlier
+no-deployment statements above describe the preceding local test phase.

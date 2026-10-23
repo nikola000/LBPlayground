@@ -33,3 +33,9 @@ the installed Android 0.3.2-hud APK. Windows startup passed; Linux runtime and
 full exported-Windows/Android match acceptance remain pending. HUD appearance and
 feel accepted by user report. [Artifacts and checks](reports/HUD_release_candidate_evidence.md).
 Network-gap investigation is deferred at the user's request; no new VPS deployment.
+
+Authorized deployment of matching bf9134f builds completed on 2026-10-23.
+Isolated Linux startup, two Internet PC clients and brief physical phone/PC
+movement/FIRE synchronization checks passed. User-reported local full-match
+acceptance is recorded; full Internet combat/endurance remains open. Temporary
+SSH access revoked. [Deployment and rollback](reports/HUD_VPS_deployment_evidence.md).

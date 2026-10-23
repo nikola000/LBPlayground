@@ -53,3 +53,11 @@ Full exported-Windows/Android manual combat acceptance, Linux runtime launch, In
 - linux/terrace-tanks.x86_64: d9f79ab89b5ae369aeed11c6052d402e8218cd503bf85b4a235f9c30c46a7c63 (73519416 bytes)
 - windows/README.txt: 1bae66090082a76a56e04f9e5efc29bef5a13c8cd5a64b8bffc49ba5a3518213 (423 bytes)
 - LBTanks-Windows-bf9134f.zip: 5c0b604f6d6f64166b1f67740280158d11667eb493c3537a394c6ab4a3ae7f7c (38092342 bytes)
+
+## Authorized deployment follow-up
+
+User reported the requested local Windows/Android full match/rematch check was
+okay, then authorized deployment. The matching release is now live. Linux
+isolated startup, two Internet PC clients and phone/PC smoke passed.
+See [deployment evidence and rollback](HUD_VPS_deployment_evidence.md).
+Earlier no-deployment/Linux-not-tested statements above describe preparation.
