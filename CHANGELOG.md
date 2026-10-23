@@ -1,5 +1,13 @@
 # Changelog
 
+## Compact Android HUD (2026-10-23)
+
+- Separate health/match/connection panel from timer and compact two-column scores.
+- Add health bar, shield/respawn status and paused solo timer text.
+- Hide detailed diagnostics behind DEBUG; preserve visible ping and player count.
+- Passed parser, rendered layouts, local solo/two-client/combat and brief physical Android touch checks.
+- Installed Android 0.3.2-hud; manual endurance acceptance pending. Network-gap investigation deferred; no VPS deployment.
+
 ## Moving-shot muzzle alignment (2026-10-23)
 
 - Start fresh shell visuals and muzzle flashes at the rendered turret barrel, then blend shells into server positions over 0.1 seconds.

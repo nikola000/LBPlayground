@@ -243,3 +243,12 @@ regression is tests/shell_origin_checks.gd; full evidence is in
 reports/Muzzle_alignment_evidence.md. Android test version: 0.3.1-muzzle-fix,
 version code 5. User export presets are unchanged; future manual Android exports
 must use version code 5 or higher to update this installed test build.
+
+## Compact Android HUD (2026-10-23)
+
+Health and match status now use a compact panel; timer and scores are separate.
+Scores show kills/5 and deaths (D). Tap DEBUG to show or hide connection/input
+and performance diagnostics. Ping and player count remain visible. Android
+0.3.2-hud (code 6) is installed for local testing; use the matching local server.
+See [HUD evidence](reports/Compact_Android_HUD_evidence.md). Network-gap work is
+deferred, manual full-match HUD acceptance remains open, and VPS is unchanged.

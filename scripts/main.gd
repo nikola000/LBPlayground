@@ -91,6 +91,10 @@ var rematch_btn: Button
 var disconnect_btn: Button
 var sound_cache: Dictionary = {}
 var debug_label: Label
+var debug_panel: PanelContainer
+var debug_button: Button
+var connection_label: Label
+var health_bar: ProgressBar
 var input_sequence: int = 0
 var last_input: Vector2 = Vector2.ZERO
 var last_snapshot_ms: int = 0
@@ -971,24 +975,70 @@ func _build_ui() -> void:
 	screen.add_child(hud)
 	var top := PanelContainer.new()
 	top.position = Vector2(20, 14)
-	top.custom_minimum_size = Vector2(405, 0)
-	top.add_theme_stylebox_override("panel", _panel_style(Color(0.06, 0.12, 0.19, 0.77)))
+	top.custom_minimum_size = Vector2(330, 0)
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_theme_stylebox_override("panel", _panel_style(Color(0.06, 0.12, 0.19, 0.85)))
 	hud.add_child(top)
 	var left_info := VBoxContainer.new()
+	left_info.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	left_info.add_theme_constant_override("separation", 5)
 	top.add_child(left_info)
 	left_info.add_child(_make_label("LBTANKS  |  FIRST TO 5", 19, Color("ffcf70")))
-	match_label = _make_label("Waiting for players", 20, Color("d7e5e8"))
+	match_label = _make_label("Waiting for players", 18, Color("d7e5e8"))
 	left_info.add_child(match_label)
-	health_label = _make_label("100 HP", 24, Color("9bf3bd"))
+	health_label = _make_label("100 HP", 26, Color("9bf3bd"))
 	left_info.add_child(health_label)
-	timer_label = _make_label("05:00", 19, Color.WHITE)
-	left_info.add_child(timer_label)
+	health_bar = ProgressBar.new()
+	health_bar.custom_minimum_size = Vector2(0, 12)
+	health_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	health_bar.show_percentage = false
+	health_bar.value = 100
+	var bar_bg := StyleBoxFlat.new()
+	bar_bg.bg_color = Color("253844")
+	health_bar.add_theme_stylebox_override("background", bar_bg)
+	var bar_fill := StyleBoxFlat.new()
+	bar_fill.bg_color = Color("9bf3bd")
+	health_bar.add_theme_stylebox_override("fill", bar_fill)
+	left_info.add_child(health_bar)
+	connection_label = _make_label("Connected | measuring ping...", 15, Color("b1c6d5"))
+	left_info.add_child(connection_label)
+
+	var scores := PanelContainer.new()
+	scores.position = Vector2(420, 14)
+	scores.custom_minimum_size = Vector2(380, 0)
+	scores.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scores.add_theme_stylebox_override("panel", _panel_style(Color(0.06, 0.12, 0.19, 0.77)))
+	hud.add_child(scores)
+	var score_info := VBoxContainer.new()
+	score_info.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scores.add_child(score_info)
+	timer_label = _make_label("05:00", 24, Color.WHITE)
+	score_info.add_child(timer_label)
 	scoreboard = _make_label("", 17, Color("eff5f5"))
-	left_info.add_child(scoreboard)
+	score_info.add_child(scoreboard)
+
+	debug_button = Button.new()
+	debug_button.text = "DEBUG"
+	debug_button.toggle_mode = true
+	debug_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	debug_button.offset_left = -190
+	debug_button.offset_right = -20
+	debug_button.offset_top = 84
+	debug_button.offset_bottom = 136
+	debug_button.focus_mode = Control.FOCUS_NONE
+	hud.add_child(debug_button)
+	debug_panel = PanelContainer.new()
+	debug_panel.position = Vector2(20, 250)
+	debug_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	debug_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.03, 0.08, 0.13, 0.93)))
+	debug_panel.visible = false
+	hud.add_child(debug_panel)
 	debug_label = _make_label("", 14, Color("b1c6d5"))
-	debug_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	left_info.add_child(debug_label)
+	debug_panel.add_child(debug_label)
+	debug_button.toggled.connect(func(enabled: bool) -> void:
+		debug_panel.visible = enabled
+		debug_button.text = "HIDE DEBUG" if enabled else "DEBUG"
+	)
 
 	disconnect_btn = Button.new()
 	disconnect_btn.text = "LEAVE SERVER"
@@ -1099,6 +1149,7 @@ func _panel_style(bg: Color) -> StyleBoxFlat:
 func _make_label(text_value: String, font_size: int, color: Color) -> Label:
 	var label := Label.new()
 	label.text = text_value
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", color)
 	return label
@@ -1119,19 +1170,32 @@ func _update_hud() -> void:
 	var is_done: bool = current_result.get("finished", false)
 	var remain: int = int(ceilf(float(current_result.get("time", ROUND_LENGTH))))
 	timer_label.text = "%02d:%02d" % [floori(float(remain) / 60.0), remain % 60]
+	if not is_active and not is_done:
+		timer_label.text = "TIMER PAUSED"
 	var my_id: int = multiplayer.get_unique_id()
 	if players_data.has(my_id):
 		var mine: Array = players_data[my_id]
-		health_label.text = "%d HP  |  %d KILLS  |  %d DEATHS" % [int(mine[3]), int(mine[4]), int(mine[5])]
+		health_label.text = "%d HP" % int(mine[3])
+		if int(mine[3]) <= 0 and not is_done:
+			health_label.text = "RESPAWN IN %.1f s" % maxf(float(mine[7]), 0.0)
+		elif int(mine[3]) > 0 and float(mine[8]) > 0:
+			health_label.text += " | SHIELD"
+		health_bar.value = int(mine[3])
+		var fill: StyleBoxFlat = health_bar.get_theme_stylebox("fill") as StyleBoxFlat
+		fill.bg_color = Color("9bf3bd") if int(mine[3]) > 35 else Color("ff9d91")
 		health_label.add_theme_color_override("font_color", Color("9bf3bd") if int(mine[3]) > 35 else Color("ff9d91"))
 	else:
 		health_label.text = "Joining the arena..."
+		health_bar.value = 0
 	var lines: Array[String] = []
 	for id in players_data.keys():
 		var entry: Array = players_data[id]
 		var caption: String = "YOU" if int(id) == my_id else "P%d" % (int(entry[6]) + 1)
-		lines.append("%s  %d K  /  %d D" % [caption, int(entry[4]), int(entry[5])])
-	scoreboard.text = "\n".join(lines)
+		lines.append("%s  %d/%d  (%d D)" % [caption, int(entry[4]), SCORE_TO_WIN, int(entry[5])])
+	var rows: Array[String] = []
+	for i in range(0, lines.size(), 2):
+		rows.append(lines[i] + ("    |    " + lines[i + 1] if i + 1 < lines.size() else ""))
+	scoreboard.text = "\n".join(rows)
 	if is_done:
 		match_label.text = "MATCH FINISHED"
 		end_panel.visible = true
@@ -1149,7 +1213,7 @@ func _update_hud() -> void:
 		end_panel.visible = false
 		my_vote = false
 	else:
-		match_label.text = "SOLO PRACTICE / WAITING (%d/%d)" % [players_data.size(), MAX_CLIENTS]
+		match_label.text = "SOLO PRACTICE (%d/%d)" % [players_data.size(), MAX_CLIENTS]
 		end_panel.visible = false
 		my_vote = false
 
@@ -1179,6 +1243,9 @@ func pong(sent_ms: int) -> void:
 
 func _update_debug() -> void:
 	if not connected:
+		return
+	connection_label.text = "Connected | %s | %d/%d players" % ["%d ms" % ping_ms if ping_ms >= 0 else "ping...", targets.size(), MAX_CLIENTS]
+	if not debug_panel.visible:
 		return
 	var mine: Array = targets.get(multiplayer.get_unique_id(), [])
 	var ack: int = int(mine[9]) if mine.size() > 9 else -1
