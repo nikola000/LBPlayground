@@ -8,7 +8,7 @@ This release extends the *working v0.1 ENet connection test* into an arcade tank
 
 - Server-authoritative arcade controls: W/S for forward/reverse and A/D for steering; Android left stick chooses movement direction with automatic hull steering. Movement constrained by tanks, covers and borders.
 - Independent turret aim with mouse, arrow keys, or right thumbstick.
-- Hold left mouse/Space/FIRE for repeated shells; 0.65-second cooldown.
+- Hold left mouse/Space on desktop, or the right AIM + FIRE stick on Android, for repeated shells; 0.65-second cooldown.
 - Authoritative shell flight and collisions with arena cover and enemy tanks (swept collision with short segments to reduce tunnelling).
 - 100 HP; 34 damage per hit; 2.5-second respawn and 1.5-second protection.
 - Five-minute matches, first to five kills wins; at time limit, highest kill count wins or tie is a draw.
@@ -32,7 +32,7 @@ between different servers. Updated PC executable/ZIP are in `build/PC/`.
 
 | Device | Move forward/back | Steer hull | Aim turret | Fire |
 | --- | --- | --- | --- | --- |
-| Android | Left stick points in map direction | Automatic; reverses when closer | Right stick | Hold FIRE button |
+| Android | Left stick points in map direction | Automatic; reverses when closer | Right stick | Hold right stick; release to stop |
 | Windows desktop | W / S | A / D | Mouse or arrow keys | Left mouse or Space |
 
 Hold the Android left stick toward the desired map direction; release to stop. The hull turns automatically and uses reverse when that needs less rotation. Stick distance controls speed. Keyboard controls retain throttle/steering. See [directional steering evidence](reports/Directional_steering_evidence.md).
@@ -263,3 +263,12 @@ Linux startup and Internet PC/phone smoke checks passed; full Internet match
 and endurance acceptance remain open. Network-gap investigation stays deferred.
 [Evidence and rollback](reports/HUD_VPS_deployment_evidence.md). Earlier
 no-deployment statements above describe the preceding local test phase.
+
+## Occupied respawn / aim-to-fire follow-up
+
+Android 0.3.3-aimfire-spawn (code 7) removes FIRE: hold the right AIM + FIRE
+stick to aim and shoot; lift the finger to stop. Installed and checked on phone.
+The local server fix selects free spawn points and permits existing overlaps
+to separate. Matching builds: `build/respawn-fix/release/`. VPS is still on
+bf9134f and needs the new server pack before respawn safety works online.
+[Tests and limitations](reports/Respawn_and_aim_fire_evidence.md).

@@ -1,5 +1,13 @@
 # Changelog
 
+## Safe respawn and touch aim-to-fire (2026-10-23)
+
+- Check occupancy for respawn/join/revival; select a free existing spawn.
+- Allow overlapping tanks to move apart while preserving normal collision.
+- Replace FIRE button with continuous fire while the aim finger is held.
+- Stop touch fire on release/focus loss/disconnect; preserve desktop inputs.
+- Passed spawn/input/combat/parser and local multiplayer regressions; Android code 7 installed and brief aim/release smoke passed. Server fix not deployed.
+
 ## Compact Android HUD (2026-10-23)
 
 - Separate health/match/connection panel from timer and compact two-column scores.

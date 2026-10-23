@@ -1,4 +1,4 @@
-﻿extends SceneTree
+extends SceneTree
 
 var failures: Array[String] = []
 var game: Node
@@ -49,12 +49,19 @@ func run_checks() -> void:
 	drive._input(touch(0, Vector2(-100, -100), false))
 	check(drive.value == Vector2.ZERO and aim.value.x > 0.9, "outside release or independent aim")
 	game.connected = true
-	game._input(touch(2, game.local_fire.get_global_rect().get_center(), true))
-	check(game.fire_held, "third finger FIRE")
-	game._input(touch(2, Vector2.ZERO, false))
-	check(not game.fire_held, "FIRE outside release")
+	check(game._wants_fire(), "aim touch did not request fire")
+	aim._input(touch(2, aim_point, false))
+	check(game._wants_fire(), "foreign finger stopped aim firing")
+	drag = InputEventScreenDrag.new()
+	drag.index = 1
+	drag.position = aim.get_global_rect().get_center()
+	aim._input(drag)
+	check(aim.value == Vector2.ZERO and game._wants_fire(), "held aim dead zone stopped firing")
+	aim._input(touch(1, Vector2(-100, -100), false))
+	check(not game._wants_fire(), "aim outside release left firing active")
+	aim._input(touch(1, aim_point, true))
 	game._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
-	check(aim.value == Vector2.ZERO and not game.input_focused, "focus reset")
+	check(aim.value == Vector2.ZERO and not game.input_focused and not game._wants_fire(), "focus reset movement/fire")
 	game._notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
 	var key := InputEventKey.new()
 	key.physical_keycode = KEY_W
@@ -67,6 +74,8 @@ func run_checks() -> void:
 	Input.parse_input_event(key)
 	Input.flush_buffered_events()
 	check(not Input.is_action_pressed("tank_forward"), "physical W release")
-	game.connected = false
+	aim._input(touch(1, aim_point, true))
+	game._reset_connection("input test disconnect")
+	check(aim.touch_index == -1 and not game._wants_fire(), "disconnect left aim firing active")
 	print("INPUT_TEST failures=", failures)
 	quit(0 if failures.is_empty() else 1)

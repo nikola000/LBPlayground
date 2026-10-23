@@ -71,9 +71,6 @@ var world_root: Node3D
 var camera: Camera3D
 var local_drive: Control
 var local_aim: Control
-var local_fire: Button
-var fire_held: bool = false
-var fire_touch: int = -1
 var menu_panel: PanelContainer
 var server_field: LineEdit
 var server_online_btn: Button
@@ -144,7 +141,11 @@ func _peer_connected(id: int) -> void:
 	var slot: int = _available_slot()
 	if slot == -1:
 		return
-	players[id] = _initial_player(slot)
+	var fresh: Dictionary = _initial_player(slot)
+	if not _place_player_at_free_spawn(fresh, id):
+		multiplayer.multiplayer_peer.disconnect_peer(id)
+		return
+	players[id] = fresh
 	rematch_votes.clear()
 	print("JOIN peer=%d slot=%d clients=%d" % [id, slot, players.size()])
 	if players.size() >= 2 and not active_match and not finished_match:
@@ -192,6 +193,23 @@ func _initial_player(slot: int) -> Dictionary:
 		"cd": 0.0, "throttle": 0.0, "steer": 0.0, "aim": Vector2.ZERO, "fire": false, "seq": -1, "input_ms": 0
 	}
 
+func _place_player_at_free_spawn(state: Dictionary, spawning_id: int) -> bool:
+	# Prefer the assigned spawn, then scan the existing spawn points in order.
+	# Strict collision checks here never use movement's overlap-escape exception.
+	for offset in range(SPAWNS.size()):
+		var spawn_point: Vector2 = state["p"] if offset == 0 else SPAWNS[(int(state["slot"]) + offset) % SPAWNS.size()]
+		if _position_blocked(spawn_point, spawning_id):
+			continue
+		if spawn_point != state["p"]:
+			var facing: Vector2 = -spawn_point.normalized()
+			var angle: float = atan2(-facing.x, -facing.y)
+			state["yaw"] = angle
+			state["turret"] = angle
+		state["p"] = spawn_point
+		return true
+	# Never put a tank inside another if no safe spawn is available.
+	return false
+
 func _start_round(keep_positions: bool = false) -> void:
 	round_id += 1
 	shells.clear()
@@ -207,8 +225,11 @@ func _start_round(keep_positions: bool = false) -> void:
 		# Joining starts the timer without teleporting or interrupting held input.
 		# An explicit rematch still resets tanks to their spawns.
 		if keep_positions:
-			for field in ["p", "yaw", "turret", "throttle", "steer", "aim", "fire", "input_ms"]:
-				fresh[field] = players[id][field]
+			if int(players[id]["hp"]) > 0:
+				for field in ["p", "yaw", "turret", "throttle", "steer", "aim", "fire", "input_ms"]:
+					fresh[field] = players[id][field]
+			elif not _place_player_at_free_spawn(fresh, id):
+				continue
 		players[id] = fresh
 	print("ROUND_START clients=%d" % players.size())
 	_send_lifecycle()
@@ -285,10 +306,10 @@ func _server_tick(delta: float) -> void:
 			var move: Vector2 = heading * throttle * MOVE_SPEED * delta
 			var p: Vector2 = s["p"]
 			var candidate: Vector2 = Vector2(p.x + move.x, p.y)
-			if not _position_blocked(candidate, id):
+			if not _position_blocked(candidate, id, true):
 				p = candidate
 			candidate = Vector2(p.x, p.y + move.y)
-			if not _position_blocked(candidate, id):
+			if not _position_blocked(candidate, id, true):
 				p = candidate
 			s["p"] = p
 			var aim: Vector2 = s["aim"]
@@ -304,7 +325,7 @@ func _server_tick(delta: float) -> void:
 		snapshot_clock = 0.0
 		_send_snapshot()
 
-func _position_blocked(p: Vector2, moving_id: int) -> bool:
+func _position_blocked(p: Vector2, moving_id: int, allow_escape: bool = false) -> bool:
 	if absf(p.x) > ARENA_HALF - TANK_RADIUS or absf(p.y) > ARENA_HALF - TANK_RADIUS:
 		return true
 	for box in COVER_BOXES:
@@ -315,6 +336,12 @@ func _position_blocked(p: Vector2, moving_id: int) -> bool:
 			continue
 		var other: Dictionary = players[other_id]
 		if int(other["hp"]) > 0 and p.distance_squared_to(other["p"]) < pow(TANK_RADIUS * 2.0, 2.0):
+			# A legacy overlap may move outward, but cannot get deeper or admit
+			# a tank that was outside collision range at the start of this tick.
+			if allow_escape and players.has(moving_id):
+				var old_distance: float = Vector2(players[moving_id]["p"]).distance_squared_to(other["p"])
+				if old_distance < pow(TANK_RADIUS * 2.0, 2.0) and p.distance_squared_to(other["p"]) > old_distance + 0.000001:
+					continue
 			return true
 	return false
 
@@ -398,6 +425,8 @@ func _respawn(id: int) -> void:
 	var slot: int = int(state["slot"])
 	# Preserve kills and deaths, but reset all movement, health and cooldowns.
 	var fresh: Dictionary = _initial_player(slot)
+	if not _place_player_at_free_spawn(fresh, id):
+		return  # Remain dead and retry next physics tick instead of overlapping.
 	fresh["seq"] = state["seq"]
 	fresh["kills"] = state["kills"]
 	fresh["deaths"] = state["deaths"]
@@ -521,7 +550,6 @@ func _reset_connection(message: String) -> void:
 	shell_launches.clear()
 	current_result.clear()
 	my_vote = false
-	fire_held = false
 	menu_panel.visible = true
 	hud.visible = false
 	end_panel.visible = false
@@ -638,9 +666,7 @@ func _send_input() -> void:
 	if aim.length_squared() > 0.01:
 		last_aim = aim
 	# Server keeps the last turret angle if the aim stick returns to center.
-	var fire: bool = fire_held or Input.is_action_pressed("tank_fire")
-	if not OS.has_feature("mobile") and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not local_drive.get("mouse_active") and not local_aim.get("mouse_active") and get_viewport().gui_get_hovered_control() == null:
-		fire = true
+	var fire: bool = _wants_fire()
 	if not input_focused:
 		throttle = 0.0
 		steer = 0.0
@@ -649,6 +675,16 @@ func _send_input() -> void:
 	last_input = Vector2(throttle, steer)
 	input_sequence += 1
 	submit_input.rpc_id(1, throttle, steer, aim, fire, input_sequence)
+
+func _wants_fire() -> bool:
+	if not connected or not input_focused:
+		return false
+	# Finger ownership keeps firing at the last aim even inside the dead zone.
+	var aiming_touch: bool = local_aim.is_visible_in_tree() and int(local_aim.get("touch_index")) != -1
+	var firing: bool = aiming_touch or Input.is_action_pressed("tank_fire")
+	if not OS.has_feature("mobile") and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not local_drive.get("mouse_active") and not local_aim.get("mouse_active") and get_viewport().gui_get_hovered_control() == null:
+		firing = true
+	return firing
 
 func _directional_drive_intent(stick: Vector2, hull_yaw: float) -> Vector2:
 	# Point in map direction; send bounded throttle/steer intent to the server.
@@ -966,7 +1002,7 @@ func _build_ui() -> void:
 	menu.add_child(connect_btn)
 	menu_status = _make_label("Solo practice is available; two players start a match.", 17, Color("c5d6df"))
 	menu.add_child(menu_status)
-	menu.add_child(_make_label("W/S throttle | A/D turn | mouse aim | click/Space fire\nAndroid: left stick = move direction; right stick = aim; hold FIRE", 15, Color("adc0c7")))
+	menu.add_child(_make_label("W/S throttle | A/D turn | mouse aim | click/Space fire\nAndroid: left stick = move direction; hold right stick = aim + fire; release = stop", 15, Color("adc0c7")))
 
 	hud = Control.new()
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1077,40 +1113,22 @@ func _build_ui() -> void:
 	local_aim.anchor_top = 1.0
 	local_aim.anchor_right = 1.0
 	local_aim.anchor_bottom = 1.0
-	local_aim.offset_left = -290.0
-	local_aim.offset_right = -100.0
+	local_aim.offset_left = -215.0
+	local_aim.offset_right = -25.0
 	local_aim.offset_top = -210.0
 	local_aim.offset_bottom = -20.0
 	hud.add_child(local_aim)
-	var aim_hint := _make_label("AIM", 17, Color("f0f4ec"))
+	var aim_hint := _make_label("AIM + FIRE", 17, Color("f0f4ec"))
 	aim_hint.anchor_left = 1.0
 	aim_hint.anchor_right = 1.0
 	aim_hint.anchor_top = 1.0
 	aim_hint.anchor_bottom = 1.0
-	aim_hint.offset_left = -228.0
-	aim_hint.offset_right = -160.0
+	aim_hint.offset_left = -170.0
+	aim_hint.offset_right = -30.0
 	aim_hint.offset_top = -239.0
 	aim_hint.offset_bottom = -210.0
 	aim_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(aim_hint)
-
-	local_fire = Button.new()
-	local_fire.text = "FIRE"
-	local_fire.toggle_mode = false
-	local_fire.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
-	local_fire.anchor_left = 1.0
-	local_fire.anchor_right = 1.0
-	local_fire.anchor_top = 1.0
-	local_fire.anchor_bottom = 1.0
-	local_fire.offset_left = -93.0
-	local_fire.offset_right = -12.0
-	local_fire.offset_top = -174.0
-	local_fire.offset_bottom = -86.0
-	local_fire.add_theme_color_override("font_color", Color("ffca83"))
-	local_fire.add_theme_font_size_override("font_size", 22)
-	local_fire.button_down.connect(func() -> void: fire_held = true)
-	local_fire.button_up.connect(func() -> void: fire_held = fire_touch != -1)
-	hud.add_child(local_fire)
 
 	end_panel = PanelContainer.new()
 	end_panel.set_anchors_preset(Control.PRESET_CENTER)
@@ -1218,8 +1236,6 @@ func _update_hud() -> void:
 		my_vote = false
 
 func _clear_controls() -> void:
-	fire_held = false
-	fire_touch = -1
 	if is_instance_valid(local_drive):
 		local_drive.call("reset")
 	if is_instance_valid(local_aim):
@@ -1254,17 +1270,6 @@ func _update_debug() -> void:
 
 	debug_label.text += "\nRound %d | state %d | reliable updates %d" % [int(current_result.get("round", 0)), last_state_serial, lifecycle_count]
 	debug_label.text += "\nFPS %d | frame %.1f ms max %.1f\nSnapshots %d | gap max %d ms | update max %.2f ms" % [Engine.get_frames_per_second(), frame_ms, peak_frame_ms, snapshot_count, peak_snapshot_gap_ms, float(peak_snapshot_work_us) / 1000.0]
-
-func _input(event: InputEvent) -> void:
-	if not connected or not is_instance_valid(local_fire):
-		return
-	if event is InputEventScreenTouch:
-		if event.pressed and fire_touch == -1 and local_fire.get_global_rect().has_point(event.position):
-			fire_touch = event.index
-			fire_held = true
-		elif not event.pressed and event.index == fire_touch:
-			fire_touch = -1
-			fire_held = false
 
 func _configure_input() -> void:
 	var bindings: Dictionary = {"tank_forward": KEY_W, "tank_reverse": KEY_S, "tank_left": KEY_A, "tank_right": KEY_D, "tank_fire": KEY_SPACE}
