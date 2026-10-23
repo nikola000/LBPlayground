@@ -1,5 +1,13 @@
 # Changelog
 
+## Moving-shot muzzle alignment (2026-10-23)
+
+- Start fresh shell visuals and muzzle flashes at the rendered turret barrel, then blend shells into server positions over 0.1 seconds.
+- Send shot-owner and shell-age presentation metadata; preserve authoritative collision, damage, speed and cooldown.
+- Skip launch replay for older shells and clear cosmetic state on shell removal/disconnect.
+- Passed origin regression, combat rules, local movement/network/combat checks and physical Android forward/reverse/turn plus FIRE checks.
+- Installed Android 0.3.1-muzzle-fix; user confirmed moving/turning shots now look correct. No VPS deployment.
+
 ## UI text and startup marker (2026-10-23)
 
 - Replace misencoded separators in menu, controls, match heading and health/score text with ASCII pipes.

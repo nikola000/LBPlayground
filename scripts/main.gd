@@ -59,6 +59,7 @@ var visual_tanks: Dictionary = {}   # peer -> {root,turret,health,tag}
 var visual_shells: Dictionary = {}  # shell_id -> MeshInstance3D
 var targets: Dictionary = {}       # peer -> [Vector2,hull_angle,turret_angle,hp,...]
 var shell_targets: Dictionary = {}
+var shell_launches: Dictionary = {} # Short cosmetic bridge; never used for hits.
 var current_result: Dictionary = {}
 var last_state_serial: int = -1
 var last_lifecycle_serial: int = -1
@@ -322,7 +323,7 @@ func _fire_shell(id: int) -> void:
 	var shell: Dictionary = {"id": next_shell_id, "p": p, "dir": d, "owner": id, "life": 2.1}
 	next_shell_id += 1
 	shells.append(shell)
-	combat_event.rpc(0, p)
+	combat_event.rpc(0, p, id)
 
 func _update_shells(delta: float) -> void:
 	for i in range(shells.size() - 1, -1, -1):
@@ -447,7 +448,7 @@ func _make_snapshot() -> Dictionary:
 		player_data[id] = [s["p"], s["yaw"], s["turret"], s["hp"], s["kills"], s["deaths"], s["slot"], s["respawn"], s["shield"], s["seq"], s["throttle"], s["steer"]]
 	var shell_data: Array = []
 	for s in shells:
-		shell_data.append([s["id"], s["p"]])
+		shell_data.append([s["id"], s["p"], s["owner"], 2.1 - float(s["life"])])
 	return {
 		"serial": state_serial, "round": round_id,
 		"p": player_data, "s": shell_data, "active": active_match,
@@ -513,6 +514,7 @@ func _reset_connection(message: String) -> void:
 	visual_shells.clear()
 	targets.clear()
 	shell_targets.clear()
+	shell_launches.clear()
 	current_result.clear()
 	my_vote = false
 	fire_held = false
@@ -575,21 +577,27 @@ func _apply_state(snapshot: Dictionary) -> void:
 		seen_shells[shell_id] = true
 		shell_targets[shell_id] = p
 		if not visual_shells.has(shell_id):
-			_create_shell(shell_id, p)
+			_create_shell(shell_id, p, int(entry[2]) if entry.size() > 2 else 0, float(entry[3]) if entry.size() > 3 else 2.1)
 	for shell_id in visual_shells.keys():
 		if not seen_shells.has(shell_id):
 			visual_shells[shell_id].queue_free()
 			visual_shells.erase(shell_id)
 			shell_targets.erase(shell_id)
+			shell_launches.erase(shell_id)
 	_update_hud()
 
 @rpc("authority", "call_remote", "reliable")
-func combat_event(kind: int, pos: Vector2) -> void:
+func combat_event(kind: int, pos: Vector2, owner: int = 0) -> void:
 	if is_dedicated:
 		return
 	var c: Color = Color("ffe6a0")
 	var effect_size: float = 0.45
 	var audio_key: String = "shoot"
+	var height: float = 0.84
+	if kind == 0:
+		var muzzle: Vector3 = _rendered_muzzle(owner, Vector3(pos.x, 0.89, pos.y))
+		pos = Vector2(muzzle.x, muzzle.z)
+		height = muzzle.y
 	if kind == 1:
 		c = Color("eeecd0")
 		effect_size = 0.8
@@ -598,7 +606,7 @@ func combat_event(kind: int, pos: Vector2) -> void:
 		c = Color("ff7049")
 		effect_size = 2.4
 		audio_key = "boom"
-	_spawn_flash(pos, c, effect_size)
+	_spawn_flash(pos, c, effect_size, height)
 	_play_sound(audio_key)
 
 func _send_input() -> void:
@@ -702,7 +710,16 @@ func _process(delta: float) -> void:
 			continue
 		var shot: MeshInstance3D = visual_shells[shell_id]
 		var p: Vector2 = shell_targets[shell_id]
-		shot.position = shot.position.lerp(Vector3(p.x, 0.9, p.y), minf(1.0, delta * 22.0))
+		var destination := Vector3(p.x, 0.9, p.y)
+		if shell_launches.has(shell_id):
+			var launch: Dictionary = shell_launches[shell_id]
+			launch["elapsed"] = float(launch["elapsed"]) + delta
+			var weight: float = smoothstep(0.0, 0.10, float(launch["elapsed"]))
+			shot.position = Vector3(launch["start"]).lerp(destination, weight)
+			if float(launch["elapsed"]) >= 0.10:
+				shell_launches.erase(shell_id)
+		else:
+			shot.position = shot.position.lerp(destination, minf(1.0, delta * 22.0))
 	if connected and targets.has(multiplayer.get_unique_id()):
 		var rendered_tank: Node3D = visual_tanks[multiplayer.get_unique_id()]["root"]
 		camera_follow_target = rendered_tank.position
@@ -840,7 +857,14 @@ func _build_tank_view(slot: int) -> Dictionary:
 	root.add_child(health)
 	return {"root": root, "turret": turret, "health": health, "tag": nametag, "peer": 0}
 
-func _create_shell(id: int, p: Vector2) -> void:
+func _rendered_muzzle(owner: int, fallback: Vector3) -> Vector3:
+	if not visual_tanks.has(owner) or not targets.has(owner) or int(targets[owner][3]) <= 0:
+		return fallback
+	# Turret-local barrel cap reaches 1.90 units; use the actually rendered pose.
+	var turret: Node3D = visual_tanks[owner]["turret"]
+	return turret.global_transform * Vector3(0, 0, -1.90)
+
+func _create_shell(id: int, p: Vector2, owner: int = 0, age: float = 2.1) -> void:
 	var mesh := SphereMesh.new()
 	mesh.radius = 0.21
 	mesh.height = 0.42
@@ -851,9 +875,13 @@ func _create_shell(id: int, p: Vector2) -> void:
 	shot.material_override = m
 	shot.position = Vector3(p.x, 0.9, p.y)
 	world_root.add_child(shot)
+	# Older shells seen on join/reconnect already belong along their path.
+	if age <= 0.20 and visual_tanks.has(owner) and targets.has(owner) and int(targets[owner][3]) > 0:
+		shot.position = _rendered_muzzle(owner, shot.position)
+		shell_launches[id] = {"start": shot.position, "elapsed": 0.0}
 	visual_shells[id] = shot
 
-func _spawn_flash(p: Vector2, color: Color, final_size: float) -> void:
+func _spawn_flash(p: Vector2, color: Color, final_size: float, height: float = 0.84) -> void:
 	var mesh := SphereMesh.new()
 	mesh.radius = 0.38
 	mesh.height = 0.76
@@ -863,7 +891,7 @@ func _spawn_flash(p: Vector2, color: Color, final_size: float) -> void:
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	effect.material_override = m
-	effect.position = Vector3(p.x, 0.84, p.y)
+	effect.position = Vector3(p.x, height, p.y)
 	effect.scale = Vector3.ONE * 0.3
 	world_root.add_child(effect)
 	var tween := create_tween()

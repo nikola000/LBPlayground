@@ -227,3 +227,19 @@ real reliable results on both clients, replays duplicate/older baselines and
 checks rematch/rejoin. Last five duels also impair outgoing input intents.
 This is application-level impairment, not a UDP shaper or proof of transport
 retransmission under internet loss. See reports/TANK006_reliable_state_evidence.md.
+
+## Moving-shot presentation
+
+Fresh shell visuals now begin at the shooter's rendered turret muzzle and blend
+into received server positions over 0.1 seconds. Muzzle flashes use that same
+rendered pose. This corrects the visible separation caused by smoothed tank
+motion and the shell's first snapshot already being farther along its path.
+It does not predict hits or change server projectile simulation/cooldown.
+
+Shell snapshots append owner and age; shoot effects include the owner. Use a
+restarted matching source server/client and the new Android build to see the
+fix. Older shells seen on reconnect stay on their received path. The standalone
+regression is tests/shell_origin_checks.gd; full evidence is in
+reports/Muzzle_alignment_evidence.md. Android test version: 0.3.1-muzzle-fix,
+version code 5. User export presets are unchanged; future manual Android exports
+must use version code 5 or higher to update this installed test build.
