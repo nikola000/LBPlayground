@@ -30,7 +30,18 @@ All checks ran locally on Windows with Godot 4.7.2 console (`C:\Program Files\Go
 - `python tools/test_solo.py --seconds 16`: **PASS** (`SOLO_TEST seconds=19.8 snapshots=294 coverage={ "forward": true, "reverse": true, "steer": true, "aim": true } stale=true reconnect=true failures=[]`).
 - `python tools/test_local.py`: **PASS** (both clients `LOCAL_TEST moved=true ack=true two=true remote=true aim=true ping=7 failures=[]`, server `ROUND_START clients=2`).
 
+## Physical Android verification (2026-12-15)
+
+- **Device:** Xiaomi `2109119DG`, Android `14` (2400×1080 landscape, Qualcomm Adreno 642L, GL Compatibility).
+- **APK:** `build/v04-ux/release/LBTanks-v04-topdown.apk` (`0.4.0-topdown-ux`, version code `8`, 57,607,613 bytes, signed/verified debug export from `abe5cf7`). Root `export_presets.cfg` unchanged.
+- **Install & startup:** `adb install -r` returned `Success`. Launched cleanly (PID 16481), connected to live VPS `87.106.165.69:2456` (`CLIENT_CONNECTED peer=781012626`, ~67–77 ms ping). PID-filtered `logcat` showed zero `SCRIPT ERROR`, `Invalid`, or `RPC` errors.
+- **Visual inspection (screenshots in `build/v04-ux/screenshots/`):**
+  - `01-menu.png`: Menu opens cleanly over the bird's-eye `TOP-DOWN` arena.
+  - `02-connected-topdown.png`: Connected HUD renders cleanly with `LBTANKS | FIRST TO 5`, `100 HP`, centered `TIMER PAUSED / YOU 0/5 (0 D)`, top-right `LEAVE SERVER` / `SETTINGS` / `DEBUG`, `MOVE` and `AIM + FIRE` sticks, and golden `AimGuide` sightline from the tank barrel.
+  - `03-settings.png`: `SETTINGS` overlay opens centered with `CAMERA: TOP-DOWN`, `SOUND: ON`, `AIM GUIDE: ON`, `DEADZONE: NORMAL (12%)`, and `CLOSE`.
+  - `04-tactical.png`: Cycling `CAMERA` switches cleanly to `TACTICAL` view and restores back to `TOP-DOWN`.
+
 ## Limitations and pending manual checks
 
-- **Physical Android testing (pending):** Needs a new Android APK export (version code 8+) installed on physical Android hardware to confirm notch/safe-area margins, `TOP-DOWN` / `TACTICAL` / `ANGLED` camera comfort, `AimGuide` clarity, and 15-minute touch-only session feel.
+- **Manual play session (pending):** This was a scripted physical smoke/visual check, not a full 15-minute two-phone touch match. Manual combat feel, `ShieldRing` visibility during live respawn, and two-thumb simultaneous play remain to be tried by hand.
 - **No VPS deployment performed:** Server code and RPC schema did not change; VPS remains on `374ff78`.

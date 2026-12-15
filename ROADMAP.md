@@ -15,7 +15,7 @@ Do not start map import, additional games, matchmaking or broad refactoring unti
 | --- | --- | --- |
 | v0.2.1 | Stable input and local networking | Local acceptance passed; deployed VPS and Android/PC internet movement smoke tests passed |
 | v0.3 | Verified core combat | 38 rule checks and reliable-state snapshot-loss duels passed locally; physical acceptance pending |
-| v0.4 | Android controls and UX | Local bird's-eye camera, shield ring, aim guide, safe-area HUD and settings implemented; physical Android check pending |
+| v0.4 | Android controls and UX | Bird's-eye camera, shield ring, aim guide, safe-area HUD and settings verified on Xiaomi Android 14 (0.4.0-topdown-ux, code 8); 15-min manual two-phone play pending |
 | v0.5 | Real Yellow-sector map | Pending original geographic assets |
 | v0.6 | Lobby, compatibility and online flow | Pending |
 | v0.8 | Gameplay and audiovisual polish | Pending |
