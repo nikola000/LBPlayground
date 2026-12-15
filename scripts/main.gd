@@ -20,6 +20,18 @@ const SCORE_TO_WIN: int = 5
 const INPUT_HZ: float = 20.0
 const SNAPSHOT_HZ: float = 15.0
 
+const CAMERA_PRESETS = [
+	{"name": "TOP-DOWN", "offset": Vector3(0.0, 32.0, 2.2), "fov": 58.0},
+	{"name": "TACTICAL", "offset": Vector3(0.0, 36.0, 12.0), "fov": 62.0},
+	{"name": "ANGLED", "offset": Vector3(0.0, 25.0, 17.0), "fov": 63.0}
+]
+const DEADZONE_PRESETS = [
+	{"name": "LOW (8%)", "value": 0.08},
+	{"name": "NORMAL (12%)", "value": 0.12},
+	{"name": "HIGH (20%)", "value": 0.20}
+]
+const SETTINGS_PATH: String = "user://settings.cfg"
+
 const COLORS = [
 	Color("ffd166"), Color("67d9ff"), Color("ff738a"), Color("a9f18b"),
 	Color("b7a0f8"), Color("ffaa69"), Color("ff91d3"), Color("eeeeee")
@@ -90,6 +102,17 @@ var sound_cache: Dictionary = {}
 var debug_label: Label
 var debug_panel: PanelContainer
 var debug_button: Button
+var hud_safe: Control
+var settings_button: Button
+var settings_panel: PanelContainer
+var camera_mode_btn: Button
+var sound_toggle_btn: Button
+var aim_guide_btn: Button
+var deadzone_btn: Button
+var camera_preset_index: int = 0
+var sound_enabled: bool = true
+var stick_deadzone: float = 0.12
+var aim_guide_enabled: bool = true
 var connection_label: Label
 var health_bar: ProgressBar
 var input_sequence: int = 0
@@ -116,9 +139,13 @@ func _ready() -> void:
 		_launch_server()
 		return
 	_configure_input()
+	_load_settings()
 	_build_world()
 	_prepare_tank_pool()
 	_build_ui()
+	_apply_settings()
+	_update_safe_area()
+	get_viewport().size_changed.connect(_update_safe_area)
 	_warm_tank_pool()
 	for key in ["shoot", "impact", "boom"]:
 		sound_cache[key] = load("res://assets/audio/%s.wav" % key)
@@ -553,6 +580,10 @@ func _reset_connection(message: String) -> void:
 	menu_panel.visible = true
 	hud.visible = false
 	end_panel.visible = false
+	if is_instance_valid(settings_panel):
+		settings_panel.visible = false
+	if is_instance_valid(settings_button):
+		settings_button.button_pressed = false
 	menu_status.text = message
 
 @rpc("authority", "call_remote", "unreliable_ordered", 2)
@@ -689,7 +720,7 @@ func _wants_fire() -> bool:
 func _directional_drive_intent(stick: Vector2, hull_yaw: float) -> Vector2:
 	# Point in map direction; send bounded throttle/steer intent to the server.
 	var strength: float = clampf(stick.length(), 0.0, 1.0)
-	if strength <= 0.12:
+	if strength <= stick_deadzone:
 		return Vector2.ZERO
 	var desired_yaw: float = atan2(-stick.x, -stick.y)
 	var error: float = angle_difference(hull_yaw, desired_yaw)
@@ -726,6 +757,7 @@ func _process(delta: float) -> void:
 	if connected:
 		peak_frame_ms = maxf(peak_frame_ms, frame_ms)
 	_update_debug()
+	var my_id: int = multiplayer.get_unique_id() if connected else 0
 	for id in visual_tanks.keys():
 		if not targets.has(id):
 			continue
@@ -740,11 +772,19 @@ func _process(delta: float) -> void:
 		root.rotation.y = lerp_angle(root.rotation.y, float(data[1]), minf(1.0, delta * 16.0))
 		turret.rotation.y = lerp_angle(turret.rotation.y, wrapf(float(data[2]) - float(data[1]), -PI, PI), minf(1.0, delta * 20.0))
 		var bar: Label3D = v["health"]
-		bar.text = "%d HP" % int(data[3]) if int(data[3]) > 0 else "RESPAWNING"
+		var alive: bool = int(data[3]) > 0
+		var has_shield: bool = float(data[8]) > 0.0 and alive
+		bar.text = "%d HP" % int(data[3]) if alive else "RESPAWNING"
 		bar.modulate = Color("a2f3bd") if int(data[3]) > 35 else Color("ff8b79")
-		root.visible = int(data[3]) > 0
-		if float(data[8]) > 0.0 and int(data[3]) > 0:
+		root.visible = alive
+		if has_shield:
 			bar.text += " SHIELD"
+		var shield_ring: MeshInstance3D = v["shield"]
+		shield_ring.visible = has_shield
+		if has_shield:
+			shield_ring.rotation.y = wrapf(shield_ring.rotation.y + delta * 2.2, -PI, PI)
+		var aim_guide: Node3D = v["aim_guide"]
+		aim_guide.visible = aim_guide_enabled and alive and id == my_id
 	for shell_id in visual_shells.keys():
 		if not shell_targets.has(shell_id):
 			continue
@@ -762,8 +802,9 @@ func _process(delta: float) -> void:
 			shot.position = shot.position.lerp(destination, minf(1.0, delta * 22.0))
 	if connected and targets.has(multiplayer.get_unique_id()):
 		var rendered_tank: Node3D = visual_tanks[multiplayer.get_unique_id()]["root"]
+		var cam_preset: Dictionary = CAMERA_PRESETS[camera_preset_index]
 		camera_follow_target = rendered_tank.position
-		camera.position = camera_follow_target + Vector3(0.0, 25.0, 17.0)
+		camera.position = camera_follow_target + Vector3(cam_preset["offset"])
 		camera.look_at(camera_follow_target)
 
 func _build_world() -> void:
@@ -833,7 +874,11 @@ func _warm_tank_pool() -> void:
 	for _frame in range(3):
 		await get_tree().process_frame
 	for view in tank_pool:
-		view["root"].visible = int(view["peer"]) != 0
+		var active_view: bool = int(view["peer"]) != 0
+		view["root"].visible = active_view
+		if not active_view:
+			view["shield"].visible = false
+			view["aim_guide"].visible = false
 	connect_btn.disabled = false
 	if menu_status.text == "Preparing tank visuals...":
 		menu_status.text = "Solo practice is available; two players start a match."
@@ -850,6 +895,8 @@ func _create_tank(id: int, slot: int, initial: Vector2) -> void:
 func _release_tank(id: int) -> void:
 	var view: Dictionary = visual_tanks[id]
 	view["root"].visible = false
+	view["shield"].visible = false
+	view["aim_guide"].visible = false
 	view["peer"] = 0
 	visual_tanks.erase(id)
 	targets.erase(id)
@@ -881,6 +928,31 @@ func _build_tank_view(slot: int) -> Dictionary:
 	turret.add_child(dome)
 	_make_cube(turret, Vector3(0.25, 0.25, 1.65), Vector3(0, 0.0, -0.94), metal_mat)
 	_make_cube(turret, Vector3(0.32, 0.32, 0.38), Vector3(0, 0.0, -1.74), track_mat)
+	var aim_guide := Node3D.new()
+	aim_guide.name = "AimGuide"
+	turret.add_child(aim_guide)
+	var aim_mat := StandardMaterial3D.new()
+	aim_mat.albedo_color = Color(1.0, 0.94, 0.65, 0.58)
+	aim_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	aim_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	for z_offset in [-3.4, -5.6, -7.8]:
+		_make_cube(aim_guide, Vector3(0.09, 0.03, 0.9), Vector3(0, -0.10, z_offset), aim_mat)
+	_make_cube(aim_guide, Vector3(0.20, 0.04, 0.20), Vector3(0, -0.10, -9.6), aim_mat)
+	var shield_mesh := TorusMesh.new()
+	shield_mesh.inner_radius = 1.24
+	shield_mesh.outer_radius = 1.44
+	shield_mesh.rings = 24
+	shield_mesh.ring_segments = 12
+	var shield_mat := StandardMaterial3D.new()
+	shield_mat.albedo_color = Color(0.42, 0.90, 1.0, 0.56)
+	shield_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	shield_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var shield_ring := MeshInstance3D.new()
+	shield_ring.name = "ShieldRing"
+	shield_ring.mesh = shield_mesh
+	shield_ring.material_override = shield_mat
+	shield_ring.position = Vector3(0, 0.16, 0)
+	root.add_child(shield_ring)
 	var nametag := Label3D.new()
 	nametag.text = "YOU P1 P2 P3 P4 P5 P6 P7 P8"
 	nametag.font_size = 42
@@ -895,7 +967,7 @@ func _build_tank_view(slot: int) -> Dictionary:
 	health.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	health.position.y = 1.29
 	root.add_child(health)
-	return {"root": root, "turret": turret, "health": health, "tag": nametag, "peer": 0}
+	return {"root": root, "turret": turret, "health": health, "tag": nametag, "shield": shield_ring, "aim_guide": aim_guide, "peer": 0}
 
 func _rendered_muzzle(owner: int, fallback: Vector3) -> Vector3:
 	if not visual_tanks.has(owner) or not targets.has(owner) or int(targets[owner][3]) <= 0:
@@ -943,7 +1015,7 @@ func _spawn_flash(p: Vector2, color: Color, final_size: float, height: float = 0
 	tween.finished.connect(effect.queue_free)
 
 func _play_sound(sound_name: String) -> void:
-	if not sound_cache.has(sound_name) or sound_cache[sound_name] == null:
+	if not sound_enabled or not sound_cache.has(sound_name) or sound_cache[sound_name] == null:
 		return
 	var player := AudioStreamPlayer.new()
 	player.stream = sound_cache[sound_name]
@@ -1009,12 +1081,16 @@ func _build_ui() -> void:
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.visible = false
 	screen.add_child(hud)
+	hud_safe = Control.new()
+	hud_safe.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hud_safe.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(hud_safe)
 	var top := PanelContainer.new()
 	top.position = Vector2(20, 14)
 	top.custom_minimum_size = Vector2(330, 0)
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_theme_stylebox_override("panel", _panel_style(Color(0.06, 0.12, 0.19, 0.85)))
-	hud.add_child(top)
+	hud_safe.add_child(top)
 	var left_info := VBoxContainer.new()
 	left_info.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	left_info.add_theme_constant_override("separation", 5)
@@ -1040,11 +1116,15 @@ func _build_ui() -> void:
 	left_info.add_child(connection_label)
 
 	var scores := PanelContainer.new()
-	scores.position = Vector2(420, 14)
+	scores.anchor_left = 0.5
+	scores.anchor_right = 0.5
+	scores.offset_left = -190.0
+	scores.offset_right = 190.0
+	scores.offset_top = 14.0
 	scores.custom_minimum_size = Vector2(380, 0)
 	scores.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	scores.add_theme_stylebox_override("panel", _panel_style(Color(0.06, 0.12, 0.19, 0.77)))
-	hud.add_child(scores)
+	hud_safe.add_child(scores)
 	var score_info := VBoxContainer.new()
 	score_info.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	scores.add_child(score_info)
@@ -1053,22 +1133,33 @@ func _build_ui() -> void:
 	scoreboard = _make_label("", 17, Color("eff5f5"))
 	score_info.add_child(scoreboard)
 
+	settings_button = Button.new()
+	settings_button.text = "SETTINGS"
+	settings_button.toggle_mode = true
+	settings_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	settings_button.offset_left = -190
+	settings_button.offset_right = -20
+	settings_button.offset_top = 84
+	settings_button.offset_bottom = 136
+	settings_button.focus_mode = Control.FOCUS_NONE
+	hud_safe.add_child(settings_button)
+
 	debug_button = Button.new()
 	debug_button.text = "DEBUG"
 	debug_button.toggle_mode = true
 	debug_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	debug_button.offset_left = -190
 	debug_button.offset_right = -20
-	debug_button.offset_top = 84
-	debug_button.offset_bottom = 136
+	debug_button.offset_top = 148
+	debug_button.offset_bottom = 200
 	debug_button.focus_mode = Control.FOCUS_NONE
-	hud.add_child(debug_button)
+	hud_safe.add_child(debug_button)
 	debug_panel = PanelContainer.new()
 	debug_panel.position = Vector2(20, 250)
 	debug_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	debug_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.03, 0.08, 0.13, 0.93)))
 	debug_panel.visible = false
-	hud.add_child(debug_panel)
+	hud_safe.add_child(debug_panel)
 	debug_label = _make_label("", 14, Color("b1c6d5"))
 	debug_panel.add_child(debug_label)
 	debug_button.toggled.connect(func(enabled: bool) -> void:
@@ -1085,7 +1176,7 @@ func _build_ui() -> void:
 	disconnect_btn.offset_top = 20.0
 	disconnect_btn.offset_bottom = 72.0
 	disconnect_btn.pressed.connect(_connect_or_disconnect)
-	hud.add_child(disconnect_btn)
+	hud_safe.add_child(disconnect_btn)
 
 	var joystick_script: Script = load("res://scripts/virtual_stick.gd")
 	local_drive = Control.new()
@@ -1096,7 +1187,7 @@ func _build_ui() -> void:
 	local_drive.offset_right = 215.0
 	local_drive.offset_top = -210.0
 	local_drive.offset_bottom = -20.0
-	hud.add_child(local_drive)
+	hud_safe.add_child(local_drive)
 	var drive_hint := _make_label("MOVE", 17, Color("f0f4ec"))
 	drive_hint.anchor_top = 1.0
 	drive_hint.anchor_bottom = 1.0
@@ -1105,7 +1196,7 @@ func _build_ui() -> void:
 	drive_hint.offset_top = -237.0
 	drive_hint.offset_bottom = -207.0
 	drive_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud.add_child(drive_hint)
+	hud_safe.add_child(drive_hint)
 
 	local_aim = Control.new()
 	local_aim.set_script(joystick_script)
@@ -1117,7 +1208,7 @@ func _build_ui() -> void:
 	local_aim.offset_right = -25.0
 	local_aim.offset_top = -210.0
 	local_aim.offset_bottom = -20.0
-	hud.add_child(local_aim)
+	hud_safe.add_child(local_aim)
 	var aim_hint := _make_label("AIM + FIRE", 17, Color("f0f4ec"))
 	aim_hint.anchor_left = 1.0
 	aim_hint.anchor_right = 1.0
@@ -1128,7 +1219,56 @@ func _build_ui() -> void:
 	aim_hint.offset_top = -239.0
 	aim_hint.offset_bottom = -210.0
 	aim_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud.add_child(aim_hint)
+	hud_safe.add_child(aim_hint)
+
+	settings_panel = PanelContainer.new()
+	settings_panel.set_anchors_preset(Control.PRESET_CENTER)
+	settings_panel.offset_left = -210
+	settings_panel.offset_top = -175
+	settings_panel.offset_right = 210
+	settings_panel.offset_bottom = 175
+	settings_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	settings_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.05, 0.11, 0.17, 0.96)))
+	settings_panel.visible = false
+	hud_safe.add_child(settings_panel)
+	var settings_stack := VBoxContainer.new()
+	settings_stack.add_theme_constant_override("separation", 12)
+	settings_panel.add_child(settings_stack)
+	var settings_title := _make_label("SETTINGS", 24, Color("ffcf70"))
+	settings_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	settings_stack.add_child(settings_title)
+	camera_mode_btn = Button.new()
+	camera_mode_btn.custom_minimum_size.y = 48
+	camera_mode_btn.focus_mode = Control.FOCUS_NONE
+	camera_mode_btn.pressed.connect(_cycle_camera_preset)
+	settings_stack.add_child(camera_mode_btn)
+	sound_toggle_btn = Button.new()
+	sound_toggle_btn.custom_minimum_size.y = 48
+	sound_toggle_btn.focus_mode = Control.FOCUS_NONE
+	sound_toggle_btn.pressed.connect(_toggle_sound)
+	settings_stack.add_child(sound_toggle_btn)
+	aim_guide_btn = Button.new()
+	aim_guide_btn.custom_minimum_size.y = 48
+	aim_guide_btn.focus_mode = Control.FOCUS_NONE
+	aim_guide_btn.pressed.connect(_toggle_aim_guide)
+	settings_stack.add_child(aim_guide_btn)
+	deadzone_btn = Button.new()
+	deadzone_btn.custom_minimum_size.y = 48
+	deadzone_btn.focus_mode = Control.FOCUS_NONE
+	deadzone_btn.pressed.connect(_cycle_deadzone)
+	settings_stack.add_child(deadzone_btn)
+	var close_settings_btn := Button.new()
+	close_settings_btn.text = "CLOSE"
+	close_settings_btn.custom_minimum_size.y = 48
+	close_settings_btn.focus_mode = Control.FOCUS_NONE
+	close_settings_btn.pressed.connect(func() -> void: settings_button.button_pressed = false)
+	settings_stack.add_child(close_settings_btn)
+	settings_button.toggled.connect(func(enabled: bool) -> void:
+		settings_panel.visible = enabled
+		settings_button.text = "CLOSE SETTINGS" if enabled else "SETTINGS"
+		if enabled:
+			_clear_controls()
+	)
 
 	end_panel = PanelContainer.new()
 	end_panel.set_anchors_preset(Control.PRESET_CENTER)
@@ -1138,7 +1278,7 @@ func _build_ui() -> void:
 	end_panel.offset_bottom = 135
 	end_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.06, 0.12, 0.19, 0.95)))
 	end_panel.visible = false
-	hud.add_child(end_panel)
+	hud_safe.add_child(end_panel)
 	var end_stack := VBoxContainer.new()
 	end_stack.add_theme_constant_override("separation", 20)
 	end_panel.add_child(end_stack)
@@ -1279,3 +1419,99 @@ func _configure_input() -> void:
 			var key := InputEventKey.new()
 			key.physical_keycode = bindings[action]
 			InputMap.action_add_event(action, key)
+
+func _load_settings() -> void:
+	if is_dedicated:
+		return
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS_PATH) != OK:
+		return
+	camera_preset_index = clampi(int(cfg.get_value("camera", "preset", 0)), 0, CAMERA_PRESETS.size() - 1)
+	sound_enabled = bool(cfg.get_value("audio", "sound_enabled", true))
+	aim_guide_enabled = bool(cfg.get_value("visuals", "aim_guide_enabled", true))
+	stick_deadzone = clampf(float(cfg.get_value("controls", "stick_deadzone", 0.12)), 0.06, 0.25)
+
+func _save_settings() -> void:
+	if is_dedicated:
+		return
+	var cfg := ConfigFile.new()
+	cfg.set_value("camera", "preset", camera_preset_index)
+	cfg.set_value("audio", "sound_enabled", sound_enabled)
+	cfg.set_value("visuals", "aim_guide_enabled", aim_guide_enabled)
+	cfg.set_value("controls", "stick_deadzone", stick_deadzone)
+	cfg.save(SETTINGS_PATH)
+
+func _apply_settings() -> void:
+	var cam_preset: Dictionary = CAMERA_PRESETS[camera_preset_index]
+	if is_instance_valid(camera):
+		camera.fov = float(cam_preset["fov"])
+		if not connected:
+			camera.position = Vector3(cam_preset["offset"])
+			camera.look_at(Vector3.ZERO)
+	if is_instance_valid(local_drive):
+		local_drive.call("set_deadzone", stick_deadzone)
+	if is_instance_valid(local_aim):
+		local_aim.call("set_deadzone", stick_deadzone)
+	if is_instance_valid(camera_mode_btn):
+		camera_mode_btn.text = "CAMERA: %s" % str(cam_preset["name"])
+	if is_instance_valid(sound_toggle_btn):
+		sound_toggle_btn.text = "SOUND: %s" % ("ON" if sound_enabled else "OFF")
+	if is_instance_valid(aim_guide_btn):
+		aim_guide_btn.text = "AIM GUIDE: %s" % ("ON" if aim_guide_enabled else "OFF")
+	if is_instance_valid(deadzone_btn):
+		deadzone_btn.text = "DEADZONE: %s" % _deadzone_label()
+
+func _deadzone_label() -> String:
+	for preset in DEADZONE_PRESETS:
+		if absf(float(preset["value"]) - stick_deadzone) < 0.015:
+			return str(preset["name"])
+	return "%d%%" % int(round(stick_deadzone * 100.0))
+
+func _cycle_camera_preset() -> void:
+	camera_preset_index = (camera_preset_index + 1) % CAMERA_PRESETS.size()
+	_apply_settings()
+	_save_settings()
+
+func _toggle_sound() -> void:
+	sound_enabled = not sound_enabled
+	_apply_settings()
+	_save_settings()
+
+func _toggle_aim_guide() -> void:
+	aim_guide_enabled = not aim_guide_enabled
+	_apply_settings()
+	_save_settings()
+
+func _cycle_deadzone() -> void:
+	var next_index: int = 0
+	for i in range(DEADZONE_PRESETS.size()):
+		if absf(float(DEADZONE_PRESETS[i]["value"]) - stick_deadzone) < 0.015:
+			next_index = (i + 1) % DEADZONE_PRESETS.size()
+			break
+	stick_deadzone = float(DEADZONE_PRESETS[next_index]["value"])
+	_apply_settings()
+	_save_settings()
+
+func _update_safe_area() -> void:
+	if not is_instance_valid(hud_safe):
+		return
+	var vp_size: Vector2 = get_viewport().get_visible_rect().size
+	var win_size: Vector2i = DisplayServer.window_get_size()
+	var left_pad: float = 0.0
+	var top_pad: float = 0.0
+	var right_pad: float = 0.0
+	var bottom_pad: float = 0.0
+	if win_size.x > 0 and win_size.y > 0 and vp_size.x > 0.0 and vp_size.y > 0.0:
+		var safe: Rect2i = DisplayServer.get_display_safe_area()
+		if safe.size.x > 0 and safe.size.y > 0:
+			var scale_x: float = vp_size.x / float(win_size.x)
+			var scale_y: float = vp_size.y / float(win_size.y)
+			left_pad = clampf(float(safe.position.x) * scale_x, 0.0, vp_size.x * 0.15)
+			top_pad = clampf(float(safe.position.y) * scale_y, 0.0, vp_size.y * 0.15)
+			right_pad = clampf(float(win_size.x - (safe.position.x + safe.size.x)) * scale_x, 0.0, vp_size.x * 0.15)
+			bottom_pad = clampf(float(win_size.y - (safe.position.y + safe.size.y)) * scale_y, 0.0, vp_size.y * 0.15)
+	hud_safe.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hud_safe.offset_left = left_pad
+	hud_safe.offset_top = top_pad
+	hud_safe.offset_right = -right_pad
+	hud_safe.offset_bottom = -bottom_pad

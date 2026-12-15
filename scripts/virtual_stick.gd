@@ -3,6 +3,7 @@ extends Control
 signal changed(value: Vector2)
 
 @export var accent: Color = Color("86d7ef")
+@export var deadzone: float = 0.12
 var value: Vector2 = Vector2.ZERO
 var touch_index: int = -1
 var mouse_active: bool = false
@@ -53,7 +54,11 @@ func _set_at(local_point: Vector2) -> void:
 	var radius: float = maxf(minf(size.x, size.y) * 0.37, 1.0)
 	_set_value(((local_point - center) / radius).limit_length(1.0))
 
+func set_deadzone(next_deadzone: float) -> void:
+	deadzone = clampf(next_deadzone, 0.02, 0.45)
+	_set_value(value)
+
 func _set_value(next: Vector2) -> void:
-	value = Vector2.ZERO if next.length() < 0.12 else next
+	value = Vector2.ZERO if next.length() < deadzone else next
 	changed.emit(value)
 	queue_redraw()
