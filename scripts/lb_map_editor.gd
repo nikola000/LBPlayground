@@ -126,28 +126,38 @@ func _reload_from_json() -> void:
 		if own != null:
 			marker.owner = own
 
-	# 5. Editable Plateau zones (move/scale in 3D, Y controls elevation for lower plateaus).
+	# 5. Editable Plateau zones (move/rotate/scale in 3D, Y controls elevation for lower plateaus).
 	var pl_folder: Node3D = _make_folder("Plateaus", true)
 	var plateaus: Array = md.get("plateaus", [])
 	for pl in plateaus:
-		var rc: Rect2 = pl["rect"]
+		var poly: PackedVector2Array = pl["poly"]
+		if poly.size() < 3:
+			continue
 		var elev: float = float(pl["elevation"])
+		var center := Vector2.ZERO
+		for pt in poly:
+			center += pt
+		center /= float(poly.size())
+		var local_poly := PackedVector2Array()
+		for pt in poly:
+			local_poly.append(pt - center)
 		var pnode := Node3D.new()
 		pnode.name = str(pl["id"])
-		var c := rc.get_center()
-		pnode.position = Vector3(c.x, elev, c.y)
-		pnode.scale = Vector3(rc.size.x, 1.0, rc.size.y)
+		pnode.position = Vector3(center.x, elev, center.y)
 		pnode.set_meta("id", str(pl["id"]))
 		pnode.set_meta("group", str(pl["group"]))
 		pnode.set_meta("kind", str(pl["kind"]))
-		var box := BoxMesh.new()
-		box.size = Vector3(1.0, 0.08, 1.0)
+		pnode.set_meta("local_poly", local_poly)
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		ArenaVisuals._add_flat_polygon(st, local_poly, 0.08)
 		var mi := MeshInstance3D.new()
-		mi.mesh = box
+		mi.mesh = st.commit()
 		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(0.25, 0.65, 0.95, 0.18) if str(pl["kind"]) == "lower" else Color(0.95, 0.85, 0.35, 0.14)
+		mat.albedo_color = Color(0.25, 0.65, 0.95, 0.22) if str(pl["kind"]) == "lower" else Color(0.95, 0.85, 0.35, 0.16)
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 		mi.material_override = mat
 		pnode.add_child(mi)
 		pl_folder.add_child(pnode)
@@ -255,19 +265,17 @@ func _save_to_json() -> void:
 	var pl_folder: Node = get_node_or_null("Plateaus")
 	if pl_folder != null:
 		for child in pl_folder.get_children():
-			if child is Node3D:
-				var hw: float = absf(child.scale.x) * 0.5
-				var hd: float = absf(child.scale.z) * 0.5
+			if child is Node3D and child.has_meta("local_poly"):
+				var lpoly: PackedVector2Array = child.get_meta("local_poly")
+				var world_poly: Array = []
+				for pt in lpoly:
+					var w: Vector3 = child.transform * Vector3(pt.x, 0.0, pt.y)
+					world_poly.append([snappedf(w.x, 0.01), snappedf(w.z, 0.01)])
 				out_plateaus.append({
 					"id": str(child.get_meta("id", child.name)),
 					"group": str(child.get_meta("group", "")),
 					"kind": str(child.get_meta("kind", "lower")),
-					"rect": [
-						snappedf(child.position.x - hw, 0.01),
-						snappedf(child.position.z - hd, 0.01),
-						snappedf(child.position.x + hw, 0.01),
-						snappedf(child.position.z + hd, 0.01)
-					],
+					"poly": world_poly,
 					"elevation": snappedf(child.position.y, 0.01)
 				})
 	else:

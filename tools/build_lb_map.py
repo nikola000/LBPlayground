@@ -1,7 +1,9 @@
 """Convert real OpenStreetMap Labudovo Brdo data (data/raw/map.osm) into maps/labudovo_brdo.json.
 
 Covers all four 8-building residential groups around OS 14. oktobar / Gimnazija Patrijarh Pavle
-plus the school building, schoolyard, sports pitches, and real streets/paths.
+plus the school building, schoolyard, sports pitches, real streets/paths, and real terrace
+plateaus (inner 4 buildings = upper plato at street level y=0.0, outer 4 buildings = lower
+plato at y=-1.8, connected by drivable ramps, plus gradual +0.8 school hill).
 """
 from __future__ import annotations
 
@@ -32,6 +34,16 @@ GROUP_BY_STREET_RANGE = {
     "blue": ("Једанаесте крајишке дивизије", {"41", "43", "45", "47", "49", "51", "53", "55"}),
     "red": ("Сердара Јанка Вукотића", {"2", "4", "6", "8", "10", "12", "14", "16"}),
     "green": ("Сердара Јанка Вукотића", {"18", "20", "22", "24", "26", "28", "30", "32"}),
+}
+
+# Real Labudovo Brdo 4+4 plateau split:
+# In every 8-building group, the 4 buildings closer to the school sit on the UPPER plato (y = 0.0, flush with street),
+# and the 4 outer buildings sit on the LOWER plato (y = -1.8, ~1 floor lower).
+UPPER_LOWER_HOUSES = {
+    "yellow": ({"61", "63", "69", "71"}, {"57", "59", "65", "67"}),
+    "blue":   ({"49", "51", "47", "45"}, {"53", "55", "43", "41"}),
+    "red":    ({"16", "14", "8", "6"},   {"12", "10", "4", "2"}),
+    "green":  ({"22", "24", "30", "32"}, {"18", "20", "26", "28"}),
 }
 
 
@@ -103,6 +115,107 @@ def classify_building(tags: dict[str, str]) -> tuple[str, float]:
     if tags.get("building") == "school":
         return "school", 4.6
     return "other", 3.6
+
+
+def build_group_plateaus_and_ramps(buildings: list[dict]) -> tuple[list[dict], list[dict]]:
+    """Compute exact oriented 4-corner upper/lower plateau polygons and ramps for all 4 clusters."""
+    plateaus: list[dict] = []
+    ramps: list[dict] = []
+
+    for grp, (upper_nums, lower_nums) in UPPER_LOWER_HOUSES.items():
+        up_b = [b for b in buildings if b["group"] == grp and b["label"].split()[-1] in upper_nums]
+        lo_b = [b for b in buildings if b["group"] == grp and b["label"].split()[-1] in lower_nums]
+        assert len(up_b) == 4 and len(lo_b) == 4, f"Expected 4+4 in {grp}, got {len(up_b)}+{len(lo_b)}"
+
+        # Compute cluster centers and axis pointing from upper-4 center -> lower-4 center.
+        def center_of(bs: list[dict]) -> tuple[float, float]:
+            pts = [p for b in bs for p in b["poly"]]
+            return sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)
+
+        ux0, uz0 = center_of(up_b)
+        lx0, lz0 = center_of(lo_b)
+        dx, dz = lx0 - ux0, lz0 - uz0
+        L = math.hypot(dx, dz)
+        # fwd points from upper plato toward lower plato; right is perpendicular across the courtyard.
+        fx, fz = dx / L, dz / L
+        rx, rz = -fz, fx
+        ox, oz = (ux0 + lx0) * 0.5, (uz0 + lz0) * 0.5
+
+        def proj(pt: list[float]) -> tuple[float, float]:
+            vx, vz = pt[0] - ox, pt[1] - oz
+            return vx * fx + vz * fz, vx * rx + vz * rz
+
+        def unproj(along: float, across: float) -> list[float]:
+            x = max(-HALF_X + 1.0, min(HALF_X - 1.0, ox + along * fx + across * rx))
+            z = max(-HALF_Z + 1.0, min(HALF_Z - 1.0, oz + along * fz + across * rz))
+            return [round(x, 2), round(z, 2)]
+
+        up_pts = [proj(p) for b in up_b for p in b["poly"]]
+        lo_pts = [proj(p) for b in lo_b for p in b["poly"]]
+
+        # Seam sits cleanly halfway between the furthest upper building vertex and nearest lower building vertex.
+        up_max_a = max(p[0] for p in up_pts)
+        lo_min_a = min(p[0] for p in lo_pts)
+        seam_a = (up_max_a + lo_min_a) * 0.5
+
+        all_across = [p[1] for p in up_pts + lo_pts]
+        pad_side = 2.6
+        pad_end = 3.2
+        min_r = min(all_across) - pad_side
+        max_r = max(all_across) + pad_side
+        up_min_a = min(p[0] for p in up_pts) - pad_end
+        lo_max_a = max(p[0] for p in lo_pts) + pad_end
+
+        upper_poly = [
+            unproj(up_min_a, min_r),
+            unproj(seam_a, min_r),
+            unproj(seam_a, max_r),
+            unproj(up_min_a, max_r),
+        ]
+        lower_poly = [
+            unproj(seam_a, min_r),
+            unproj(lo_max_a, min_r),
+            unproj(lo_max_a, max_r),
+            unproj(seam_a, max_r),
+        ]
+
+        plateaus.append({
+            "id": f"{grp}_upper",
+            "group": grp,
+            "kind": "upper",
+            "poly": upper_poly,
+            "elevation": 0.0,
+        })
+        plateaus.append({
+            "id": f"{grp}_lower",
+            "group": grp,
+            "kind": "lower",
+            "poly": lower_poly,
+            "elevation": -1.8,
+        })
+
+        # Main central ramp right down the middle of the courtyard (across = 0.0), bridging upper -> lower.
+        ramp_half_len = 4.6
+        ramps.append({
+            "id": f"{grp}_ramp_main",
+            "start": unproj(seam_a - ramp_half_len, 0.0),
+            "end": unproj(seam_a + ramp_half_len, 0.0),
+            "width": 7.4,
+            "y0": 0.0,
+            "y1": -1.8,
+        })
+
+        # Outer flank ramp on the far end of the lower plato (across = 0.0) so tanks can enter/exit from the outer road too.
+        ramps.append({
+            "id": f"{grp}_ramp_outer",
+            "start": unproj(lo_max_a + 3.8, 0.0),
+            "end": unproj(lo_max_a - 4.2, 0.0),
+            "width": 7.0,
+            "y0": 0.0,
+            "y1": -1.8,
+        })
+
+    return plateaus, ramps
 
 
 def main() -> None:
@@ -181,7 +294,6 @@ def main() -> None:
             htype = tags["highway"]
             if htype not in ("tertiary", "residential", "service", "footway", "path", "steps"):
                 continue
-            # Keep road if at least one point lies inside the gameplay bounds.
             gpts = [to_game(rx, rz) for rx, rz in raw_pts]
             if not any(abs(p[0]) <= HALF_X + 4.0 and abs(p[1]) <= HALF_Z + 4.0 for p in gpts):
                 continue
@@ -197,12 +309,29 @@ def main() -> None:
                 "pts": clipped,
             })
 
-    # Balanced spawns: 2 near each quadrant + 2 on E/W flanks of schoolyard, verified clear of all buildings.
+    plateaus, ramps = build_group_plateaus_and_ramps(buildings)
+
+    # Gradual school hill: flat +0.8 top covers the ENTIRE school building & both sports pitches
+    # (school x=[-36.2,-22.4], z=[-35.6,+30.3]; pitches x=[-11.6,+5.7], z=[-23.6,+29.4]),
+    # sloping gently down to street level y=0.0 outside.
+    hills = [
+        {
+            "id": "school_hill",
+            "center": [-17.0, -1.0],
+            "rx": 42.0,
+            "rz": 56.0,
+            "flat_rx": 26.0,
+            "flat_rz": 40.0,
+            "height": 0.8,
+        },
+    ]
+
+    # Balanced spawns: clear of buildings and not straddling any retaining wall edge.
     desired_spawns = [
         (0.0, -38.0),    # North-central open approach toward schoolyard
-        (45.0, 90.0),    # SE (Green/Red south)
-        (45.0, -70.0),   # NE (Blue group)
-        (-45.0, 88.0),   # SW (Green lower plato)
+        (45.0, 90.0),    # SE open road
+        (45.0, -70.0),   # NE open road
+        (-45.0, 88.0),   # SW Green lower plato
         (-5.0, -52.0),   # North central plaza
         (5.0, 56.0),     # South central road
         (-52.0, -2.0),   # West of school
@@ -210,46 +339,16 @@ def main() -> None:
     ]
     spawns = [find_clear_point(x, z, buildings, clearance=3.5) for x, z in desired_spawns]
 
-    # Real Labudovo Brdo elevation plateaus:
-    # - Street & upper plato (4 buildings closer to school in each group): y = 0.0
-    # - Lower plato (4 outer buildings farther from school in each group): y = -1.8 (~3.5m real at 0.5x scale)
-    # - School & schoolyard: gradual hill rising +0.8 (~1.6m real)
-    plateaus = [
-        {"id": "yellow_lower", "group": "yellow", "kind": "lower", "rect": [-58.0, -98.0, -28.0, -56.0], "elevation": -1.8},
-        {"id": "yellow_upper", "group": "yellow", "kind": "upper", "rect": [-28.0, -96.0, 2.0, -54.0], "elevation": 0.0},
-        {"id": "blue_lower", "group": "blue", "kind": "lower", "rect": [4.0, -58.0, 56.0, -32.0], "elevation": -1.8},
-        {"id": "blue_upper", "group": "blue", "kind": "upper", "rect": [16.0, -32.0, 60.0, -8.0], "elevation": 0.0},
-        {"id": "red_lower", "group": "red", "kind": "lower", "rect": [2.0, 36.0, 54.0, 62.0], "elevation": -1.8},
-        {"id": "red_upper", "group": "red", "kind": "upper", "rect": [16.0, 12.0, 60.0, 36.0], "elevation": 0.0},
-        {"id": "green_lower", "group": "green", "kind": "lower", "rect": [-62.0, 58.0, -30.0, 100.0], "elevation": -1.8},
-        {"id": "green_upper", "group": "green", "kind": "upper", "rect": [-30.0, 56.0, 0.0, 98.0], "elevation": 0.0},
-    ]
-
-    # Drivable ramps connecting each lower plato (-1.8) to its upper plato (0.0) and outer flank (0.0).
-    ramps = [
-        {"id": "yellow_ramp_main", "start": [-23.0, -76.0], "end": [-33.0, -76.0], "width": 7.5, "y0": 0.0, "y1": -1.8},
-        {"id": "yellow_ramp_south", "start": [-52.0, -52.0], "end": [-52.0, -61.0], "width": 7.0, "y0": 0.0, "y1": -1.8},
-        {"id": "blue_ramp_main", "start": [34.0, -27.0], "end": [34.0, -37.0], "width": 7.5, "y0": 0.0, "y1": -1.8},
-        {"id": "blue_ramp_west", "start": [0.0, -56.0], "end": [10.0, -56.0], "width": 7.0, "y0": 0.0, "y1": -1.8},
-        {"id": "red_ramp_main", "start": [34.0, 31.0], "end": [34.0, 41.0], "width": 7.5, "y0": 0.0, "y1": -1.8},
-        {"id": "red_ramp_west", "start": [-2.0, 58.0], "end": [8.0, 58.0], "width": 7.0, "y0": 0.0, "y1": -1.8},
-        {"id": "green_ramp_main", "start": [-25.0, 76.0], "end": [-35.0, 76.0], "width": 7.5, "y0": 0.0, "y1": -1.8},
-        {"id": "green_ramp_north", "start": [-55.0, 54.0], "end": [-55.0, 63.0], "width": 7.0, "y0": 0.0, "y1": -1.8},
-    ]
-
-    # Gradual school hill (~1.6m real rise around school & schoolyard).
-    hills = [
-        {"id": "school_hill", "center": [-14.0, -2.0], "rx": 38.0, "rz": 32.0, "flat_rx": 22.0, "flat_rz": 18.0, "height": 0.8},
-    ]
-
-    # Bubble spots: Mystery (?) in the central schoolyard + 4 side Buffs near the 4 residential groups.
+    # Bubble spots: Mystery (?) in the central schoolyard + 4 side Buffs right at each cluster's central courtyard ramp.
     desired_bubbles = [
-        (0.0, 2.0, True, 14.0),      # Center schoolyard Mystery (?)
-        (-28.0, -76.0, False, 12.0), # Yellow sector ramp/plaza
-        (34.0, -32.0, False, 12.0),  # Blue sector ramp/plaza
-        (34.0, 36.0, False, 12.0),   # Red sector ramp/plaza
-        (-30.0, 76.0, False, 12.0),  # Green sector ramp/plaza
+        (0.0, 2.0, True, 14.0),
     ]
+    for rm in ramps:
+        if rm["id"].endswith("_ramp_main"):
+            mx = (rm["start"][0] + rm["end"][0]) * 0.5
+            mz = (rm["start"][1] + rm["end"][1]) * 0.5
+            desired_bubbles.append((mx, mz, False, 12.0))
+
     bubble_spots = []
     for x, z, is_mystery, respawn in desired_bubbles:
         pt = find_clear_point(x, z, buildings, clearance=3.0)
@@ -275,7 +374,7 @@ def main() -> None:
     counts: dict[str, int] = {}
     for item in buildings:
         counts[item["group"]] = counts.get(item["group"], 0) + 1
-    print(f"WROTE {OUT_PATH.name}: half=({HALF_X}x{HALF_Z}) buildings={len(buildings)} groups={counts} areas={len(areas)} roads={len(roads)} spawns={len(spawns)} bubbles={len(bubble_spots)}")
+    print(f"WROTE {OUT_PATH.name}: half=({HALF_X}x{HALF_Z}) buildings={len(buildings)} groups={counts} plateaus={len(plateaus)} ramps={len(ramps)} spawns={len(spawns)} bubbles={len(bubble_spots)}")
 
 
 if __name__ == "__main__":

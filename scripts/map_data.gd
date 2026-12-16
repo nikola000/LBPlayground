@@ -72,14 +72,34 @@ static func load_map(path: String = DEFAULT_MAP_PATH) -> Dictionary:
 		})
 	var plateaus: Array[Dictionary] = []
 	for pl in raw.get("plateaus", []):
-		var rc: Array = pl.get("rect", [0.0, 0.0, 0.0, 0.0])
-		if rc.size() < 4:
+		var poly := PackedVector2Array()
+		if pl.has("poly"):
+			for pt in pl.get("poly", []):
+				poly.append(Vector2(float(pt[0]), float(pt[1])))
+		elif pl.has("rect"):
+			var rc: Array = pl.get("rect", [0.0, 0.0, 0.0, 0.0])
+			if rc.size() >= 4:
+				poly.append(Vector2(float(rc[0]), float(rc[1])))
+				poly.append(Vector2(float(rc[2]), float(rc[1])))
+				poly.append(Vector2(float(rc[2]), float(rc[3])))
+				poly.append(Vector2(float(rc[0]), float(rc[3])))
+		if poly.size() < 3:
 			continue
+		var min_x: float = poly[0].x
+		var max_x: float = poly[0].x
+		var min_z: float = poly[0].y
+		var max_z: float = poly[0].y
+		for pt in poly:
+			min_x = minf(min_x, pt.x)
+			max_x = maxf(max_x, pt.x)
+			min_z = minf(min_z, pt.y)
+			max_z = maxf(max_z, pt.y)
 		plateaus.append({
 			"id": str(pl.get("id", "")),
 			"group": str(pl.get("group", "")),
 			"kind": str(pl.get("kind", "lower")),
-			"rect": Rect2(float(rc[0]), float(rc[1]), float(rc[2]) - float(rc[0]), float(rc[3]) - float(rc[1])),
+			"poly": poly,
+			"aabb": Rect2(min_x, min_z, max_x - min_x, max_z - min_z),
 			"elevation": float(pl.get("elevation", 0.0))
 		})
 	var ramps: Array[Dictionary] = []
@@ -156,23 +176,26 @@ static func get_ground_height(map_data: Dictionary, p: Vector2) -> float:
 	# 2. Lower plateaus drop below street/upper-plato level.
 	for pl in map_data.get("plateaus", []):
 		if str(pl.get("kind", "")) == "lower":
-			var rc: Rect2 = pl["rect"]
-			if rc.has_point(p):
+			var ab: Rect2 = pl["aabb"]
+			if ab.has_point(p) and Geometry2D.is_point_in_polygon(p, pl["poly"]):
 				return float(pl["elevation"])
 	# 3. Gradual hills (e.g. school & schoolyard mound).
 	var h: float = 0.0
 	for hl in map_data.get("hills", []):
 		var c: Vector2 = hl["center"]
-		var dx: float = (p.x - c.x) / float(hl["rx"])
-		var dz: float = (p.y - c.y) / float(hl["rz"])
-		var d: float = sqrt(dx * dx + dz * dz)
-		if d >= 1.0:
+		var dx_out: float = (p.x - c.x) / float(hl["rx"])
+		var dz_out: float = (p.y - c.y) / float(hl["rz"])
+		var d_out: float = sqrt(dx_out * dx_out + dz_out * dz_out)
+		if d_out >= 1.0:
 			continue
-		var flat_ratio: float = clampf(float(hl["flat_rx"]) / float(hl["rx"]), 0.05, 0.95)
-		if d <= flat_ratio:
+		var dx_flat: float = (p.x - c.x) / float(hl["flat_rx"])
+		var dz_flat: float = (p.y - c.y) / float(hl["flat_rz"])
+		var d_flat: float = sqrt(dx_flat * dx_flat + dz_flat * dz_flat)
+		if d_flat <= 1.0:
 			h = maxf(h, float(hl["height"]))
 		else:
-			var u: float = clampf((1.0 - d) / (1.0 - flat_ratio), 0.0, 1.0)
+			var t: float = clampf((d_flat - 1.0) / maxf(0.001, (d_flat / maxf(0.001, d_out)) - 1.0), 0.0, 1.0)
+			var u: float = 1.0 - t
 			var smooth: float = u * u * (3.0 - 2.0 * u)
 			h = maxf(h, float(hl["height"]) * smooth)
 	return h

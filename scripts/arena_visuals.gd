@@ -68,6 +68,7 @@ static func _add_terrain_polygon(st: SurfaceTool, poly: PackedVector2Array, map_
 static func _add_building_walls(st: SurfaceTool, poly_in: PackedVector2Array, base_y: float, h: float) -> void:
 	var poly: PackedVector2Array = _ensure_ccw_xz(poly_in)
 	var n: int = poly.size()
+	var bottom_y: float = base_y - 0.6
 	var top_y: float = base_y + h
 	for i in range(n):
 		var a: Vector2 = poly[i]
@@ -77,8 +78,8 @@ static func _add_building_walls(st: SurfaceTool, poly_in: PackedVector2Array, ba
 			continue
 		var outward := Vector3(edge.y, 0.0, -edge.x).normalized()
 		st.set_normal(outward)
-		var v0 := Vector3(a.x, base_y, a.y)
-		var v1 := Vector3(b.x, base_y, b.y)
+		var v0 := Vector3(a.x, bottom_y, a.y)
+		var v1 := Vector3(b.x, bottom_y, b.y)
 		var v2 := Vector3(b.x, top_y, b.y)
 		var v3 := Vector3(a.x, top_y, a.y)
 		st.add_vertex(v0)
@@ -93,62 +94,74 @@ static func _add_road_strip(st: SurfaceTool, pts: PackedVector2Array, width: flo
 	var half_w: float = width * 0.5
 	st.set_normal(Vector3(0.0, 1.0, 0.0))
 	for i in range(pts.size() - 1):
-		var a: Vector2 = pts[i]
-		var b: Vector2 = pts[i + 1]
-		var d: Vector2 = b - a
+		var seg_a: Vector2 = pts[i]
+		var seg_b: Vector2 = pts[i + 1]
+		var d: Vector2 = seg_b - seg_a
 		var length: float = d.length()
 		if length < 0.05:
 			continue
 		var perp: Vector2 = Vector2(-d.y, d.x) / length * half_w
-		var p0: Vector2 = a - perp
-		var p1: Vector2 = a + perp
-		var p2: Vector2 = b + perp
-		var p3: Vector2 = b - perp
-		var y0: float = MapData.get_ground_height(map_data, p0) + y_offset
-		var y1: float = MapData.get_ground_height(map_data, p1) + y_offset
-		var y2: float = MapData.get_ground_height(map_data, p2) + y_offset
-		var y3: float = MapData.get_ground_height(map_data, p3) + y_offset
-		st.add_vertex(Vector3(p0.x, y0, p0.y))
-		st.add_vertex(Vector3(p1.x, y1, p1.y))
-		st.add_vertex(Vector3(p2.x, y2, p2.y))
-		st.add_vertex(Vector3(p0.x, y0, p0.y))
-		st.add_vertex(Vector3(p2.x, y2, p2.y))
-		st.add_vertex(Vector3(p3.x, y3, p3.y))
+		var steps: int = maxi(1, int(ceilf(length / 2.5)))
+		for s in range(steps):
+			var a: Vector2 = seg_a.lerp(seg_b, float(s) / float(steps))
+			var b: Vector2 = seg_a.lerp(seg_b, float(s + 1) / float(steps))
+			var ha: float = MapData.get_ground_height(map_data, a)
+			var hb: float = MapData.get_ground_height(map_data, b)
+			# Never stretch a road quad vertically across a retaining wall cliff or cut through lower paved plazas.
+			if absf(hb - ha) > 0.55:
+				continue
+			if _lower_plateau_height(map_data, a.lerp(b, 0.5)) < 100.0:
+				continue
+			var p0: Vector2 = a - perp
+			var p1: Vector2 = a + perp
+			var p2: Vector2 = b + perp
+			var p3: Vector2 = b - perp
+			var ya: float = ha + y_offset
+			var yb: float = hb + y_offset
+			st.add_vertex(Vector3(p0.x, ya, p0.y))
+			st.add_vertex(Vector3(p1.x, ya, p1.y))
+			st.add_vertex(Vector3(p2.x, yb, p2.y))
+			st.add_vertex(Vector3(p0.x, ya, p0.y))
+			st.add_vertex(Vector3(p2.x, yb, p2.y))
+			st.add_vertex(Vector3(p3.x, yb, p3.y))
 
 
 static func _hill_only_height(map_data: Dictionary, p: Vector2) -> float:
 	var h: float = 0.0
 	for hl in map_data.get("hills", []):
 		var c: Vector2 = hl["center"]
-		var dx: float = (p.x - c.x) / float(hl["rx"])
-		var dz: float = (p.y - c.y) / float(hl["rz"])
-		var d: float = sqrt(dx * dx + dz * dz)
-		if d >= 1.0:
+		var dx_out: float = (p.x - c.x) / float(hl["rx"])
+		var dz_out: float = (p.y - c.y) / float(hl["rz"])
+		var d_out: float = sqrt(dx_out * dx_out + dz_out * dz_out)
+		if d_out >= 1.0:
 			continue
-		var flat_ratio: float = clampf(float(hl["flat_rx"]) / float(hl["rx"]), 0.05, 0.95)
-		if d <= flat_ratio:
+		var dx_flat: float = (p.x - c.x) / float(hl["flat_rx"])
+		var dz_flat: float = (p.y - c.y) / float(hl["flat_rz"])
+		var d_flat: float = sqrt(dx_flat * dx_flat + dz_flat * dz_flat)
+		if d_flat <= 1.0:
 			h = maxf(h, float(hl["height"]))
 		else:
-			var u: float = clampf((1.0 - d) / (1.0 - flat_ratio), 0.0, 1.0)
+			var t: float = clampf((d_flat - 1.0) / maxf(0.001, (d_flat / maxf(0.001, d_out)) - 1.0), 0.0, 1.0)
+			var u: float = 1.0 - t
 			var smooth: float = u * u * (3.0 - 2.0 * u)
 			h = maxf(h, float(hl["height"]) * smooth)
 	return h
 
 
-static func _point_in_lower_plateau(map_data: Dictionary, p: Vector2) -> bool:
+static func _lower_plateau_height(map_data: Dictionary, p: Vector2) -> float:
 	for pl in map_data.get("plateaus", []):
 		if str(pl.get("kind", "")) == "lower":
-			var rc: Rect2 = pl["rect"]
-			if rc.has_point(p):
-				return true
-	return false
+			var ab: Rect2 = pl["aabb"]
+			if ab.has_point(p) and Geometry2D.is_point_in_polygon(p, pl["poly"]):
+				return float(pl["elevation"])
+	return 999.0
 
 
 static func _build_terrain_mesh(world_root: Node3D, map_data: Dictionary, hx: float, hz: float) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var cols: int = 44
-	var rows: int = 68
+	var cols: int = 72
+	var rows: int = 112
 	var x0: float = -hx - 2.0
 	var z0: float = -hz - 2.0
 	var dx: float = (hx * 2.0 + 4.0) / float(cols)
@@ -159,55 +172,94 @@ static func _build_terrain_mesh(world_root: Node3D, map_data: Dictionary, hx: fl
 			var pz0: float = z0 + float(iz) * dz
 			var px1: float = px0 + dx
 			var pz1: float = pz0 + dz
-			var mid := Vector2((px0 + px1) * 0.5, (pz0 + pz1) * 0.5)
-			if _point_in_lower_plateau(map_data, mid):
-				continue
-			var v0 := Vector3(px0, _hill_only_height(map_data, Vector2(px0, pz0)) - 0.02, pz0)
-			var v1 := Vector3(px1, _hill_only_height(map_data, Vector2(px1, pz0)) - 0.02, pz0)
-			var v2 := Vector3(px1, _hill_only_height(map_data, Vector2(px1, pz1)) - 0.02, pz1)
-			var v3 := Vector3(px0, _hill_only_height(map_data, Vector2(px0, pz1)) - 0.02, pz1)
-			st.add_vertex(v0)
-			st.add_vertex(v1)
-			st.add_vertex(v2)
-			st.add_vertex(v0)
-			st.add_vertex(v2)
-			st.add_vertex(v3)
+			var pts: Array[Vector2] = [Vector2(px0, pz0), Vector2(px1, pz0), Vector2(px1, pz1), Vector2(px0, pz1)]
+			var verts: Array[Vector3] = []
+			for pt in pts:
+				var lo_h: float = _lower_plateau_height(map_data, pt)
+				var y: float = (lo_h - 0.10) if lo_h < 100.0 else (_hill_only_height(map_data, pt) - 0.02)
+				verts.append(Vector3(pt.x, y, pt.y))
+			st.add_vertex(verts[0])
+			st.add_vertex(verts[1])
+			st.add_vertex(verts[2])
+			st.add_vertex(verts[0])
+			st.add_vertex(verts[2])
+			st.add_vertex(verts[3])
 	st.generate_normals()
 	_commit_mesh(world_root, st, material(Color("2d4238")), "TerrainGrass")
+
+
+static func _add_wall_quad(st: SurfaceTool, a: Vector2, b: Vector2, y_bot: float, y_top: float) -> void:
+	var v0 := Vector3(a.x, y_bot, a.y)
+	var v1 := Vector3(b.x, y_bot, b.y)
+	var v2 := Vector3(b.x, y_top, b.y)
+	var v3 := Vector3(a.x, y_top, a.y)
+	st.add_vertex(v0)
+	st.add_vertex(v1)
+	st.add_vertex(v2)
+	st.add_vertex(v0)
+	st.add_vertex(v2)
+	st.add_vertex(v3)
 
 
 static func _build_plateaus_and_ramps(world_root: Node3D, map_data: Dictionary) -> void:
 	var lower_paver_mat: StandardMaterial3D = material(Color("8f948e"))
 	var upper_paver_mat: StandardMaterial3D = material(Color("a3a8a1"))
-	var wall_mat: StandardMaterial3D = material(Color("5d6469"))
-	var cap_mat: StandardMaterial3D = material(Color("b6bcb5"))
-	var ramp_mat: StandardMaterial3D = material(Color("9aa39d"))
+	var wall_mat: StandardMaterial3D = material(Color("586066"))
+	var cap_mat: StandardMaterial3D = material(Color("7d8480"))
+	var ramp_mat: StandardMaterial3D = material(Color("9ea6a0"))
 	var curb_mat: StandardMaterial3D = material(Color("525a60"))
 
+	var lower_st := SurfaceTool.new()
+	lower_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var upper_st := SurfaceTool.new()
+	upper_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var wall_st := SurfaceTool.new()
+	wall_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var cap_st := SurfaceTool.new()
+	cap_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var has_lower: bool = false
+	var has_upper: bool = false
+
 	for pl in map_data.get("plateaus", []):
-		var rc: Rect2 = pl["rect"]
+		var poly: PackedVector2Array = _ensure_ccw_xz(pl["poly"])
 		var kind: String = str(pl.get("kind", "lower"))
 		var elev: float = float(pl.get("elevation", 0.0))
-		var center := rc.get_center()
 		if kind == "lower":
-			# Paved concrete lower plateau slab
-			make_cube(world_root, Vector3(rc.size.x, 0.30, rc.size.y), Vector3(center.x, elev - 0.16, center.y), lower_paver_mat)
-			# Crisp concrete retaining walls around all 4 sides rising from elev to 0.0
-			var wall_h: float = maxf(0.2, -elev)
-			var wall_mid_y: float = elev + wall_h * 0.5
-			var wall_t: float = 0.42
-			make_cube(world_root, Vector3(rc.size.x + wall_t, wall_h, wall_t), Vector3(center.x, wall_mid_y, rc.position.y), wall_mat)
-			make_cube(world_root, Vector3(rc.size.x + wall_t, wall_h, wall_t), Vector3(center.x, wall_mid_y, rc.position.y + rc.size.y), wall_mat)
-			make_cube(world_root, Vector3(wall_t, wall_h, rc.size.y), Vector3(rc.position.x, wall_mid_y, center.y), wall_mat)
-			make_cube(world_root, Vector3(wall_t, wall_h, rc.size.y), Vector3(rc.position.x + rc.size.x, wall_mid_y, center.y), wall_mat)
-			# Coping lip at top edge
-			make_cube(world_root, Vector3(rc.size.x + 0.5, 0.10, 0.50), Vector3(center.x, 0.03, rc.position.y), cap_mat)
-			make_cube(world_root, Vector3(rc.size.x + 0.5, 0.10, 0.50), Vector3(center.x, 0.03, rc.position.y + rc.size.y), cap_mat)
-			make_cube(world_root, Vector3(0.50, 0.10, rc.size.y), Vector3(rc.position.x, 0.03, center.y), cap_mat)
-			make_cube(world_root, Vector3(0.50, 0.10, rc.size.y), Vector3(rc.position.x + rc.size.x, 0.03, center.y), cap_mat)
+			has_lower = true
+			_add_flat_polygon(lower_st, poly, elev)
+			var n: int = poly.size()
+			for i in range(n):
+				var a: Vector2 = poly[i]
+				var b: Vector2 = poly[(i + 1) % n]
+				_add_wall_quad(wall_st, a, b, elev - 0.15, 0.03)
+				var d: Vector2 = b - a
+				var length: float = d.length()
+				if length > 0.05:
+					var out: Vector2 = Vector2(d.y, -d.x) / length * 0.55
+					var c0 := Vector3(a.x, 0.04, a.y)
+					var c1 := Vector3(b.x, 0.04, b.y)
+					var c2 := Vector3((b + out).x, 0.04, (b + out).y)
+					var c3 := Vector3((a + out).x, 0.04, (a + out).y)
+					cap_st.add_vertex(c0)
+					cap_st.add_vertex(c1)
+					cap_st.add_vertex(c2)
+					cap_st.add_vertex(c0)
+					cap_st.add_vertex(c2)
+					cap_st.add_vertex(c3)
 		else:
-			# Upper paved concrete plaza flush with street level
-			make_cube(world_root, Vector3(rc.size.x, 0.08, rc.size.y), Vector3(center.x, elev - 0.015, center.y), upper_paver_mat)
+			has_upper = true
+			_add_flat_polygon(upper_st, poly, elev + 0.025)
+
+	if has_lower:
+		lower_st.generate_normals()
+		_commit_mesh(world_root, lower_st, lower_paver_mat, "LowerPlateaus")
+		wall_st.generate_normals()
+		_commit_mesh(world_root, wall_st, wall_mat, "RetainingWalls")
+		cap_st.generate_normals()
+		_commit_mesh(world_root, cap_st, cap_mat, "RetainingCaps")
+	if has_upper:
+		upper_st.generate_normals()
+		_commit_mesh(world_root, upper_st, upper_paver_mat, "UpperPlateaus")
 
 	# Sloped concrete ramps bridging upper and lower plateaus
 	var ramp_st := SurfaceTool.new()
@@ -276,14 +328,11 @@ static func build_world(world_root: Node3D, map_data: Dictionary) -> Camera3D:
 	_build_terrain_mesh(world_root, map_data, hx, hz)
 	_build_plateaus_and_ramps(world_root, map_data)
 
-	# Schoolyard and sports pitches from real OSM polygons conforming to school hill.
-	var yard_st := SurfaceTool.new()
-	yard_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Sports pitches from real OSM polygons sitting cleanly on the flat school hill.
 	var soccer_st := SurfaceTool.new()
 	soccer_st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var tennis_st := SurfaceTool.new()
 	tennis_st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var has_yard: bool = false
 	var has_soccer: bool = false
 	var has_tennis: bool = false
 	for area in map_data.get("areas", []):
@@ -295,13 +344,8 @@ static func build_world(world_root: Node3D, map_data: Dictionary) -> Camera3D:
 			else:
 				_add_terrain_polygon(soccer_st, poly, map_data, 0.045)
 				has_soccer = true
-		else:
-			_add_terrain_polygon(yard_st, poly, map_data, 0.025)
-			has_yard = true
-	if has_yard:
-		_commit_mesh(world_root, yard_st, material(Color("525d63")), "Schoolyard")
 	if has_soccer:
-		_commit_mesh(world_root, soccer_st, material(Color("2e7548")), "SoccerPitch")
+		_commit_mesh(world_root, soccer_st, material(Color("3b8252")), "SoccerPitch")
 	if has_tennis:
 		_commit_mesh(world_root, tennis_st, material(Color("b85e3c")), "TennisCourt")
 

@@ -61,37 +61,52 @@ func run_checks() -> void:
 	check(hills.size() == 1, "expected 1 school hill, got %d" % hills.size())
 
 	var MapData = game.MapData
-	# Lower plateau height = -1.8, upper plateau = 0.0, school hill = +0.8.
-	check(is_equal_approx(MapData.get_ground_height(md, Vector2(-40.0, -76.0)), -1.8), "yellow lower plateau height wrong")
-	check(is_equal_approx(MapData.get_ground_height(md, Vector2(-15.0, -76.0)), 0.0), "yellow upper plateau height wrong")
-	check(is_equal_approx(MapData.get_ground_height(md, Vector2(-14.0, -2.0)), 0.8), "school hill peak height wrong")
+	# Lower plateau height = -1.8 (outer 4 buildings), upper plateau = 0.0 (inner 4 closer to school), school hill = +0.8.
+	check(is_equal_approx(MapData.get_ground_height(md, Vector2(-35.0, -90.0)), -1.8), "yellow outer/lower plateau height wrong")
+	check(is_equal_approx(MapData.get_ground_height(md, Vector2(-24.0, -62.0)), 0.0), "yellow inner/upper plateau height wrong")
+	check(is_equal_approx(MapData.get_ground_height(md, Vector2(-35.0, 90.0)), -1.8), "green outer/lower plateau height wrong")
+	check(is_equal_approx(MapData.get_ground_height(md, Vector2(-24.0, 64.0)), 0.0), "green inner/upper plateau height wrong")
+	check(is_equal_approx(MapData.get_ground_height(md, Vector2(-29.0, -2.0)), 0.8), "school center height wrong")
+	check(is_equal_approx(MapData.get_ground_height(md, Vector2(-29.0, -30.0)), 0.8), "school north wing height wrong")
+	check(is_equal_approx(MapData.get_ground_height(md, Vector2(-29.0, 26.0)), 0.8), "school south wing height wrong")
 
-	# Retaining wall blocks direct step across drop-off (away from ramp).
-	check(MapData.step_blocked(md, Vector2(-27.0, -65.0), Vector2(-29.0, -65.0)), "retaining wall did not block drop-off")
-	check(MapData.step_blocked(md, Vector2(-29.0, -65.0), Vector2(-27.0, -65.0)), "retaining wall did not block climb-up")
+	# Retaining wall blocks direct step across drop-off (away from ramp, across first lower plateau's side edge).
+	var lower_pl: Dictionary = plateaus[1]  # yellow_lower
+	var lp: PackedVector2Array = lower_pl["poly"]
+	var edge_mid: Vector2 = lp[1].lerp(lp[2], 0.5)
+	var pl_center: Vector2 = (lp[0] + lp[1] + lp[2] + lp[3]) * 0.25
+	var inward: Vector2 = (pl_center - edge_mid).normalized()
+	var inside_pt: Vector2 = edge_mid + inward * 2.5
+	var outside_pt: Vector2 = edge_mid - inward * 2.5
+	check(MapData.step_blocked(md, outside_pt, inside_pt), "retaining wall did not block drop-off")
+	check(MapData.step_blocked(md, inside_pt, outside_pt), "retaining wall did not block climb-up")
 
-	# Ramp midpoint is -0.9 and step-by-step traversal along yellow_ramp_main is never blocked.
-	check(is_equal_approx(MapData.get_ground_height(md, Vector2(-28.0, -76.0)), -0.9), "ramp midpoint height wrong")
-	var prev_rp := Vector2(-22.5, -76.0)
-	for step_i in range(1, 25):
-		var cur_rp := Vector2(lerpf(-22.5, -33.5, float(step_i) / 24.0), -76.0)
-		check(not MapData.step_blocked(md, prev_rp, cur_rp), "ramp traversal blocked at step %d (%s -> %s)" % [step_i, prev_rp, cur_rp])
-		prev_rp = cur_rp
+	# Every ramp midpoint is -0.9 and step-by-step traversal along every ramp is never blocked.
+	for rm in ramps:
+		var s: Vector2 = rm["start"]
+		var e: Vector2 = rm["end"]
+		var mid: Vector2 = s.lerp(e, 0.5)
+		check(is_equal_approx(MapData.get_ground_height(md, mid), -0.9), "ramp %s midpoint height wrong" % rm["id"])
+		var prev_rp: Vector2 = s
+		for step_i in range(1, 21):
+			var cur_rp: Vector2 = s.lerp(e, float(step_i) / 20.0)
+			check(not MapData.step_blocked(md, prev_rp, cur_rp), "ramp %s blocked at step %d" % [rm["id"], step_i])
+			prev_rp = cur_rp
 
 	# Gradual school hill traversal is smooth and never blocked.
-	var prev_hp := Vector2(20.0, -2.0)
+	var prev_hp := Vector2(22.0, -2.0)
 	for step_i in range(1, 30):
-		var cur_hp := Vector2(lerpf(20.0, -14.0, float(step_i) / 29.0), -2.0)
+		var cur_hp := Vector2(lerpf(22.0, -22.0, float(step_i) / 29.0), -2.0)
 		check(not MapData.step_blocked(md, prev_hp, cur_hp), "school hill blocked at step %d" % step_i)
 		prev_hp = cur_hp
 
 	# Low-to-high shot from lower plateau (-1.8 + 0.72 = -1.08) hits retaining wall on upper plateau (0.0).
-	check(MapData.projectile_hits_terrain(md, Vector2(-26.0, -65.0), -1.8 + 0.72), "low-to-high shot was not blocked by retaining wall")
-	check(not MapData.projectile_hits_terrain(md, Vector2(-36.0, -65.0), -1.8 + 0.72), "lower-plateau shot wrongly hit own floor")
+	check(MapData.projectile_hits_terrain(md, Vector2(-10.0, 74.0), -1.8 + 0.72), "low-to-high shot was not blocked by retaining wall")
+	check(not MapData.projectile_hits_terrain(md, Vector2(-10.0, 84.0), -1.8 + 0.72), "lower-plateau shot wrongly hit own floor")
 
 	# Visual meshes for terrain, ramps, schoolyard, pitches, streets, and 34 cutaway-ready buildings exist on client.
 	if not game.is_dedicated:
-		for node_name in ["TerrainGrass", "Ramps", "RampCurbs", "Buildings", "Schoolyard", "SoccerPitch", "TennisCourt", "Streets"]:
+		for node_name in ["TerrainGrass", "LowerPlateaus", "UpperPlateaus", "RetainingWalls", "Ramps", "RampCurbs", "Buildings", "SoccerPitch", "TennisCourt", "Streets"]:
 			check(game.world_root.get_node_or_null(node_name) != null, "missing 3D mesh node: %s" % node_name)
 		var bviews: Array = game.world_root.get_meta("building_views", [])
 		check(bviews.size() == 34, "expected 34 cutaway building_views, got %d" % bviews.size())
