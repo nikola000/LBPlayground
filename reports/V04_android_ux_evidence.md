@@ -49,7 +49,9 @@ All checks ran locally on Windows with Godot 4.7.2 console (`C:\Program Files\Go
   - Godot parser (`scripts/main.gd`), 17 structural checks, `tests/input_checks.gd`, extended `tests/v04_ux_checks.gd` (4 camera presets, symmetrical North/South look-ahead, `OVER-TURRET` placement, camera-relative stick math), and 38 combat rules (`tests/combat_rules.gd`) all passed with `failures=[]`.
   - `python tools/test_solo.py --seconds 16`: **PASS** (`SOLO_TEST seconds=19.8 snapshots=297 ... failures=[]`).
   - `python tools/test_local.py`: **PASS** (both clients `LOCAL_TEST moved=true ack=true two=true remote=true aim=true ping=7 failures=[]`).
-- **Build & physical status:** Exported and signed `build/v04-ux/release/LBTanks-v04-fair-camera.apk` (`0.4.1-fair-camera`, code `9`, 57,607,613 bytes). Physical phone was disconnected during install attempt (`adb: no devices/emulators found`), so on-device install/verification of `0.4.1-fair-camera` remains pending reconnection.
+- **Build & physical verification (2026-12-16):** Exported and signed `build/v04-ux/release/LBTanks-v04-fair-camera.apk` (`0.4.1-fair-camera`, code `9`, 57,607,613 bytes). Installed on Xiaomi `2109119DG` / Android 14 (`adb install -r` -> `Success`), connected to live VPS `87.106.165.69:2456` (`CLIENT_CONNECTED peer=646836728`, ~68–69 ms ping), zero Godot/script/RPC errors in PID-filtered `logcat`.
+  - `05-v041-topdown.png`: Symmetrical `TOP-DOWN` view with aim look-ahead shifted cleanly toward the tank's aim direction across the arena.
+  - `06-v041-over-turret.png`: `OVER-TURRET` camera sits cleanly behind and above the turret with the `AimGuide` pointing straight ahead across the entire arena. Phone left connected in `OVER-TURRET` for manual driving/aiming evaluation.
 
 ## Limitations and pending manual checks
 
