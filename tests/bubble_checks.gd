@@ -52,12 +52,12 @@ func run_checks() -> void:
 	var snap: Dictionary = game._make_snapshot()
 	check(snap.get("b", []).size() == game.bubbles.size(), "snapshot should include all active bubbles")
 
-	# 1. REPAIR (+35 HP, clamped to 100)
+	# 1. REPAIR (+35 HP, clamped to 100, tracks actual healed HP)
 	game.players[101]["hp"] = 50
 	game._apply_bubble_effect(101, "repair")
-	check(int(game.players[101]["hp"]) == 85, "repair should add 35 HP")
+	check(int(game.players[101]["hp"]) == 85 and int(game.players[101]["healed"]) == 35, "repair should add 35 HP and track healed")
 	game._apply_bubble_effect(101, "repair")
-	check(int(game.players[101]["hp"]) == 100, "repair should clamp at 100 HP")
+	check(int(game.players[101]["hp"]) == 100 and int(game.players[101]["healed"]) == 50, "repair should clamp at 100 HP and add only 15 healed")
 
 	# 2. OVERDRIVE (faster speed + 0.40s fire cooldown + 6s expiry)
 	fresh()

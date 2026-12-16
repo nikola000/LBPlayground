@@ -101,7 +101,10 @@ static func apply_bubble_effect(host: Node, id: int, effect: String) -> void:
 	var s: Dictionary = host.players[id]
 	match effect:
 		"repair":
-			s["hp"] = mini(100, int(s["hp"]) + 35)
+			var old_hp: int = int(s["hp"])
+			var new_hp: int = mini(100, old_hp + 35)
+			s["hp"] = new_hp
+			s["healed"] = int(s.get("healed", 0)) + maxi(0, new_hp - old_hp)
 		"overdrive":
 			s["fx"] = "overdrive"
 			s["fx_t"] = 6.0

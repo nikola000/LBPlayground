@@ -167,7 +167,9 @@ var minimap: Control
 var minimap_overlay: ColorRect
 var minimap_expanded: Control
 var scoreboard_overlay: ColorRect
-var scoreboard_table_label: Label
+var scoreboard_header_meta: Label
+var scoreboard_rows: Array[Dictionary] = []
+var scoreboard_empty_label: Label
 var scoreboard_tab_held: bool = false
 var hit_marker_label: Label
 var feed_entries: Array[Dictionary] = []
@@ -314,7 +316,8 @@ func _initial_player(slot: int) -> Dictionary:
 		"cd": 0.0, "throttle": 0.0, "steer": 0.0, "aim": Vector2.ZERO, "fire": false,
 		"seq": -1, "input_ms": 0, "fx": "", "fx_t": 0.0,
 		"name": "P%d" % (slot + 1), "last_rpc_ms": 0, "rate_drops": 0,
-		"last_name_ms": 0, "last_ping_ms": 0
+		"last_name_ms": 0, "last_ping_ms": 0,
+		"dmg_dealt": 0, "dmg_taken": 0, "healed": 0
 	}
 
 func _pick_smart_spawn(spawning_id: int) -> Dictionary:
@@ -585,7 +588,13 @@ func _update_shells(delta: float) -> void:
 
 func _damage_tank(target_id: int, shooter_id: int, point: Vector2, damage: int = SHELL_DAMAGE) -> void:
 	var t: Dictionary = players[target_id]
-	t["hp"] = maxi(0, int(t["hp"]) - damage)
+	var old_hp: int = int(t["hp"])
+	var new_hp: int = maxi(0, old_hp - damage)
+	var actual_dmg: int = maxi(0, old_hp - new_hp)
+	t["hp"] = new_hp
+	t["dmg_taken"] = int(t.get("dmg_taken", 0)) + actual_dmg
+	if players.has(shooter_id) and shooter_id != target_id:
+		players[shooter_id]["dmg_dealt"] = int(players[shooter_id].get("dmg_dealt", 0)) + actual_dmg
 	if int(t["hp"]) > 0:
 		combat_event.rpc(1, point, shooter_id)
 		_send_lifecycle()
@@ -617,6 +626,9 @@ func _respawn(id: int) -> void:
 	fresh["seq"] = state["seq"]
 	fresh["kills"] = state["kills"]
 	fresh["deaths"] = state["deaths"]
+	fresh["dmg_dealt"] = int(state.get("dmg_dealt", 0))
+	fresh["dmg_taken"] = int(state.get("dmg_taken", 0))
+	fresh["healed"] = int(state.get("healed", 0))
 	fresh["name"] = state.get("name", "P%d" % (slot + 1))
 	fresh["rate_drops"] = state.get("rate_drops", 0)
 	players[id] = fresh
@@ -707,7 +719,12 @@ func _make_snapshot() -> Dictionary:
 	var player_data: Dictionary = {}
 	for id in players.keys():
 		var s: Dictionary = players[id]
-		player_data[id] = [s["p"], s["yaw"], s["turret"], s["hp"], s["kills"], s["deaths"], s["slot"], s["respawn"], s["shield"], s["seq"], s["throttle"], s["steer"], s["fx"], s["fx_t"], s.get("name", "P%d" % (int(s["slot"]) + 1)), rematch_votes.has(id)]
+		player_data[id] = [
+			s["p"], s["yaw"], s["turret"], s["hp"], s["kills"], s["deaths"], s["slot"],
+			s["respawn"], s["shield"], s["seq"], s["throttle"], s["steer"], s["fx"], s["fx_t"],
+			s.get("name", "P%d" % (int(s["slot"]) + 1)), rematch_votes.has(id),
+			int(s.get("dmg_dealt", 0)), int(s.get("dmg_taken", 0)), int(s.get("healed", 0))
+		]
 	var shell_data: Array = []
 	for s in shells:
 		shell_data.append([s["id"], s["p"], s["owner"], 2.1 - float(s["life"]), int(s.get("dmg", SHELL_DAMAGE)) > SHELL_DAMAGE])

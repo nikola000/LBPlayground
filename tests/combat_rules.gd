@@ -75,11 +75,13 @@ func run_checks() -> void:
         shot()
         check(game.players[202]["hp"] == expected_hp, "direct hit HP sequence 100/66/32/0")
     check(game.players[101]["kills"] == 1 and game.players[202]["deaths"] == 1, "kill/death not awarded exactly once")
+    check(int(game.players[101]["dmg_dealt"]) == 100 and int(game.players[202]["dmg_taken"]) == 100, "actual damage dealt/taken should sum to 100 on 3-shot kill")
     ticks(74)
     check(game.players[202]["hp"] == 0, "respawn before 2.5 seconds")
     ticks(2)
     check(game.players[202]["hp"] == 100, "respawn missing after 2.5s plus one tick")
     check(game.players[202]["deaths"] == 1 and game.players[101]["kills"] == 1, "respawn reset score")
+    check(int(game.players[202]["dmg_taken"]) == 100 and int(game.players[101]["dmg_dealt"]) == 100, "respawn reset damage stats")
     check(float(game.players[202]["shield"]) > 1.4, "respawn protection missing")
 
     fresh()

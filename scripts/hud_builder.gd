@@ -25,6 +25,38 @@ static func make_label(text_value: String, font_size: int, color: Color) -> Labe
 	return label
 
 
+static func _make_col_label(text_value: String, font_size: int, color: Color, min_w: float, align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT, expand: bool = false) -> Label:
+	var label := make_label(text_value, font_size, color)
+	label.horizontal_alignment = align
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	if min_w > 0.0:
+		label.custom_minimum_size = Vector2(min_w, 0.0)
+	if expand:
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		label.clip_text = true
+	return label
+
+
+static func _make_scoreboard_row_style(bg: Color, accent: Color, border_all: Color = Color(0, 0, 0, 0)) -> StyleBoxFlat:
+	var st := StyleBoxFlat.new()
+	st.bg_color = bg
+	st.corner_radius_top_left = 8
+	st.corner_radius_top_right = 8
+	st.corner_radius_bottom_left = 8
+	st.corner_radius_bottom_right = 8
+	st.border_width_left = 3
+	st.border_color = accent
+	if border_all.a > 0.0:
+		st.border_width_top = 1
+		st.border_width_right = 1
+		st.border_width_bottom = 1
+	st.content_margin_left = 12
+	st.content_margin_right = 12
+	st.content_margin_top = 7
+	st.content_margin_bottom = 7
+	return st
+
+
 static func build_ui(host: Node, joystick_script: Script) -> void:
 	var layer := CanvasLayer.new()
 	host.add_child(layer)
@@ -181,11 +213,11 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.scoreboard.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	score_info.add_child(host.scoreboard)
 
-	# Full CS-style Scoreboard overlay (hold TAB on PC or tap top score bar on mobile)
+	# Full game-style Scoreboard overlay (hold TAB on PC or tap top score bar on mobile)
 	host.scoreboard_overlay = ColorRect.new()
 	host.scoreboard_overlay.name = "ScoreboardOverlay"
 	host.scoreboard_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	host.scoreboard_overlay.color = Color(0.02, 0.05, 0.08, 0.62)
+	host.scoreboard_overlay.color = Color(0.02, 0.04, 0.07, 0.72)
 	host.scoreboard_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	host.scoreboard_overlay.visible = false
 	host.scoreboard_overlay.gui_input.connect(func(ev: InputEvent) -> void:
@@ -195,29 +227,157 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.hud_safe.add_child(host.scoreboard_overlay)
 	var sb_panel := PanelContainer.new()
 	sb_panel.set_anchors_preset(Control.PRESET_CENTER)
-	sb_panel.offset_left = -280.0
-	sb_panel.offset_right = 280.0
-	sb_panel.offset_top = -185.0
-	sb_panel.offset_bottom = 185.0
+	sb_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	sb_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	sb_panel.offset_left = -370.0
+	sb_panel.offset_right = 370.0
+	sb_panel.offset_top = 0.0
+	sb_panel.offset_bottom = 0.0
+	sb_panel.custom_minimum_size = Vector2(740, 0)
 	sb_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb_style := panel_style(Color(0.05, 0.10, 0.16, 0.95))
+	var sb_style := panel_style(Color(0.05, 0.09, 0.15, 0.96))
+	sb_style.corner_radius_top_left = 16
+	sb_style.corner_radius_top_right = 16
+	sb_style.corner_radius_bottom_left = 16
+	sb_style.corner_radius_bottom_right = 16
 	sb_style.border_width_left = 2
 	sb_style.border_width_top = 2
 	sb_style.border_width_right = 2
 	sb_style.border_width_bottom = 2
-	sb_style.border_color = Color("ffcf70")
+	sb_style.border_color = Color(1.0, 0.81, 0.44, 0.65)
+	sb_style.content_margin_left = 22
+	sb_style.content_margin_right = 22
+	sb_style.content_margin_top = 18
+	sb_style.content_margin_bottom = 16
 	sb_panel.add_theme_stylebox_override("panel", sb_style)
 	host.scoreboard_overlay.add_child(sb_panel)
 	var sb_stack := VBoxContainer.new()
 	sb_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sb_stack.add_theme_constant_override("separation", 10)
 	sb_panel.add_child(sb_stack)
-	var sb_title := make_label("MATCH SCOREBOARD  |  FIRST TO 5", 22, Color("ffcf70"))
-	sb_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sb_stack.add_child(sb_title)
-	host.scoreboard_table_label = make_label("Waiting for players...", 17, Color("eff5f5"))
-	sb_stack.add_child(host.scoreboard_table_label)
-	var sb_hint := make_label("Hold TAB (PC) or tap anywhere to close", 13, Color("9ab4c2"))
+
+	var sb_top := HBoxContainer.new()
+	sb_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sb_stack.add_child(sb_top)
+	var sb_title := make_label("MATCH SCOREBOARD", 22, Color("ffcf70"))
+	sb_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sb_top.add_child(sb_title)
+	host.scoreboard_header_meta = make_label("FIRST TO 5  |  0/8 PLAYERS", 14, Color("9fc1d6"))
+	host.scoreboard_header_meta.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	sb_top.add_child(host.scoreboard_header_meta)
+
+	var sb_divider := ColorRect.new()
+	sb_divider.custom_minimum_size = Vector2(0, 2)
+	sb_divider.color = Color(1.0, 0.81, 0.44, 0.28)
+	sb_divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sb_stack.add_child(sb_divider)
+
+	var hdr_panel := PanelContainer.new()
+	hdr_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var hdr_style := StyleBoxFlat.new()
+	hdr_style.bg_color = Color(0.08, 0.15, 0.23, 0.95)
+	hdr_style.corner_radius_top_left = 8
+	hdr_style.corner_radius_top_right = 8
+	hdr_style.corner_radius_bottom_left = 8
+	hdr_style.corner_radius_bottom_right = 8
+	hdr_style.content_margin_left = 15
+	hdr_style.content_margin_right = 12
+	hdr_style.content_margin_top = 6
+	hdr_style.content_margin_bottom = 6
+	hdr_panel.add_theme_stylebox_override("panel", hdr_style)
+	sb_stack.add_child(hdr_panel)
+	var hdr_row := HBoxContainer.new()
+	hdr_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hdr_row.add_theme_constant_override("separation", 8)
+	hdr_panel.add_child(hdr_row)
+	var hdr_col := Color("8fb2c9")
+	hdr_row.add_child(_make_col_label("#", 13, hdr_col, 30.0, HORIZONTAL_ALIGNMENT_CENTER))
+	hdr_row.add_child(_make_col_label("PLAYER", 13, hdr_col, 0.0, HORIZONTAL_ALIGNMENT_LEFT, true))
+	hdr_row.add_child(_make_col_label("K", 13, Color("ffd875"), 44.0, HORIZONTAL_ALIGNMENT_CENTER))
+	hdr_row.add_child(_make_col_label("D", 13, hdr_col, 44.0, HORIZONTAL_ALIGNMENT_CENTER))
+	hdr_row.add_child(_make_col_label("DMG", 13, Color("ffae5c"), 72.0, HORIZONTAL_ALIGNMENT_RIGHT))
+	hdr_row.add_child(_make_col_label("TAKEN", 13, Color("ff8590"), 74.0, HORIZONTAL_ALIGNMENT_RIGHT))
+	hdr_row.add_child(_make_col_label("HEALED", 13, Color("6ef0a8"), 74.0, HORIZONTAL_ALIGNMENT_RIGHT))
+	hdr_row.add_child(_make_col_label("STATUS", 13, hdr_col, 82.0, HORIZONTAL_ALIGNMENT_RIGHT))
+
+	var rows_box := VBoxContainer.new()
+	rows_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rows_box.add_theme_constant_override("separation", 6)
+	sb_stack.add_child(rows_box)
+
+	host.scoreboard_empty_label = make_label("Waiting for players...", 16, Color("9ab4c2"))
+	host.scoreboard_empty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	host.scoreboard_empty_label.custom_minimum_size = Vector2(0, 48)
+	host.scoreboard_empty_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	rows_box.add_child(host.scoreboard_empty_label)
+
+	host.scoreboard_rows.clear()
+	for _i in range(host.MAX_CLIENTS):
+		var row_panel := PanelContainer.new()
+		row_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row_panel.visible = false
+		var row_style := _make_scoreboard_row_style(Color(0.07, 0.13, 0.20, 0.90), Color(0.45, 0.65, 0.78, 0.45))
+		row_panel.add_theme_stylebox_override("panel", row_style)
+		rows_box.add_child(row_panel)
+
+		var row_hbox := HBoxContainer.new()
+		row_hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row_hbox.add_theme_constant_override("separation", 8)
+		row_panel.add_child(row_hbox)
+
+		var rank_lbl := _make_col_label("1", 16, Color("ffd166"), 30.0, HORIZONTAL_ALIGNMENT_CENTER)
+		row_hbox.add_child(rank_lbl)
+
+		var player_cell := HBoxContainer.new()
+		player_cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		player_cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		player_cell.add_theme_constant_override("separation", 8)
+		row_hbox.add_child(player_cell)
+
+		var swatch := Panel.new()
+		swatch.custom_minimum_size = Vector2(12, 12)
+		swatch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		swatch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var sw_style := StyleBoxFlat.new()
+		sw_style.bg_color = Color("ffd166")
+		sw_style.corner_radius_top_left = 6
+		sw_style.corner_radius_top_right = 6
+		sw_style.corner_radius_bottom_left = 6
+		sw_style.corner_radius_bottom_right = 6
+		swatch.add_theme_stylebox_override("panel", sw_style)
+		player_cell.add_child(swatch)
+
+		var name_lbl := _make_col_label("PLAYER", 16, Color("f3f7fa"), 0.0, HORIZONTAL_ALIGNMENT_LEFT, true)
+		player_cell.add_child(name_lbl)
+
+		var kills_lbl := _make_col_label("0", 16, Color("ffe08a"), 44.0, HORIZONTAL_ALIGNMENT_CENTER)
+		var deaths_lbl := _make_col_label("0", 16, Color("c4d4de"), 44.0, HORIZONTAL_ALIGNMENT_CENTER)
+		var dmg_lbl := _make_col_label("0", 16, Color("ffae5c"), 72.0, HORIZONTAL_ALIGNMENT_RIGHT)
+		var taken_lbl := _make_col_label("0", 16, Color("ff8590"), 74.0, HORIZONTAL_ALIGNMENT_RIGHT)
+		var healed_lbl := _make_col_label("0", 16, Color("6ef0a8"), 74.0, HORIZONTAL_ALIGNMENT_RIGHT)
+		var status_lbl := _make_col_label("100 HP", 14, Color("9bf3bd"), 82.0, HORIZONTAL_ALIGNMENT_RIGHT)
+		row_hbox.add_child(kills_lbl)
+		row_hbox.add_child(deaths_lbl)
+		row_hbox.add_child(dmg_lbl)
+		row_hbox.add_child(taken_lbl)
+		row_hbox.add_child(healed_lbl)
+		row_hbox.add_child(status_lbl)
+
+		host.scoreboard_rows.append({
+			"panel": row_panel,
+			"style": row_style,
+			"swatch_style": sw_style,
+			"rank": rank_lbl,
+			"name": name_lbl,
+			"kills": kills_lbl,
+			"deaths": deaths_lbl,
+			"dmg": dmg_lbl,
+			"taken": taken_lbl,
+			"healed": healed_lbl,
+			"status": status_lbl
+		})
+
+	var sb_hint := make_label("Hold TAB (PC)  •  Tap top score bar or anywhere to close", 13, Color("8da8b8"))
 	sb_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sb_stack.add_child(sb_hint)
 
@@ -450,6 +610,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.rematch_btn.custom_minimum_size.y = 56
 	host.rematch_btn.pressed.connect(host._vote_rematch)
 	end_stack.add_child(host.rematch_btn)
+	host.hud_safe.move_child(host.scoreboard_overlay, host.hud_safe.get_child_count() - 2)
 
 
 static func update_hud(host: Node) -> void:
@@ -496,30 +657,82 @@ static func update_hud(host: Node) -> void:
 		var eb: Array = players_data[b]
 		if int(ea[4]) != int(eb[4]):
 			return int(ea[4]) > int(eb[4])
+		var da: int = int(ea[16]) if ea.size() > 16 else 0
+		var db: int = int(eb[16]) if eb.size() > 16 else 0
+		if da != db:
+			return da > db
 		return int(ea[5]) < int(eb[5])
 	)
+	if is_instance_valid(host.scoreboard_header_meta):
+		var mode_txt: String = "MATCH FINISHED" if is_done else ("SOLO PRACTICE" if not is_active else "%02d:%02d" % [floori(float(remain) / 60.0), remain % 60])
+		host.scoreboard_header_meta.text = "%s  •  FIRST TO %d  •  %d/%d PLAYERS" % [mode_txt, host.SCORE_TO_WIN, sorted_ids.size(), host.MAX_CLIENTS]
 	var lines: Array[String] = []
-	var table_lines: Array[String] = ["#   PLAYER                  KILLS    DEATHS    STATUS"]
-	table_lines.append("----------------------------------------------------------")
-	var rank: int = 1
-	for id in sorted_ids:
+	var rank_colors: Array[Color] = [Color("ffd166"), Color("d8e3ec"), Color("e09f6d")]
+	for idx in range(host.scoreboard_rows.size()):
+		var row: Dictionary = host.scoreboard_rows[idx]
+		var row_panel: PanelContainer = row["panel"]
+		if idx >= sorted_ids.size():
+			row_panel.visible = false
+			continue
+		row_panel.visible = true
+		var id: int = int(sorted_ids[idx])
 		var entry: Array = players_data[id]
-		var caption: String = host._display_name(int(id), entry)
-		if int(id) == my_id and caption != "YOU":
+		var slot: int = int(entry[6])
+		var slot_col: Color = host.COLORS[slot % host.COLORS.size()]
+		var caption: String = host._display_name(id, entry)
+		if id == my_id and caption != "YOU":
 			caption += " (YOU)"
 		var kills: int = int(entry[4])
 		var deaths: int = int(entry[5])
 		var hp_val: int = int(entry[3])
-		var status_str: String = "ALIVE (%d HP)" % hp_val if hp_val > 0 else "RESPAWN"
+		var dmg_dealt: int = int(entry[16]) if entry.size() > 16 else 0
+		var dmg_taken: int = int(entry[17]) if entry.size() > 17 else 0
+		var healed: int = int(entry[18]) if entry.size() > 18 else 0
+		var alive: bool = hp_val > 0
 		lines.append("%s  %d/%d" % [caption, kills, host.SCORE_TO_WIN])
-		table_lines.append("%-3d %-22s  %2d / %d    %3d       %s" % [rank, caption.left(22), kills, host.SCORE_TO_WIN, deaths, status_str])
-		rank += 1
+
+		var is_me: bool = (id == my_id)
+		var st: StyleBoxFlat = row["style"]
+		if is_me:
+			st.bg_color = Color(0.12, 0.24, 0.35, 0.96)
+			st.border_color = Color("ffcf70")
+			st.border_width_top = 1
+			st.border_width_right = 1
+			st.border_width_bottom = 1
+		else:
+			st.bg_color = Color(0.07, 0.13, 0.20, 0.90) if (idx % 2 == 0) else Color(0.055, 0.105, 0.165, 0.90)
+			st.border_color = Color(slot_col.r, slot_col.g, slot_col.b, 0.65)
+			st.border_width_top = 0
+			st.border_width_right = 0
+			st.border_width_bottom = 0
+		row_panel.modulate = Color(1.0, 1.0, 1.0, 1.0 if alive else 0.72)
+
+		var sw: StyleBoxFlat = row["swatch_style"]
+		sw.bg_color = slot_col
+		var rank_lbl: Label = row["rank"]
+		rank_lbl.text = "%d" % (idx + 1)
+		rank_lbl.add_theme_color_override("font_color", rank_colors[idx] if idx < rank_colors.size() else Color("8fa8ba"))
+		var name_lbl: Label = row["name"]
+		name_lbl.text = caption
+		name_lbl.add_theme_color_override("font_color", Color("ffdf8e") if is_me else Color("f3f7fa"))
+		(row["kills"] as Label).text = "%d" % kills
+		(row["deaths"] as Label).text = "%d" % deaths
+		(row["dmg"] as Label).text = "%d" % dmg_dealt
+		(row["taken"] as Label).text = "%d" % dmg_taken
+		(row["healed"] as Label).text = "%d" % healed
+		var status_lbl: Label = row["status"]
+		if alive:
+			status_lbl.text = "%d HP" % hp_val
+			status_lbl.add_theme_color_override("font_color", Color("9bf3bd") if hp_val > 35 else Color("ff9d91"))
+		else:
+			status_lbl.text = "RESPAWN"
+			status_lbl.add_theme_color_override("font_color", Color("ff7c7c"))
+	if is_instance_valid(host.scoreboard_empty_label):
+		host.scoreboard_empty_label.visible = sorted_ids.is_empty()
 	var rows: Array[String] = []
 	for i in range(0, mini(lines.size(), 4), 2):
 		rows.append(lines[i] + ("   •   " + lines[i + 1] if i + 1 < mini(lines.size(), 4) else ""))
 	host.scoreboard.text = ("\n".join(rows) + "   [TAB]") if not rows.is_empty() else "Waiting for players...   [TAB]"
-	if is_instance_valid(host.scoreboard_table_label):
-		host.scoreboard_table_label.text = "\n".join(table_lines)
 	host.match_label.visible = host.dev_mode_enabled
 	if is_done:
 		host.match_label.text = "MATCH FINISHED"
@@ -531,11 +744,12 @@ static func update_hud(host: Node) -> void:
 		elif win_id != 0:
 			title = "%s WINS" % host._display_name(win_id, players_data[win_id]) if players_data.has(win_id) else "OPPONENT WINS"
 		var lobby_lines: Array[String] = []
-		for id in players_data.keys():
+		for id in sorted_ids:
 			var entry: Array = players_data[id]
 			var pname: String = host._display_name(int(id), entry)
 			var is_ready: bool = bool(entry[15]) if entry.size() > 15 else false
-			lobby_lines.append("%s (%d K)  [%s]" % [pname, int(entry[4]), "READY" if is_ready else "WAITING"])
+			var dmg_val: int = int(entry[16]) if entry.size() > 16 else 0
+			lobby_lines.append("%s  %dK/%dD • %d DMG  [%s]" % [pname, int(entry[4]), int(entry[5]), dmg_val, "READY" if is_ready else "WAITING"])
 		host.result_label.text = "%s\n%s\nReady: %d / %d" % [title, "\n".join(lobby_lines), int(host.current_result.get("votes", 0)), players_data.size()]
 		host.rematch_btn.disabled = host.my_vote
 		host.rematch_btn.text = "READY SENT" if host.my_vote else "READY FOR REMATCH"

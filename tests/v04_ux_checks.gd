@@ -187,7 +187,28 @@ func run_checks() -> void:
 	game._clear_controls()
 	check(game.free_look_touch_id == -1 and absf(game.free_look_offset) < 0.001, "clear_controls should reset free-look state")
 
-	# Tab scoreboard overlay (hold TAB / toggle)
+	# Tab scoreboard overlay (hold TAB / toggle + DMG / TAKEN / HEALED columns)
+	game.current_result = {
+		"proto": game.PROTOCOL_VERSION,
+		"serial": 50,
+		"round": 1,
+		"active": true,
+		"finished": false,
+		"winner": 0,
+		"time": 240.0,
+		"votes": 0,
+		"p": {
+			my_id: [Vector2(-5.0, 0.0), 0.0, 0.0, 66, 2, 1, 0, 0.0, 0.0, 1, 0.0, 0.0, "", 0.0, "Bogdan", false, 234, 134, 35],
+			enemy_id: [Vector2(5.0, 0.0), 0.0, 0.0, 0, 1, 2, 1, 1.5, 0.0, 1, 0.0, 0.0, "", 0.0, "Rival", false, 134, 234, 15]
+		},
+		"s": [],
+		"b": []
+	}
+	game._update_hud()
+	check(game.scoreboard_rows.size() == game.MAX_CLIENTS, "scoreboard row pool size mismatch")
+	check(game.scoreboard_rows[0]["panel"].visible and game.scoreboard_rows[1]["panel"].visible and not game.scoreboard_rows[2]["panel"].visible, "scoreboard visible row count mismatch")
+	check(game.scoreboard_rows[0]["dmg"].text == "234" and game.scoreboard_rows[0]["taken"].text == "134" and game.scoreboard_rows[0]["healed"].text == "35", "scoreboard top row DMG/TAKEN/HEALED mismatch")
+	check(game.scoreboard_rows[1]["dmg"].text == "134" and game.scoreboard_rows[1]["taken"].text == "234" and game.scoreboard_rows[1]["healed"].text == "15" and game.scoreboard_rows[1]["status"].text == "RESPAWN", "scoreboard second row stats/status mismatch")
 	var tab_down := InputEventKey.new()
 	tab_down.physical_keycode = KEY_TAB
 	tab_down.pressed = true
