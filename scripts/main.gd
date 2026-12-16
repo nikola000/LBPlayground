@@ -191,6 +191,7 @@ var hud_safe: Control
 var settings_button: Button
 var settings_panel: PanelContainer
 var camera_mode_btn: Button
+var time_of_day_btn: Button
 var sound_toggle_btn: Button
 var aim_guide_btn: Button
 var deadzone_btn: Button
@@ -239,6 +240,7 @@ var feed_entries: Array[Dictionary] = []
 var hit_marker_timer: float = 0.0
 var player_name: String = ""
 var camera_preset_index: int = 0
+var time_of_day_idx: int = 0
 var sound_enabled: bool = true
 var stick_deadzone: float = 0.12
 var aim_guide_enabled: bool = false
@@ -1785,12 +1787,18 @@ func _create_tank(id: int, slot: int, initial: Vector2) -> void:
 	view["tag"].text = "YOU" if id == multiplayer.get_unique_id() else "P%d" % (slot + 1)
 	view["health"].text = "100 HP"
 	visual_tanks[id] = view
+	var spot: SpotLight3D = view.get("hl_spot")
+	if spot != null:
+		spot.visible = (time_of_day_idx == 2 and connected and id == multiplayer.get_unique_id())
 
 func _release_tank(id: int) -> void:
 	var view: Dictionary = visual_tanks[id]
 	view["root"].visible = false
 	view["shield"].visible = false
 	view["aim_guide"].visible = false
+	var spot: SpotLight3D = view.get("hl_spot")
+	if spot != null:
+		spot.visible = false
 	view["peer"] = 0
 	visual_tanks.erase(id)
 	targets.erase(id)
@@ -2290,6 +2298,12 @@ func _cycle_camera_preset() -> void:
 	camera_preset_index = (camera_preset_index + 1) % CAMERA_PRESETS.size()
 	_apply_settings()
 	_save_settings()
+
+func _cycle_time_of_day() -> void:
+	time_of_day_idx = (time_of_day_idx + 1) % ArenaVisuals.TIME_OF_DAY_NAMES.size()
+	_apply_settings()
+	_save_settings()
+	_play_sound("ui_click", 0.02)
 
 func _toggle_sound() -> void:
 	sound_enabled = not sound_enabled

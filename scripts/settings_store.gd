@@ -20,6 +20,7 @@ static func load_settings(host: Node) -> void:
 		host.aim_guide_enabled = bool(cfg.get_value("visuals", "aim_guide_enabled", false))
 	host.sound_enabled = bool(cfg.get_value("audio", "sound_enabled", true))
 	host.camera_shake_enabled = bool(cfg.get_value("visuals", "camera_shake_enabled", true))
+	host.time_of_day_idx = clampi(int(cfg.get_value("visuals", "time_of_day", 0)), 0, host.ArenaVisuals.TIME_OF_DAY_NAMES.size() - 1)
 	host.dev_mode_enabled = bool(cfg.get_value("dev", "dev_mode_enabled", false))
 	host.stick_deadzone = clampf(float(cfg.get_value("controls", "stick_deadzone", 0.12)), 0.06, 0.25)
 	host.player_name = str(cfg.get_value("player", "name", ""))
@@ -38,6 +39,7 @@ static func save_settings(host: Node) -> void:
 	cfg.set_value("audio", "sound_enabled", host.sound_enabled)
 	cfg.set_value("visuals", "aim_guide_enabled", host.aim_guide_enabled)
 	cfg.set_value("visuals", "camera_shake_enabled", host.camera_shake_enabled)
+	cfg.set_value("visuals", "time_of_day", host.time_of_day_idx)
 	cfg.set_value("dev", "dev_mode_enabled", host.dev_mode_enabled)
 	cfg.set_value("controls", "stick_deadzone", host.stick_deadzone)
 	cfg.set_value("player", "name", host.player_name)
@@ -69,6 +71,10 @@ static func apply_settings(host: Node) -> void:
 		host.local_aim.call("set_deadzone", host.stick_deadzone)
 	if is_instance_valid(host.camera_mode_btn):
 		host.camera_mode_btn.text = "CAMERA: %s" % str(cam_preset["name"])
+	if is_instance_valid(host.time_of_day_btn):
+		host.time_of_day_btn.text = "TIME OF DAY: %s" % host.ArenaVisuals.TIME_OF_DAY_NAMES[clampi(host.time_of_day_idx, 0, host.ArenaVisuals.TIME_OF_DAY_NAMES.size() - 1)]
+	var local_id: int = host.multiplayer.get_unique_id() if host.connected else 0
+	host.ArenaVisuals.apply_time_of_day(host.world_root, host.tank_pool, host.time_of_day_idx, local_id)
 	if is_instance_valid(host.sound_toggle_btn):
 		host.sound_toggle_btn.text = "SOUND: %s" % ("ON" if host.sound_enabled else "OFF")
 	if is_instance_valid(host.aim_guide_btn):

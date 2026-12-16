@@ -8,6 +8,17 @@ const TankClasses = preload("res://scripts/tank_classes.gd")
 static var _vfx_box_mesh: BoxMesh = null
 static var _vfx_sphere_mesh: SphereMesh = null
 static var _vfx_torus_mesh: TorusMesh = null
+static var _hl_beam_mesh: CylinderMesh = null
+
+
+static func _get_hl_beam_mesh() -> CylinderMesh:
+	if _hl_beam_mesh == null:
+		_hl_beam_mesh = CylinderMesh.new()
+		_hl_beam_mesh.top_radius = 0.12
+		_hl_beam_mesh.bottom_radius = 1.65
+		_hl_beam_mesh.height = 9.5
+		_hl_beam_mesh.radial_segments = 8
+	return _hl_beam_mesh
 
 
 static func _get_vfx_box() -> BoxMesh:
@@ -1056,6 +1067,93 @@ static func _build_neighborhood_props(world_root: Node3D, map_data: Dictionary, 
 		head_inst.material_override = head_mat
 		world_root.add_child(head_inst)
 
+		# Soft warm light-cone halos under each streetlamp (visible at Sunset & Night, 1 draw call)
+		var halo_mm := MultiMesh.new()
+		halo_mm.transform_format = MultiMesh.TRANSFORM_3D
+		var halo_mesh := CylinderMesh.new()
+		halo_mesh.top_radius = 0.32
+		halo_mesh.bottom_radius = 2.65
+		halo_mesh.height = 4.1
+		halo_mesh.radial_segments = 10
+		halo_mm.mesh = halo_mesh
+		halo_mm.instance_count = lamp_pts.size()
+		for i in range(lamp_pts.size()):
+			var lp2: Vector2 = lamp_pts[i]
+			var gy2: float = MapData.get_ground_height(map_data, lp2)
+			halo_mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(lp2.x, gy2 + 2.05, lp2.y)))
+		var halo_mat := StandardMaterial3D.new()
+		halo_mat.albedo_color = Color(1.0, 0.84, 0.48, 0.14)
+		halo_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		halo_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		halo_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		halo_mat.no_depth_test = false
+		halo_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		var halo_inst := MultiMeshInstance3D.new()
+		halo_inst.name = "StreetLampHalos"
+		halo_inst.multimesh = halo_mm
+		halo_inst.material_override = halo_mat
+		halo_inst.visible = false
+		world_root.add_child(halo_inst)
+		world_root.set_meta("lamp_halos", halo_inst)
+		world_root.set_meta("lamp_halo_mat", halo_mat)
+		world_root.set_meta("lamp_head_mat", head_mat)
+
+	# Stylized wooden park benches along footpaths (pure visual neighborhood detail, 1 draw call)
+	var bench_pts: Array[Dictionary] = []
+	for rd in roads:
+		var rkind: String = str(rd.get("kind", ""))
+		if rkind in ["tertiary", "residential", "service"]:
+			continue
+		var pts: PackedVector2Array = rd["pts"]
+		var acc_b: float = 4.0
+		for i in range(pts.size() - 1):
+			var a: Vector2 = pts[i]
+			var b: Vector2 = pts[i + 1]
+			var d: Vector2 = b - a
+			var elen: float = d.length()
+			if elen < 0.5:
+				continue
+			acc_b += elen
+			if acc_b < 22.0:
+				continue
+			acc_b = 0.0
+			var mid: Vector2 = a.lerp(b, 0.5)
+			var perp := Vector2(-d.y, d.x) / elen
+			var bp: Vector2 = mid + perp * 2.1
+			if absf(bp.x) > hx - 3.0 or absf(bp.y) > hz - 3.0:
+				continue
+			if MapData.circle_hits_map(map_data, bp, 1.4):
+				continue
+			var too_close: bool = false
+			for ob in bench_pts:
+				if bp.distance_squared_to(ob["pos"]) < 64.0:
+					too_close = true
+					break
+			if too_close:
+				continue
+			bench_pts.append({"pos": bp, "yaw": -atan2(d.y, d.x)})
+			if bench_pts.size() >= 18:
+				break
+		if bench_pts.size() >= 18:
+			break
+	if not bench_pts.is_empty():
+		var bench_mm := MultiMesh.new()
+		bench_mm.transform_format = MultiMesh.TRANSFORM_3D
+		var bmesh := BoxMesh.new()
+		bmesh.size = Vector3(1.8, 0.42, 0.58)
+		bench_mm.mesh = bmesh
+		bench_mm.instance_count = bench_pts.size()
+		for i in range(bench_pts.size()):
+			var bp2: Vector2 = bench_pts[i]["pos"]
+			var gy3: float = MapData.get_ground_height(map_data, bp2)
+			var byaw: float = float(bench_pts[i]["yaw"])
+			bench_mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, byaw), Vector3(bp2.x, gy3 + 0.24, bp2.y)))
+		var bench_inst := MultiMeshInstance3D.new()
+		bench_inst.name = "ParkBenches"
+		bench_inst.multimesh = bench_mm
+		bench_inst.material_override = material(Color("8a5a3c"))
+		world_root.add_child(bench_inst)
+
 
 static func _build_horizon_backdrop(world_root: Node3D, map_data: Dictionary, hx: float, hz: float) -> void:
 	# Purely visual rolling hills skirt outside the arena fence so the map never floats in empty sky.
@@ -1258,6 +1356,11 @@ static func build_world(world_root: Node3D, map_data: Dictionary) -> Camera3D:
 	env.fog_light_color = Color("b6d4ec")
 	sky.environment = env
 	world_root.add_child(sky)
+	world_root.set_meta("lighting_rig", {
+		"sun": sun,
+		"sky_mat": sky_mat,
+		"env": env
+	})
 	var camera := Camera3D.new()
 	camera.position = Vector3(0, 32, 22)
 	camera.fov = 64.0
@@ -1293,6 +1396,39 @@ static func build_tank_view(world_root: Node3D, slot: int, colors: Array) -> Dic
 	make_cube(hull, Vector3(0.18, 0.18, 0.26), Vector3(-0.42, 0.08, 1.15), metal_mat)
 	make_cube(hull, Vector3(0.18, 0.18, 0.26), Vector3(0.42, 0.08, 1.15), metal_mat)
 	make_cube(hull, Vector3(0.05, 0.85, 0.05), Vector3(0.68, 0.65, 0.92), metal_mat)
+	# Front headlights + translucent volumetric beams (visible at Sunset/Night)
+	var hl_lens_mat := material(Color("fff3c4"))
+	hl_lens_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	make_cube(hull, Vector3(0.24, 0.14, 0.08), Vector3(-0.56, 0.14, -1.14), hl_lens_mat)
+	make_cube(hull, Vector3(0.24, 0.14, 0.08), Vector3(0.56, 0.14, -1.14), hl_lens_mat)
+	var hl_beams := Node3D.new()
+	hl_beams.name = "HeadlightBeams"
+	hl_beams.visible = false
+	hull.add_child(hl_beams)
+	var beam_mesh: CylinderMesh = _get_hl_beam_mesh()
+	var beam_mat := StandardMaterial3D.new()
+	beam_mat.albedo_color = Color(1.0, 0.95, 0.72, 0.14)
+	beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	beam_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	beam_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	for bx in [-0.56, 0.56]:
+		var bm := MeshInstance3D.new()
+		bm.mesh = beam_mesh
+		bm.material_override = beam_mat
+		bm.position = Vector3(bx, 0.08, -5.9)
+		bm.rotation_degrees = Vector3(88.0, 0.0, 0.0)
+		hl_beams.add_child(bm)
+	var hl_spot := SpotLight3D.new()
+	hl_spot.name = "HeadlightSpot"
+	hl_spot.position = Vector3(0.0, 0.55, -1.25)
+	hl_spot.light_color = Color("fff0c4")
+	hl_spot.light_energy = 3.2
+	hl_spot.spot_range = 28.0
+	hl_spot.spot_angle = 38.0
+	hl_spot.shadow_enabled = false
+	hl_spot.visible = false
+	hull.add_child(hl_spot)
 	var turret := Node3D.new()
 	turret.position.y = 0.50
 	root.add_child(turret)
@@ -1353,8 +1489,98 @@ static func build_tank_view(world_root: Node3D, slot: int, colors: Array) -> Dic
 	return {
 		"root": root, "hull": hull, "turret": turret, "barrel": barrel, "health": health,
 		"tag": nametag, "shield": shield_ring, "aim_guide": aim_guide,
-		"body_mat": body_mat, "trim_mat": trim_mat, "color": c, "class_idx": 0, "peer": 0
+		"body_mat": body_mat, "trim_mat": trim_mat, "color": c, "class_idx": 0, "peer": 0,
+		"hl_beams": hl_beams, "hl_beam_mat": beam_mat, "hl_spot": hl_spot
 	}
+
+
+const TIME_OF_DAY_NAMES: Array[String] = ["DAY", "SUNSET", "NIGHT"]
+
+
+static func apply_time_of_day(world_root: Node3D, tank_pool: Array, preset_idx: int, local_peer_id: int = 0) -> void:
+	var idx: int = clampi(preset_idx, 0, TIME_OF_DAY_NAMES.size() - 1)
+	if is_instance_valid(world_root) and world_root.has_meta("lighting_rig"):
+		var rig: Dictionary = world_root.get_meta("lighting_rig")
+		var sun: DirectionalLight3D = rig.get("sun")
+		var sky_mat: ProceduralSkyMaterial = rig.get("sky_mat")
+		var env: Environment = rig.get("env")
+		if idx == 0:
+			# DAY
+			if sun != null:
+				sun.rotation_degrees = Vector3(-50, -35, 0)
+				sun.light_color = Color("fff3dc")
+				sun.light_energy = 0.94
+			if sky_mat != null:
+				sky_mat.sky_top_color = Color("3a7bd5")
+				sky_mat.sky_horizon_color = Color("b8d8f0")
+				sky_mat.sky_energy_multiplier = 0.78
+				sky_mat.ground_bottom_color = Color("465a4b")
+				sky_mat.ground_horizon_color = Color("8aa490")
+			if env != null:
+				env.ambient_light_color = Color("a6c2d8")
+				env.ambient_light_energy = 0.44
+				env.tonemap_exposure = 0.92
+				env.fog_density = 0.0010
+				env.fog_light_color = Color("b6d4ec")
+		elif idx == 1:
+			# SUNSET (Golden Hour)
+			if sun != null:
+				sun.rotation_degrees = Vector3(-18, -68, 0)
+				sun.light_color = Color("ff9e5e")
+				sun.light_energy = 0.96
+			if sky_mat != null:
+				sky_mat.sky_top_color = Color("2d2b5e")
+				sky_mat.sky_horizon_color = Color("ff8c52")
+				sky_mat.sky_energy_multiplier = 0.85
+				sky_mat.ground_bottom_color = Color("2c2530")
+				sky_mat.ground_horizon_color = Color("8c5442")
+			if env != null:
+				env.ambient_light_color = Color("d88c72")
+				env.ambient_light_energy = 0.42
+				env.tonemap_exposure = 0.94
+				env.fog_density = 0.0014
+				env.fog_light_color = Color("e89266")
+		else:
+			# NIGHT (Moonlit Labudovo Brdo)
+			if sun != null:
+				sun.rotation_degrees = Vector3(-42, 48, 0)
+				sun.light_color = Color("7fa6e8")
+				sun.light_energy = 0.34
+			if sky_mat != null:
+				sky_mat.sky_top_color = Color("081022")
+				sky_mat.sky_horizon_color = Color("182946")
+				sky_mat.sky_energy_multiplier = 0.55
+				sky_mat.ground_bottom_color = Color("0c121a")
+				sky_mat.ground_horizon_color = Color("182436")
+			if env != null:
+				env.ambient_light_color = Color("44608c")
+				env.ambient_light_energy = 0.34
+				env.tonemap_exposure = 0.90
+				env.fog_density = 0.0022
+				env.fog_light_color = Color("142238")
+		if world_root.has_meta("lamp_halos"):
+			var halos: Node3D = world_root.get_meta("lamp_halos")
+			if is_instance_valid(halos):
+				halos.visible = (idx >= 1)
+		if world_root.has_meta("lamp_halo_mat"):
+			var hmat: StandardMaterial3D = world_root.get_meta("lamp_halo_mat")
+			if hmat != null:
+				hmat.albedo_color = Color(1.0, 0.82, 0.45, 0.11 if idx == 1 else 0.22)
+		if world_root.has_meta("lamp_head_mat"):
+			var hdmat: StandardMaterial3D = world_root.get_meta("lamp_head_mat")
+			if hdmat != null:
+				hdmat.albedo_color = Color("ffe6a3") if idx == 0 else Color("ffdf7a")
+	for view in tank_pool:
+		var beams: Node3D = view.get("hl_beams")
+		if beams != null:
+			beams.visible = (idx >= 1)
+		var bmat: StandardMaterial3D = view.get("hl_beam_mat")
+		if bmat != null:
+			bmat.albedo_color = Color(1.0, 0.94, 0.70, 0.08 if idx == 1 else 0.16)
+		var spot: SpotLight3D = view.get("hl_spot")
+		if spot != null:
+			var is_local: bool = (local_peer_id != 0 and int(view.get("peer", 0)) == local_peer_id)
+			spot.visible = (idx == 2 and is_local)
 
 
 static func set_tank_class(visual: Dictionary, class_idx: int) -> void:

@@ -767,10 +767,16 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	settings_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	settings_stack.add_child(settings_title)
 	host.camera_mode_btn = Button.new()
-	host.camera_mode_btn.custom_minimum_size.y = 48
+	host.camera_mode_btn.custom_minimum_size.y = 44
 	host.camera_mode_btn.focus_mode = Control.FOCUS_NONE
 	host.camera_mode_btn.pressed.connect(host._cycle_camera_preset)
 	settings_stack.add_child(host.camera_mode_btn)
+	host.time_of_day_btn = Button.new()
+	host.time_of_day_btn.text = "TIME OF DAY: DAY"
+	host.time_of_day_btn.custom_minimum_size.y = 44
+	host.time_of_day_btn.focus_mode = Control.FOCUS_NONE
+	host.time_of_day_btn.pressed.connect(host._cycle_time_of_day)
+	settings_stack.add_child(host.time_of_day_btn)
 	host.sound_toggle_btn = Button.new()
 	host.sound_toggle_btn.custom_minimum_size.y = 48
 	host.sound_toggle_btn.focus_mode = Control.FOCUS_NONE
