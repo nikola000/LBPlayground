@@ -19,16 +19,26 @@ func run_checks() -> void:
 	game.hud.show()
 	game.connected = true
 
-	# 1. Default bird's-eye camera preset and cycling
+	# 1. Default fair bird's-eye camera preset and 4-mode cycling
 	check(game.camera_preset_index == 0, "default camera preset should be TOP-DOWN")
-	check(absf(game.camera.fov - 58.0) < 0.01, "TOP-DOWN fov mismatch")
+	check(absf(game.camera.fov - 60.0) < 0.01, "TOP-DOWN fov mismatch")
 	check(game.camera_mode_btn.text == "CAMERA: TOP-DOWN", "camera button label mismatch")
 	game._cycle_camera_preset()
-	check(game.camera_preset_index == 1 and game.camera_mode_btn.text == "CAMERA: TACTICAL", "TACTICAL preset cycle failed")
+	check(game.camera_preset_index == 1 and game.camera_mode_btn.text == "CAMERA: OVER-TURRET" and game._is_turret_camera(), "OVER-TURRET preset cycle failed")
 	game._cycle_camera_preset()
-	check(game.camera_preset_index == 2 and game.camera_mode_btn.text == "CAMERA: ANGLED", "ANGLED preset cycle failed")
+	check(game.camera_preset_index == 2 and game.camera_mode_btn.text == "CAMERA: TACTICAL", "TACTICAL preset cycle failed")
+	game._cycle_camera_preset()
+	check(game.camera_preset_index == 3 and game.camera_mode_btn.text == "CAMERA: ANGLED", "ANGLED preset cycle failed")
 	game._cycle_camera_preset()
 	check(game.camera_preset_index == 0 and game.camera_mode_btn.text == "CAMERA: TOP-DOWN", "TOP-DOWN wrap failed")
+
+	# Camera-relative stick rotation math for OVER-TURRET
+	var up_north: Vector2 = game._camera_relative_stick(Vector2(0.0, -1.0), 0.0)
+	var up_east: Vector2 = game._camera_relative_stick(Vector2(0.0, -1.0), -PI * 0.5)
+	var up_south: Vector2 = game._camera_relative_stick(Vector2(0.0, -1.0), PI)
+	check(up_north.distance_to(Vector2(0.0, -1.0)) < 0.01, "camera-relative north failed")
+	check(up_east.distance_to(Vector2(1.0, 0.0)) < 0.01, "camera-relative east failed")
+	check(up_south.distance_to(Vector2(0.0, 1.0)) < 0.01, "camera-relative south failed")
 
 	# 2. Safe-area container
 	check(is_instance_valid(game.hud_safe), "hud_safe missing")
@@ -49,7 +59,24 @@ func run_checks() -> void:
 	check(my_view["aim_guide"].visible, "local alive tank should show aim guide when enabled")
 	check(enemy_view["root"].visible and not enemy_view["shield"].visible, "unshielded enemy should hide shield ring")
 	check(not enemy_view["aim_guide"].visible, "remote enemy should never show local aim guide")
-	check(game.camera.position.distance_to(my_view["root"].position + Vector3(0.0, 32.0, 2.2)) < 0.01, "camera did not follow with TOP-DOWN offset")
+	# TOP-DOWN look-ahead shifts symmetrically toward aim direction (North vs South)
+	for _i in range(25):
+		game._process(0.05)
+	check(game.camera_look_offset.z < -2.5, "TOP-DOWN north look-ahead did not shift north")
+	game.targets[my_id][2] = PI
+	for _i in range(30):
+		game._process(0.05)
+	check(game.camera_look_offset.z > 2.5, "TOP-DOWN south look-ahead did not shift south")
+
+	# OVER-TURRET positions behind and above the turret (facing South -> camera is North of tank)
+	game._cycle_camera_preset()
+	game._process(0.05)
+	check(game._is_turret_camera(), "should be in OVER-TURRET mode")
+	check(game.camera.position.z < my_view["root"].position.z - 8.0 and game.camera.position.y > my_view["root"].position.y + 7.5, "OVER-TURRET did not sit behind and above south-facing turret")
+	# Restore TOP-DOWN for remaining checks
+	game._cycle_camera_preset()
+	game._cycle_camera_preset()
+	game._cycle_camera_preset()
 
 	# Shield expires -> ring hides, tank stays visible
 	game.targets[my_id][8] = 0.0

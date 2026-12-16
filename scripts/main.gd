@@ -21,10 +21,12 @@ const INPUT_HZ: float = 20.0
 const SNAPSHOT_HZ: float = 15.0
 
 const CAMERA_PRESETS = [
-	{"name": "TOP-DOWN", "offset": Vector3(0.0, 32.0, 2.2), "fov": 58.0},
-	{"name": "TACTICAL", "offset": Vector3(0.0, 36.0, 12.0), "fov": 62.0},
-	{"name": "ANGLED", "offset": Vector3(0.0, 25.0, 17.0), "fov": 63.0}
+	{"name": "TOP-DOWN", "mode": "top_down", "offset": Vector3(0.0, 34.0, 0.8), "look_ahead": 3.5, "fov": 60.0},
+	{"name": "OVER-TURRET", "mode": "turret", "back": 10.5, "height": 8.8, "look_ahead": 5.0, "fov": 64.0},
+	{"name": "TACTICAL", "mode": "fixed", "offset": Vector3(0.0, 36.0, 12.0), "fov": 62.0},
+	{"name": "ANGLED", "mode": "fixed", "offset": Vector3(0.0, 25.0, 17.0), "fov": 63.0}
 ]
+const TURRET_CAM_AIM_SPEED: float = 2.6
 const DEADZONE_PRESETS = [
 	{"name": "LOW (8%)", "value": 0.08},
 	{"name": "NORMAL (12%)", "value": 0.12},
@@ -122,6 +124,8 @@ var ping_ms: int = -1
 var ping_clock: float = 0.0
 var input_focused: bool = true
 var camera_follow_target: Vector3 = Vector3.ZERO
+var camera_yaw: float = 0.0
+var camera_look_offset: Vector3 = Vector3.ZERO
 var snapshot_count: int = 0
 var peak_snapshot_gap_ms: int = 0
 var frame_ms: float = 0.0
@@ -678,8 +682,10 @@ func _send_input() -> void:
 	var drive: Vector2 = local_drive.get("value")
 	var drive_intent := Vector2.ZERO
 	var my_id: int = multiplayer.get_unique_id()
+	var turret_cam: bool = _is_turret_camera()
 	if targets.has(my_id):
-		drive_intent = _directional_drive_intent(drive, float(targets[my_id][1]))
+		var drive_dir: Vector2 = _camera_relative_stick(drive, camera_yaw) if turret_cam else drive
+		drive_intent = _directional_drive_intent(drive_dir, float(targets[my_id][1]))
 	var throttle: float = clampf(keyboard_throttle + drive_intent.x, -1.0, 1.0)
 	var steer: float = clampf(keyboard_steer + drive_intent.y, -1.0, 1.0)
 	var analog_aim: Vector2 = local_aim.get("value")
@@ -688,12 +694,23 @@ func _send_input() -> void:
 		float(int(Input.is_physical_key_pressed(KEY_DOWN)) - int(Input.is_physical_key_pressed(KEY_UP)))
 	)
 	var aim: Vector2 = Vector2.ZERO
-	if analog_aim.length_squared() > 0.04:
-		aim = analog_aim.normalized()
-	elif arrows.length_squared() > 0.01:
-		aim = arrows.normalized()
-	elif not OS.has_feature("mobile"):
-		aim = _mouse_aim()
+	if turret_cam:
+		var turn_input: float = analog_aim.x if absf(analog_aim.x) > stick_deadzone else arrows.x
+		if absf(turn_input) > 0.01:
+			var base_aim: Vector2 = last_aim
+			if targets.has(my_id):
+				var cur_turret: float = float(targets[my_id][2])
+				base_aim = Vector2(-sin(cur_turret), -cos(cur_turret))
+			aim = base_aim.rotated(turn_input * TURRET_CAM_AIM_SPEED / INPUT_HZ).normalized()
+		elif not OS.has_feature("mobile"):
+			aim = _mouse_aim()
+	else:
+		if analog_aim.length_squared() > 0.04:
+			aim = analog_aim.normalized()
+		elif arrows.length_squared() > 0.01:
+			aim = arrows.normalized()
+		elif not OS.has_feature("mobile"):
+			aim = _mouse_aim()
 	if aim.length_squared() > 0.01:
 		last_aim = aim
 	# Server keeps the last turret angle if the aim stick returns to center.
@@ -740,13 +757,25 @@ func _mouse_aim() -> Vector2:
 	var origin: Vector3 = camera.project_ray_origin(get_viewport().get_mouse_position())
 	var direction: Vector3 = camera.project_ray_normal(get_viewport().get_mouse_position())
 	if absf(direction.y) < 0.0001:
-		return Vector2.ZERO
+		var flat := Vector2(direction.x, direction.z)
+		return flat.normalized() if flat.length_squared() > 0.0001 else Vector2.ZERO
 	var t: float = (0.7 - origin.y) / direction.y
 	if t <= 0.0:
-		return Vector2.ZERO
+		var flat := Vector2(direction.x, direction.z)
+		return flat.normalized() if flat.length_squared() > 0.0001 else Vector2.ZERO
 	var ground_hit: Vector3 = origin + direction * t
 	var mine: Vector2 = targets[multiplayer.get_unique_id()][0]
 	return Vector2(ground_hit.x - mine.x, ground_hit.z - mine.y).normalized()
+
+func _is_turret_camera() -> bool:
+	return str(CAMERA_PRESETS[camera_preset_index].get("mode", "fixed")) == "turret"
+
+func _camera_relative_stick(stick: Vector2, cam_yaw: float) -> Vector2:
+	if stick == Vector2.ZERO:
+		return Vector2.ZERO
+	var c: float = cos(cam_yaw)
+	var s: float = sin(cam_yaw)
+	return Vector2(c * stick.x + s * stick.y, -s * stick.x + c * stick.y)
 
 # ----------------------------- VISUALS ------------------------------
 
@@ -800,12 +829,32 @@ func _process(delta: float) -> void:
 				shell_launches.erase(shell_id)
 		else:
 			shot.position = shot.position.lerp(destination, minf(1.0, delta * 22.0))
-	if connected and targets.has(multiplayer.get_unique_id()):
-		var rendered_tank: Node3D = visual_tanks[multiplayer.get_unique_id()]["root"]
+	if connected and targets.has(my_id) and visual_tanks.has(my_id):
+		var rendered_tank: Node3D = visual_tanks[my_id]["root"]
+		var rendered_turret: Node3D = visual_tanks[my_id]["turret"]
+		var turret_world_yaw: float = wrapf(rendered_tank.rotation.y + rendered_turret.rotation.y, -PI, PI)
 		var cam_preset: Dictionary = CAMERA_PRESETS[camera_preset_index]
-		camera_follow_target = rendered_tank.position
-		camera.position = camera_follow_target + Vector3(cam_preset["offset"])
-		camera.look_at(camera_follow_target)
+		var cam_mode: String = str(cam_preset.get("mode", "fixed"))
+		if cam_mode == "turret":
+			camera_yaw = lerp_angle(camera_yaw, turret_world_yaw, minf(1.0, delta * 8.0))
+			var forward := Vector3(-sin(camera_yaw), 0.0, -cos(camera_yaw))
+			camera_follow_target = rendered_tank.position + forward * float(cam_preset["look_ahead"]) + Vector3(0.0, 0.7, 0.0)
+			var desired_pos: Vector3 = rendered_tank.position - forward * float(cam_preset["back"]) + Vector3(0.0, float(cam_preset["height"]), 0.0)
+			camera.position = camera.position.lerp(desired_pos, minf(1.0, delta * 12.0))
+			camera.look_at(camera_follow_target)
+		elif cam_mode == "top_down":
+			camera_yaw = 0.0
+			var aim_forward := Vector3(-sin(turret_world_yaw), 0.0, -cos(turret_world_yaw))
+			camera_look_offset = camera_look_offset.lerp(aim_forward * float(cam_preset["look_ahead"]), minf(1.0, delta * 5.0))
+			camera_follow_target = rendered_tank.position + camera_look_offset
+			camera.position = camera_follow_target + Vector3(cam_preset["offset"])
+			camera.look_at(camera_follow_target)
+		else:
+			camera_yaw = 0.0
+			camera_look_offset = Vector3.ZERO
+			camera_follow_target = rendered_tank.position
+			camera.position = camera_follow_target + Vector3(cam_preset["offset"])
+			camera.look_at(camera_follow_target)
 
 func _build_world() -> void:
 	world_root = Node3D.new()
@@ -1446,8 +1495,18 @@ func _apply_settings() -> void:
 	if is_instance_valid(camera):
 		camera.fov = float(cam_preset["fov"])
 		if not connected:
-			camera.position = Vector3(cam_preset["offset"])
+			var menu_offset: Vector3 = Vector3(cam_preset["offset"]) if cam_preset.has("offset") else Vector3(0.0, float(cam_preset["height"]), float(cam_preset["back"]))
+			camera.position = menu_offset
 			camera.look_at(Vector3.ZERO)
+		elif str(cam_preset.get("mode", "fixed")) == "turret":
+			var my_id: int = multiplayer.get_unique_id()
+			if visual_tanks.has(my_id):
+				var tank_root: Node3D = visual_tanks[my_id]["root"]
+				var tank_turret: Node3D = visual_tanks[my_id]["turret"]
+				camera_yaw = wrapf(tank_root.rotation.y + tank_turret.rotation.y, -PI, PI)
+				var forward := Vector3(-sin(camera_yaw), 0.0, -cos(camera_yaw))
+				camera.position = tank_root.position - forward * float(cam_preset["back"]) + Vector3(0.0, float(cam_preset["height"]), 0.0)
+				camera.look_at(tank_root.position + forward * float(cam_preset["look_ahead"]) + Vector3(0.0, 0.7, 0.0))
 	if is_instance_valid(local_drive):
 		local_drive.call("set_deadzone", stick_deadzone)
 	if is_instance_valid(local_aim):

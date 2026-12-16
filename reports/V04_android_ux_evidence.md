@@ -41,6 +41,16 @@ All checks ran locally on Windows with Godot 4.7.2 console (`C:\Program Files\Go
   - `03-settings.png`: `SETTINGS` overlay opens centered with `CAMERA: TOP-DOWN`, `SOUND: ON`, `AIM GUIDE: ON`, `DEADZONE: NORMAL (12%)`, and `CLOSE`.
   - `04-tactical.png`: Cycling `CAMERA` switches cleanly to `TACTICAL` view and restores back to `TOP-DOWN`.
 
+## Fair camera follow-up — `0.4.1-fair-camera` (2026-12-16)
+
+- **Symmetrical `TOP-DOWN` + aim look-ahead (`scripts/main.gd`):** Adjusted `TOP-DOWN` offset to `Vector3(0.0, 34.0, 0.8)` (`fov = 60.0`) with smooth `3.5`-unit look-ahead along the turret's aim direction so players at the top and bottom of the arena have equal forward visibility in every direction.
+- **New `OVER-TURRET` camera (`scripts/main.gd`):** Positioned behind and above the turret (`back = 10.5`, `height = 8.8`, `look_ahead = 5.0`, `fov = 64.0`), following turret yaw smoothly. Left stick movement is rotated into camera-relative space (`_camera_relative_stick`), right stick / arrow X rotates the turret incrementally (`TURRET_CAM_AIM_SPEED = 2.6 rad/s`), and `_mouse_aim` falls back cleanly to horizontal ray direction when aiming above the horizon.
+- **Automated checks (PASS):**
+  - Godot parser (`scripts/main.gd`), 17 structural checks, `tests/input_checks.gd`, extended `tests/v04_ux_checks.gd` (4 camera presets, symmetrical North/South look-ahead, `OVER-TURRET` placement, camera-relative stick math), and 38 combat rules (`tests/combat_rules.gd`) all passed with `failures=[]`.
+  - `python tools/test_solo.py --seconds 16`: **PASS** (`SOLO_TEST seconds=19.8 snapshots=297 ... failures=[]`).
+  - `python tools/test_local.py`: **PASS** (both clients `LOCAL_TEST moved=true ack=true two=true remote=true aim=true ping=7 failures=[]`).
+- **Build & physical status:** Exported and signed `build/v04-ux/release/LBTanks-v04-fair-camera.apk` (`0.4.1-fair-camera`, code `9`, 57,607,613 bytes). Physical phone was disconnected during install attempt (`adb: no devices/emulators found`), so on-device install/verification of `0.4.1-fair-camera` remains pending reconnection.
+
 ## Limitations and pending manual checks
 
 - **Manual play session (pending):** This was a scripted physical smoke/visual check, not a full 15-minute two-phone touch match. Manual combat feel, `ShieldRing` visibility during live respawn, and two-thumb simultaneous play remain to be tried by hand.
