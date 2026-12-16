@@ -4,6 +4,76 @@ extends RefCounted
 const MapData = preload("res://scripts/map_data.gd")
 const StylizedMaterials = preload("res://scripts/stylized_materials.gd")
 
+static var _vfx_box_mesh: BoxMesh = null
+static var _vfx_sphere_mesh: SphereMesh = null
+static var _vfx_torus_mesh: TorusMesh = null
+
+
+static func _get_vfx_box() -> BoxMesh:
+	if _vfx_box_mesh == null:
+		_vfx_box_mesh = BoxMesh.new()
+		_vfx_box_mesh.size = Vector3(0.18, 0.18, 0.18)
+	return _vfx_box_mesh
+
+
+static func _get_vfx_sphere() -> SphereMesh:
+	if _vfx_sphere_mesh == null:
+		_vfx_sphere_mesh = SphereMesh.new()
+		_vfx_sphere_mesh.radius = 0.38
+		_vfx_sphere_mesh.height = 0.76
+		_vfx_sphere_mesh.radial_segments = 10
+		_vfx_sphere_mesh.rings = 5
+	return _vfx_sphere_mesh
+
+
+static func _get_vfx_torus() -> TorusMesh:
+	if _vfx_torus_mesh == null:
+		_vfx_torus_mesh = TorusMesh.new()
+		_vfx_torus_mesh.inner_radius = 0.65
+		_vfx_torus_mesh.outer_radius = 0.85
+		_vfx_torus_mesh.rings = 16
+		_vfx_torus_mesh.ring_segments = 6
+	return _vfx_torus_mesh
+
+
+static func prewarm_vfx(world_root: Node3D) -> Node3D:
+	# Render tiny 1-frame samples of every alpha/VFX shader variant during startup so GL Compatibility compiles them before gameplay.
+	var holder := Node3D.new()
+	holder.name = "VfxPrewarm"
+	holder.position = Vector3(0.0, 1.5, 0.0)
+	world_root.add_child(holder)
+
+	var unshaded_alpha: StandardMaterial3D = material(Color(1.0, 0.9, 0.6, 0.02))
+	unshaded_alpha.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	unshaded_alpha.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+
+	var shaded_alpha := StandardMaterial3D.new()
+	shaded_alpha.albedo_color = Color(0.5, 0.5, 0.5, 0.02)
+	shaded_alpha.roughness = 0.95
+	shaded_alpha.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+
+	var bld_alpha: StandardMaterial3D = StylizedMaterials.building_wall_material(Color(0.8, 0.8, 0.8, 0.5), false)
+	bld_alpha.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var roof_alpha: StandardMaterial3D = StylizedMaterials.building_roof_material(Color(0.4, 0.6, 0.4, 0.5))
+	roof_alpha.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+
+	var samples: Array = [
+		[_get_vfx_sphere(), unshaded_alpha],
+		[_get_vfx_box(), unshaded_alpha],
+		[_get_vfx_torus(), unshaded_alpha],
+		[_get_vfx_sphere(), shaded_alpha],
+		[_get_vfx_box(), bld_alpha],
+		[_get_vfx_box(), roof_alpha]
+	]
+	for i in range(samples.size()):
+		var mi := MeshInstance3D.new()
+		mi.mesh = samples[i][0]
+		mi.material_override = samples[i][1]
+		mi.position = Vector3(float(i) * 0.25, 0.0, 0.0)
+		mi.scale = Vector3.ONE * 0.05
+		holder.add_child(mi)
+	return holder
+
 
 static func material(c: Color) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
@@ -1341,11 +1411,10 @@ static func create_bubble_view(world_root: Node3D, id: int, p: Vector2, kind: St
 
 
 static func spawn_sparks(host: Node, world_root: Node3D, p: Vector2, color: Color, count: int, height: float = 0.84) -> void:
+	var mesh: BoxMesh = _get_vfx_box()
 	for i in range(count):
 		var angle: float = TAU * float(i) / float(maxi(1, count)) + float(i) * 0.37
 		var spark := MeshInstance3D.new()
-		var mesh := BoxMesh.new()
-		mesh.size = Vector3(0.18, 0.18, 0.18)
 		spark.mesh = mesh
 		var m: StandardMaterial3D = material(color)
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -1365,11 +1434,8 @@ static func spawn_sparks(host: Node, world_root: Node3D, p: Vector2, color: Colo
 
 
 static func spawn_flash(host: Node, world_root: Node3D, p: Vector2, color: Color, final_size: float, height: float = 0.84) -> void:
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.38
-	mesh.height = 0.76
 	var effect := MeshInstance3D.new()
-	effect.mesh = mesh
+	effect.mesh = _get_vfx_sphere()
 	var m: StandardMaterial3D = material(color)
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -1387,13 +1453,9 @@ static func spawn_flash(host: Node, world_root: Node3D, p: Vector2, color: Color
 
 
 static func spawn_smoke_puffs(host: Node, world_root: Node3D, p: Vector2, color: Color, count: int, height: float, spread: float, rise: float, dur: float, start_scale: float = 0.35, end_scale: float = 1.45) -> void:
+	var mesh: SphereMesh = _get_vfx_sphere()
 	for i in range(count):
 		var ang: float = TAU * float(i) / float(maxi(1, count)) + float(i) * 0.61
-		var mesh := SphereMesh.new()
-		mesh.radius = 0.36
-		mesh.height = 0.72
-		mesh.radial_segments = 8
-		mesh.rings = 4
 		var puff := MeshInstance3D.new()
 		puff.mesh = mesh
 		var m := StandardMaterial3D.new()
@@ -1416,13 +1478,8 @@ static func spawn_smoke_puffs(host: Node, world_root: Node3D, p: Vector2, color:
 
 
 static func spawn_shockwave_ring(host: Node, world_root: Node3D, p: Vector2, color: Color, height: float, end_scale: float, dur: float = 0.34) -> void:
-	var torus := TorusMesh.new()
-	torus.inner_radius = 0.65
-	torus.outer_radius = 0.85
-	torus.rings = 18
-	torus.ring_segments = 6
 	var ring := MeshInstance3D.new()
-	ring.mesh = torus
+	ring.mesh = _get_vfx_torus()
 	var m: StandardMaterial3D = material(color)
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

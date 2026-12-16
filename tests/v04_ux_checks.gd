@@ -187,6 +187,28 @@ func run_checks() -> void:
 	game._clear_controls()
 	check(game.free_look_touch_id == -1 and absf(game.free_look_offset) < 0.001, "clear_controls should reset free-look state")
 
+	# Tab scoreboard overlay (hold TAB / toggle)
+	var tab_down := InputEventKey.new()
+	tab_down.physical_keycode = KEY_TAB
+	tab_down.pressed = true
+	game._input(tab_down)
+	check(game.scoreboard_overlay.visible, "holding TAB should open scoreboard overlay")
+	var tab_up := InputEventKey.new()
+	tab_up.physical_keycode = KEY_TAB
+	tab_up.pressed = false
+	game._input(tab_up)
+	check(not game.scoreboard_overlay.visible, "releasing TAB should close scoreboard overlay")
+
+	# PC OVER-TURRET camera deadzone buffer keeps camera steady for small turret turns
+	game.targets[my_id][3] = 100
+	game.camera_yaw = 0.0
+	game.targets[my_id][2] = 0.14
+	game.local_turret_yaw = 0.14
+	game.local_aim_active = true
+	game._process(0.05)
+	check(absf(game.camera_yaw) < 0.01, "small turret movement inside deadzone buffer should keep camera steady")
+	game.local_aim_active = false
+
 	# 5. Protocol version mismatch cleanly disconnects with message
 	game.connected = true
 	game._apply_state({"proto": game.PROTOCOL_VERSION - 1, "serial": 999, "p": {}, "s": []})

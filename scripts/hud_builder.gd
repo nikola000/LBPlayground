@@ -153,7 +153,11 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	scores.offset_right = 215.0
 	scores.offset_top = 12.0
 	scores.custom_minimum_size = Vector2(430, 0)
-	scores.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scores.mouse_filter = Control.MOUSE_FILTER_STOP
+	scores.gui_input.connect(func(ev: InputEvent) -> void:
+		if (ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and ev.pressed) or (ev is InputEventScreenTouch and ev.pressed):
+			host._toggle_scoreboard_overlay()
+	)
 	var score_style := panel_style(Color(0.05, 0.10, 0.16, 0.80))
 	score_style.border_width_left = 2
 	score_style.border_width_top = 2
@@ -173,9 +177,49 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.timer_label = make_label("05:00  |  FIRST TO 5", 20, Color("ffcf70"))
 	host.timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	score_info.add_child(host.timer_label)
-	host.scoreboard = make_label("", 16, Color("eff5f5"))
+	host.scoreboard = make_label("", 15, Color("eff5f5"))
 	host.scoreboard.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	score_info.add_child(host.scoreboard)
+
+	# Full CS-style Scoreboard overlay (hold TAB on PC or tap top score bar on mobile)
+	host.scoreboard_overlay = ColorRect.new()
+	host.scoreboard_overlay.name = "ScoreboardOverlay"
+	host.scoreboard_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	host.scoreboard_overlay.color = Color(0.02, 0.05, 0.08, 0.62)
+	host.scoreboard_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	host.scoreboard_overlay.visible = false
+	host.scoreboard_overlay.gui_input.connect(func(ev: InputEvent) -> void:
+		if (ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and ev.pressed) or (ev is InputEventScreenTouch and ev.pressed):
+			host._toggle_scoreboard_overlay(false)
+	)
+	host.hud_safe.add_child(host.scoreboard_overlay)
+	var sb_panel := PanelContainer.new()
+	sb_panel.set_anchors_preset(Control.PRESET_CENTER)
+	sb_panel.offset_left = -280.0
+	sb_panel.offset_right = 280.0
+	sb_panel.offset_top = -185.0
+	sb_panel.offset_bottom = 185.0
+	sb_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb_style := panel_style(Color(0.05, 0.10, 0.16, 0.95))
+	sb_style.border_width_left = 2
+	sb_style.border_width_top = 2
+	sb_style.border_width_right = 2
+	sb_style.border_width_bottom = 2
+	sb_style.border_color = Color("ffcf70")
+	sb_panel.add_theme_stylebox_override("panel", sb_style)
+	host.scoreboard_overlay.add_child(sb_panel)
+	var sb_stack := VBoxContainer.new()
+	sb_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sb_stack.add_theme_constant_override("separation", 10)
+	sb_panel.add_child(sb_stack)
+	var sb_title := make_label("MATCH SCOREBOARD  |  FIRST TO 5", 22, Color("ffcf70"))
+	sb_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sb_stack.add_child(sb_title)
+	host.scoreboard_table_label = make_label("Waiting for players...", 17, Color("eff5f5"))
+	sb_stack.add_child(host.scoreboard_table_label)
+	var sb_hint := make_label("Hold TAB (PC) or tap anywhere to close", 13, Color("9ab4c2"))
+	sb_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sb_stack.add_child(sb_hint)
 
 	host.settings_button = Button.new()
 	host.settings_button.text = "SETTINGS"
@@ -283,43 +327,47 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 
 	host.local_drive = Control.new()
 	host.local_drive.set_script(joystick_script)
-	host.local_drive.anchor_top = 1.0
+	host.local_drive.set("align_right", false)
+	host.local_drive.anchor_left = 0.0
+	host.local_drive.anchor_right = 0.30
+	host.local_drive.anchor_top = 0.52
 	host.local_drive.anchor_bottom = 1.0
-	host.local_drive.offset_left = 25.0
-	host.local_drive.offset_right = 215.0
-	host.local_drive.offset_top = -210.0
-	host.local_drive.offset_bottom = -20.0
+	host.local_drive.offset_left = 8.0
+	host.local_drive.offset_right = 0.0
+	host.local_drive.offset_top = 0.0
+	host.local_drive.offset_bottom = -8.0
 	host.hud_safe.add_child(host.local_drive)
-	var drive_hint := make_label("MOVE", 17, Color("f0f4ec"))
+	var drive_hint := make_label("MOVE", 15, Color("d8e6df"))
 	drive_hint.anchor_top = 1.0
 	drive_hint.anchor_bottom = 1.0
-	drive_hint.offset_left = 94.0
-	drive_hint.offset_right = 184.0
-	drive_hint.offset_top = -237.0
-	drive_hint.offset_bottom = -207.0
+	drive_hint.offset_left = 88.0
+	drive_hint.offset_right = 178.0
+	drive_hint.offset_top = -220.0
+	drive_hint.offset_bottom = -196.0
 	drive_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	host.hud_safe.add_child(drive_hint)
 
 	host.local_aim = Control.new()
 	host.local_aim.set_script(joystick_script)
-	host.local_aim.anchor_left = 1.0
-	host.local_aim.anchor_top = 1.0
+	host.local_aim.set("align_right", true)
+	host.local_aim.anchor_left = 0.70
+	host.local_aim.anchor_top = 0.52
 	host.local_aim.anchor_right = 1.0
 	host.local_aim.anchor_bottom = 1.0
-	host.local_aim.offset_left = -215.0
-	host.local_aim.offset_right = -25.0
-	host.local_aim.offset_top = -210.0
-	host.local_aim.offset_bottom = -20.0
+	host.local_aim.offset_left = 0.0
+	host.local_aim.offset_right = -8.0
+	host.local_aim.offset_top = 0.0
+	host.local_aim.offset_bottom = -8.0
 	host.hud_safe.add_child(host.local_aim)
-	var aim_hint := make_label("AIM + FIRE", 17, Color("f0f4ec"))
+	var aim_hint := make_label("AIM + FIRE", 15, Color("d8e6df"))
 	aim_hint.anchor_left = 1.0
 	aim_hint.anchor_right = 1.0
 	aim_hint.anchor_top = 1.0
 	aim_hint.anchor_bottom = 1.0
-	aim_hint.offset_left = -170.0
-	aim_hint.offset_right = -30.0
-	aim_hint.offset_top = -239.0
-	aim_hint.offset_bottom = -210.0
+	aim_hint.offset_left = -168.0
+	aim_hint.offset_right = -28.0
+	aim_hint.offset_top = -220.0
+	aim_hint.offset_bottom = -196.0
 	aim_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	host.hud_safe.add_child(aim_hint)
 
@@ -451,16 +499,27 @@ static func update_hud(host: Node) -> void:
 		return int(ea[5]) < int(eb[5])
 	)
 	var lines: Array[String] = []
+	var table_lines: Array[String] = ["#   PLAYER                  KILLS    DEATHS    STATUS"]
+	table_lines.append("----------------------------------------------------------")
+	var rank: int = 1
 	for id in sorted_ids:
 		var entry: Array = players_data[id]
 		var caption: String = host._display_name(int(id), entry)
 		if int(id) == my_id and caption != "YOU":
 			caption += " (YOU)"
-		lines.append("%s  %d/%d  (%dD)" % [caption, int(entry[4]), host.SCORE_TO_WIN, int(entry[5])])
+		var kills: int = int(entry[4])
+		var deaths: int = int(entry[5])
+		var hp_val: int = int(entry[3])
+		var status_str: String = "ALIVE (%d HP)" % hp_val if hp_val > 0 else "RESPAWN"
+		lines.append("%s  %d/%d" % [caption, kills, host.SCORE_TO_WIN])
+		table_lines.append("%-3d %-22s  %2d / %d    %3d       %s" % [rank, caption.left(22), kills, host.SCORE_TO_WIN, deaths, status_str])
+		rank += 1
 	var rows: Array[String] = []
-	for i in range(0, lines.size(), 2):
-		rows.append(lines[i] + ("   •   " + lines[i + 1] if i + 1 < lines.size() else ""))
-	host.scoreboard.text = "\n".join(rows)
+	for i in range(0, mini(lines.size(), 4), 2):
+		rows.append(lines[i] + ("   •   " + lines[i + 1] if i + 1 < mini(lines.size(), 4) else ""))
+	host.scoreboard.text = ("\n".join(rows) + "   [TAB]") if not rows.is_empty() else "Waiting for players...   [TAB]"
+	if is_instance_valid(host.scoreboard_table_label):
+		host.scoreboard_table_label.text = "\n".join(table_lines)
 	host.match_label.visible = host.dev_mode_enabled
 	if is_done:
 		host.match_label.text = "MATCH FINISHED"

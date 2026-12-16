@@ -62,6 +62,7 @@ const CAMERA_PRESETS = [
 	{"name": "ANGLED", "mode": "fixed", "offset": Vector3(0.0, 25.0, 17.0), "fov": 63.0}
 ]
 const TURRET_CAM_AIM_SPEED: float = 2.6
+const TURRET_CAM_DEADZONE: float = 0.28  # ~16 deg (~18% screen width) buffer where only turret turns, camera stays steady
 const DEADZONE_PRESETS = [
 	{"name": "LOW (8%)", "value": 0.08},
 	{"name": "NORMAL (12%)", "value": 0.12},
@@ -146,6 +147,8 @@ var result_label: Label
 var rematch_btn: Button
 var disconnect_btn: Button
 var sound_cache: Dictionary = {}
+var sfx_pool: Array[AudioStreamPlayer] = []
+var sfx_pool_idx: int = 0
 var debug_label: Label
 var debug_panel: PanelContainer
 var debug_button: Button
@@ -163,6 +166,9 @@ var feed_label: Label
 var minimap: Control
 var minimap_overlay: ColorRect
 var minimap_expanded: Control
+var scoreboard_overlay: ColorRect
+var scoreboard_table_label: Label
+var scoreboard_tab_held: bool = false
 var hit_marker_label: Label
 var feed_entries: Array[Dictionary] = []
 var hit_marker_timer: float = 0.0
@@ -221,6 +227,11 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_update_safe_area)
 	_warm_tank_pool()
 	sound_cache = SoundSynth.build_all()
+	for _i in range(8):
+		var ap := AudioStreamPlayer.new()
+		ap.volume_db = -5.0
+		add_child(ap)
+		sfx_pool.append(ap)
 
 # ----------------------------- SERVER ------------------------------
 
@@ -805,6 +816,9 @@ func _reset_connection(message: String) -> void:
 		settings_button.button_pressed = false
 	if is_instance_valid(minimap_overlay):
 		minimap_overlay.visible = false
+	if is_instance_valid(scoreboard_overlay):
+		scoreboard_overlay.visible = false
+	scoreboard_tab_held = false
 	menu_status.text = message
 
 @rpc("authority", "call_remote", "unreliable_ordered", 2)
@@ -1028,7 +1042,14 @@ func _camera_relative_stick(stick: Vector2, cam_yaw: float) -> Vector2:
 	return Vector2(c * stick.x + s * stick.y, -s * stick.x + c * stick.y)
 
 func _input(event: InputEvent) -> void:
-	if is_dedicated or OS.has_feature("mobile") or not connected or not input_focused:
+	if is_dedicated or not connected or not input_focused:
+		return
+	if event is InputEventKey and event.physical_keycode == KEY_TAB and not event.echo:
+		scoreboard_tab_held = event.pressed
+		if is_instance_valid(scoreboard_overlay):
+			scoreboard_overlay.visible = scoreboard_tab_held
+		return
+	if OS.has_feature("mobile"):
 		return
 	if event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION and not free_look_rmb:
 		mouse_aim_used = true
@@ -1208,9 +1229,15 @@ func _process(delta: float) -> void:
 			var is_free_looking: bool = free_look_touch_id != -1 or free_look_rmb
 			if not is_free_looking:
 				free_look_offset = lerp_angle(free_look_offset, 0.0, 1.0 - exp(-7.5 * delta))
-			var desired_cam_yaw: float = wrapf(turret_world_yaw + free_look_offset, -PI, PI)
-			var cam_rate: float = 18.0 if is_free_looking else 6.5
-			camera_yaw = lerp_angle(camera_yaw, desired_cam_yaw, 1.0 - exp(-cam_rate * delta))
+			if is_free_looking or absf(free_look_offset) > 0.015:
+				var look_yaw: float = wrapf(turret_world_yaw + free_look_offset, -PI, PI)
+				var cam_rate: float = 18.0 if is_free_looking else 8.0
+				camera_yaw = lerp_angle(camera_yaw, look_yaw, 1.0 - exp(-cam_rate * delta))
+			else:
+				var diff: float = angle_difference(camera_yaw, turret_world_yaw)
+				if absf(diff) > TURRET_CAM_DEADZONE:
+					var edge_yaw: float = wrapf(turret_world_yaw - signf(diff) * TURRET_CAM_DEADZONE, -PI, PI)
+					camera_yaw = lerp_angle(camera_yaw, edge_yaw, 1.0 - exp(-7.5 * delta))
 			var forward := Vector3(-sin(camera_yaw), 0.0, -cos(camera_yaw))
 			camera_follow_target = rendered_tank.position + forward * float(cam_preset["look_ahead"]) + Vector3(0.0, 0.7, 0.0)
 			var desired_pos: Vector3 = rendered_tank.position - forward * float(cam_preset["back"]) + Vector3(0.0, float(cam_preset["height"]), 0.0)
@@ -1308,10 +1335,13 @@ func _prepare_tank_pool() -> void:
 
 func _warm_tank_pool() -> void:
 	connect_btn.disabled = true
-	menu_status.text = "Preparing tank visuals..."
-	# Draw all slot colors and label glyphs behind the menu before joining.
-	for _frame in range(3):
+	menu_status.text = "Preparing visuals & shaders..."
+	var prewarm: Node3D = ArenaVisuals.prewarm_vfx(world_root)
+	# Draw all slot colors, label glyphs, and alpha/VFX shader variants behind the menu before joining.
+	for _frame in range(4):
 		await get_tree().process_frame
+	if is_instance_valid(prewarm):
+		prewarm.queue_free()
 	for view in tank_pool:
 		var active_view: bool = int(view["peer"]) != 0
 		view["root"].visible = active_view
@@ -1319,7 +1349,7 @@ func _warm_tank_pool() -> void:
 			view["shield"].visible = false
 			view["aim_guide"].visible = false
 	connect_btn.disabled = false
-	if menu_status.text == "Preparing tank visuals...":
+	if menu_status.text == "Preparing visuals & shaders...":
 		menu_status.text = "Solo practice is available; two players start a match."
 
 func _create_tank(id: int, slot: int, initial: Vector2) -> void:
@@ -1383,15 +1413,12 @@ func _spawn_flash(p: Vector2, color: Color, final_size: float, height: float = 0
 	ArenaVisuals.spawn_flash(self, world_root, p, color, final_size, height + MapData.get_ground_height(map_data, p))
 
 func _play_sound(sound_name: String, pitch_jitter: float = 0.05) -> void:
-	if not sound_enabled or not sound_cache.has(sound_name) or sound_cache[sound_name] == null:
+	if not sound_enabled or not sound_cache.has(sound_name) or sound_cache[sound_name] == null or sfx_pool.is_empty():
 		return
-	var player := AudioStreamPlayer.new()
+	var player: AudioStreamPlayer = sfx_pool[sfx_pool_idx]
+	sfx_pool_idx = (sfx_pool_idx + 1) % sfx_pool.size()
 	player.stream = sound_cache[sound_name]
-	player.volume_db = -5.0
-	if pitch_jitter > 0.0:
-		player.pitch_scale = randf_range(1.0 - pitch_jitter, 1.0 + pitch_jitter)
-	add_child(player)
-	player.finished.connect(player.queue_free)
+	player.pitch_scale = randf_range(1.0 - pitch_jitter, 1.0 + pitch_jitter) if pitch_jitter > 0.0 else 1.0
 	player.play()
 
 # ----------------------------- INTERFACE ------------------------------
@@ -1596,6 +1623,15 @@ func _toggle_minimap_expanded(force_state: Variant = null) -> void:
 			minimap_expanded.offset_top = -half
 			minimap_expanded.offset_bottom = half
 			minimap_expanded.queue_redraw()
+	_play_sound("ui_click", 0.02)
+
+func _toggle_scoreboard_overlay(force_state: Variant = null) -> void:
+	if not is_instance_valid(scoreboard_overlay):
+		return
+	var next_open: bool = (not scoreboard_overlay.visible) if force_state == null else bool(force_state)
+	scoreboard_overlay.visible = next_open
+	if not next_open:
+		scoreboard_tab_held = false
 	_play_sound("ui_click", 0.02)
 
 func _cycle_deadzone() -> void:

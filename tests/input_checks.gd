@@ -23,11 +23,22 @@ func run_checks() -> void:
 	await process_frame
 	var drive: Control = game.local_drive
 	var aim: Control = game.local_aim
-	var drive_point: Vector2 = drive.get_global_rect().get_center() + Vector2(0, -70)
-	var aim_point: Vector2 = aim.get_global_rect().get_center() + Vector2(70, 0)
-	drive._input(touch(0, drive_point, true))
-	aim._input(touch(1, aim_point, true))
-	check(drive.value.y < -0.9 and aim.value.x > 0.9, "two-thumb input")
+	var drive_origin: Vector2 = drive.get_global_rect().get_center()
+	var aim_origin: Vector2 = aim.get_global_rect().get_center()
+	var drive_point: Vector2 = drive_origin + Vector2(0, -75)
+	var aim_point: Vector2 = aim_origin + Vector2(75, 0)
+	drive._input(touch(0, drive_origin, true))
+	aim._input(touch(1, aim_origin, true))
+	check(drive.value == Vector2.ZERO and aim.value == Vector2.ZERO, "floating stick touch-down should start centered at zero")
+	var d_drag := InputEventScreenDrag.new()
+	d_drag.index = 0
+	d_drag.position = drive_point
+	drive._input(d_drag)
+	var a_drag := InputEventScreenDrag.new()
+	a_drag.index = 1
+	a_drag.position = aim_point
+	aim._input(a_drag)
+	check(drive.value.y < -0.9 and aim.value.x > 0.9, "two-thumb floating drag input")
 	var emulated := InputEventMouseButton.new()
 	emulated.device = InputEvent.DEVICE_ID_EMULATION
 	emulated.button_index = MOUSE_BUTTON_LEFT
