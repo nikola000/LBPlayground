@@ -93,12 +93,47 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	var menu := VBoxContainer.new()
 	menu.add_theme_constant_override("separation", 10)
 	host.menu_panel.add_child(menu)
-	var menu_title := make_label("LBPLAYGROUND / LBTANKS", 28, Color("ffcf70"))
-	menu_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	menu.add_child(menu_title)
-	var menu_sub := make_label("LABUDOVO BRDO ARENA  •  ONLINE MULTIPLAYER v0.5", 14, Color("9fc1d6"))
-	menu_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	menu.add_child(menu_sub)
+	var brand_row := HBoxContainer.new()
+	brand_row.add_theme_constant_override("separation", 14)
+	brand_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	menu.add_child(brand_row)
+	var logo_frame := PanelContainer.new()
+	logo_frame.custom_minimum_size = Vector2(82, 82)
+	logo_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var logo_style := StyleBoxFlat.new()
+	logo_style.bg_color = Color(0.08, 0.14, 0.22, 1.0)
+	logo_style.corner_radius_top_left = 12
+	logo_style.corner_radius_top_right = 12
+	logo_style.corner_radius_bottom_left = 12
+	logo_style.corner_radius_bottom_right = 12
+	logo_style.border_width_left = 2
+	logo_style.border_width_top = 2
+	logo_style.border_width_right = 2
+	logo_style.border_width_bottom = 2
+	logo_style.border_color = Color("ffcf70")
+	logo_style.content_margin_left = 3
+	logo_style.content_margin_right = 3
+	logo_style.content_margin_top = 3
+	logo_style.content_margin_bottom = 3
+	logo_frame.add_theme_stylebox_override("panel", logo_style)
+	var logo_rect := TextureRect.new()
+	logo_rect.texture = load("res://assets/lb_logo.png") as Texture2D
+	logo_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo_rect.custom_minimum_size = Vector2(74, 74)
+	logo_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	logo_frame.add_child(logo_rect)
+	brand_row.add_child(logo_frame)
+	var brand_text := VBoxContainer.new()
+	brand_text.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	brand_text.add_theme_constant_override("separation", 3)
+	brand_row.add_child(brand_text)
+	var menu_title := make_label("LBPLAYGROUND", 26, Color("ffcf70"))
+	brand_text.add_child(menu_title)
+	var menu_game := make_label("LBTANKS  •  LABUDOVO BRDO", 15, Color("f0f5f8"))
+	brand_text.add_child(menu_game)
+	var menu_sub := make_label("ONLINE MULTIPLAYER ARENA  v0.5", 12, Color("9fc1d6"))
+	brand_text.add_child(menu_sub)
 	var menu_div := ColorRect.new()
 	menu_div.custom_minimum_size = Vector2(0, 2)
 	menu_div.color = Color(1.0, 0.81, 0.44, 0.28)
