@@ -40,9 +40,11 @@ func run_checks() -> void:
 	check(up_east.distance_to(Vector2(1.0, 0.0)) < 0.01, "camera-relative east failed")
 	check(up_south.distance_to(Vector2(0.0, 1.0)) < 0.01, "camera-relative south failed")
 
-	# 2. Safe-area container
+	# 2. Safe-area container & non-blocking HUD minimap
 	check(is_instance_valid(game.hud_safe), "hud_safe missing")
 	check(game.hud_safe.mouse_filter == Control.MOUSE_FILTER_IGNORE, "hud_safe should ignore mouse")
+	check(is_instance_valid(game.minimap), "minimap missing")
+	check(game.minimap.mouse_filter == Control.MOUSE_FILTER_IGNORE, "minimap should ignore mouse")
 	game._update_safe_area()
 
 	# 3. Shield ring and aim sightline visibility (no root.visible blinking)

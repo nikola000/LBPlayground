@@ -210,6 +210,22 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.hit_marker_label.visible = false
 	host.hud_safe.add_child(host.hit_marker_label)
 
+	var minimap_script: Script = preload("res://scripts/minimap_overlay.gd")
+	host.minimap = Control.new()
+	host.minimap.name = "Minimap"
+	host.minimap.set_script(minimap_script)
+	host.minimap.anchor_left = 0.5
+	host.minimap.anchor_right = 0.5
+	host.minimap.anchor_top = 1.0
+	host.minimap.anchor_bottom = 1.0
+	host.minimap.offset_left = -78.0
+	host.minimap.offset_right = 78.0
+	host.minimap.offset_top = -170.0
+	host.minimap.offset_bottom = -14.0
+	host.minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	host.hud_safe.add_child(host.minimap)
+	host.minimap.call("setup", host)
+
 	host.local_drive = Control.new()
 	host.local_drive.set_script(joystick_script)
 	host.local_drive.anchor_top = 1.0

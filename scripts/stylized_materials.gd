@@ -65,17 +65,17 @@ static func _paver_tex() -> ImageTexture:
 			var tx: int = int(x / tile_px)
 			var lx: int = x % tile_px
 			var is_mortar: bool = lx == 0 or ly == 0 or lx == tile_px - 1 or ly == tile_px - 1
-			var tile_tone: float = 0.84 + _hash2(tx, ty, 19) * 0.12
-			var micro: float = (_hash2(x, y, 23) - 0.5) * 0.03
-			var val: float = (0.62 if is_mortar else tile_tone) + micro
+			var tile_tone: float = 0.78 + _hash2(tx, ty, 19) * 0.16
+			var micro: float = (_hash2(x, y, 23) - 0.5) * 0.035
+			var val: float = (0.54 if is_mortar else tile_tone) + micro
 			val = clampf(val, 0.0, 1.0)
-			img.set_pixel(x, y, Color(val, val, val * 0.99, 1.0))
+			img.set_pixel(x, y, Color(val, val * 0.99, val * 0.96, 1.0))
 	return _make_tex("paver", img)
 
 
 static func paver_material(is_upper: bool) -> StandardMaterial3D:
-	var tint: Color = Color("aba496") if is_upper else Color("8f9690")
-	return _std_mat(_paver_tex(), tint, 0.88)
+	var tint: Color = Color("938b7d") if is_upper else Color("7d8682")
+	return _std_mat(_paver_tex(), tint, 0.90)
 
 
 static func _retaining_wall_tex() -> ImageTexture:
@@ -187,25 +187,35 @@ static func _facade_tex(is_school: bool) -> ImageTexture:
 		return _tex_cache[key]
 	var s: int = 128
 	var img := Image.create_empty(s, s, false, Image.FORMAT_RGBA8)
-	var plaster := Color(0.95, 0.95, 0.94, 1.0)
-	var floor_band := Color(0.84, 0.84, 0.83, 1.0)
-	var plinth := Color(0.56, 0.58, 0.60, 1.0)
-	var frame := Color(0.32, 0.36, 0.40, 1.0)
-	var glass_dark := Color(0.18, 0.28, 0.36, 1.0)
-	var glass_sky := Color(0.45, 0.68, 0.82, 1.0)
+	var plaster := Color(0.92, 0.91, 0.89, 1.0)
+	var floor_band := Color(0.78, 0.78, 0.77, 1.0)
+	var pilaster := Color(0.84, 0.84, 0.82, 1.0)
+	var plinth := Color(0.48, 0.51, 0.54, 1.0)
+	var door_dark := Color(0.22, 0.25, 0.28, 1.0)
+	var frame := Color(0.28, 0.32, 0.37, 1.0)
+	var glass_dark := Color(0.16, 0.25, 0.34, 1.0)
+	var glass_sky := Color(0.42, 0.64, 0.78, 1.0)
+	var glass_warm := Color(0.68, 0.64, 0.54, 1.0)
 	var floors: int = 3 if is_school else 4
 	var floor_h: int = int(s / floors)
 	var cols: int = 4
 	var col_w: int = int(s / cols)
 	for y in range(s):
-		var is_plinth: bool = y >= s - 14
+		var is_plinth: bool = y >= s - 16
 		var fy: int = y % floor_h
 		var floor_idx: int = int(y / floor_h)
 		for x in range(s):
 			var cx: int = x % col_w
+			var col_idx: int = int(x / col_w)
 			var c: Color = plaster
 			if is_plinth:
-				c = plinth
+				# Ground-floor lobby stone base + recessed entrance doorway in column 1
+				if not is_school and col_idx == 1 and cx >= 8 and cx < col_w - 8 and y >= s - 13:
+					c = door_dark if (cx >= 10 and cx < col_w - 10) else frame
+				elif (y == s - 16 or y == s - 15):
+					c = plinth.darkened(0.16)
+				else:
+					c = plinth
 			elif fy < 4:
 				c = floor_band
 			elif is_school:
@@ -220,14 +230,21 @@ static func _facade_tex(is_school: bool) -> ImageTexture:
 			else:
 				var in_win_x: bool = cx >= 6 and cx < col_w - 6
 				var in_win_y: bool = fy >= 7 and fy < floor_h - 7
-				if in_win_x and in_win_y:
+				var is_balcony_col: bool = ((col_idx + floor_idx) % 2 == 1)
+				if cx < 2 or cx >= col_w - 2:
+					c = pilaster
+				elif in_win_x and in_win_y:
 					if cx < 8 or cx >= col_w - 8 or fy < 9 or fy >= floor_h - 9:
 						c = frame
 					else:
+						var win_seed: float = _hash2(col_idx, floor_idx, 17)
 						var gl: float = float((cx - 8) - (fy - 9))
-						c = glass_sky if gl > 2.0 and gl < 7.0 else glass_dark
-				elif in_win_x and fy >= floor_h - 7 and fy < floor_h - 3 and (floor_idx % 2 == 1):
-					c = floor_band.darkened(0.14)
+						if win_seed > 0.78:
+							c = glass_warm if fy > floor_h / 2 else glass_dark
+						else:
+							c = glass_sky if gl > 2.0 and gl < 7.0 else glass_dark
+				elif is_balcony_col and cx >= 4 and cx < col_w - 4 and fy >= floor_h - 7 and fy < floor_h - 2:
+					c = floor_band.darkened(0.20 if fy == floor_h - 7 else 0.10)
 			var grain: float = (_hash2(x, y, 89) - 0.5) * 0.025
 			img.set_pixel(x, y, Color(clampf(c.r + grain, 0.0, 1.0), clampf(c.g + grain, 0.0, 1.0), clampf(c.b + grain, 0.0, 1.0), 1.0))
 	return _make_tex(key, img)

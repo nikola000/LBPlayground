@@ -158,6 +158,7 @@ var deadzone_btn: Button
 var shake_toggle_btn: Button
 var effect_label: Label
 var feed_label: Label
+var minimap: Control
 var hit_marker_label: Label
 var feed_entries: Array[Dictionary] = []
 var hit_marker_timer: float = 0.0
@@ -1083,6 +1084,8 @@ func _process(delta: float) -> void:
 	if connected:
 		peak_frame_ms = maxf(peak_frame_ms, frame_ms)
 	_update_debug()
+	if is_instance_valid(minimap) and hud.visible:
+		minimap.queue_redraw()
 	var my_id: int = multiplayer.get_unique_id() if connected else 0
 	_update_local_aim(delta, my_id)
 	var pos_weight: float = 1.0 - exp(-13.0 * delta)

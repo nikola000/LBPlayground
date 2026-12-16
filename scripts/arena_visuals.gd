@@ -577,18 +577,38 @@ static func _build_obstacles(world_root: Node3D, map_data: Dictionary) -> void:
 	var glass_mat: StandardMaterial3D = material(Color("2b3f4f"))
 	var roof_mat: StandardMaterial3D = material(Color("456e50"))
 	var steel_mat: StandardMaterial3D = material(Color("35434d"))
+	var tire_mat: StandardMaterial3D = material(Color("1e2328"))
+	var headlight_mat: StandardMaterial3D = material(Color("fff4c8"))
+	headlight_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var taillight_mat: StandardMaterial3D = material(Color("d94545"))
+	taillight_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var car_palette: Array[Color] = [
+		Color("d8dce0"), Color("4a6580"), Color("8f3f42"),
+		Color("526e5c"), Color("c4b79e"), Color("4f5861")
+	]
+	var car_idx: int = 0
 
 	for ob in obs_list:
 		var ab: Rect2 = ob["aabb"]
 		var c: Vector2 = ab.get_center()
 		var sx: float = maxf(0.8, ab.size.x)
 		var sz: float = maxf(0.8, ab.size.y)
+		var yaw: float = 0.0
+		var poly: PackedVector2Array = ob.get("poly", PackedVector2Array())
+		if poly.size() == 4:
+			c = (poly[0] + poly[1] + poly[2] + poly[3]) * 0.25
+			var e0: Vector2 = poly[1] - poly[0]
+			var e1: Vector2 = poly[2] - poly[1]
+			sx = maxf(0.8, e0.length())
+			sz = maxf(0.8, e1.length())
+			yaw = -atan2(e0.y, e0.x)
 		var h: float = float(ob.get("height", 1.6))
 		var gy: float = MapData.get_ground_height(map_data, c)
 		var kind: String = str(ob.get("kind", "barrier"))
 		var node := Node3D.new()
 		node.name = str(ob.get("id", "Obstacle"))
 		node.position = Vector3(c.x, gy, c.y)
+		node.rotation.y = yaw
 		obs_root.add_child(node)
 		match kind:
 			"bleachers":
@@ -614,6 +634,23 @@ static func _build_obstacles(world_root: Node3D, map_data: Dictionary) -> void:
 				make_cube(node, Vector3(sx, base_h, sz), Vector3(0.0, base_h * 0.5 - 0.25, 0.0), brick_mat)
 				make_cube(node, Vector3(sx + 0.12, 0.12, sz + 0.12), Vector3(0.0, base_h - 0.25, 0.0), cap_mat)
 				make_cube(node, Vector3(sx - 0.35, hedge_h, sz - 0.35), Vector3(0.0, base_h - 0.20 + hedge_h * 0.5, 0.0), hedge_mat)
+			"car":
+				# Stylized low-poly parked neighborhood car (cover along ring street)
+				var body_mat: StandardMaterial3D = material(car_palette[car_idx % car_palette.size()])
+				body_mat.roughness = 0.55
+				car_idx += 1
+				var body_h: float = h * 0.46
+				var cab_h: float = h * 0.42
+				make_cube(node, Vector3(sx, body_h, sz - 0.06), Vector3(0.0, 0.26 + body_h * 0.5, 0.0), body_mat)
+				make_cube(node, Vector3(sx * 0.56, cab_h, sz - 0.22), Vector3(-sx * 0.04, 0.26 + body_h + cab_h * 0.46, 0.0), body_mat)
+				make_cube(node, Vector3(sx * 0.50, cab_h * 0.68, sz - 0.14), Vector3(-sx * 0.04, 0.26 + body_h + cab_h * 0.48, 0.0), glass_mat)
+				make_cube(node, Vector3(sx * 0.58, cab_h * 0.64, sz - 0.30), Vector3(-sx * 0.04, 0.26 + body_h + cab_h * 0.48, 0.0), glass_mat)
+				for wx in [-sx * 0.32, sx * 0.32]:
+					for wz in [-sz * 0.46, sz * 0.46]:
+						make_cube(node, Vector3(0.56, 0.44, 0.22), Vector3(wx, 0.22, wz), tire_mat)
+				for lz in [-sz * 0.32, sz * 0.32]:
+					make_cube(node, Vector3(0.08, 0.16, 0.26), Vector3(sx * 0.5, 0.26 + body_h * 0.52, lz), headlight_mat)
+					make_cube(node, Vector3(0.08, 0.16, 0.26), Vector3(-sx * 0.5, 0.26 + body_h * 0.52, lz), taillight_mat)
 			_:
 				# Architectural concrete park barrier wall with coping cap and steel accent posts
 				make_cube(node, Vector3(sx, h + 0.25, sz), Vector3(0.0, (h + 0.25) * 0.5 - 0.25, 0.0), concrete_mat)
@@ -741,78 +778,139 @@ static func _build_neighborhood_props(world_root: Node3D, map_data: Dictionary, 
 				"pos": cand,
 				"gy": MapData.get_ground_height(map_data, cand),
 				"scale": rng.randf_range(0.88, 1.24),
-				"hue": rng.randf_range(-0.06, 0.08)
+				"hue": rng.randf_range(-0.06, 0.08),
+				"pine": rng.randf() < 0.36
 			})
 		gx += 7.0
 
 	if not tree_list.is_empty():
+		var dec_list: Array[Dictionary] = []
+		var pine_list: Array[Dictionary] = []
+		for tr in tree_list:
+			if bool(tr["pine"]):
+				pine_list.append(tr)
+			else:
+				dec_list.append(tr)
+
 		var trunk_mm := MultiMesh.new()
 		trunk_mm.transform_format = MultiMesh.TRANSFORM_3D
 		var tmesh := CylinderMesh.new()
-		tmesh.top_radius = 0.24
-		tmesh.bottom_radius = 0.36
+		tmesh.top_radius = 0.22
+		tmesh.bottom_radius = 0.34
 		tmesh.height = 1.9
 		tmesh.radial_segments = 8
 		trunk_mm.mesh = tmesh
 		trunk_mm.instance_count = tree_list.size()
-
-		var crown_mm := MultiMesh.new()
-		crown_mm.transform_format = MultiMesh.TRANSFORM_3D
-		crown_mm.use_colors = true
-		var cmesh := SphereMesh.new()
-		cmesh.radius = 1.65
-		cmesh.height = 2.6
-		cmesh.radial_segments = 10
-		cmesh.rings = 6
-		crown_mm.mesh = cmesh
-		crown_mm.instance_count = tree_list.size()
-
-		var top_mm := MultiMesh.new()
-		top_mm.transform_format = MultiMesh.TRANSFORM_3D
-		top_mm.use_colors = true
-		var tcmesh := SphereMesh.new()
-		tcmesh.radius = 1.25
-		tcmesh.height = 2.1
-		tcmesh.radial_segments = 10
-		tcmesh.rings = 6
-		top_mm.mesh = tcmesh
-		top_mm.instance_count = tree_list.size()
-
-		var base_leaf := Color("438a4b")
 		for i in range(tree_list.size()):
 			var tr: Dictionary = tree_list[i]
 			var p: Vector2 = tr["pos"]
 			var gy: float = float(tr["gy"])
 			var sc: float = float(tr["scale"])
-			var hshift: float = float(tr["hue"])
-			trunk_mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(sc, sc, sc)), Vector3(p.x, gy + 0.90 * sc, p.y)))
-			var col1 := Color(clampf(base_leaf.r + hshift, 0.0, 1.0), clampf(base_leaf.g + hshift * 1.2, 0.0, 1.0), clampf(base_leaf.b, 0.0, 1.0), 1.0)
-			var col2 := col1.lightened(0.14)
-			crown_mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(sc, sc, sc)), Vector3(p.x, gy + 2.55 * sc, p.y)))
-			crown_mm.set_instance_color(i, col1)
-			top_mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(sc, sc, sc)), Vector3(p.x + 0.25 * sc, gy + 3.45 * sc, p.y - 0.15 * sc)))
-			top_mm.set_instance_color(i, col2)
-
+			trunk_mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(sc, sc, sc)), Vector3(p.x, gy + 0.85 * sc, p.y)))
 		var trunk_inst := MultiMeshInstance3D.new()
 		trunk_inst.name = "TreesTrunks"
 		trunk_inst.multimesh = trunk_mm
-		trunk_inst.material_override = material(Color("664a36"))
+		trunk_inst.material_override = material(Color("5c4230"))
 		world_root.add_child(trunk_inst)
 
 		var crown_mat := material(Color.WHITE)
 		crown_mat.vertex_color_use_as_albedo = true
-		crown_mat.roughness = 0.88
-		var crown_inst := MultiMeshInstance3D.new()
-		crown_inst.name = "TreesCrowns"
-		crown_inst.multimesh = crown_mm
-		crown_inst.material_override = crown_mat
-		world_root.add_child(crown_inst)
+		crown_mat.roughness = 0.90
 
-		var top_inst := MultiMeshInstance3D.new()
-		top_inst.name = "TreesUpperCrowns"
-		top_inst.multimesh = top_mm
-		top_inst.material_override = crown_mat
-		world_root.add_child(top_inst)
+		if not dec_list.is_empty():
+			var crown_mm := MultiMesh.new()
+			crown_mm.transform_format = MultiMesh.TRANSFORM_3D
+			crown_mm.use_colors = true
+			var cmesh := SphereMesh.new()
+			cmesh.radius = 1.65
+			cmesh.height = 2.5
+			cmesh.radial_segments = 10
+			cmesh.rings = 6
+			crown_mm.mesh = cmesh
+			crown_mm.instance_count = dec_list.size()
+
+			var top_mm := MultiMesh.new()
+			top_mm.transform_format = MultiMesh.TRANSFORM_3D
+			top_mm.use_colors = true
+			var tcmesh := SphereMesh.new()
+			tcmesh.radius = 1.28
+			tcmesh.height = 2.1
+			tcmesh.radial_segments = 10
+			tcmesh.rings = 6
+			top_mm.mesh = tcmesh
+			top_mm.instance_count = dec_list.size()
+
+			var side_mm := MultiMesh.new()
+			side_mm.transform_format = MultiMesh.TRANSFORM_3D
+			side_mm.use_colors = true
+			side_mm.mesh = tcmesh
+			side_mm.instance_count = dec_list.size()
+
+			var base_leaf := Color("3b7c42")
+			for i in range(dec_list.size()):
+				var tr: Dictionary = dec_list[i]
+				var p: Vector2 = tr["pos"]
+				var gy: float = float(tr["gy"])
+				var sc: float = float(tr["scale"])
+				var hshift: float = float(tr["hue"])
+				var col1 := Color(clampf(base_leaf.r + hshift, 0.0, 1.0), clampf(base_leaf.g + hshift * 1.15, 0.0, 1.0), clampf(base_leaf.b, 0.0, 1.0), 1.0)
+				var col2 := col1.lightened(0.15)
+				var col3 := col1.darkened(0.12)
+				crown_mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(sc, sc, sc)), Vector3(p.x, gy + 2.45 * sc, p.y)))
+				crown_mm.set_instance_color(i, col1)
+				top_mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(sc, sc, sc)), Vector3(p.x + 0.35 * sc, gy + 3.45 * sc, p.y - 0.25 * sc)))
+				top_mm.set_instance_color(i, col2)
+				side_mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(sc * 0.92, sc * 0.88, sc * 0.92)), Vector3(p.x - 0.55 * sc, gy + 2.85 * sc, p.y + 0.45 * sc)))
+				side_mm.set_instance_color(i, col3)
+
+			var crown_inst := MultiMeshInstance3D.new()
+			crown_inst.name = "TreesCrowns"
+			crown_inst.multimesh = crown_mm
+			crown_inst.material_override = crown_mat
+			world_root.add_child(crown_inst)
+
+			var top_inst := MultiMeshInstance3D.new()
+			top_inst.name = "TreesUpperCrowns"
+			top_inst.multimesh = top_mm
+			top_inst.material_override = crown_mat
+			world_root.add_child(top_inst)
+
+			var side_inst := MultiMeshInstance3D.new()
+			side_inst.name = "TreesSideCrowns"
+			side_inst.multimesh = side_mm
+			side_inst.material_override = crown_mat
+			world_root.add_child(side_inst)
+
+		if not pine_list.is_empty():
+			var cone_mesh := CylinderMesh.new()
+			cone_mesh.top_radius = 0.06
+			cone_mesh.bottom_radius = 1.55
+			cone_mesh.height = 2.4
+			cone_mesh.radial_segments = 8
+			var pine_mm := MultiMesh.new()
+			pine_mm.transform_format = MultiMesh.TRANSFORM_3D
+			pine_mm.use_colors = true
+			pine_mm.mesh = cone_mesh
+			pine_mm.instance_count = pine_list.size() * 3
+			var pine_base := Color("285938")
+			for i in range(pine_list.size()):
+				var tr: Dictionary = pine_list[i]
+				var p: Vector2 = tr["pos"]
+				var gy: float = float(tr["gy"])
+				var sc: float = float(tr["scale"])
+				var hshift: float = float(tr["hue"]) * 0.6
+				var pcol := Color(clampf(pine_base.r + hshift, 0.0, 1.0), clampf(pine_base.g + hshift, 0.0, 1.0), clampf(pine_base.b + hshift * 0.5, 0.0, 1.0), 1.0)
+				pine_mm.set_instance_transform(i * 3, Transform3D(Basis.from_scale(Vector3(sc * 1.05, sc * 0.95, sc * 1.05)), Vector3(p.x, gy + 2.10 * sc, p.y)))
+				pine_mm.set_instance_color(i * 3, pcol.darkened(0.08))
+				pine_mm.set_instance_transform(i * 3 + 1, Transform3D(Basis.from_scale(Vector3(sc * 0.82, sc * 0.88, sc * 0.82)), Vector3(p.x, gy + 3.25 * sc, p.y)))
+				pine_mm.set_instance_color(i * 3 + 1, pcol)
+				pine_mm.set_instance_transform(i * 3 + 2, Transform3D(Basis.from_scale(Vector3(sc * 0.56, sc * 0.78, sc * 0.56)), Vector3(p.x, gy + 4.30 * sc, p.y)))
+				pine_mm.set_instance_color(i * 3 + 2, pcol.lightened(0.12))
+			var pine_inst := MultiMeshInstance3D.new()
+			pine_inst.name = "TreesPines"
+			pine_inst.multimesh = pine_mm
+			pine_inst.material_override = crown_mat
+			world_root.add_child(pine_inst)
 
 	# Stylized streetlamps along the school ring street (287702449)
 	var lamp_pts: Array[Vector2] = []
@@ -886,6 +984,65 @@ static func _build_neighborhood_props(world_root: Node3D, map_data: Dictionary, 
 		head_inst.multimesh = head_mm
 		head_inst.material_override = head_mat
 		world_root.add_child(head_inst)
+
+
+static func _build_horizon_backdrop(world_root: Node3D, map_data: Dictionary, hx: float, hz: float) -> void:
+	# Purely visual rolling hills skirt outside the arena fence so the map never floats in empty sky.
+	var base_elev: float = float(map_data.get("base_elevation", -1.8))
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rings: Array[Dictionary] = [
+		{"rx": hx + 1.4, "rz": hz + 1.4, "h": 0.0, "amp": 0.0},
+		{"rx": hx + 28.0, "rz": hz + 28.0, "h": -1.5, "amp": 2.2},
+		{"rx": hx + 82.0, "rz": hz + 82.0, "h": 4.5, "amp": 6.0},
+		{"rx": hx + 165.0, "rz": hz + 165.0, "h": 14.0, "amp": 9.5},
+		{"rx": hx + 240.0, "rz": hz + 240.0, "h": 4.0, "amp": 3.0}
+	]
+	var segs: int = 48
+	for ri in range(rings.size() - 1):
+		var r0: Dictionary = rings[ri]
+		var r1: Dictionary = rings[ri + 1]
+		for si in range(segs):
+			var a0: float = float(si) / float(segs) * TAU
+			var a1: float = float(si + 1) / float(segs) * TAU
+			var p00: Vector3 = _horizon_pt(a0, r0, base_elev, ri == 0, hx, hz)
+			var p01: Vector3 = _horizon_pt(a1, r0, base_elev, ri == 0, hx, hz)
+			var p10: Vector3 = _horizon_pt(a0, r1, base_elev, false, hx, hz)
+			var p11: Vector3 = _horizon_pt(a1, r1, base_elev, false, hx, hz)
+			st.set_uv(Vector2(p00.x / 24.0, p00.z / 24.0))
+			st.add_vertex(p00)
+			st.set_uv(Vector2(p10.x / 24.0, p10.z / 24.0))
+			st.add_vertex(p10)
+			st.set_uv(Vector2(p11.x / 24.0, p11.z / 24.0))
+			st.add_vertex(p11)
+			st.set_uv(Vector2(p00.x / 24.0, p00.z / 24.0))
+			st.add_vertex(p00)
+			st.set_uv(Vector2(p11.x / 24.0, p11.z / 24.0))
+			st.add_vertex(p11)
+			st.set_uv(Vector2(p01.x / 24.0, p01.z / 24.0))
+			st.add_vertex(p01)
+	st.generate_normals()
+	var hmat := StandardMaterial3D.new()
+	hmat.albedo_color = Color("315236")
+	hmat.roughness = 0.98
+	hmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_commit_mesh(world_root, st, hmat, "HorizonHills")
+
+
+static func _horizon_pt(ang: float, ring: Dictionary, base_elev: float, clamp_rect: bool, hx: float, hz: float) -> Vector3:
+	var ca: float = cos(ang)
+	var sa: float = sin(ang)
+	var x: float = ca * float(ring["rx"])
+	var z: float = sa * float(ring["rz"])
+	if clamp_rect:
+		# Snap inner ring tightly onto the rectangular perimeter curb
+		var sx: float = (hx + 1.4) / maxf(0.001, absf(ca))
+		var sz: float = (hz + 1.4) / maxf(0.001, absf(sa))
+		var sc: float = minf(sx, sz)
+		return Vector3(ca * sc, base_elev - 0.12, sa * sc)
+	var wave: float = sin(ang * 3.0 + 0.4) * 0.55 + cos(ang * 5.0 - 0.8) * 0.30 + sin(ang * 7.0 + 1.3) * 0.15
+	var y: float = base_elev + float(ring["h"]) + wave * float(ring["amp"])
+	return Vector3(x, y, z)
 
 
 static func build_world(world_root: Node3D, map_data: Dictionary) -> Camera3D:
@@ -996,6 +1153,7 @@ static func build_world(world_root: Node3D, map_data: Dictionary) -> Camera3D:
 
 	_build_obstacles(world_root, map_data)
 	_build_neighborhood_props(world_root, map_data, hx, hz)
+	_build_horizon_backdrop(world_root, map_data, hx, hz)
 
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-50, -35, 0)
@@ -1032,7 +1190,7 @@ static func build_world(world_root: Node3D, map_data: Dictionary) -> Camera3D:
 	var camera := Camera3D.new()
 	camera.position = Vector3(0, 32, 22)
 	camera.fov = 64.0
-	camera.far = 260.0
+	camera.far = 420.0
 	world_root.add_child(camera)
 	camera.look_at(Vector3.ZERO)
 	camera.current = true
