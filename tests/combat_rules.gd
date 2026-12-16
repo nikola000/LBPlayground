@@ -91,8 +91,10 @@ func run_checks() -> void:
     check(game.players[202]["hp"] == 66, "spawn protection did not expire")
 
     fresh()
-    game.players[101]["p"] = Vector2(-6, -2)
-    game.players[202]["p"] = Vector2(3, -2)
+    var cover: Rect2 = game.COVER_BOXES[0]
+    var cover_mid_y: float = cover.position.y + cover.size.y * 0.5
+    game.players[101]["p"] = Vector2(cover.position.x - 3.0, cover_mid_y)
+    game.players[202]["p"] = Vector2(cover.position.x + cover.size.x + 3.0, cover_mid_y)
     shot()
     check(game.players[202]["hp"] == 100 and game.shells.is_empty(), "shell passed through cover")
     game._fire_shell(101)
@@ -100,13 +102,15 @@ func run_checks() -> void:
     check(game.players[202]["hp"] == 100 and game.shells.is_empty(), "swept shell tunneled through cover on long step")
 
     fresh()
-    game.players[101]["p"] = Vector2(-4.1, -2)
+    var stop_x: float = cover.position.x - game.TANK_RADIUS
+    game.players[101]["p"] = Vector2(stop_x - 0.1, cover_mid_y)
     game.players[101]["throttle"] = 1.0
     ticks(30)
-    check(float(game.players[101]["p"].x) <= -4.03, "tank entered cover")
-    game.players[101]["p"] = Vector2(18.9, -14)
+    check(float(game.players[101]["p"].x) <= stop_x + 0.001, "tank entered cover")
+    var wall_limit: float = game.ARENA_HALF - game.TANK_RADIUS
+    game.players[101]["p"] = Vector2(wall_limit - 0.1, -20.0)
     ticks(30)
-    check(float(game.players[101]["p"].x) <= 18.97, "tank crossed arena boundary")
+    check(float(game.players[101]["p"].x) <= wall_limit + 0.001, "tank crossed arena boundary")
     game.players[101]["p"] = Vector2(0, -14)
     game.players[202]["p"] = Vector2(2.1, -14)
     ticks(30)
@@ -118,7 +122,7 @@ func run_checks() -> void:
     check(absf(float(game.players[101]["yaw"]) + PI / 2.0) < 0.001 and absf(float(game.players[101]["turret"])) < 0.001, "turret aim changed hull yaw")
 
     fresh()
-    game.players[101]["p"] = Vector2(18, -14)
+    game.players[101]["p"] = Vector2(game.ARENA_HALF - 2.0, -14)
     game._fire_shell(101)
     ticks(2)
     check(game.shells.is_empty(), "shell did not impact arena boundary")

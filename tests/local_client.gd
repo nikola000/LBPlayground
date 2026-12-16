@@ -22,6 +22,8 @@ func _initialize() -> void:
 	call_deferred("begin")
 
 func begin() -> void:
+	game.camera_preset_index = 1
+	game._apply_settings()
 	game.server_field.text = "127.0.0.1"
 	game._connect_or_disconnect()
 	print("BEGIN status=", game.menu_status.text, " dedicated=", game.is_dedicated)

@@ -3,9 +3,10 @@ extends Node3D
 ## All damage, movement, cooldowns, respawns and results run on the server.
 
 const PORT: int = 2456
+const PROTOCOL_VERSION: int = 3
 const MAX_CLIENTS: int = 8
 const DEFAULT_SERVER: String = "87.106.165.69"
-const ARENA_HALF: float = 20.0
+const ARENA_HALF: float = 28.0
 const TANK_RADIUS: float = 1.03
 const MOVE_SPEED: float = 7.8
 const TURN_SPEED: float = 2.75
@@ -21,8 +22,8 @@ const INPUT_HZ: float = 20.0
 const SNAPSHOT_HZ: float = 15.0
 
 const CAMERA_PRESETS = [
-	{"name": "TOP-DOWN", "mode": "top_down", "offset": Vector3(0.0, 34.0, 0.8), "look_ahead": 3.5, "fov": 60.0},
 	{"name": "OVER-TURRET", "mode": "turret", "back": 10.5, "height": 8.8, "look_ahead": 5.0, "fov": 64.0},
+	{"name": "TOP-DOWN", "mode": "top_down", "offset": Vector3(0.0, 34.0, 0.8), "look_ahead": 3.5, "fov": 60.0},
 	{"name": "TACTICAL", "mode": "fixed", "offset": Vector3(0.0, 36.0, 12.0), "fov": 62.0},
 	{"name": "ANGLED", "mode": "fixed", "offset": Vector3(0.0, 25.0, 17.0), "fov": 63.0}
 ]
@@ -39,17 +40,19 @@ const COLORS = [
 	Color("b7a0f8"), Color("ffaa69"), Color("ff91d3"), Color("eeeeee")
 ]
 const SPAWNS = [
-	Vector2(-15, -14), Vector2(15, 14), Vector2(15, -14), Vector2(-15, 14),
-	Vector2(0, -15), Vector2(0, 15), Vector2(-15, 0), Vector2(15, 0)
+	Vector2(-22, -21), Vector2(22, 21), Vector2(22, -21), Vector2(-22, 21),
+	Vector2(0, -23), Vector2(0, 23), Vector2(-23, 0), Vector2(23, 0)
 ]
 # Shared by server collision and client visualization. Coordinates are X,Z.
 const COVER_BOXES = [
-	Rect2(-3.0, -5.5, 2.7, 6.0),
-	Rect2(4.0, 2.3, 3.0, 5.2),
-	Rect2(-10.0, 7.0, 4.0, 1.7),
-	Rect2(7.4, -10.0, 1.7, 4.7),
-	Rect2(-12.0, -1.3, 2.4, 2.4),
-	Rect2(10.5, 0.3, 2.4, 2.4)
+	Rect2(-11.0, -10.5, 3.2, 6.2),
+	Rect2(7.8, 4.3, 3.2, 6.2),
+	Rect2(7.8, -10.5, 3.2, 6.2),
+	Rect2(-11.0, 4.3, 3.2, 6.2),
+	Rect2(-3.2, -18.5, 6.4, 2.4),
+	Rect2(-3.2, 16.1, 6.4, 2.4),
+	Rect2(-18.5, -2.8, 2.6, 5.6),
+	Rect2(15.9, -2.8, 2.6, 5.6)
 ]
 
 # Server state only; never authoritative on a client.
@@ -514,11 +517,30 @@ func _make_snapshot() -> Dictionary:
 	for s in shells:
 		shell_data.append([s["id"], s["p"], s["owner"], 2.1 - float(s["life"])])
 	return {
+		"proto": PROTOCOL_VERSION,
 		"serial": state_serial, "round": round_id,
 		"p": player_data, "s": shell_data, "active": active_match,
 		"finished": finished_match, "winner": winner_id,
 		"time": time_left, "votes": rematch_votes.size()
 	}
+
+@rpc("any_peer", "call_remote", "reliable", 4)
+func hello_client(client_proto: int) -> void:
+	if not is_dedicated or not multiplayer.is_server():
+		return
+	var id: int = multiplayer.get_remote_sender_id()
+	if client_proto != PROTOCOL_VERSION:
+		print("PROTO_MISMATCH peer=%d client=%d server=%d" % [id, client_proto, PROTOCOL_VERSION])
+		protocol_mismatch.rpc_id(id, PROTOCOL_VERSION)
+		var enet: ENetMultiplayerPeer = multiplayer.multiplayer_peer as ENetMultiplayerPeer
+		if enet != null:
+			enet.disconnect_peer(id)
+
+@rpc("authority", "call_remote", "reliable", 4)
+func protocol_mismatch(server_proto: int) -> void:
+	if is_dedicated:
+		return
+	_reset_connection("Version mismatch (client v%d, server v%d). Update LBTanks." % [PROTOCOL_VERSION, server_proto])
 
 # ----------------------------- CLIENT NETWORK ------------------------------
 
@@ -531,6 +553,7 @@ func _connected_to_server() -> void:
 	menu_panel.visible = false
 	hud.visible = true
 	my_vote = false
+	hello_client.rpc_id(1, PROTOCOL_VERSION)
 	print("CLIENT_CONNECTED peer=%d" % multiplayer.get_unique_id())
 
 func _connection_failed() -> void:
@@ -615,6 +638,10 @@ func receive_lifecycle(snapshot: Dictionary) -> void:
 	_apply_state(snapshot)
 
 func _apply_state(snapshot: Dictionary) -> void:
+	var server_proto: int = int(snapshot.get("proto", 0))
+	if server_proto != PROTOCOL_VERSION:
+		_reset_connection("Version mismatch (client v%d, server v%d). Update LBTanks." % [PROTOCOL_VERSION, server_proto])
+		return
 	var serial: int = int(snapshot.get("serial", -1))
 	if serial <= last_state_serial:
 		return
@@ -860,38 +887,62 @@ func _build_world() -> void:
 	world_root = Node3D.new()
 	world_root.name = "Arena"
 	add_child(world_root)
-	var ground: StandardMaterial3D = _material(Color("294b42"))
-	_make_cube(world_root, Vector3(42, 0.35, 42), Vector3(0, -0.21, 0), ground)
-	var border_mat: StandardMaterial3D = _material(Color("536b7b"))
-	for x in [-20.6, 20.6]:
-		_make_cube(world_root, Vector3(1.3, 2.2, 42), Vector3(x, 0.95, 0), border_mat)
-	for z in [-20.6, 20.6]:
-		_make_cube(world_root, Vector3(42, 2.2, 1.3), Vector3(0, 0.95, z), border_mat)
-	var line_mat: StandardMaterial3D = _material(Color("38685b"))
-	for x in [-15.0, -5.0, 5.0, 15.0]:
-		_make_cube(world_root, Vector3(0.05, 0.02, 38.0), Vector3(x, 0.02, 0), line_mat)
-	for z in [-15.0, -5.0, 5.0, 15.0]:
-		_make_cube(world_root, Vector3(38.0, 0.02, 0.05), Vector3(0, 0.02, z), line_mat)
-	var cover_mat: StandardMaterial3D = _material(Color("b8a886"))
+	var span: float = ARENA_HALF * 2.0 + 2.0
+	var ground: StandardMaterial3D = _material(Color("243638"))
+	_make_cube(world_root, Vector3(span, 0.35, span), Vector3(0, -0.21, 0), ground)
+	var lane_mat: StandardMaterial3D = _material(Color("2c4144"))
+	_make_cube(world_root, Vector3(span - 4.0, 0.015, 7.6), Vector3(0, 0.008, 0), lane_mat)
+	_make_cube(world_root, Vector3(7.6, 0.015, span - 4.0), Vector3(0, 0.009, 0), lane_mat)
+	var plaza_mat: StandardMaterial3D = _material(Color("344e4f"))
+	_make_cube(world_root, Vector3(11.0, 0.02, 11.0), Vector3(0, 0.012, 0), plaza_mat)
+	var accent_line: StandardMaterial3D = _material(Color("c9a45c"))
+	for side in [-5.5, 5.5]:
+		_make_cube(world_root, Vector3(11.2, 0.03, 0.16), Vector3(0, 0.018, side), accent_line)
+		_make_cube(world_root, Vector3(0.16, 0.03, 11.2), Vector3(side, 0.018, 0), accent_line)
+	var line_mat: StandardMaterial3D = _material(Color("385457"))
+	for coord in [-21.0, -14.0, -7.0, 7.0, 14.0, 21.0]:
+		_make_cube(world_root, Vector3(0.06, 0.02, ARENA_HALF * 2.0 - 2.0), Vector3(coord, 0.014, 0), line_mat)
+		_make_cube(world_root, Vector3(ARENA_HALF * 2.0 - 2.0, 0.02, 0.06), Vector3(0, 0.014, coord), line_mat)
+	var wall_base: StandardMaterial3D = _material(Color("3b4d5a"))
+	var wall_trim: StandardMaterial3D = _material(Color("688192"))
+	var wall_offset: float = ARENA_HALF + 0.7
+	for x in [-wall_offset, wall_offset]:
+		_make_cube(world_root, Vector3(1.4, 2.2, span), Vector3(x, 0.95, 0), wall_base)
+		_make_cube(world_root, Vector3(1.55, 0.28, span), Vector3(x, 2.15, 0), wall_trim)
+	for z in [-wall_offset, wall_offset]:
+		_make_cube(world_root, Vector3(span, 2.2, 1.4), Vector3(0, 0.95, z), wall_base)
+		_make_cube(world_root, Vector3(span, 0.28, 1.55), Vector3(0, 2.15, z), wall_trim)
+	var pillar_mat: StandardMaterial3D = _material(Color("526877"))
+	for cx in [-wall_offset, wall_offset]:
+		for cz in [-wall_offset, wall_offset]:
+			_make_cube(world_root, Vector3(2.2, 2.8, 2.2), Vector3(cx, 1.25, cz), pillar_mat)
+	var cover_body: StandardMaterial3D = _material(Color("9d9685"))
+	var cover_cap: StandardMaterial3D = _material(Color("c4bba6"))
+	var cover_band: StandardMaterial3D = _material(Color("46545d"))
 	for box in COVER_BOXES:
-		_make_cube(world_root, Vector3(box.size.x, 1.9, box.size.y), Vector3(box.position.x + box.size.x * 0.5, 0.92, box.position.y + box.size.y * 0.5), cover_mat)
+		var cx: float = box.position.x + box.size.x * 0.5
+		var cz: float = box.position.y + box.size.y * 0.5
+		_make_cube(world_root, Vector3(box.size.x, 1.85, box.size.y), Vector3(cx, 0.90, cz), cover_body)
+		_make_cube(world_root, Vector3(box.size.x + 0.08, 0.24, box.size.y + 0.08), Vector3(cx, 0.95, cz), cover_band)
+		_make_cube(world_root, Vector3(maxf(0.4, box.size.x - 0.16), 0.22, maxf(0.4, box.size.y - 0.16)), Vector3(cx, 1.92, cz), cover_cap)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-60, -30, 0)
-	sun.light_energy = 1.15
+	sun.rotation_degrees = Vector3(-56, -32, 0)
+	sun.light_color = Color("fff6e5")
+	sun.light_energy = 1.22
 	world_root.add_child(sun)
 	var sky := WorldEnvironment.new()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("132432")
+	env.background_color = Color("13222e")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("b1c9d7")
-	env.ambient_light_energy = 0.9
+	env.ambient_light_color = Color("9ebcd0")
+	env.ambient_light_energy = 0.88
 	sky.environment = env
 	world_root.add_child(sky)
 	camera = Camera3D.new()
 	camera.position = Vector3(0, 25, 17)
 	camera.fov = 63.0
-	camera.far = 160.0
+	camera.far = 190.0
 	world_root.add_child(camera)
 	camera.look_at(Vector3.ZERO)
 	camera.current = true

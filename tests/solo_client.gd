@@ -30,6 +30,8 @@ func _initialize() -> void:
 
 func begin() -> void:
 	launch_ms = Time.get_ticks_msec()
+	game.camera_preset_index = 1
+	game._apply_settings()
 	game.server_field.text = "127.0.0.1"
 	game._connect_or_disconnect()
 

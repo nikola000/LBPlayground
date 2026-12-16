@@ -19,18 +19,18 @@ func run_checks() -> void:
 	game.hud.show()
 	game.connected = true
 
-	# 1. Default fair bird's-eye camera preset and 4-mode cycling
-	check(game.camera_preset_index == 0, "default camera preset should be TOP-DOWN")
-	check(absf(game.camera.fov - 60.0) < 0.01, "TOP-DOWN fov mismatch")
-	check(game.camera_mode_btn.text == "CAMERA: TOP-DOWN", "camera button label mismatch")
+	# 1. Default OVER-TURRET camera preset and 4-mode cycling
+	check(game.camera_preset_index == 0 and game._is_turret_camera(), "default camera preset should be OVER-TURRET")
+	check(absf(game.camera.fov - 64.0) < 0.01, "OVER-TURRET fov mismatch")
+	check(game.camera_mode_btn.text == "CAMERA: OVER-TURRET", "camera button label mismatch")
 	game._cycle_camera_preset()
-	check(game.camera_preset_index == 1 and game.camera_mode_btn.text == "CAMERA: OVER-TURRET" and game._is_turret_camera(), "OVER-TURRET preset cycle failed")
+	check(game.camera_preset_index == 1 and game.camera_mode_btn.text == "CAMERA: TOP-DOWN" and not game._is_turret_camera(), "TOP-DOWN preset cycle failed")
 	game._cycle_camera_preset()
 	check(game.camera_preset_index == 2 and game.camera_mode_btn.text == "CAMERA: TACTICAL", "TACTICAL preset cycle failed")
 	game._cycle_camera_preset()
 	check(game.camera_preset_index == 3 and game.camera_mode_btn.text == "CAMERA: ANGLED", "ANGLED preset cycle failed")
 	game._cycle_camera_preset()
-	check(game.camera_preset_index == 0 and game.camera_mode_btn.text == "CAMERA: TOP-DOWN", "TOP-DOWN wrap failed")
+	check(game.camera_preset_index == 0 and game.camera_mode_btn.text == "CAMERA: OVER-TURRET", "OVER-TURRET wrap failed")
 
 	# Camera-relative stick rotation math for OVER-TURRET
 	var up_north: Vector2 = game._camera_relative_stick(Vector2(0.0, -1.0), 0.0)
@@ -59,7 +59,16 @@ func run_checks() -> void:
 	check(my_view["aim_guide"].visible, "local alive tank should show aim guide when enabled")
 	check(enemy_view["root"].visible and not enemy_view["shield"].visible, "unshielded enemy should hide shield ring")
 	check(not enemy_view["aim_guide"].visible, "remote enemy should never show local aim guide")
+	# OVER-TURRET (default) positions behind and above the turret (facing South -> camera is North of tank)
+	game.targets[my_id][2] = PI
+	for _i in range(25):
+		game._process(0.05)
+	check(game._is_turret_camera(), "should be in OVER-TURRET mode")
+	check(game.camera.position.z < my_view["root"].position.z - 8.0 and game.camera.position.y > my_view["root"].position.y + 7.5, "OVER-TURRET did not sit behind and above south-facing turret")
+
 	# TOP-DOWN look-ahead shifts symmetrically toward aim direction (North vs South)
+	game._cycle_camera_preset()
+	game.targets[my_id][2] = 0.0
 	for _i in range(25):
 		game._process(0.05)
 	check(game.camera_look_offset.z < -2.5, "TOP-DOWN north look-ahead did not shift north")
@@ -67,13 +76,7 @@ func run_checks() -> void:
 	for _i in range(30):
 		game._process(0.05)
 	check(game.camera_look_offset.z > 2.5, "TOP-DOWN south look-ahead did not shift south")
-
-	# OVER-TURRET positions behind and above the turret (facing South -> camera is North of tank)
-	game._cycle_camera_preset()
-	game._process(0.05)
-	check(game._is_turret_camera(), "should be in OVER-TURRET mode")
-	check(game.camera.position.z < my_view["root"].position.z - 8.0 and game.camera.position.y > my_view["root"].position.y + 7.5, "OVER-TURRET did not sit behind and above south-facing turret")
-	# Restore TOP-DOWN for remaining checks
+	# Restore OVER-TURRET for remaining checks
 	game._cycle_camera_preset()
 	game._cycle_camera_preset()
 	game._cycle_camera_preset()
@@ -124,6 +127,11 @@ func run_checks() -> void:
 	game._play_sound("shoot")
 	game._toggle_sound()
 	check(game.sound_enabled and game.sound_toggle_btn.text == "SOUND: ON", "sound toggle on failed")
+
+	# 5. Protocol version mismatch cleanly disconnects with message
+	game.connected = true
+	game._apply_state({"proto": game.PROTOCOL_VERSION - 1, "serial": 999, "p": {}, "s": []})
+	check(not game.connected and "Version mismatch" in game.menu_status.text, "protocol mismatch did not reset connection with message")
 
 	# Clean up test settings file
 	if FileAccess.file_exists("user://settings.cfg"):
