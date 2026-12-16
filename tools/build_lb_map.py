@@ -202,7 +202,7 @@ def main() -> None:
         (0.0, -38.0),    # North-central open approach toward schoolyard
         (45.0, 90.0),    # SE (Green/Red south)
         (45.0, -70.0),   # NE (Blue group)
-        (-45.0, 88.0),   # SW (Green group)
+        (-45.0, 88.0),   # SW (Green lower plato)
         (-5.0, -52.0),   # North central plaza
         (5.0, 56.0),     # South central road
         (-52.0, -2.0),   # West of school
@@ -210,13 +210,45 @@ def main() -> None:
     ]
     spawns = [find_clear_point(x, z, buildings, clearance=3.5) for x, z in desired_spawns]
 
+    # Real Labudovo Brdo elevation plateaus:
+    # - Street & upper plato (4 buildings closer to school in each group): y = 0.0
+    # - Lower plato (4 outer buildings farther from school in each group): y = -1.8 (~3.5m real at 0.5x scale)
+    # - School & schoolyard: gradual hill rising +0.8 (~1.6m real)
+    plateaus = [
+        {"id": "yellow_lower", "group": "yellow", "kind": "lower", "rect": [-58.0, -98.0, -28.0, -56.0], "elevation": -1.8},
+        {"id": "yellow_upper", "group": "yellow", "kind": "upper", "rect": [-28.0, -96.0, 2.0, -54.0], "elevation": 0.0},
+        {"id": "blue_lower", "group": "blue", "kind": "lower", "rect": [4.0, -58.0, 56.0, -32.0], "elevation": -1.8},
+        {"id": "blue_upper", "group": "blue", "kind": "upper", "rect": [16.0, -32.0, 60.0, -8.0], "elevation": 0.0},
+        {"id": "red_lower", "group": "red", "kind": "lower", "rect": [2.0, 36.0, 54.0, 62.0], "elevation": -1.8},
+        {"id": "red_upper", "group": "red", "kind": "upper", "rect": [16.0, 12.0, 60.0, 36.0], "elevation": 0.0},
+        {"id": "green_lower", "group": "green", "kind": "lower", "rect": [-62.0, 58.0, -30.0, 100.0], "elevation": -1.8},
+        {"id": "green_upper", "group": "green", "kind": "upper", "rect": [-30.0, 56.0, 0.0, 98.0], "elevation": 0.0},
+    ]
+
+    # Drivable ramps connecting each lower plato (-1.8) to its upper plato (0.0) and outer flank (0.0).
+    ramps = [
+        {"id": "yellow_ramp_main", "start": [-23.0, -76.0], "end": [-33.0, -76.0], "width": 7.5, "y0": 0.0, "y1": -1.8},
+        {"id": "yellow_ramp_south", "start": [-52.0, -52.0], "end": [-52.0, -61.0], "width": 7.0, "y0": 0.0, "y1": -1.8},
+        {"id": "blue_ramp_main", "start": [34.0, -27.0], "end": [34.0, -37.0], "width": 7.5, "y0": 0.0, "y1": -1.8},
+        {"id": "blue_ramp_west", "start": [0.0, -56.0], "end": [10.0, -56.0], "width": 7.0, "y0": 0.0, "y1": -1.8},
+        {"id": "red_ramp_main", "start": [34.0, 31.0], "end": [34.0, 41.0], "width": 7.5, "y0": 0.0, "y1": -1.8},
+        {"id": "red_ramp_west", "start": [-2.0, 58.0], "end": [8.0, 58.0], "width": 7.0, "y0": 0.0, "y1": -1.8},
+        {"id": "green_ramp_main", "start": [-25.0, 76.0], "end": [-35.0, 76.0], "width": 7.5, "y0": 0.0, "y1": -1.8},
+        {"id": "green_ramp_north", "start": [-55.0, 54.0], "end": [-55.0, 63.0], "width": 7.0, "y0": 0.0, "y1": -1.8},
+    ]
+
+    # Gradual school hill (~1.6m real rise around school & schoolyard).
+    hills = [
+        {"id": "school_hill", "center": [-14.0, -2.0], "rx": 38.0, "rz": 32.0, "flat_rx": 22.0, "flat_rz": 18.0, "height": 0.8},
+    ]
+
     # Bubble spots: Mystery (?) in the central schoolyard + 4 side Buffs near the 4 residential groups.
     desired_bubbles = [
         (0.0, 2.0, True, 14.0),      # Center schoolyard Mystery (?)
-        (-30.0, -76.0, False, 12.0), # Yellow sector courtyard
-        (34.0, -32.0, False, 12.0),  # Blue sector courtyard
-        (34.0, 42.0, False, 12.0),   # Red sector courtyard
-        (-28.0, 74.0, False, 12.0),  # Green sector courtyard
+        (-28.0, -76.0, False, 12.0), # Yellow sector ramp/plaza
+        (34.0, -32.0, False, 12.0),  # Blue sector ramp/plaza
+        (34.0, 36.0, False, 12.0),   # Red sector ramp/plaza
+        (-30.0, 76.0, False, 12.0),  # Green sector ramp/plaza
     ]
     bubble_spots = []
     for x, z, is_mystery, respawn in desired_bubbles:
@@ -232,6 +264,9 @@ def main() -> None:
         "buildings": buildings,
         "areas": areas,
         "roads": roads,
+        "plateaus": plateaus,
+        "ramps": ramps,
+        "hills": hills,
         "spawns": spawns,
         "bubble_spots": bubble_spots,
     }

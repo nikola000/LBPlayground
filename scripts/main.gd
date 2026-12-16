@@ -10,7 +10,7 @@ const MapData = preload("res://scripts/map_data.gd")
 const JOYSTICK_SCRIPT: Script = preload("res://scripts/virtual_stick.gd")
 
 const PORT: int = 2456
-const PROTOCOL_VERSION: int = 5
+const PROTOCOL_VERSION: int = 6
 const MAX_CLIENTS: int = 8
 const MAX_INPUT_INTERVAL_MS: int = 25
 const NAME_MAX_LEN: int = 14
@@ -426,10 +426,10 @@ func _server_tick(delta: float) -> void:
 			var move: Vector2 = heading * throttle * MOVE_SPEED * speed_mult * delta
 			var p: Vector2 = s["p"]
 			var candidate: Vector2 = Vector2(p.x + move.x, p.y)
-			if not _position_blocked(candidate, id, true):
+			if not _position_blocked(candidate, id, true) and not MapData.step_blocked(map_data, p, candidate):
 				p = candidate
 			candidate = Vector2(p.x, p.y + move.y)
-			if not _position_blocked(candidate, id, true):
+			if not _position_blocked(candidate, id, true) and not MapData.step_blocked(map_data, p, candidate):
 				p = candidate
 			s["p"] = p
 			var aim: Vector2 = s["aim"]
@@ -471,7 +471,8 @@ func _fire_shell(id: int) -> void:
 	var angle: float = float(s["turret"])
 	var d: Vector2 = Vector2(-sin(angle), -cos(angle))
 	var p: Vector2 = s["p"] + d * 1.34
-	var shell: Dictionary = {"id": next_shell_id, "p": p, "dir": d, "owner": id, "life": 2.1, "dmg": dmg}
+	var shell_y: float = MapData.get_ground_height(map_data, s["p"]) + 0.72
+	var shell: Dictionary = {"id": next_shell_id, "p": p, "y": shell_y, "dir": d, "owner": id, "life": 2.1, "dmg": dmg}
 	next_shell_id += 1
 	shells.append(shell)
 	combat_event.rpc(0, p, id)
@@ -487,9 +488,10 @@ func _update_shells(delta: float) -> void:
 		var d: Vector2 = shell["dir"]
 		var step_count: int = maxi(1, int(ceilf(SHELL_SPEED * delta / 0.16)))
 		var hit: bool = false
+		var shell_y: float = float(shell.get("y", 0.72))
 		for j in range(step_count):
 			var point: Vector2 = old + d * SHELL_SPEED * delta * float(j + 1) / float(step_count)
-			if MapData.circle_hits_map(map_data, point, SHELL_RADIUS):
+			if MapData.circle_hits_map(map_data, point, SHELL_RADIUS) or MapData.projectile_hits_terrain(map_data, point, shell_y):
 				combat_event.rpc(1, point)
 				hit = true
 				break
@@ -500,6 +502,9 @@ func _update_shells(delta: float) -> void:
 				if int(target["hp"]) <= 0 or float(target["shield"]) > 0.0:
 					continue
 				if point.distance_squared_to(target["p"]) <= pow(TANK_RADIUS + SHELL_RADIUS, 2.0):
+					var target_gy: float = MapData.get_ground_height(map_data, target["p"])
+					if absf(shell_y - (target_gy + 0.65)) > 1.05:
+						continue
 					_damage_tank(target_id, int(shell["owner"]), point, int(shell.get("dmg", SHELL_DAMAGE)))
 					hit = true
 					break
@@ -946,15 +951,17 @@ func _mouse_aim() -> Vector2:
 	if absf(direction.y) < 0.0001:
 		var flat := Vector2(direction.x, direction.z)
 		return flat.normalized() if flat.length_squared() > 0.0001 else Vector2.ZERO
-	var t: float = (0.7 - origin.y) / direction.y
+	var mine: Vector2 = targets[my_id][0]
+	var aim_plane_y: float = MapData.get_ground_height(map_data, mine) + 0.7
+	if visual_tanks.has(my_id):
+		var rpos: Vector3 = visual_tanks[my_id]["root"].position
+		mine = Vector2(rpos.x, rpos.z)
+		aim_plane_y = rpos.y + 0.32
+	var t: float = (aim_plane_y - origin.y) / direction.y
 	if t <= 0.0:
 		var flat := Vector2(direction.x, direction.z)
 		return flat.normalized() if flat.length_squared() > 0.0001 else Vector2.ZERO
 	var ground_hit: Vector3 = origin + direction * t
-	var mine: Vector2 = targets[my_id][0]
-	if visual_tanks.has(my_id):
-		var rpos: Vector3 = visual_tanks[my_id]["root"].position
-		mine = Vector2(rpos.x, rpos.z)
 	return Vector2(ground_hit.x - mine.x, ground_hit.z - mine.y).normalized()
 
 func _is_turret_camera() -> bool:
@@ -1042,7 +1049,8 @@ func _process(delta: float) -> void:
 		var root: Node3D = v["root"]
 		var turret: Node3D = v["turret"]
 		var target_pos: Vector2 = data[0]
-		var target_height: float = -1.3 if int(data[3]) <= 0 else 0.38
+		var ground_y: float = MapData.get_ground_height(map_data, target_pos)
+		var target_height: float = (ground_y - 1.3) if int(data[3]) <= 0 else (ground_y + 0.38)
 		var target_3d: Vector3 = Vector3(target_pos.x, target_height, target_pos.y)
 		root.position = root.position.lerp(target_3d, pos_weight)
 		root.rotation.y = lerp_angle(root.rotation.y, float(data[1]), hull_weight)
@@ -1083,7 +1091,8 @@ func _process(delta: float) -> void:
 			continue
 		var shot: Node3D = visual_shells[shell_id]
 		var p: Vector2 = shell_targets[shell_id]
-		var destination := Vector3(p.x, 0.9, p.y)
+		var shell_y: float = float(shot.get_meta("shell_y", MapData.get_ground_height(map_data, p) + 0.9))
+		var destination := Vector3(p.x, shell_y, p.y)
 		var prev_pos: Vector3 = shot.position
 		if shell_launches.has(shell_id):
 			var launch: Dictionary = shell_launches[shell_id]
@@ -1128,6 +1137,72 @@ func _process(delta: float) -> void:
 			camera_follow_target = rendered_tank.position
 			camera.position = camera_follow_target + Vector3(cam_preset["offset"]) + shake_vec
 			camera.look_at(camera_follow_target)
+		_update_camera_cutaway(delta, rendered_tank.position)
+
+
+static func _seg_hits_rect2(a: Vector2, b: Vector2, rect: Rect2) -> bool:
+	var d: Vector2 = b - a
+	var tmin: float = 0.0
+	var tmax: float = 1.0
+	var min_x: float = rect.position.x
+	var max_x: float = rect.position.x + rect.size.x
+	var min_y: float = rect.position.y
+	var max_y: float = rect.position.y + rect.size.y
+	if absf(d.x) < 0.0001:
+		if a.x < min_x or a.x > max_x:
+			return false
+	else:
+		var t1: float = (min_x - a.x) / d.x
+		var t2: float = (max_x - a.x) / d.x
+		if t1 > t2:
+			var tmp: float = t1
+			t1 = t2
+			t2 = tmp
+		tmin = maxf(tmin, t1)
+		tmax = minf(tmax, t2)
+		if tmin > tmax:
+			return false
+	if absf(d.y) < 0.0001:
+		if a.y < min_y or a.y > max_y:
+			return false
+	else:
+		var t1y: float = (min_y - a.y) / d.y
+		var t2y: float = (max_y - a.y) / d.y
+		if t1y > t2y:
+			var tmpy: float = t1y
+			t1y = t2y
+			t2y = tmpy
+		tmin = maxf(tmin, t1y)
+		tmax = minf(tmax, t2y)
+		if tmin > tmax:
+			return false
+	return true
+
+
+func _update_camera_cutaway(delta: float, tank_pos: Vector3) -> void:
+	if not is_instance_valid(world_root) or not world_root.has_meta("building_views"):
+		return
+	var views: Array = world_root.get_meta("building_views")
+	var cam_xz := Vector2(camera.position.x, camera.position.z)
+	var tank_xz := Vector2(tank_pos.x, tank_pos.z)
+	var rate: float = minf(1.0, delta * 10.0)
+	for bv in views:
+		var aabb: Rect2 = bv["aabb"]
+		var occludes: bool = float(bv["top_y"]) > tank_pos.y + 1.4 and _seg_hits_rect2(cam_xz, tank_xz, aabb.grow(0.9))
+		var target_alpha: float = 0.24 if occludes else 1.0
+		var cur_alpha: float = lerpf(float(bv["alpha"]), target_alpha, rate)
+		if absf(cur_alpha - float(bv["alpha"])) < 0.004 and absf(cur_alpha - target_alpha) < 0.01:
+			cur_alpha = target_alpha
+		if absf(cur_alpha - float(bv["alpha"])) < 0.001:
+			continue
+		bv["alpha"] = cur_alpha
+		var wmat: StandardMaterial3D = bv["wmat"]
+		var rmat: StandardMaterial3D = bv["rmat"]
+		var use_alpha: bool = cur_alpha < 0.99
+		wmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if use_alpha else BaseMaterial3D.TRANSPARENCY_DISABLED
+		rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if use_alpha else BaseMaterial3D.TRANSPARENCY_DISABLED
+		wmat.albedo_color.a = cur_alpha
+		rmat.albedo_color.a = cur_alpha
 
 func _build_world() -> void:
 	world_root = Node3D.new()
@@ -1158,7 +1233,8 @@ func _warm_tank_pool() -> void:
 func _create_tank(id: int, slot: int, initial: Vector2) -> void:
 	var view: Dictionary = tank_pool[slot]
 	view["peer"] = id
-	view["root"].position = Vector3(initial.x, 0.38, initial.y)
+	var gy: float = MapData.get_ground_height(map_data, initial)
+	view["root"].position = Vector3(initial.x, gy + 0.38, initial.y)
 	view["root"].visible = true
 	view["tag"].text = "YOU" if id == multiplayer.get_unique_id() else "P%d" % (slot + 1)
 	view["health"].text = "100 HP"
@@ -1186,24 +1262,33 @@ func _rendered_muzzle(owner: int, fallback: Vector3) -> Vector3:
 
 func _create_shell(id: int, p: Vector2, owner: int = 0, age: float = 2.1, powered: bool = false) -> void:
 	var shot: Node3D = ArenaVisuals.create_shell_view(world_root, p, powered)
+	var sy: float = MapData.get_ground_height(map_data, p) + 0.9
 	# Older shells seen on join/reconnect already belong along their path.
 	if age <= 0.20 and visual_tanks.has(owner) and targets.has(owner) and int(targets[owner][3]) > 0:
 		shot.position = _rendered_muzzle(owner, shot.position)
+		sy = shot.position.y
 		shell_launches[id] = {"start": shot.position, "elapsed": 0.0}
+	else:
+		shot.position.y = sy
+	shot.set_meta("shell_y", sy)
 	visual_shells[id] = shot
 
 func _create_bubble(id: int, p: Vector2, kind: String, is_mystery: bool) -> void:
-	visual_bubbles[id] = ArenaVisuals.create_bubble_view(world_root, id, p, kind, is_mystery, BUBBLE_META)
+	var b: Dictionary = ArenaVisuals.create_bubble_view(world_root, id, p, kind, is_mystery, BUBBLE_META)
+	var gy: float = MapData.get_ground_height(map_data, p)
+	b["base_y"] = gy + 0.85
+	b["root"].position.y = b["base_y"]
+	visual_bubbles[id] = b
 
 func _spawn_sparks(p: Vector2, color: Color, count: int, height: float = 0.84) -> void:
-	ArenaVisuals.spawn_sparks(self, world_root, p, color, count, height)
+	ArenaVisuals.spawn_sparks(self, world_root, p, color, count, height + MapData.get_ground_height(map_data, p))
 
 func _add_camera_shake(amount: float) -> void:
 	if camera_shake_enabled:
 		camera_shake = minf(0.45, camera_shake + amount)
 
 func _spawn_flash(p: Vector2, color: Color, final_size: float, height: float = 0.84) -> void:
-	ArenaVisuals.spawn_flash(self, world_root, p, color, final_size, height)
+	ArenaVisuals.spawn_flash(self, world_root, p, color, final_size, height + MapData.get_ground_height(map_data, p))
 
 func _play_sound(sound_name: String) -> void:
 	if not sound_enabled or not sound_cache.has(sound_name) or sound_cache[sound_name] == null:

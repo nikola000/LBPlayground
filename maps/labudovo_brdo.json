@@ -4268,6 +4268,232 @@
       ]
     }
   ],
+  "plateaus": [
+    {
+      "id": "yellow_lower",
+      "group": "yellow",
+      "kind": "lower",
+      "rect": [
+        -58.0,
+        -98.0,
+        -28.0,
+        -56.0
+      ],
+      "elevation": -1.8
+    },
+    {
+      "id": "yellow_upper",
+      "group": "yellow",
+      "kind": "upper",
+      "rect": [
+        -28.0,
+        -96.0,
+        2.0,
+        -54.0
+      ],
+      "elevation": 0.0
+    },
+    {
+      "id": "blue_lower",
+      "group": "blue",
+      "kind": "lower",
+      "rect": [
+        4.0,
+        -58.0,
+        56.0,
+        -32.0
+      ],
+      "elevation": -1.8
+    },
+    {
+      "id": "blue_upper",
+      "group": "blue",
+      "kind": "upper",
+      "rect": [
+        16.0,
+        -32.0,
+        60.0,
+        -8.0
+      ],
+      "elevation": 0.0
+    },
+    {
+      "id": "red_lower",
+      "group": "red",
+      "kind": "lower",
+      "rect": [
+        2.0,
+        36.0,
+        54.0,
+        62.0
+      ],
+      "elevation": -1.8
+    },
+    {
+      "id": "red_upper",
+      "group": "red",
+      "kind": "upper",
+      "rect": [
+        16.0,
+        12.0,
+        60.0,
+        36.0
+      ],
+      "elevation": 0.0
+    },
+    {
+      "id": "green_lower",
+      "group": "green",
+      "kind": "lower",
+      "rect": [
+        -62.0,
+        58.0,
+        -30.0,
+        100.0
+      ],
+      "elevation": -1.8
+    },
+    {
+      "id": "green_upper",
+      "group": "green",
+      "kind": "upper",
+      "rect": [
+        -30.0,
+        56.0,
+        0.0,
+        98.0
+      ],
+      "elevation": 0.0
+    }
+  ],
+  "ramps": [
+    {
+      "id": "yellow_ramp_main",
+      "start": [
+        -23.0,
+        -76.0
+      ],
+      "end": [
+        -33.0,
+        -76.0
+      ],
+      "width": 7.5,
+      "y0": 0.0,
+      "y1": -1.8
+    },
+    {
+      "id": "yellow_ramp_south",
+      "start": [
+        -52.0,
+        -52.0
+      ],
+      "end": [
+        -52.0,
+        -61.0
+      ],
+      "width": 7.0,
+      "y0": 0.0,
+      "y1": -1.8
+    },
+    {
+      "id": "blue_ramp_main",
+      "start": [
+        34.0,
+        -27.0
+      ],
+      "end": [
+        34.0,
+        -37.0
+      ],
+      "width": 7.5,
+      "y0": 0.0,
+      "y1": -1.8
+    },
+    {
+      "id": "blue_ramp_west",
+      "start": [
+        0.0,
+        -56.0
+      ],
+      "end": [
+        10.0,
+        -56.0
+      ],
+      "width": 7.0,
+      "y0": 0.0,
+      "y1": -1.8
+    },
+    {
+      "id": "red_ramp_main",
+      "start": [
+        34.0,
+        31.0
+      ],
+      "end": [
+        34.0,
+        41.0
+      ],
+      "width": 7.5,
+      "y0": 0.0,
+      "y1": -1.8
+    },
+    {
+      "id": "red_ramp_west",
+      "start": [
+        -2.0,
+        58.0
+      ],
+      "end": [
+        8.0,
+        58.0
+      ],
+      "width": 7.0,
+      "y0": 0.0,
+      "y1": -1.8
+    },
+    {
+      "id": "green_ramp_main",
+      "start": [
+        -25.0,
+        76.0
+      ],
+      "end": [
+        -35.0,
+        76.0
+      ],
+      "width": 7.5,
+      "y0": 0.0,
+      "y1": -1.8
+    },
+    {
+      "id": "green_ramp_north",
+      "start": [
+        -55.0,
+        54.0
+      ],
+      "end": [
+        -55.0,
+        63.0
+      ],
+      "width": 7.0,
+      "y0": 0.0,
+      "y1": -1.8
+    }
+  ],
+  "hills": [
+    {
+      "id": "school_hill",
+      "center": [
+        -14.0,
+        -2.0
+      ],
+      "rx": 38.0,
+      "rz": 32.0,
+      "flat_rx": 22.0,
+      "flat_rz": 18.0,
+      "height": 0.8
+    }
+  ],
   "spawns": [
     [
       0.0,
@@ -4313,7 +4539,7 @@
     },
     {
       "pos": [
-        -30.0,
+        -28.0,
         -76.0
       ],
       "mystery": false,
@@ -4329,16 +4555,16 @@
     },
     {
       "pos": [
-        33.08,
-        41.62
+        34.0,
+        36.0
       ],
       "mystery": false,
       "respawn": 12.0
     },
     {
       "pos": [
-        -28.0,
-        74.0
+        -30.0,
+        76.0
       ],
       "mystery": false,
       "respawn": 12.0

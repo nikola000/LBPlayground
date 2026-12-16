@@ -88,7 +88,8 @@ func _reload_from_json() -> void:
 		var lbl: String = str(b.get("label", ""))
 		var suffix: String = lbl.get_slice(" ", lbl.get_slice_count(" ") - 1) if not lbl.is_empty() else str(idx)
 		bnode.name = "%s_%s" % [grp.capitalize(), suffix.replace("/", "_")]
-		bnode.position = Vector3(center.x, 0.0, center.y)
+		var by: float = MapData.get_ground_height(md, center)
+		bnode.position = Vector3(center.x, by, center.y)
 		bnode.set("group_name", grp)
 		bnode.set("building_height", float(b.get("height", 6.4)))
 		bnode.set("address_label", lbl)
@@ -105,7 +106,7 @@ func _reload_from_json() -> void:
 	var spawns: Array = md.get("spawns", [])
 	for i in range(spawns.size()):
 		var sp: Vector2 = spawns[i]
-		var marker := _make_marker("Spawn_%d" % i, sp, Color("4ad7ff"), "SPAWN %d" % i, 1.1)
+		var marker := _make_marker("Spawn_%d" % i, sp, MapData.get_ground_height(md, sp), Color("4ad7ff"), "SPAWN %d" % i, 1.1)
 		spawn_folder.add_child(marker)
 		if own != null:
 			marker.owner = own
@@ -118,20 +119,82 @@ func _reload_from_json() -> void:
 		var is_m: bool = bool(bs.get("mystery", false))
 		var mname: String = "Bubble_%d_Mystery" % i if is_m else "Bubble_%d_Buff" % i
 		var col: Color = Color("ffd859") if is_m else Color("4ce38a")
-		var marker := _make_marker(mname, bs["pos"], col, "MYSTERY ?" if is_m else "BUFF %d" % i, 1.0)
+		var marker := _make_marker(mname, bs["pos"], MapData.get_ground_height(md, bs["pos"]), col, "MYSTERY ?" if is_m else "BUFF %d" % i, 1.0)
 		marker.set_meta("mystery", is_m)
 		marker.set_meta("respawn", float(bs.get("respawn", 14.0 if is_m else 12.0)))
 		bubble_folder.add_child(marker)
 		if own != null:
 			marker.owner = own
 
-	print("LB_MAP_EDITOR loaded %d buildings, %d spawns, %d bubbles from %s" % [idx, spawns.size(), bspots.size(), map_path])
+	# 5. Editable Plateau zones (move/scale in 3D, Y controls elevation for lower plateaus).
+	var pl_folder: Node3D = _make_folder("Plateaus", true)
+	var plateaus: Array = md.get("plateaus", [])
+	for pl in plateaus:
+		var rc: Rect2 = pl["rect"]
+		var elev: float = float(pl["elevation"])
+		var pnode := Node3D.new()
+		pnode.name = str(pl["id"])
+		var c := rc.get_center()
+		pnode.position = Vector3(c.x, elev, c.y)
+		pnode.scale = Vector3(rc.size.x, 1.0, rc.size.y)
+		pnode.set_meta("id", str(pl["id"]))
+		pnode.set_meta("group", str(pl["group"]))
+		pnode.set_meta("kind", str(pl["kind"]))
+		var box := BoxMesh.new()
+		box.size = Vector3(1.0, 0.08, 1.0)
+		var mi := MeshInstance3D.new()
+		mi.mesh = box
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.25, 0.65, 0.95, 0.18) if str(pl["kind"]) == "lower" else Color(0.95, 0.85, 0.35, 0.14)
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mi.material_override = mat
+		pnode.add_child(mi)
+		pl_folder.add_child(pnode)
+		if own != null:
+			pnode.owner = own
+
+	# 6. Editable Ramp handles (move/rotate in 3D, scale X=width, Z=length).
+	var rm_folder: Node3D = _make_folder("Ramps", true)
+	var ramps: Array = md.get("ramps", [])
+	for rm in ramps:
+		var s: Vector2 = rm["start"]
+		var e: Vector2 = rm["end"]
+		var mid: Vector2 = s.lerp(e, 0.5)
+		var d: Vector2 = e - s
+		var length: float = maxf(1.0, d.length())
+		var width: float = float(rm["width"])
+		var y0: float = float(rm["y0"])
+		var y1: float = float(rm["y1"])
+		var rnode := Node3D.new()
+		rnode.name = str(rm["id"])
+		rnode.position = Vector3(mid.x, (y0 + y1) * 0.5 + 0.15, mid.y)
+		rnode.rotation.y = atan2(d.x, d.y)
+		rnode.scale = Vector3(width, 1.0, length)
+		rnode.set_meta("id", str(rm["id"]))
+		rnode.set_meta("y0", y0)
+		rnode.set_meta("y1", y1)
+		var box := BoxMesh.new()
+		box.size = Vector3(1.0, 0.14, 1.0)
+		var mi := MeshInstance3D.new()
+		mi.mesh = box
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.95, 0.55, 0.20, 0.35)
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mi.material_override = mat
+		rnode.add_child(mi)
+		rm_folder.add_child(rnode)
+		if own != null:
+			rnode.owner = own
+
+	print("LB_MAP_EDITOR loaded %d buildings, %d plateaus, %d ramps, %d spawns, %d bubbles from %s" % [idx, plateaus.size(), ramps.size(), spawns.size(), bspots.size(), map_path])
 
 
-func _make_marker(marker_name: String, pos: Vector2, color: Color, caption: String, radius: float) -> Node3D:
+func _make_marker(marker_name: String, pos: Vector2, ground_y: float, color: Color, caption: String, radius: float) -> Node3D:
 	var root := Node3D.new()
 	root.name = marker_name
-	root.position = Vector3(pos.x, 0.0, pos.y)
+	root.position = Vector3(pos.x, ground_y, pos.y)
 	var mesh := CylinderMesh.new()
 	mesh.top_radius = radius
 	mesh.bottom_radius = radius
@@ -188,6 +251,49 @@ func _save_to_json() -> void:
 					"respawn": resp
 				})
 
+	var out_plateaus: Array = []
+	var pl_folder: Node = get_node_or_null("Plateaus")
+	if pl_folder != null:
+		for child in pl_folder.get_children():
+			if child is Node3D:
+				var hw: float = absf(child.scale.x) * 0.5
+				var hd: float = absf(child.scale.z) * 0.5
+				out_plateaus.append({
+					"id": str(child.get_meta("id", child.name)),
+					"group": str(child.get_meta("group", "")),
+					"kind": str(child.get_meta("kind", "lower")),
+					"rect": [
+						snappedf(child.position.x - hw, 0.01),
+						snappedf(child.position.z - hd, 0.01),
+						snappedf(child.position.x + hw, 0.01),
+						snappedf(child.position.z + hd, 0.01)
+					],
+					"elevation": snappedf(child.position.y, 0.01)
+				})
+	else:
+		out_plateaus = _raw_map.get("plateaus", [])
+
+	var out_ramps: Array = []
+	var rm_folder: Node = get_node_or_null("Ramps")
+	if rm_folder != null:
+		for child in rm_folder.get_children():
+			if child is Node3D:
+				var half_len: float = absf(child.scale.z) * 0.5
+				var fwd := Vector2(sin(child.rotation.y), cos(child.rotation.y))
+				var mid := Vector2(child.position.x, child.position.z)
+				var s: Vector2 = mid - fwd * half_len
+				var e: Vector2 = mid + fwd * half_len
+				out_ramps.append({
+					"id": str(child.get_meta("id", child.name)),
+					"start": [snappedf(s.x, 0.01), snappedf(s.y, 0.01)],
+					"end": [snappedf(e.x, 0.01), snappedf(e.y, 0.01)],
+					"width": snappedf(absf(child.scale.x), 0.01),
+					"y0": float(child.get_meta("y0", 0.0)),
+					"y1": float(child.get_meta("y1", -1.8))
+				})
+	else:
+		out_ramps = _raw_map.get("ramps", [])
+
 	var payload: Dictionary = {
 		"name": str(_raw_map.get("name", "Labudovo Brdo (4 Sectors + School)")),
 		"source": str(_raw_map.get("source", "data/raw/map.osm")),
@@ -197,6 +303,9 @@ func _save_to_json() -> void:
 		"buildings": out_buildings,
 		"areas": _raw_map.get("areas", []),
 		"roads": _raw_map.get("roads", []),
+		"plateaus": out_plateaus,
+		"ramps": out_ramps,
+		"hills": _raw_map.get("hills", []),
 		"spawns": out_spawns,
 		"bubble_spots": out_bubbles
 	}
@@ -206,4 +315,4 @@ func _save_to_json() -> void:
 		return
 	f.store_string(JSON.stringify(payload, "  "))
 	f.close()
-	print("LB_MAP_EDITOR saved %d buildings, %d spawns, %d bubbles -> %s" % [out_buildings.size(), out_spawns.size(), out_bubbles.size(), map_path])
+	print("LB_MAP_EDITOR saved %d buildings, %d plateaus, %d ramps, %d spawns, %d bubbles -> %s" % [out_buildings.size(), out_plateaus.size(), out_ramps.size(), out_spawns.size(), out_bubbles.size(), map_path])
