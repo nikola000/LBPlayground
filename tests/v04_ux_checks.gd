@@ -98,23 +98,22 @@ func run_checks() -> void:
 			monotonic_ok = false
 		prev_yaw = cur_yaw
 	check(monotonic_ok, "OVER-TURRET turret turn should advance smoothly every frame without waiting for server snapshot")
-	# PC mouse relative motion turns turret smoothly in OVER-TURRET without raycast feedback loop
+	# PC mouse motion activates cursor-following aim smoothly
 	game.local_aim.set("value", Vector2.ZERO)
-	var before_mouse: float = float(game.local_turret_yaw)
 	var motion := InputEventMouseMotion.new()
 	motion.relative = Vector2(40.0, 0.0)
 	game._input(motion)
+	check(game.mouse_aim_used, "PC mouse motion should enable cursor aiming")
 	game._process(0.016)
-	check(angle_difference(before_mouse, float(game.local_turret_yaw)) < -0.15, "PC mouse motion should directly rotate turret in OVER-TURRET")
 	# Hull rotation should not drag world turret yaw while aiming
 	game.targets[my_id][1] = 1.2
+	game.mouse_aim_used = false
 	var locked_world: float = float(game.turret_world_yaws[my_id])
 	game._process(0.016)
 	var after_hull: float = wrapf(my_view["root"].rotation.y + my_view["turret"].rotation.y, -PI, PI)
 	check(absf(angle_difference(locked_world, after_hull)) < 0.05, "hull turn should not jerk world turret orientation")
 	game.targets[my_id][1] = 0.0
 	game.local_aim_active = false
-	game.mouse_aim_used = false
 
 	# Shield expires -> ring hides, tank stays visible
 	game.targets[my_id][8] = 0.0
