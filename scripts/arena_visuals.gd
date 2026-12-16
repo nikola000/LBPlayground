@@ -2,6 +2,7 @@ extends RefCounted
 ## Pure 3D arena, tank, shell, bubble geometry and transient VFX builders.
 
 const MapData = preload("res://scripts/map_data.gd")
+const StylizedMaterials = preload("res://scripts/stylized_materials.gd")
 
 
 static func material(c: Color) -> StandardMaterial3D:
@@ -9,6 +10,21 @@ static func material(c: Color) -> StandardMaterial3D:
 	mat.albedo_color = c
 	mat.roughness = 0.86
 	return mat
+
+
+static func _seg_dist_sq(p: Vector2, a: Vector2, b: Vector2) -> float:
+	var closest: Vector2 = Geometry2D.get_closest_point_to_segment(p, a, b)
+	return p.distance_squared_to(closest)
+
+
+static func _poly_dist_sq(p: Vector2, poly: PackedVector2Array) -> float:
+	if Geometry2D.is_point_in_polygon(p, poly):
+		return 0.0
+	var best: float = INF
+	var n: int = poly.size()
+	for i in range(n):
+		best = minf(best, _seg_dist_sq(p, poly[i], poly[(i + 1) % n]))
+	return best
 
 
 static func make_cube(parent: Node3D, cube_size: Vector3, at: Vector3, mat: Material) -> MeshInstance3D:
@@ -37,7 +53,7 @@ static func _ensure_ccw_xz(poly: PackedVector2Array) -> PackedVector2Array:
 	return poly
 
 
-static func _add_flat_polygon(st: SurfaceTool, poly: PackedVector2Array, y: float) -> void:
+static func _add_flat_polygon(st: SurfaceTool, poly: PackedVector2Array, y: float, uv_scale: float = 5.5) -> void:
 	var tris: PackedInt32Array = Geometry2D.triangulate_polygon(poly)
 	if tris.size() < 3:
 		return
@@ -46,8 +62,11 @@ static func _add_flat_polygon(st: SurfaceTool, poly: PackedVector2Array, y: floa
 		var p0: Vector2 = poly[tris[i]]
 		var p1: Vector2 = poly[tris[i + 1]]
 		var p2: Vector2 = poly[tris[i + 2]]
+		st.set_uv(Vector2(p0.x / uv_scale, p0.y / uv_scale))
 		st.add_vertex(Vector3(p0.x, y, p0.y))
+		st.set_uv(Vector2(p1.x / uv_scale, p1.y / uv_scale))
 		st.add_vertex(Vector3(p1.x, y, p1.y))
+		st.set_uv(Vector2(p2.x / uv_scale, p2.y / uv_scale))
 		st.add_vertex(Vector3(p2.x, y, p2.y))
 
 
@@ -62,8 +81,11 @@ static func _subdivide_terrain_tri(st: SurfaceTool, p0: Vector2, p1: Vector2, p2
 		_subdivide_terrain_tri(st, m20, m12, p2, map_data, y_offset, depth + 1)
 		_subdivide_terrain_tri(st, m01, m12, m20, map_data, y_offset, depth + 1)
 		return
+	st.set_uv(Vector2(p0.x / 8.0, p0.y / 8.0))
 	st.add_vertex(Vector3(p0.x, MapData.get_ground_height(map_data, p0) + y_offset, p0.y))
+	st.set_uv(Vector2(p1.x / 8.0, p1.y / 8.0))
 	st.add_vertex(Vector3(p1.x, MapData.get_ground_height(map_data, p1) + y_offset, p1.y))
+	st.set_uv(Vector2(p2.x / 8.0, p2.y / 8.0))
 	st.add_vertex(Vector3(p2.x, MapData.get_ground_height(map_data, p2) + y_offset, p2.y))
 
 
@@ -81,24 +103,84 @@ static func _add_building_walls(st: SurfaceTool, poly_in: PackedVector2Array, ba
 	var n: int = poly.size()
 	var bottom_y: float = base_y - 1.2
 	var top_y: float = base_y + h
+	var v_bot: float = (top_y - bottom_y) / 6.5
+	var cum_u: float = 0.0
 	for i in range(n):
 		var a: Vector2 = poly[i]
 		var b: Vector2 = poly[(i + 1) % n]
 		var edge: Vector2 = b - a
-		if edge.length_squared() < 0.0001:
+		var elen: float = edge.length()
+		if elen < 0.01:
 			continue
 		var outward := Vector3(edge.y, 0.0, -edge.x).normalized()
 		st.set_normal(outward)
+		var u0: float = cum_u / 5.5
+		cum_u += elen
+		var u1: float = cum_u / 5.5
 		var v0 := Vector3(a.x, bottom_y, a.y)
 		var v1 := Vector3(b.x, bottom_y, b.y)
 		var v2 := Vector3(b.x, top_y, b.y)
 		var v3 := Vector3(a.x, top_y, a.y)
+		st.set_uv(Vector2(u0, v_bot))
 		st.add_vertex(v0)
+		st.set_uv(Vector2(u1, v_bot))
 		st.add_vertex(v1)
+		st.set_uv(Vector2(u1, 0.0))
 		st.add_vertex(v2)
+		st.set_uv(Vector2(u0, v_bot))
 		st.add_vertex(v0)
+		st.set_uv(Vector2(u1, 0.0))
 		st.add_vertex(v2)
+		st.set_uv(Vector2(u0, 0.0))
 		st.add_vertex(v3)
+
+
+static func _add_building_roof(st: SurfaceTool, poly_in: PackedVector2Array, top_y: float, is_school: bool) -> void:
+	var poly: PackedVector2Array = _ensure_ccw_xz(poly_in)
+	_add_flat_polygon(st, poly, top_y, 5.5)
+	var n: int = poly.size()
+	# Crisp parapet rim around outer roof edges
+	var rim_h: float = 0.28 if is_school else 0.34
+	var rim_w: float = 0.34
+	for i in range(n):
+		var a: Vector2 = poly[i]
+		var b: Vector2 = poly[(i + 1) % n]
+		var d: Vector2 = b - a
+		var elen: float = d.length()
+		if elen < 0.25:
+			continue
+		var dir: Vector2 = d / elen
+		var inward := Vector2(-dir.y, dir.x)
+		if not Geometry2D.is_point_in_polygon(a.lerp(b, 0.5) + inward * 0.2, poly):
+			inward = -inward
+		_add_solid_strip(st, a, a + inward * rim_w, b + inward * rim_w, b, top_y, top_y + rim_h, top_y, top_y + rim_h, false)
+	# Subtle rooftop penthouse / skylight volume inside the largest guaranteed interior triangle
+	var tris: PackedInt32Array = Geometry2D.triangulate_polygon(poly)
+	var best_area: float = 0.0
+	var best_c := Vector2.ZERO
+	for i in range(0, tris.size(), 3):
+		var t0: Vector2 = poly[tris[i]]
+		var t1: Vector2 = poly[tris[i + 1]]
+		var t2: Vector2 = poly[tris[i + 2]]
+		var area: float = absf((t1.x - t0.x) * (t2.y - t0.y) - (t2.x - t0.x) * (t1.y - t0.y)) * 0.5
+		if area > best_area:
+			best_area = area
+			best_c = (t0 + t1 + t2) / 3.0
+	if best_area > 9.0:
+		var ph_x: float = 1.6 if is_school else 1.25
+		var ph_z: float = 1.2 if is_school else 1.0
+		var corners: Array[Vector2] = [
+			best_c + Vector2(-ph_x, -ph_z), best_c + Vector2(ph_x, -ph_z),
+			best_c + Vector2(ph_x, ph_z), best_c + Vector2(-ph_x, ph_z)
+		]
+		var inside_ok: bool = true
+		for c in corners:
+			if not Geometry2D.is_point_in_polygon(c, poly):
+				inside_ok = false
+				break
+		if inside_ok:
+			var ph_h: float = 0.55 if is_school else 0.72
+			_add_solid_strip(st, corners[0], corners[1], corners[2], corners[3], top_y, top_y + ph_h, top_y, top_y + ph_h, false)
 
 
 static func _point_in_any_plateau(map_data: Dictionary, p: Vector2) -> bool:
@@ -129,6 +211,8 @@ static func _add_road_strip(st: SurfaceTool, pts: PackedVector2Array, width: flo
 		var miter: float = minf(1.6, 1.0 / maxf(0.45, dot_val))
 		vertex_perps.append(avg_p * (half_w * miter))
 	st.set_normal(Vector3(0.0, 1.0, 0.0))
+	var v_scale: float = 3.0 if is_footpath else 7.5
+	var cum_v: float = 0.0
 	for i in range(n_pts - 1):
 		var seg_a: Vector2 = pts[i]
 		var seg_b: Vector2 = pts[i + 1]
@@ -143,6 +227,8 @@ static func _add_road_strip(st: SurfaceTool, pts: PackedVector2Array, width: flo
 			var t1: float = float(s + 1) / float(steps)
 			var a: Vector2 = seg_a.lerp(seg_b, t0)
 			var b: Vector2 = seg_a.lerp(seg_b, t1)
+			var step_v0: float = (cum_v + length * t0) / v_scale
+			var step_v1: float = (cum_v + length * t1) / v_scale
 			if is_footpath and _point_in_any_plateau(map_data, a.lerp(b, 0.5)):
 				continue
 			var pa_off: Vector2 = perp_a.lerp(perp_b, t0)
@@ -159,12 +245,19 @@ static func _add_road_strip(st: SurfaceTool, pts: PackedVector2Array, width: flo
 			var hmax: float = maxf(maxf(h0, h1), maxf(h2, h3))
 			if hmax - hmin > 0.55:
 				continue
+			st.set_uv(Vector2(0.0, step_v0))
 			st.add_vertex(Vector3(p0.x, h0 + y_offset, p0.y))
+			st.set_uv(Vector2(1.0, step_v0))
 			st.add_vertex(Vector3(p1.x, h1 + y_offset, p1.y))
+			st.set_uv(Vector2(1.0, step_v1))
 			st.add_vertex(Vector3(p2.x, h2 + y_offset, p2.y))
+			st.set_uv(Vector2(0.0, step_v0))
 			st.add_vertex(Vector3(p0.x, h0 + y_offset, p0.y))
+			st.set_uv(Vector2(1.0, step_v1))
 			st.add_vertex(Vector3(p2.x, h2 + y_offset, p2.y))
+			st.set_uv(Vector2(0.0, step_v1))
 			st.add_vertex(Vector3(p3.x, h3 + y_offset, p3.y))
+		cum_v += length
 
 
 static func _build_terrain_mesh(world_root: Node3D, map_data: Dictionary, hx: float, hz: float) -> void:
@@ -184,48 +277,52 @@ static func _build_terrain_mesh(world_root: Node3D, map_data: Dictionary, hx: fl
 			var pz1: float = pz0 + dz
 			var pts: Array[Vector2] = [Vector2(px0, pz0), Vector2(px1, pz0), Vector2(px1, pz1), Vector2(px0, pz1)]
 			var verts: Array[Vector3] = []
+			var uvs: Array[Vector2] = []
 			for pt in pts:
 				var y: float = MapData.get_base_terrain_height(map_data, pt) - 0.025
 				verts.append(Vector3(pt.x, y, pt.y))
-			st.add_vertex(verts[0])
-			st.add_vertex(verts[1])
-			st.add_vertex(verts[2])
-			st.add_vertex(verts[0])
-			st.add_vertex(verts[2])
-			st.add_vertex(verts[3])
+				uvs.append(Vector2(pt.x / 18.0, pt.y / 18.0))
+			st.set_uv(uvs[0]); st.add_vertex(verts[0])
+			st.set_uv(uvs[1]); st.add_vertex(verts[1])
+			st.set_uv(uvs[2]); st.add_vertex(verts[2])
+			st.set_uv(uvs[0]); st.add_vertex(verts[0])
+			st.set_uv(uvs[2]); st.add_vertex(verts[2])
+			st.set_uv(uvs[3]); st.add_vertex(verts[3])
 	st.generate_normals()
-	_commit_mesh(world_root, st, material(Color("2d4238")), "TerrainGrass")
+	_commit_mesh(world_root, st, StylizedMaterials.grass_material(), "TerrainGrass")
 
 
-static func _add_wall_quad(st: SurfaceTool, a: Vector2, b: Vector2, y_bot_a: float, y_top_a: float, y_bot_b: float, y_top_b: float) -> void:
+static func _add_wall_quad(st: SurfaceTool, a: Vector2, b: Vector2, y_bot_a: float, y_top_a: float, y_bot_b: float, y_top_b: float, u0: float = 0.0, u1: float = 1.0, v_top: float = 0.0, v_bot: float = 1.0) -> void:
 	var v0 := Vector3(a.x, y_bot_a, a.y)
 	var v1 := Vector3(b.x, y_bot_b, b.y)
 	var v2 := Vector3(b.x, y_top_b, b.y)
 	var v3 := Vector3(a.x, y_top_a, a.y)
-	st.add_vertex(v0)
-	st.add_vertex(v1)
-	st.add_vertex(v2)
-	st.add_vertex(v0)
-	st.add_vertex(v2)
-	st.add_vertex(v3)
+	st.set_uv(Vector2(u0, v_bot)); st.add_vertex(v0)
+	st.set_uv(Vector2(u1, v_bot)); st.add_vertex(v1)
+	st.set_uv(Vector2(u1, v_top)); st.add_vertex(v2)
+	st.set_uv(Vector2(u0, v_bot)); st.add_vertex(v0)
+	st.set_uv(Vector2(u1, v_top)); st.add_vertex(v2)
+	st.set_uv(Vector2(u0, v_top)); st.add_vertex(v3)
 
 
-static func _add_solid_strip(st: SurfaceTool, a0: Vector2, a1: Vector2, b1: Vector2, b0: Vector2, ya_bot: float, ya_top: float, yb_bot: float, yb_top: float) -> void:
+static func _add_solid_strip(st: SurfaceTool, a0: Vector2, a1: Vector2, b1: Vector2, b0: Vector2, ya_bot: float, ya_top: float, yb_bot: float, yb_top: float, ramp_uv: bool = false) -> void:
 	# Top face
-	st.add_vertex(Vector3(a0.x, ya_top, a0.y))
-	st.add_vertex(Vector3(a1.x, ya_top, a1.y))
-	st.add_vertex(Vector3(b1.x, yb_top, b1.y))
-	st.add_vertex(Vector3(a0.x, ya_top, a0.y))
-	st.add_vertex(Vector3(b1.x, yb_top, b1.y))
-	st.add_vertex(Vector3(b0.x, yb_top, b0.y))
-	# Side 0 (a0 -> b0)
-	_add_wall_quad(st, a0, b0, ya_bot, ya_top, yb_bot, yb_top)
-	# Side 1 (a1 -> b1)
-	_add_wall_quad(st, a1, b1, ya_bot, ya_top, yb_bot, yb_top)
-	# Start cap (a0 -> a1)
-	_add_wall_quad(st, a0, a1, ya_bot, ya_top, ya_bot, ya_top)
-	# End cap (b0 -> b1)
-	_add_wall_quad(st, b0, b1, yb_bot, yb_top, yb_bot, yb_top)
+	var tv0 := Vector2(0.0, 0.0) if ramp_uv else Vector2(a0.x / 5.5, a0.y / 5.5)
+	var tv1 := Vector2(1.0, 0.0) if ramp_uv else Vector2(a1.x / 5.5, a1.y / 5.5)
+	var tv2 := Vector2(1.0, 2.0) if ramp_uv else Vector2(b1.x / 5.5, b1.y / 5.5)
+	var tv3 := Vector2(0.0, 2.0) if ramp_uv else Vector2(b0.x / 5.5, b0.y / 5.5)
+	st.set_uv(tv0); st.add_vertex(Vector3(a0.x, ya_top, a0.y))
+	st.set_uv(tv1); st.add_vertex(Vector3(a1.x, ya_top, a1.y))
+	st.set_uv(tv2); st.add_vertex(Vector3(b1.x, yb_top, b1.y))
+	st.set_uv(tv0); st.add_vertex(Vector3(a0.x, ya_top, a0.y))
+	st.set_uv(tv2); st.add_vertex(Vector3(b1.x, yb_top, b1.y))
+	st.set_uv(tv3); st.add_vertex(Vector3(b0.x, yb_top, b0.y))
+	# Side faces (use border UV u=0..0.04 on ramp skirts so chevrons stay cleanly on top deck)
+	var su1: float = 0.04 if ramp_uv else 1.0
+	_add_wall_quad(st, a0, b0, ya_bot, ya_top, yb_bot, yb_top, 0.0, su1, 0.0, 1.0)
+	_add_wall_quad(st, a1, b1, ya_bot, ya_top, yb_bot, yb_top, 0.0, su1, 0.0, 1.0)
+	_add_wall_quad(st, a0, a1, ya_bot, ya_top, ya_bot, ya_top, 0.0, su1, 0.0, 1.0)
+	_add_wall_quad(st, b0, b1, yb_bot, yb_top, yb_bot, yb_top, 0.0, su1, 0.0, 1.0)
 
 
 static func _subtract_intervals(cuts: Array) -> Array:
@@ -249,12 +346,12 @@ static func _subtract_intervals(cuts: Array) -> Array:
 
 
 static func _build_plateaus_and_ramps(world_root: Node3D, map_data: Dictionary) -> void:
-	var lower_paver_mat: StandardMaterial3D = material(Color("8f948e"))
-	var upper_paver_mat: StandardMaterial3D = material(Color("a3a8a1"))
-	var wall_mat: StandardMaterial3D = material(Color("586066"))
-	var cap_mat: StandardMaterial3D = material(Color("7d8480"))
-	var ramp_mat: StandardMaterial3D = material(Color("9ea6a0"))
-	var curb_mat: StandardMaterial3D = material(Color("525a60"))
+	var lower_paver_mat: StandardMaterial3D = StylizedMaterials.paver_material(false)
+	var upper_paver_mat: StandardMaterial3D = StylizedMaterials.paver_material(true)
+	var wall_mat: StandardMaterial3D = StylizedMaterials.retaining_wall_material()
+	var cap_mat: StandardMaterial3D = material(Color("b9beb8"))
+	var ramp_mat: StandardMaterial3D = StylizedMaterials.ramp_material()
+	var curb_mat: StandardMaterial3D = material(Color("687178"))
 
 	var lower_st := SurfaceTool.new()
 	lower_st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -276,10 +373,10 @@ static func _build_plateaus_and_ramps(world_root: Node3D, map_data: Dictionary) 
 		var elev: float = float(pl.get("elevation", 0.0))
 		if kind == "lower":
 			has_lower = true
-			_add_flat_polygon(lower_st, poly, elev + 0.015)
+			_add_flat_polygon(lower_st, poly, elev + 0.015, 6.0)
 		else:
 			has_upper = true
-			_add_flat_polygon(upper_st, poly, elev + 0.015)
+			_add_flat_polygon(upper_st, poly, elev + 0.015, 6.0)
 			var n: int = poly.size()
 			for i in range(n):
 				var a: Vector2 = poly[i]
@@ -306,16 +403,17 @@ static func _build_plateaus_and_ramps(world_root: Node3D, map_data: Dictionary) 
 				for seg in kept:
 					var t0: float = float(seg[0])
 					var t1: float = float(seg[1])
-					if (t1 - t0) * edge_len < 0.15:
+					var seg_len: float = (t1 - t0) * edge_len
+					if seg_len < 0.15:
 						continue
 					var sa: Vector2 = a.lerp(b, t0)
 					var sb: Vector2 = a.lerp(b, t1)
 					has_walls = true
-					_add_wall_quad(wall_st, sa, sb, -2.2, elev + 0.015, -2.2, elev + 0.015)
+					_add_wall_quad(wall_st, sa, sb, -2.2, elev + 0.015, -2.2, elev + 0.015, 0.0, seg_len / 4.0, 0.0, 1.0)
 					var seg_mid: Vector2 = sa.lerp(sb, 0.5)
 					if MapData.get_base_terrain_height(map_data, seg_mid + out * 0.6) < elev - 0.35:
 						has_caps = true
-						_add_solid_strip(cap_st, sa - out * 0.15, sa + out * 0.15, sb + out * 0.15, sb - out * 0.15, elev + 0.015, elev + 0.115, elev + 0.015, elev + 0.115)
+						_add_solid_strip(cap_st, sa - out * 0.15, sa + out * 0.15, sb + out * 0.15, sb - out * 0.15, elev + 0.015, elev + 0.115, elev + 0.015, elev + 0.115, false)
 
 	if has_lower:
 		lower_st.generate_normals()
@@ -353,11 +451,11 @@ static func _build_plateaus_and_ramps(world_root: Node3D, map_data: Dictionary) 
 		var a1: Vector2 = s + right * hw
 		var b1: Vector2 = e + right * hw
 		var b0: Vector2 = e - right * hw
-		_add_solid_strip(ramp_st, a0, a1, b1, b0, -2.2, y0, -2.2, y1)
+		_add_solid_strip(ramp_st, a0, a1, b1, b0, -2.2, y0, -2.2, y1, true)
 		for side in [-1.0, 1.0]:
 			var inner: Vector2 = right * (hw * side)
 			var outer: Vector2 = right * ((hw + 0.34) * side)
-			_add_solid_strip(curb_st, s + inner, s + outer, e + outer, e + inner, y0 - 0.05, y0 + 0.26, y1 - 0.05, y1 + 0.26)
+			_add_solid_strip(curb_st, s + inner, s + outer, e + outer, e + inner, y0 - 0.05, y0 + 0.26, y1 - 0.05, y1 + 0.26, false)
 	if has_ramps:
 		ramp_st.generate_normals()
 		_commit_mesh(world_root, ramp_st, ramp_mat, "Ramps")
@@ -374,11 +472,266 @@ static func _commit_mesh(parent: Node3D, st: SurfaceTool, mat: StandardMaterial3
 	parent.add_child(mi)
 
 
+static func _add_draped_line(st: SurfaceTool, a_in: Vector2, b_in: Vector2, width: float, map_data: Dictionary, y_off: float) -> void:
+	var d: Vector2 = b_in - a_in
+	var length: float = d.length()
+	if length < 0.05:
+		return
+	var perp: Vector2 = Vector2(-d.y, d.x) / length * (width * 0.5)
+	var steps: int = maxi(1, int(ceilf(length / 2.0)))
+	st.set_normal(Vector3(0.0, 1.0, 0.0))
+	for s in range(steps):
+		var a: Vector2 = a_in.lerp(b_in, float(s) / float(steps))
+		var b: Vector2 = a_in.lerp(b_in, float(s + 1) / float(steps))
+		var p0: Vector2 = a - perp
+		var p1: Vector2 = a + perp
+		var p2: Vector2 = b + perp
+		var p3: Vector2 = b - perp
+		st.add_vertex(Vector3(p0.x, MapData.get_ground_height(map_data, p0) + y_off, p0.y))
+		st.add_vertex(Vector3(p1.x, MapData.get_ground_height(map_data, p1) + y_off, p1.y))
+		st.add_vertex(Vector3(p2.x, MapData.get_ground_height(map_data, p2) + y_off, p2.y))
+		st.add_vertex(Vector3(p0.x, MapData.get_ground_height(map_data, p0) + y_off, p0.y))
+		st.add_vertex(Vector3(p2.x, MapData.get_ground_height(map_data, p2) + y_off, p2.y))
+		st.add_vertex(Vector3(p3.x, MapData.get_ground_height(map_data, p3) + y_off, p3.y))
+
+
+static func _add_soccer_goal(parent: Node3D, at: Vector2, facing_z: float, map_data: Dictionary, goal_mat: Material) -> void:
+	var gy: float = MapData.get_ground_height(map_data, at)
+	var root := Node3D.new()
+	root.position = Vector3(at.x, gy, at.y)
+	root.rotation.y = 0.0 if facing_z > 0.0 else PI
+	parent.add_child(root)
+	make_cube(root, Vector3(0.14, 1.25, 0.14), Vector3(-1.8, 0.625, 0.0), goal_mat)
+	make_cube(root, Vector3(0.14, 1.25, 0.14), Vector3(1.8, 0.625, 0.0), goal_mat)
+	make_cube(root, Vector3(3.74, 0.14, 0.14), Vector3(0.0, 1.25, 0.0), goal_mat)
+	make_cube(root, Vector3(0.10, 1.20, 0.90), Vector3(-1.8, 0.60, -0.45), goal_mat)
+	make_cube(root, Vector3(0.10, 1.20, 0.90), Vector3(1.8, 0.60, -0.45), goal_mat)
+	make_cube(root, Vector3(3.70, 0.10, 0.90), Vector3(0.0, 1.20, -0.45), goal_mat)
+
+
+static func _build_court_details(world_root: Node3D, map_data: Dictionary) -> void:
+	var line_st := SurfaceTool.new()
+	line_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var has_lines: bool = false
+	var goal_mat: StandardMaterial3D = material(Color("f4f6f2"))
+	for area in map_data.get("areas", []):
+		if str(area.get("kind", "")) != "pitch":
+			continue
+		var poly: PackedVector2Array = area["poly"]
+		if poly.size() < 3:
+			continue
+		has_lines = true
+		for i in range(poly.size()):
+			_add_draped_line(line_st, poly[i], poly[(i + 1) % poly.size()], 0.24, map_data, 0.068)
+		var sport: String = str(area.get("sport", ""))
+		if "tennis" in sport:
+			var min_p := Vector2(INF, INF)
+			var max_p := Vector2(-INF, -INF)
+			for pt in poly:
+				min_p.x = minf(min_p.x, pt.x); min_p.y = minf(min_p.y, pt.y)
+				max_p.x = maxf(max_p.x, pt.x); max_p.y = maxf(max_p.y, pt.y)
+			var cx: float = (min_p.x + max_p.x) * 0.5
+			_add_draped_line(line_st, Vector2(cx, min_p.y + 0.3), Vector2(cx, max_p.y - 0.3), 0.18, map_data, 0.068)
+			_add_draped_line(line_st, Vector2(min_p.x + 1.8, min_p.y + 0.9), Vector2(max_p.x - 1.8, min_p.y + 0.9), 0.14, map_data, 0.068)
+			_add_draped_line(line_st, Vector2(min_p.x + 1.8, max_p.y - 0.9), Vector2(max_p.x - 1.8, max_p.y - 0.9), 0.14, map_data, 0.068)
+			var net_center := Vector2(cx, (min_p.y + max_p.y) * 0.5)
+			var gy: float = MapData.get_ground_height(map_data, net_center)
+			var net_len: float = maxf(2.0, (max_p.y - min_p.y) - 0.8)
+			make_cube(world_root, Vector3(0.08, 0.68, net_len), Vector3(net_center.x, gy + 0.36, net_center.y), material(Color("263038")))
+			make_cube(world_root, Vector3(0.11, 0.10, net_len + 0.1), Vector3(net_center.x, gy + 0.72, net_center.y), goal_mat)
+		else:
+			# Main soccer pitch north/south court lines + center circle + goals
+			_add_draped_line(line_st, Vector2(-10.1, -8.7), Vector2(4.9, -8.7), 0.22, map_data, 0.068)
+			for seg_i in range(16):
+				var a0: float = TAU * float(seg_i) / 16.0
+				var a1: float = TAU * float(seg_i + 1) / 16.0
+				var cc := Vector2(-2.6, -8.7)
+				_add_draped_line(line_st, cc + Vector2(cos(a0), sin(a0)) * 3.1, cc + Vector2(cos(a1), sin(a1)) * 3.1, 0.18, map_data, 0.068)
+			_add_soccer_goal(world_root, Vector2(-2.7, -22.2), 1.0, map_data, goal_mat)
+			_add_soccer_goal(world_root, Vector2(-2.6, 5.1), -1.0, map_data, goal_mat)
+	if has_lines:
+		var lmat := material(Color("f4f6f2"))
+		lmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_commit_mesh(world_root, line_st, lmat, "CourtLines")
+
+
+static func _build_neighborhood_props(world_root: Node3D, map_data: Dictionary, hx: float, hz: float) -> void:
+	var span_x: float = hx * 2.0 + 4.0
+	var span_z: float = hz * 2.0 + 4.0
+	var base_elev: float = float(map_data.get("base_elevation", 0.0))
+
+	# Architectural perimeter park curb + dark steel top rail + fence posts
+	var curb_mat: StandardMaterial3D = material(Color("8b9296"))
+	var rail_mat: StandardMaterial3D = material(Color("34434e"))
+	var wx: float = hx + 0.7
+	var wz: float = hz + 0.7
+	var curb_h: float = 2.3
+	var curb_y: float = base_elev - 0.5 + curb_h * 0.5
+	var rail_y: float = base_elev + 2.32
+	for x in [-wx, wx]:
+		make_cube(world_root, Vector3(1.15, curb_h, span_z), Vector3(x, curb_y, 0.0), curb_mat)
+		make_cube(world_root, Vector3(0.28, 0.18, span_z), Vector3(x, rail_y, 0.0), rail_mat)
+	for z in [-wz, wz]:
+		make_cube(world_root, Vector3(span_x, curb_h, 1.15), Vector3(0.0, curb_y, z), curb_mat)
+		make_cube(world_root, Vector3(span_x, 0.18, 0.28), Vector3(0.0, rail_y, z), rail_mat)
+
+	var post_pts: Array[Vector2] = []
+	var z_pos: float = -wz
+	while z_pos <= wz + 0.1:
+		post_pts.append(Vector2(-wx, z_pos))
+		post_pts.append(Vector2(wx, z_pos))
+		z_pos += 6.5
+	var x_pos: float = -wx + 6.5
+	while x_pos <= wx - 6.4:
+		post_pts.append(Vector2(x_pos, -wz))
+		post_pts.append(Vector2(x_pos, wz))
+		x_pos += 6.5
+	if not post_pts.is_empty():
+		var post_mm := MultiMesh.new()
+		post_mm.transform_format = MultiMesh.TRANSFORM_3D
+		var pmesh := BoxMesh.new()
+		pmesh.size = Vector3(0.32, 0.65, 0.32)
+		post_mm.mesh = pmesh
+		post_mm.instance_count = post_pts.size()
+		for i in range(post_pts.size()):
+			var pp: Vector2 = post_pts[i]
+			post_mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(pp.x, base_elev + 2.02, pp.y)))
+		var post_inst := MultiMeshInstance3D.new()
+		post_inst.name = "PerimeterPosts"
+		post_inst.multimesh = post_mm
+		post_inst.material_override = rail_mat
+		world_root.add_child(post_inst)
+
+	# Deterministic stylized park trees placed safely off roads, plateaus, ramps, courts, and tank lanes
+	var roads: Array = map_data.get("roads", [])
+	var plateaus: Array = map_data.get("plateaus", [])
+	var areas: Array = map_data.get("areas", [])
+	var cspots: Array = map_data.get("candidate_spots", [])
+	var spawns: Array = map_data.get("spawns", [])
+	var bspots: Array = map_data.get("bubble_spots", [])
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 421337
+	var tree_list: Array[Dictionary] = []
+	var gx: float = -hx + 5.5
+	while gx <= hx - 5.5:
+		var gz: float = -hz + 5.5
+		while gz <= hz - 5.5:
+			var cand := Vector2(gx + rng.randf_range(-1.8, 1.8), gz + rng.randf_range(-1.8, 1.8))
+			gz += 7.0
+			if absf(cand.x) > hx - 3.8 or absf(cand.y) > hz - 3.8:
+				continue
+			if MapData.circle_hits_map(map_data, cand, 3.4) or MapData.is_on_ramp(map_data, cand, 4.0):
+				continue
+			var ok: bool = true
+			for pl in plateaus:
+				if _poly_dist_sq(cand, pl["poly"]) < 4.84:
+					ok = false; break
+			if not ok: continue
+			for rd in roads:
+				var pts: PackedVector2Array = rd["pts"]
+				var min_w: float = float(rd["width"]) * 0.5 + 2.6
+				for i in range(pts.size() - 1):
+					if _seg_dist_sq(cand, pts[i], pts[i + 1]) < min_w * min_w:
+						ok = false; break
+				if not ok: break
+			if not ok: continue
+			for ar in areas:
+				if str(ar.get("kind", "")) == "pitch" and _poly_dist_sq(cand, ar["poly"]) < 6.25:
+					ok = false; break
+			if not ok: continue
+			for sp in spawns:
+				if cand.distance_squared_to(Vector2(sp)) < 16.0:
+					ok = false; break
+			if not ok: continue
+			for bs in bspots:
+				if cand.distance_squared_to(Vector2(bs["pos"])) < 16.0:
+					ok = false; break
+			if not ok: continue
+			for cs in cspots:
+				if cand.distance_squared_to(Vector2(cs)) < 5.76:
+					ok = false; break
+			if not ok: continue
+			tree_list.append({
+				"pos": cand,
+				"gy": MapData.get_ground_height(map_data, cand),
+				"scale": rng.randf_range(0.88, 1.24),
+				"hue": rng.randf_range(-0.06, 0.08)
+			})
+		gx += 7.0
+
+	if not tree_list.is_empty():
+		var trunk_mm := MultiMesh.new()
+		trunk_mm.transform_format = MultiMesh.TRANSFORM_3D
+		var tmesh := CylinderMesh.new()
+		tmesh.top_radius = 0.24
+		tmesh.bottom_radius = 0.36
+		tmesh.height = 1.9
+		tmesh.radial_segments = 8
+		trunk_mm.mesh = tmesh
+		trunk_mm.instance_count = tree_list.size()
+
+		var crown_mm := MultiMesh.new()
+		crown_mm.transform_format = MultiMesh.TRANSFORM_3D
+		crown_mm.use_colors = true
+		var cmesh := SphereMesh.new()
+		cmesh.radius = 1.65
+		cmesh.height = 2.6
+		cmesh.radial_segments = 10
+		cmesh.rings = 6
+		crown_mm.mesh = cmesh
+		crown_mm.instance_count = tree_list.size()
+
+		var top_mm := MultiMesh.new()
+		top_mm.transform_format = MultiMesh.TRANSFORM_3D
+		top_mm.use_colors = true
+		var tcmesh := SphereMesh.new()
+		tcmesh.radius = 1.25
+		tcmesh.height = 2.1
+		tcmesh.radial_segments = 10
+		tcmesh.rings = 6
+		top_mm.mesh = tcmesh
+		top_mm.instance_count = tree_list.size()
+
+		var base_leaf := Color("438a4b")
+		for i in range(tree_list.size()):
+			var tr: Dictionary = tree_list[i]
+			var p: Vector2 = tr["pos"]
+			var gy: float = float(tr["gy"])
+			var sc: float = float(tr["scale"])
+			var hshift: float = float(tr["hue"])
+			trunk_mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(sc, sc, sc)), Vector3(p.x, gy + 0.90 * sc, p.y)))
+			var col1 := Color(clampf(base_leaf.r + hshift, 0.0, 1.0), clampf(base_leaf.g + hshift * 1.2, 0.0, 1.0), clampf(base_leaf.b, 0.0, 1.0), 1.0)
+			var col2 := col1.lightened(0.14)
+			crown_mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(sc, sc, sc)), Vector3(p.x, gy + 2.55 * sc, p.y)))
+			crown_mm.set_instance_color(i, col1)
+			top_mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(sc, sc, sc)), Vector3(p.x + 0.25 * sc, gy + 3.45 * sc, p.y - 0.15 * sc)))
+			top_mm.set_instance_color(i, col2)
+
+		var trunk_inst := MultiMeshInstance3D.new()
+		trunk_inst.name = "TreesTrunks"
+		trunk_inst.multimesh = trunk_mm
+		trunk_inst.material_override = material(Color("664a36"))
+		world_root.add_child(trunk_inst)
+
+		var crown_mat := material(Color.WHITE)
+		crown_mat.vertex_color_use_as_albedo = true
+		crown_mat.roughness = 0.88
+		var crown_inst := MultiMeshInstance3D.new()
+		crown_inst.name = "TreesCrowns"
+		crown_inst.multimesh = crown_mm
+		crown_inst.material_override = crown_mat
+		world_root.add_child(crown_inst)
+
+		var top_inst := MultiMeshInstance3D.new()
+		top_inst.name = "TreesUpperCrowns"
+		top_inst.multimesh = top_mm
+		top_inst.material_override = crown_mat
+		world_root.add_child(top_inst)
+
+
 static func build_world(world_root: Node3D, map_data: Dictionary) -> Camera3D:
 	var hx: float = float(map_data.get("half_x", 65.0))
 	var hz: float = float(map_data.get("half_z", 102.5))
-	var span_x: float = hx * 2.0 + 4.0
-	var span_z: float = hz * 2.0 + 4.0
 	_build_terrain_mesh(world_root, map_data, hx, hz)
 	_build_plateaus_and_ramps(world_root, map_data)
 
@@ -399,9 +752,10 @@ static func build_world(world_root: Node3D, map_data: Dictionary) -> Camera3D:
 				_add_terrain_polygon(soccer_st, poly, map_data, 0.045)
 				has_soccer = true
 	if has_soccer:
-		_commit_mesh(world_root, soccer_st, material(Color("3b8252")), "SoccerPitch")
+		_commit_mesh(world_root, soccer_st, StylizedMaterials.soccer_material(), "SoccerPitch")
 	if has_tennis:
-		_commit_mesh(world_root, tennis_st, material(Color("b85e3c")), "TennisCourt")
+		_commit_mesh(world_root, tennis_st, StylizedMaterials.tennis_material(), "TennisCourt")
+	_build_court_details(world_root, map_data)
 
 	# Real OSM streets and footpaths conforming to terrain height.
 	var asphalt_st := SurfaceTool.new()
@@ -421,26 +775,26 @@ static func build_world(world_root: Node3D, map_data: Dictionary) -> Camera3D:
 			_add_road_strip(path_st, pts, w, map_data, 0.040, true)
 			has_path = true
 	if has_asphalt:
-		_commit_mesh(world_root, asphalt_st, material(Color("343e45")), "Streets")
+		_commit_mesh(world_root, asphalt_st, StylizedMaterials.asphalt_material(), "Streets")
 	if has_path:
-		_commit_mesh(world_root, path_st, material(Color("687378")), "Footpaths")
+		_commit_mesh(world_root, path_st, StylizedMaterials.footpath_material(), "Footpaths")
 
 	# Real 34 OSM buildings: individual cutaway-ready meshes sitting on their real plateau height.
 	var group_colors: Dictionary = {
-		"yellow": Color("d5b962"),
-		"blue": Color("7d9eb8"),
-		"red": Color("c07b72"),
-		"green": Color("7da688"),
-		"school": Color("d4d8d2"),
-		"other": Color("939994")
+		"yellow": Color("d6b763"),
+		"blue": Color("82a6c6"),
+		"red": Color("c67d73"),
+		"green": Color("7ca986"),
+		"school": Color("dadfd9"),
+		"other": Color("a2a8a2")
 	}
 	var roof_colors: Dictionary = {
-		"yellow": Color("546e55"),
-		"blue": Color("476253"),
-		"red": Color("526b54"),
-		"green": Color("45644e"),
-		"school": Color("8d9699"),
-		"other": Color("5c635f")
+		"yellow": Color("3f6848"),
+		"blue": Color("3f6848"),
+		"red": Color("3f6848"),
+		"green": Color("3f6848"),
+		"school": Color("839099"),
+		"other": Color("5c6560")
 	}
 	var building_views: Array[Dictionary] = []
 	var bld_root := Node3D.new()
@@ -448,6 +802,7 @@ static func build_world(world_root: Node3D, map_data: Dictionary) -> Camera3D:
 	world_root.add_child(bld_root)
 	for b in map_data.get("buildings", []):
 		var grp: String = str(b.get("group", "other"))
+		var is_school: bool = grp == "school"
 		var poly: PackedVector2Array = b["poly"]
 		var h: float = float(b.get("height", 6.0))
 		var base_y: float = MapData.building_base_height(map_data, b)
@@ -456,14 +811,13 @@ static func build_world(world_root: Node3D, map_data: Dictionary) -> Camera3D:
 		_add_building_walls(wst, poly, base_y, h)
 		var rst := SurfaceTool.new()
 		rst.begin(Mesh.PRIMITIVE_TRIANGLES)
-		_add_flat_polygon(rst, poly, base_y + h)
+		_add_building_roof(rst, poly, base_y + h, is_school)
+		rst.generate_normals()
 		var mesh := ArrayMesh.new()
 		wst.commit(mesh)
 		rst.commit(mesh)
-		var wmat: StandardMaterial3D = material(group_colors.get(grp, Color("939994")))
-		wmat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		var rmat: StandardMaterial3D = material(roof_colors.get(grp, Color("5c635f")))
-		rmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		var wmat: StandardMaterial3D = StylizedMaterials.building_wall_material(group_colors.get(grp, Color("b8bdb7")), is_school)
+		var rmat: StandardMaterial3D = StylizedMaterials.building_roof_material(roof_colors.get(grp, Color("6c7570")))
 		var mi := MeshInstance3D.new()
 		mi.name = "B_%s" % str(b.get("id", ""))
 		mi.mesh = mesh
@@ -481,30 +835,38 @@ static func build_world(world_root: Node3D, map_data: Dictionary) -> Camera3D:
 		})
 	world_root.set_meta("building_views", building_views)
 
-	# Perimeter walls around the playable sector.
-	var wall_base: StandardMaterial3D = material(Color("3b4d5a"))
-	var wall_trim: StandardMaterial3D = material(Color("688192"))
-	var wx: float = hx + 0.7
-	var wz: float = hz + 0.7
-	for x in [-wx, wx]:
-		make_cube(world_root, Vector3(1.4, 2.7, span_z), Vector3(x, -0.85, 0.0), wall_base)
-		make_cube(world_root, Vector3(1.55, 0.28, span_z), Vector3(x, 0.55, 0.0), wall_trim)
-	for z in [-wz, wz]:
-		make_cube(world_root, Vector3(span_x, 2.7, 1.4), Vector3(0.0, -0.85, z), wall_base)
-		make_cube(world_root, Vector3(span_x, 0.28, 1.55), Vector3(0.0, 0.55, z), wall_trim)
+	_build_neighborhood_props(world_root, map_data, hx, hz)
 
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-56, -32, 0)
-	sun.light_color = Color("fff6e5")
-	sun.light_energy = 1.24
+	sun.rotation_degrees = Vector3(-50, -35, 0)
+	sun.light_color = Color("fff3dc")
+	sun.light_energy = 0.94
+	sun.shadow_enabled = true
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = 170.0
+	sun.shadow_bias = 0.10
 	world_root.add_child(sun)
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color("3a7bd5")
+	sky_mat.sky_horizon_color = Color("b8d8f0")
+	sky_mat.sky_energy_multiplier = 0.78
+	sky_mat.ground_bottom_color = Color("465a4b")
+	sky_mat.ground_horizon_color = Color("8aa490")
+	sky_mat.ground_energy_multiplier = 0.55
+	var sky_res := Sky.new()
+	sky_res.sky_material = sky_mat
 	var sky := WorldEnvironment.new()
 	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("13222e")
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky_res
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("a2c0d4")
-	env.ambient_light_energy = 0.90
+	env.ambient_light_color = Color("a6c2d8")
+	env.ambient_light_energy = 0.44
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 0.92
+	env.fog_enabled = true
+	env.fog_density = 0.0010
+	env.fog_light_color = Color("b6d4ec")
 	sky.environment = env
 	world_root.add_child(sky)
 	var camera := Camera3D.new()

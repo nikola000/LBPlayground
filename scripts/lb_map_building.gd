@@ -2,21 +2,24 @@
 extends Node3D
 ## Editable Labudovo Brdo building node for scenes/labudovo_brdo_editor.tscn.
 
+const ArenaVisuals = preload("res://scripts/arena_visuals.gd")
+const StylizedMaterials = preload("res://scripts/stylized_materials.gd")
+
 const GROUP_COLORS: Dictionary = {
-	"yellow": Color("d9b44a"),
-	"blue": Color("5a8db8"),
-	"red": Color("c46458"),
-	"green": Color("63a375"),
-	"school": Color("cfd4cc"),
-	"other": Color("8d938e")
+	"yellow": Color("d6b763"),
+	"blue": Color("82a6c6"),
+	"red": Color("c67d73"),
+	"green": Color("7ca986"),
+	"school": Color("dadfd9"),
+	"other": Color("a2a8a2")
 }
 const ROOF_COLORS: Dictionary = {
-	"yellow": Color("7d6e4c"),
-	"blue": Color("4a5e70"),
-	"red": Color("6e4a47"),
-	"green": Color("486352"),
-	"school": Color("6c7570"),
-	"other": Color("5c615d")
+	"yellow": Color("3f6848"),
+	"blue": Color("3f6848"),
+	"red": Color("3f6848"),
+	"green": Color("3f6848"),
+	"school": Color("839099"),
+	"other": Color("5c6560")
 }
 
 @export_enum("yellow", "blue", "red", "green", "school", "other") var group_name: String = "yellow":
@@ -50,31 +53,12 @@ func rebuild_mesh() -> void:
 			old.free()
 
 	var ccw: PackedVector2Array = _ensure_ccw_xz(local_poly)
+	var is_school: bool = group_name == "school"
 	var wall_st := SurfaceTool.new()
 	wall_st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var n: int = ccw.size()
-	for i in range(n):
-		var a: Vector2 = ccw[i]
-		var b: Vector2 = ccw[(i + 1) % n]
-		var edge: Vector2 = b - a
-		if edge.length_squared() < 0.0001:
-			continue
-		wall_st.set_normal(Vector3(edge.y, 0.0, -edge.x).normalized())
-		var v0 := Vector3(a.x, 0.0, a.y)
-		var v1 := Vector3(b.x, 0.0, b.y)
-		var v2 := Vector3(b.x, building_height, b.y)
-		var v3 := Vector3(a.x, building_height, a.y)
-		wall_st.add_vertex(v0)
-		wall_st.add_vertex(v1)
-		wall_st.add_vertex(v2)
-		wall_st.add_vertex(v0)
-		wall_st.add_vertex(v2)
-		wall_st.add_vertex(v3)
+	ArenaVisuals._add_building_walls(wall_st, ccw, 0.0, building_height)
 
-	var wall_mat := StandardMaterial3D.new()
-	wall_mat.albedo_color = GROUP_COLORS.get(group_name, Color("8d938e"))
-	wall_mat.roughness = 0.86
-	wall_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var wall_mat: StandardMaterial3D = StylizedMaterials.building_wall_material(GROUP_COLORS.get(group_name, Color("b8bdb7")), is_school)
 	var walls := MeshInstance3D.new()
 	walls.name = "Walls"
 	walls.mesh = wall_st.commit()
@@ -83,20 +67,10 @@ func rebuild_mesh() -> void:
 
 	var roof_st := SurfaceTool.new()
 	roof_st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var tris: PackedInt32Array = Geometry2D.triangulate_polygon(ccw)
-	roof_st.set_normal(Vector3(0.0, 1.0, 0.0))
-	for i in range(0, tris.size(), 3):
-		var p0: Vector2 = ccw[tris[i]]
-		var p1: Vector2 = ccw[tris[i + 1]]
-		var p2: Vector2 = ccw[tris[i + 2]]
-		roof_st.add_vertex(Vector3(p0.x, building_height, p0.y))
-		roof_st.add_vertex(Vector3(p1.x, building_height, p1.y))
-		roof_st.add_vertex(Vector3(p2.x, building_height, p2.y))
+	ArenaVisuals._add_building_roof(roof_st, ccw, building_height, is_school)
+	roof_st.generate_normals()
 
-	var roof_mat := StandardMaterial3D.new()
-	roof_mat.albedo_color = ROOF_COLORS.get(group_name, Color("5c615d"))
-	roof_mat.roughness = 0.88
-	roof_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var roof_mat: StandardMaterial3D = StylizedMaterials.building_roof_material(ROOF_COLORS.get(group_name, Color("6c7570")))
 	var roof := MeshInstance3D.new()
 	roof.name = "Roof"
 	roof.mesh = roof_st.commit()
