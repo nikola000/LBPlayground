@@ -44,3 +44,10 @@ SSH access revoked. [Deployment and rollback](reports/HUD_VPS_deployment_evidenc
 Linux startup, Internet movement and phone controls smoke passed; repeat the
 occupied-spawn case manually online. Temporary SSH access revoked.
 [Deployment evidence](reports/Respawn_VPS_deployment_evidence.md).
+
+Sprint 03 (`b4f7244`, `PROTOCOL_VERSION = 3`: `OVER-TURRET` default camera, `56×56`
+polished Test Arena, tank/shooting VFX, and server-authoritative Buff & `?` Mystery
+Nerf bubbles) deployed to `87.106.165.69:2456` on 2026-12-16 after explicit
+authorization. PC WAN client and physical Android 14 (`0.4.2-sprint03-bubbles`,
+code 10) live VPS checks passed; temporary SSH key revoked.
+[Sprint 03 deployment evidence](reports/Sprint03_VPS_deployment_evidence.md).
