@@ -16,6 +16,7 @@ const LeaderboardStore = preload("res://scripts/leaderboard_store.gd")
 const JOYSTICK_SCRIPT: Script = preload("res://scripts/virtual_stick.gd")
 
 const PORT: int = 2456
+const APP_VERSION: String = "1.0.0"
 const PROTOCOL_VERSION: int = 7
 const MAX_CLIENTS: int = 8
 const MAX_INPUT_INTERVAL_MS: int = 25
@@ -230,6 +231,10 @@ var leaderboard_panel: PanelContainer
 var leaderboard_rows: Array[Dictionary] = []
 var leaderboard_empty_label: Label
 var leaderboard_profile_label: Label
+var how_to_play_panel: PanelContainer
+var update_modal: PanelContainer
+var update_modal_body: Label
+var onboarding_seen: bool = false
 var effect_label: Label
 var feed_label: Label
 var minimap: Control
@@ -325,6 +330,8 @@ func _ready() -> void:
 	engine_player.stream = sound_cache.get("engine")
 	engine_player.volume_db = -26.0
 	add_child(engine_player)
+	if not onboarding_seen and DisplayServer.get_name() != "headless" and is_instance_valid(how_to_play_panel):
+		how_to_play_panel.visible = true
 
 func _exit_tree() -> void:
 	if is_instance_valid(engine_player):
@@ -1510,7 +1517,7 @@ func _input(event: InputEvent) -> void:
 		_trigger_dash()
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
-		var qc_ui_open: bool = (is_instance_valid(settings_panel) and settings_panel.visible) or (is_instance_valid(end_panel) and end_panel.visible) or (is_instance_valid(leaderboard_panel) and leaderboard_panel.visible) or (is_instance_valid(lobby_panel) and lobby_panel.visible)
+		var qc_ui_open: bool = (is_instance_valid(settings_panel) and settings_panel.visible) or (is_instance_valid(end_panel) and end_panel.visible) or (is_instance_valid(leaderboard_panel) and leaderboard_panel.visible) or (is_instance_valid(lobby_panel) and lobby_panel.visible) or (is_instance_valid(how_to_play_panel) and how_to_play_panel.visible) or (is_instance_valid(update_modal) and update_modal.visible)
 		if not qc_ui_open:
 			var kc: int = event.physical_keycode
 			if kc >= KEY_1 and kc < KEY_1 + QUICK_CHAT_MESSAGES.size():
@@ -1524,7 +1531,7 @@ func _input(event: InputEvent) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if is_dedicated or not connected or not input_focused:
 		return
-	var ui_open: bool = (is_instance_valid(settings_panel) and settings_panel.visible) or (is_instance_valid(end_panel) and end_panel.visible) or (is_instance_valid(minimap_overlay) and minimap_overlay.visible)
+	var ui_open: bool = (is_instance_valid(settings_panel) and settings_panel.visible) or (is_instance_valid(end_panel) and end_panel.visible) or (is_instance_valid(minimap_overlay) and minimap_overlay.visible) or (is_instance_valid(how_to_play_panel) and how_to_play_panel.visible) or (is_instance_valid(update_modal) and update_modal.visible)
 	if ui_open:
 		free_look_touch_id = -1
 		free_look_rmb = false
@@ -1570,7 +1577,7 @@ func _update_local_aim(delta: float, my_id: int) -> void:
 		float(int(Input.is_physical_key_pressed(KEY_RIGHT)) - int(Input.is_physical_key_pressed(KEY_LEFT))),
 		float(int(Input.is_physical_key_pressed(KEY_DOWN)) - int(Input.is_physical_key_pressed(KEY_UP)))
 	)
-	var ui_open: bool = (is_instance_valid(settings_panel) and settings_panel.visible) or (is_instance_valid(end_panel) and end_panel.visible) or (is_instance_valid(minimap_overlay) and minimap_overlay.visible)
+	var ui_open: bool = (is_instance_valid(settings_panel) and settings_panel.visible) or (is_instance_valid(end_panel) and end_panel.visible) or (is_instance_valid(minimap_overlay) and minimap_overlay.visible) or (is_instance_valid(how_to_play_panel) and how_to_play_panel.visible) or (is_instance_valid(update_modal) and update_modal.visible)
 	var can_mouse_aim: bool = not OS.has_feature("mobile") and mouse_aim_used and not free_look_rmb and not ui_open and not local_drive.get("mouse_active") and not local_aim.get("mouse_active")
 	var active_aim: bool = false
 	if _is_turret_camera():
@@ -2009,7 +2016,35 @@ func hello_client(client_proto: int) -> void:
 func protocol_mismatch(server_proto: int) -> void:
 	if is_dedicated:
 		return
-	_reset_connection("Version mismatch (client v%d, server v%d). Update LBTanks." % [PROTOCOL_VERSION, server_proto])
+	_reset_connection("Update required (client v%s / proto v%d, server proto v%d)." % [APP_VERSION, PROTOCOL_VERSION, server_proto])
+	_show_update_modal(server_proto)
+
+func _show_update_modal(server_proto: int) -> void:
+	if is_instance_valid(update_modal_body):
+		update_modal_body.text = "Your LBTanks client (v%s, protocol v%d) does not match the server (protocol v%d).\n\nPlease install the latest LBTanks APK / Windows build to continue playing online." % [APP_VERSION, PROTOCOL_VERSION, server_proto]
+	if is_instance_valid(update_modal):
+		update_modal.visible = true
+
+func _close_update_modal() -> void:
+	if is_instance_valid(update_modal):
+		update_modal.visible = false
+	_play_sound("ui_click", 0.02)
+
+func _open_how_to_play() -> void:
+	if is_instance_valid(settings_button) and settings_button.button_pressed:
+		settings_button.button_pressed = false
+	if is_instance_valid(how_to_play_panel):
+		how_to_play_panel.visible = true
+	_clear_controls()
+	_play_sound("ui_click", 0.02)
+
+func _close_how_to_play() -> void:
+	if is_instance_valid(how_to_play_panel):
+		how_to_play_panel.visible = false
+	if not onboarding_seen:
+		onboarding_seen = true
+		_save_settings()
+	_play_sound("ui_click", 0.02)
 
 @rpc("any_peer", "call_remote", "reliable", 4)
 func set_player_name(raw_name: String) -> void:

@@ -240,9 +240,20 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.menu_status = make_label("Solo practice is available; two players start a match.", 15, Color("c5d6df"))
 	host.menu_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	menu.add_child(host.menu_status)
-	var menu_hints := make_label("PC: W/S drive • A/D turn • mouse aim • click/Space fire • RMB look • TAB scores\nMobile: left stick move • right stick aim+fire • drag screen look • tap scores", 13, Color("8da8b8"))
-	menu_hints.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	menu.add_child(menu_hints)
+	var menu_footer_row := HBoxContainer.new()
+	menu_footer_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	menu_footer_row.add_theme_constant_override("separation", 14)
+	menu.add_child(menu_footer_row)
+	var how_to_btn := Button.new()
+	how_to_btn.text = "HOW TO PLAY"
+	how_to_btn.custom_minimum_size = Vector2(150, 34)
+	how_to_btn.focus_mode = Control.FOCUS_NONE
+	how_to_btn.add_theme_font_size_override("font_size", 13)
+	how_to_btn.pressed.connect(host._open_how_to_play)
+	menu_footer_row.add_child(how_to_btn)
+	var ver_lbl := make_label("LBTanks v%s  •  Protocol v%d" % [host.APP_VERSION, host.PROTOCOL_VERSION], 13, Color("7e9bab"))
+	ver_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	menu_footer_row.add_child(ver_lbl)
 
 	host.hud = Control.new()
 	host.hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -918,6 +929,12 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	lb_settings_btn.focus_mode = Control.FOCUS_NONE
 	lb_settings_btn.pressed.connect(host._open_leaderboard)
 	settings_stack.add_child(lb_settings_btn)
+	var htp_settings_btn := Button.new()
+	htp_settings_btn.text = "HOW TO PLAY"
+	htp_settings_btn.custom_minimum_size.y = 44
+	htp_settings_btn.focus_mode = Control.FOCUS_NONE
+	htp_settings_btn.pressed.connect(host._open_how_to_play)
+	settings_stack.add_child(htp_settings_btn)
 	var close_settings_btn := Button.new()
 	close_settings_btn.text = "CLOSE"
 	close_settings_btn.custom_minimum_size.y = 48
@@ -1221,6 +1238,95 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	lb_close.pressed.connect(host._close_leaderboard)
 	lb_btns.add_child(lb_close)
 	host.hud_safe.move_child(host.scoreboard_overlay, host.hud_safe.get_child_count() - 2)
+
+	# How-to-Play / Onboarding Guide (shown on first launch and accessible from Menu / Settings)
+	host.how_to_play_panel = PanelContainer.new()
+	host.how_to_play_panel.set_anchors_preset(Control.PRESET_CENTER)
+	host.how_to_play_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	host.how_to_play_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	host.how_to_play_panel.offset_left = -330
+	host.how_to_play_panel.offset_right = 330
+	host.how_to_play_panel.offset_top = 0
+	host.how_to_play_panel.offset_bottom = 0
+	host.how_to_play_panel.custom_minimum_size = Vector2(660, 0)
+	host.how_to_play_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	var htp_style := panel_style(Color(0.05, 0.10, 0.16, 0.98))
+	htp_style.corner_radius_top_left = 18
+	htp_style.corner_radius_top_right = 18
+	htp_style.corner_radius_bottom_left = 18
+	htp_style.corner_radius_bottom_right = 18
+	htp_style.border_color = Color("6ef0a8")
+	host.how_to_play_panel.add_theme_stylebox_override("panel", htp_style)
+	host.how_to_play_panel.visible = false
+	screen.add_child(host.how_to_play_panel)
+	var htp_stack := VBoxContainer.new()
+	htp_stack.add_theme_constant_override("separation", 10)
+	host.how_to_play_panel.add_child(htp_stack)
+	var htp_title := make_label("WELCOME TO LBTANKS — HOW TO PLAY", 21, Color("ffcf70"))
+	htp_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	htp_stack.add_child(htp_title)
+	var htp_body := make_label(
+		"CONTROLS\n"
+		+ "• Mobile: Left stick moves, right stick aims & fires, drag screen to look around.\n"
+		+ "• PC: W/S drive, A/D turn, Mouse aims, Left-Click/Space fires, Right-Click looks around.\n"
+		+ "• Actions: DASH (Shift), CHAT (1–5), Scoreboard (TAB / tap top bar), Tap minimap to expand.\n\n"
+		+ "TANK CLASSES\n"
+		+ "• MEDIUM: Balanced speed, armor (100 HP) and reload.\n"
+		+ "• SCOUT: Fast flanker (80 HP), rapid fire and quick 3s dash.\n"
+		+ "• HEAVY: 140 HP juggernaut with high-damage AoE splash shells.\n\n"
+		+ "ARENA TACTICS\n"
+		+ "• Grab glowing Buff Bubbles (Shield, Overdrive, Power, Repair) — watch out for Nerfs!\n"
+		+ "• Shoot red explosive barrels near enemies for massive splash damage.\n"
+		+ "• Switch between FFA, Team Deathmatch (TDM) and Capture Zone in Settings / Lobby.",
+		14, Color("dce7ec")
+	)
+	htp_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	htp_stack.add_child(htp_body)
+	var htp_ok := Button.new()
+	htp_ok.text = "GOT IT — LET'S PLAY!"
+	htp_ok.custom_minimum_size.y = 48
+	htp_ok.focus_mode = Control.FOCUS_NONE
+	htp_ok.add_theme_stylebox_override("normal", play_btn_style)
+	htp_ok.add_theme_font_size_override("font_size", 16)
+	htp_ok.pressed.connect(host._close_how_to_play)
+	htp_stack.add_child(htp_ok)
+
+	# Version Mismatch / Update Required Modal
+	host.update_modal = PanelContainer.new()
+	host.update_modal.set_anchors_preset(Control.PRESET_CENTER)
+	host.update_modal.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	host.update_modal.grow_vertical = Control.GROW_DIRECTION_BOTH
+	host.update_modal.offset_left = -260
+	host.update_modal.offset_right = 260
+	host.update_modal.offset_top = 0
+	host.update_modal.offset_bottom = 0
+	host.update_modal.custom_minimum_size = Vector2(520, 0)
+	host.update_modal.mouse_filter = Control.MOUSE_FILTER_STOP
+	var upd_style := panel_style(Color(0.16, 0.05, 0.07, 0.98))
+	upd_style.corner_radius_top_left = 18
+	upd_style.corner_radius_top_right = 18
+	upd_style.corner_radius_bottom_left = 18
+	upd_style.corner_radius_bottom_right = 18
+	upd_style.border_color = Color("ff738a")
+	host.update_modal.add_theme_stylebox_override("panel", upd_style)
+	host.update_modal.visible = false
+	screen.add_child(host.update_modal)
+	var upd_stack := VBoxContainer.new()
+	upd_stack.add_theme_constant_override("separation", 12)
+	host.update_modal.add_child(upd_stack)
+	var upd_title := make_label("UPDATE REQUIRED", 22, Color("ff8a9b"))
+	upd_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	upd_stack.add_child(upd_title)
+	host.update_modal_body = make_label("", 15, Color("f3e5e7"))
+	host.update_modal_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	host.update_modal_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	upd_stack.add_child(host.update_modal_body)
+	var upd_close := Button.new()
+	upd_close.text = "OK"
+	upd_close.custom_minimum_size.y = 46
+	upd_close.focus_mode = Control.FOCUS_NONE
+	upd_close.pressed.connect(host._close_update_modal)
+	upd_stack.add_child(upd_close)
 
 
 static func update_hud(host: Node) -> void:
