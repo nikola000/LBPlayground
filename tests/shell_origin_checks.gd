@@ -10,13 +10,13 @@ func run_checks() -> void:
     game.set_process(false)
     await process_frame
     var state: Array = [Vector2.ZERO, 0.0, 0.0, 100, 0, 0, 0, 0.0, 0.0, 1, 0.0, 0.0]
-    game.receive_snapshot({"serial": 1, "p": {11: state}, "s": []})
+    game.receive_snapshot({"proto": game.PROTOCOL_VERSION, "serial": 1, "p": {11: state}, "s": []})
     var view: Dictionary = game.visual_tanks[11]
     var muzzle: Vector3 = view["turret"].global_transform * Vector3(0, 0, -1.90)
     state = state.duplicate()
     state[0] = Vector2(0, -0.6)
     var shot_position := Vector2(0, -2.74)
-    game.receive_snapshot({"serial": 2, "p": {11: state}, "s": [[101, shot_position, 11, 0.033]]})
+    game.receive_snapshot({"proto": game.PROTOCOL_VERSION, "serial": 2, "p": {11: state}, "s": [[101, shot_position, 11, 0.033]]})
     var gap: float = game.visual_shells[101].position.distance_to(muzzle)
     print("SHELL_ORIGIN moving_spawn_gap=", gap)
     check(gap < 0.001, "fresh moving shot did not begin at rendered muzzle")
@@ -36,7 +36,7 @@ func run_checks() -> void:
     check(not game.shell_launches.has(103) and game.visual_shells[103].position == Vector3(5, 0.9, 5), "old shell replayed from muzzle")
     game._create_shell(104, Vector2(5, 5), 999, 0.0)
     check(not game.shell_launches.has(104), "unknown owner created a launch bridge")
-    game.receive_snapshot({"serial": 3, "p": {11: state}, "s": []})
+    game.receive_snapshot({"proto": game.PROTOCOL_VERSION, "serial": 3, "p": {11: state}, "s": []})
     check(game.shell_launches.is_empty() and game.visual_shells.is_empty(), "removed shell retained its cosmetic launch")
     game._create_shell(105, Vector2(5, 5), 11, 0.0)
     game._reset_connection("launch cleanup")

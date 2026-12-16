@@ -13,13 +13,37 @@ const TURN_SPEED: float = 2.75
 const SHELL_SPEED: float = 24.0
 const SHELL_RADIUS: float = 0.19
 const SHELL_DAMAGE: int = 34
+const POWER_SHELL_DAMAGE: int = 50
 const FIRE_COOLDOWN: float = 0.65
+const OVERDRIVE_COOLDOWN: float = 0.40
+const OVERHEAT_COOLDOWN: float = 1.15
 const RESPAWN_SECONDS: float = 2.5
 const SPAWN_PROTECTION: float = 1.5
 const ROUND_LENGTH: float = 300.0
 const SCORE_TO_WIN: int = 5
 const INPUT_HZ: float = 20.0
 const SNAPSHOT_HZ: float = 15.0
+const BUBBLE_RADIUS: float = 0.95
+const BUBBLE_RESPAWN_SIDE: float = 12.0
+const BUBBLE_RESPAWN_CENTER: float = 14.0
+const BUBBLE_SPOTS = [
+	{"pos": Vector2(0.0, 0.0), "mystery": true, "respawn": BUBBLE_RESPAWN_CENTER},
+	{"pos": Vector2(-14.0, -14.0), "mystery": false, "respawn": BUBBLE_RESPAWN_SIDE},
+	{"pos": Vector2(14.0, 14.0), "mystery": false, "respawn": BUBBLE_RESPAWN_SIDE},
+	{"pos": Vector2(14.0, -14.0), "mystery": false, "respawn": BUBBLE_RESPAWN_SIDE},
+	{"pos": Vector2(-14.0, 14.0), "mystery": false, "respawn": BUBBLE_RESPAWN_SIDE}
+]
+const SIDE_BUFF_KINDS = ["repair", "overdrive", "power", "shield"]
+const MYSTERY_OUTCOMES = ["overdrive", "power", "shield", "repair", "slow", "overheat", "slow", "overheat"]
+const BUBBLE_META = {
+	"repair": {"label": "REPAIR", "color": Color("4ce38a"), "hud": "REPAIR +35 HP"},
+	"overdrive": {"label": "OVERDRIVE", "color": Color("4ad7ff"), "hud": "OVERDRIVE"},
+	"power": {"label": "POWER", "color": Color("ffae3d"), "hud": "POWER SHOT"},
+	"shield": {"label": "SHIELD", "color": Color("8cf0ff"), "hud": "SHIELD"},
+	"slow": {"label": "SLOW", "color": Color("b87bff"), "hud": "SLOWED"},
+	"overheat": {"label": "OVERHEAT", "color": Color("ff6557"), "hud": "OVERHEAT"},
+	"mystery": {"label": "?", "color": Color("ffd859"), "hud": "MYSTERY"}
+}
 
 const CAMERA_PRESETS = [
 	{"name": "OVER-TURRET", "mode": "turret", "back": 10.5, "height": 8.8, "look_ahead": 5.0, "fov": 64.0},
@@ -56,9 +80,12 @@ const COVER_BOXES = [
 ]
 
 # Server state only; never authoritative on a client.
-var players: Dictionary = {}        # id -> {p,yaw,turret,hp,kills,deaths,slot,respawn,shield,cd,throttle,steer,aim,fire}
-var shells: Array[Dictionary] = [] # {id,p,dir,owner,life}
+var players: Dictionary = {}        # id -> {p,yaw,turret,hp,kills,deaths,slot,respawn,shield,cd,throttle,steer,aim,fire,fx,fx_t}
+var shells: Array[Dictionary] = [] # {id,p,dir,owner,life,dmg}
+var bubbles: Array[Dictionary] = [] # {id,spot,pos,kind,mystery,active,respawn}
+var bubble_rng := RandomNumberGenerator.new()
 var next_shell_id: int = 1
+var next_bubble_id: int = 1
 var active_match: bool = false
 var finished_match: bool = false
 var winner_id: int = 0
@@ -72,8 +99,9 @@ var round_id: int = 0
 var is_dedicated: bool = false
 var connected: bool = false
 var tank_pool: Array[Dictionary] = []
-var visual_tanks: Dictionary = {}   # peer -> {root,turret,health,tag}
-var visual_shells: Dictionary = {}  # shell_id -> MeshInstance3D
+var visual_tanks: Dictionary = {}   # peer -> {root,turret,barrel,health,tag,shield,aim_guide,peer}
+var visual_shells: Dictionary = {}  # shell_id -> Node3D
+var visual_bubbles: Dictionary = {} # bubble_id -> {root,orb,ring,label,base_y}
 var targets: Dictionary = {}       # peer -> [Vector2,hull_angle,turret_angle,hp,...]
 var shell_targets: Dictionary = {}
 var shell_launches: Dictionary = {} # Short cosmetic bridge; never used for hits.
@@ -114,10 +142,15 @@ var camera_mode_btn: Button
 var sound_toggle_btn: Button
 var aim_guide_btn: Button
 var deadzone_btn: Button
+var shake_toggle_btn: Button
+var effect_label: Label
 var camera_preset_index: int = 0
 var sound_enabled: bool = true
 var stick_deadzone: float = 0.12
 var aim_guide_enabled: bool = true
+var camera_shake_enabled: bool = true
+var camera_shake: float = 0.0
+var bubble_anim_time: float = 0.0
 var connection_label: Label
 var health_bar: ProgressBar
 var input_sequence: int = 0
@@ -167,6 +200,8 @@ func _launch_server() -> void:
 		get_tree().quit(1)
 		return
 	multiplayer.multiplayer_peer = enet
+	bubble_rng.randomize()
+	_reset_bubbles()
 	print("LBPLAYGROUND_READY udp=%d max_clients=%d physics_fps=%d" % [PORT, MAX_CLIENTS, Engine.physics_ticks_per_second])
 
 func _peer_connected(id: int) -> void:
@@ -224,7 +259,8 @@ func _initial_player(slot: int) -> Dictionary:
 	return {
 		"slot": slot, "p": pos, "yaw": direction_angle, "turret": direction_angle,
 		"hp": 100, "kills": 0, "deaths": 0, "respawn": 0.0, "shield": SPAWN_PROTECTION,
-		"cd": 0.0, "throttle": 0.0, "steer": 0.0, "aim": Vector2.ZERO, "fire": false, "seq": -1, "input_ms": 0
+		"cd": 0.0, "throttle": 0.0, "steer": 0.0, "aim": Vector2.ZERO, "fire": false,
+		"seq": -1, "input_ms": 0, "fx": "", "fx_t": 0.0
 	}
 
 func _place_player_at_free_spawn(state: Dictionary, spawning_id: int) -> bool:
@@ -247,6 +283,7 @@ func _place_player_at_free_spawn(state: Dictionary, spawning_id: int) -> bool:
 func _start_round(keep_positions: bool = false) -> void:
 	round_id += 1
 	shells.clear()
+	_reset_bubbles()
 	rematch_votes.clear()
 	active_match = true
 	finished_match = false
@@ -332,12 +369,18 @@ func _server_tick(delta: float) -> void:
 					_respawn(id)
 				continue
 			s["shield"] = maxf(0.0, float(s["shield"]) - delta)
+			if float(s["fx_t"]) > 0.0:
+				s["fx_t"] = maxf(0.0, float(s["fx_t"]) - delta)
+				if float(s["fx_t"]) <= 0.0:
+					s["fx"] = ""
+			var fx: String = str(s["fx"])
+			var speed_mult: float = 1.35 if fx == "overdrive" else (0.60 if fx == "slow" else 1.0)
 			var steer: float = float(s["steer"])
 			var throttle: float = float(s["throttle"])
 			var yaw: float = wrapf(float(s["yaw"]) - steer * TURN_SPEED * delta, -PI, PI)
 			s["yaw"] = yaw
 			var heading: Vector2 = Vector2(-sin(yaw), -cos(yaw))
-			var move: Vector2 = heading * throttle * MOVE_SPEED * delta
+			var move: Vector2 = heading * throttle * MOVE_SPEED * speed_mult * delta
 			var p: Vector2 = s["p"]
 			var candidate: Vector2 = Vector2(p.x + move.x, p.y)
 			if not _position_blocked(candidate, id, true):
@@ -352,6 +395,7 @@ func _server_tick(delta: float) -> void:
 			if bool(s["fire"]) and float(s["cd"]) <= 0.0:
 				_fire_shell(id)
 		_update_shells(delta)
+		_update_bubbles(delta)
 		if active_match and time_left <= 0.0:
 			_finish_time_limit()
 	snapshot_clock += delta
@@ -381,11 +425,13 @@ func _position_blocked(p: Vector2, moving_id: int, allow_escape: bool = false) -
 
 func _fire_shell(id: int) -> void:
 	var s: Dictionary = players[id]
-	s["cd"] = FIRE_COOLDOWN
+	var fx: String = str(s["fx"])
+	s["cd"] = OVERDRIVE_COOLDOWN if fx == "overdrive" else (OVERHEAT_COOLDOWN if fx == "overheat" else FIRE_COOLDOWN)
+	var dmg: int = POWER_SHELL_DAMAGE if fx == "power" else SHELL_DAMAGE
 	var angle: float = float(s["turret"])
 	var d: Vector2 = Vector2(-sin(angle), -cos(angle))
 	var p: Vector2 = s["p"] + d * 1.34
-	var shell: Dictionary = {"id": next_shell_id, "p": p, "dir": d, "owner": id, "life": 2.1}
+	var shell: Dictionary = {"id": next_shell_id, "p": p, "dir": d, "owner": id, "life": 2.1, "dmg": dmg}
 	next_shell_id += 1
 	shells.append(shell)
 	combat_event.rpc(0, p, id)
@@ -423,7 +469,7 @@ func _update_shells(delta: float) -> void:
 				if int(target["hp"]) <= 0 or float(target["shield"]) > 0.0:
 					continue
 				if point.distance_squared_to(target["p"]) <= pow(TANK_RADIUS + SHELL_RADIUS, 2.0):
-					_damage_tank(target_id, int(shell["owner"]), point)
+					_damage_tank(target_id, int(shell["owner"]), point, int(shell.get("dmg", SHELL_DAMAGE)))
 					hit = true
 					break
 			if hit:
@@ -435,15 +481,17 @@ func _update_shells(delta: float) -> void:
 		else:
 			shell["p"] = old + d * SHELL_SPEED * delta
 
-func _damage_tank(target_id: int, shooter_id: int, point: Vector2) -> void:
+func _damage_tank(target_id: int, shooter_id: int, point: Vector2, damage: int = SHELL_DAMAGE) -> void:
 	var t: Dictionary = players[target_id]
-	t["hp"] = maxi(0, int(t["hp"]) - SHELL_DAMAGE)
+	t["hp"] = maxi(0, int(t["hp"]) - damage)
 	if int(t["hp"]) > 0:
 		combat_event.rpc(1, point)
 		_send_lifecycle()
 		return
 	t["deaths"] = int(t["deaths"]) + 1
 	t["respawn"] = RESPAWN_SECONDS
+	t["fx"] = ""
+	t["fx_t"] = 0.0
 	combat_event.rpc(2, t["p"])
 	if players.has(shooter_id):
 		var killer: Dictionary = players[shooter_id]
@@ -507,40 +555,90 @@ func _send_lifecycle() -> void:
 		if enet.get_peer(peer).get_state() == ENetPacketPeer.STATE_CONNECTED:
 			receive_lifecycle.rpc_id(peer, snapshot)
 
+func _reset_bubbles() -> void:
+	bubbles.clear()
+	for idx in range(BUBBLE_SPOTS.size()):
+		var spot: Dictionary = BUBBLE_SPOTS[idx]
+		var is_mystery: bool = bool(spot["mystery"])
+		var kind: String = "mystery" if is_mystery else str(SIDE_BUFF_KINDS[(idx - 1) % SIDE_BUFF_KINDS.size()])
+		bubbles.append({
+			"id": next_bubble_id, "spot": idx, "pos": Vector2(spot["pos"]),
+			"kind": kind, "mystery": is_mystery, "active": true, "respawn": 0.0
+		})
+		next_bubble_id += 1
+
+func _update_bubbles(delta: float) -> void:
+	if bubbles.is_empty():
+		_reset_bubbles()
+	var pickup_dist_sq: float = pow(TANK_RADIUS + BUBBLE_RADIUS, 2.0)
+	for b in bubbles:
+		if not bool(b["active"]):
+			b["respawn"] = maxf(0.0, float(b["respawn"]) - delta)
+			if float(b["respawn"]) <= 0.0:
+				b["id"] = next_bubble_id
+				next_bubble_id += 1
+				b["active"] = true
+				if not bool(b["mystery"]):
+					b["kind"] = str(SIDE_BUFF_KINDS[bubble_rng.randi_range(0, SIDE_BUFF_KINDS.size() - 1)])
+			continue
+		var bpos: Vector2 = b["pos"]
+		for id in players.keys():
+			var s: Dictionary = players[id]
+			if int(s["hp"]) <= 0:
+				continue
+			if Vector2(s["p"]).distance_squared_to(bpos) <= pickup_dist_sq:
+				var chosen: String = str(b["kind"])
+				if bool(b["mystery"]):
+					chosen = str(MYSTERY_OUTCOMES[bubble_rng.randi_range(0, MYSTERY_OUTCOMES.size() - 1)])
+				_apply_bubble_effect(id, chosen)
+				b["active"] = false
+				b["respawn"] = float(BUBBLE_SPOTS[int(b["spot"])]["respawn"])
+				combat_event.rpc(3, bpos, id)
+				_send_lifecycle()
+				break
+
+func _apply_bubble_effect(id: int, effect: String) -> void:
+	if not players.has(id):
+		return
+	var s: Dictionary = players[id]
+	match effect:
+		"repair":
+			s["hp"] = mini(100, int(s["hp"]) + 35)
+		"overdrive":
+			s["fx"] = "overdrive"
+			s["fx_t"] = 6.0
+		"power":
+			s["fx"] = "power"
+			s["fx_t"] = 6.0
+		"shield":
+			s["shield"] = maxf(float(s["shield"]), 4.0)
+		"slow":
+			s["fx"] = "slow"
+			s["fx_t"] = 4.0
+		"overheat":
+			s["fx"] = "overheat"
+			s["fx_t"] = 4.0
+
 func _make_snapshot() -> Dictionary:
 	state_serial += 1
 	var player_data: Dictionary = {}
 	for id in players.keys():
 		var s: Dictionary = players[id]
-		player_data[id] = [s["p"], s["yaw"], s["turret"], s["hp"], s["kills"], s["deaths"], s["slot"], s["respawn"], s["shield"], s["seq"], s["throttle"], s["steer"]]
+		player_data[id] = [s["p"], s["yaw"], s["turret"], s["hp"], s["kills"], s["deaths"], s["slot"], s["respawn"], s["shield"], s["seq"], s["throttle"], s["steer"], s["fx"], s["fx_t"]]
 	var shell_data: Array = []
 	for s in shells:
-		shell_data.append([s["id"], s["p"], s["owner"], 2.1 - float(s["life"])])
+		shell_data.append([s["id"], s["p"], s["owner"], 2.1 - float(s["life"]), int(s.get("dmg", SHELL_DAMAGE)) > SHELL_DAMAGE])
+	var bubble_data: Array = []
+	for b in bubbles:
+		if bool(b["active"]):
+			bubble_data.append([b["id"], b["pos"], b["kind"], b["mystery"]])
 	return {
 		"proto": PROTOCOL_VERSION,
 		"serial": state_serial, "round": round_id,
-		"p": player_data, "s": shell_data, "active": active_match,
+		"p": player_data, "s": shell_data, "b": bubble_data, "active": active_match,
 		"finished": finished_match, "winner": winner_id,
 		"time": time_left, "votes": rematch_votes.size()
 	}
-
-@rpc("any_peer", "call_remote", "reliable", 4)
-func hello_client(client_proto: int) -> void:
-	if not is_dedicated or not multiplayer.is_server():
-		return
-	var id: int = multiplayer.get_remote_sender_id()
-	if client_proto != PROTOCOL_VERSION:
-		print("PROTO_MISMATCH peer=%d client=%d server=%d" % [id, client_proto, PROTOCOL_VERSION])
-		protocol_mismatch.rpc_id(id, PROTOCOL_VERSION)
-		var enet: ENetMultiplayerPeer = multiplayer.multiplayer_peer as ENetMultiplayerPeer
-		if enet != null:
-			enet.disconnect_peer(id)
-
-@rpc("authority", "call_remote", "reliable", 4)
-func protocol_mismatch(server_proto: int) -> void:
-	if is_dedicated:
-		return
-	_reset_connection("Version mismatch (client v%d, server v%d). Update LBTanks." % [PROTOCOL_VERSION, server_proto])
 
 # ----------------------------- CLIENT NETWORK ------------------------------
 
@@ -599,9 +697,14 @@ func _reset_connection(message: String) -> void:
 		if is_instance_valid(shot):
 			shot.queue_free()
 	visual_shells.clear()
+	for b in visual_bubbles.values():
+		if is_instance_valid(b["root"]):
+			b["root"].queue_free()
+	visual_bubbles.clear()
 	targets.clear()
 	shell_targets.clear()
 	shell_launches.clear()
+	camera_shake = 0.0
 	current_result.clear()
 	my_vote = false
 	menu_panel.visible = true
@@ -671,35 +774,64 @@ func _apply_state(snapshot: Dictionary) -> void:
 		seen_shells[shell_id] = true
 		shell_targets[shell_id] = p
 		if not visual_shells.has(shell_id):
-			_create_shell(shell_id, p, int(entry[2]) if entry.size() > 2 else 0, float(entry[3]) if entry.size() > 3 else 2.1)
+			_create_shell(shell_id, p, int(entry[2]) if entry.size() > 2 else 0, float(entry[3]) if entry.size() > 3 else 2.1, bool(entry[4]) if entry.size() > 4 else false)
 	for shell_id in visual_shells.keys():
 		if not seen_shells.has(shell_id):
 			visual_shells[shell_id].queue_free()
 			visual_shells.erase(shell_id)
 			shell_targets.erase(shell_id)
 			shell_launches.erase(shell_id)
+	var seen_bubbles: Dictionary = {}
+	var incoming_bubbles: Array = snapshot.get("b", [])
+	for entry in incoming_bubbles:
+		var bid: int = int(entry[0])
+		var bpos: Vector2 = entry[1]
+		var bkind: String = str(entry[2])
+		var is_mystery: bool = bool(entry[3]) if entry.size() > 3 else false
+		seen_bubbles[bid] = true
+		if not visual_bubbles.has(bid):
+			_create_bubble(bid, bpos, bkind, is_mystery)
+	for bid in visual_bubbles.keys():
+		if not seen_bubbles.has(bid):
+			if is_instance_valid(visual_bubbles[bid]["root"]):
+				visual_bubbles[bid]["root"].queue_free()
+			visual_bubbles.erase(bid)
 	_update_hud()
 
 @rpc("authority", "call_remote", "reliable")
 func combat_event(kind: int, pos: Vector2, owner: int = 0) -> void:
 	if is_dedicated:
 		return
+	var my_id: int = multiplayer.get_unique_id() if connected else 0
 	var c: Color = Color("ffe6a0")
-	var effect_size: float = 0.45
+	var effect_size: float = 0.55
 	var audio_key: String = "shoot"
 	var height: float = 0.84
 	if kind == 0:
 		var muzzle: Vector3 = _rendered_muzzle(owner, Vector3(pos.x, 0.89, pos.y))
 		pos = Vector2(muzzle.x, muzzle.z)
 		height = muzzle.y
-	if kind == 1:
-		c = Color("eeecd0")
-		effect_size = 0.8
+		if visual_tanks.has(owner) and visual_tanks[owner].has("barrel"):
+			visual_tanks[owner]["barrel"].position.z = 0.28
+		if owner == my_id:
+			_add_camera_shake(0.11)
+	elif kind == 1:
+		c = Color("fff0c2")
+		effect_size = 0.9
 		audio_key = "impact"
+		_spawn_sparks(pos, Color("ffd27d"), 4, height)
 	elif kind == 2:
 		c = Color("ff7049")
-		effect_size = 2.4
+		effect_size = 2.7
 		audio_key = "boom"
+		_spawn_flash(pos, Color("fff3c4"), 1.6, height + 0.1)
+		_spawn_sparks(pos, Color("ff934f"), 6, height)
+		_add_camera_shake(0.32)
+	elif kind == 3:
+		c = Color("74f2ce")
+		effect_size = 1.6
+		audio_key = "impact"
+		_spawn_sparks(pos, Color("a8ffec"), 5, 0.95)
 	_spawn_flash(pos, c, effect_size, height)
 	_play_sound(audio_key)
 
@@ -841,12 +973,22 @@ func _process(delta: float) -> void:
 			shield_ring.rotation.y = wrapf(shield_ring.rotation.y + delta * 2.2, -PI, PI)
 		var aim_guide: Node3D = v["aim_guide"]
 		aim_guide.visible = aim_guide_enabled and alive and id == my_id
+		if v.has("barrel"):
+			var barrel: Node3D = v["barrel"]
+			barrel.position.z = lerpf(barrel.position.z, 0.0, minf(1.0, delta * 14.0))
+	bubble_anim_time += delta
+	for b in visual_bubbles.values():
+		var broot: Node3D = b["root"]
+		broot.position.y = float(b["base_y"]) + sin(bubble_anim_time * 3.0 + float(b["phase"])) * 0.16
+		b["ring"].rotation.y = wrapf(b["ring"].rotation.y + delta * 1.9, -PI, PI)
+		b["orb"].rotation.y = wrapf(b["orb"].rotation.y - delta * 1.2, -PI, PI)
 	for shell_id in visual_shells.keys():
 		if not shell_targets.has(shell_id):
 			continue
-		var shot: MeshInstance3D = visual_shells[shell_id]
+		var shot: Node3D = visual_shells[shell_id]
 		var p: Vector2 = shell_targets[shell_id]
 		var destination := Vector3(p.x, 0.9, p.y)
+		var prev_pos: Vector3 = shot.position
 		if shell_launches.has(shell_id):
 			var launch: Dictionary = shell_launches[shell_id]
 			launch["elapsed"] = float(launch["elapsed"]) + delta
@@ -856,6 +998,13 @@ func _process(delta: float) -> void:
 				shell_launches.erase(shell_id)
 		else:
 			shot.position = shot.position.lerp(destination, minf(1.0, delta * 22.0))
+		var step_dir: Vector3 = shot.position - prev_pos
+		if Vector2(step_dir.x, step_dir.z).length_squared() > 0.0001:
+			shot.rotation.y = atan2(-step_dir.x, -step_dir.z)
+	camera_shake = maxf(0.0, camera_shake - delta * 1.8)
+	var shake_vec := Vector3.ZERO
+	if camera_shake_enabled and camera_shake > 0.001:
+		shake_vec = Vector3(sin(bubble_anim_time * 55.0), cos(bubble_anim_time * 63.0), sin(bubble_anim_time * 47.0)) * camera_shake * 0.45
 	if connected and targets.has(my_id) and visual_tanks.has(my_id):
 		var rendered_tank: Node3D = visual_tanks[my_id]["root"]
 		var rendered_turret: Node3D = visual_tanks[my_id]["turret"]
@@ -867,20 +1016,20 @@ func _process(delta: float) -> void:
 			var forward := Vector3(-sin(camera_yaw), 0.0, -cos(camera_yaw))
 			camera_follow_target = rendered_tank.position + forward * float(cam_preset["look_ahead"]) + Vector3(0.0, 0.7, 0.0)
 			var desired_pos: Vector3 = rendered_tank.position - forward * float(cam_preset["back"]) + Vector3(0.0, float(cam_preset["height"]), 0.0)
-			camera.position = camera.position.lerp(desired_pos, minf(1.0, delta * 12.0))
+			camera.position = camera.position.lerp(desired_pos, minf(1.0, delta * 12.0)) + shake_vec
 			camera.look_at(camera_follow_target)
 		elif cam_mode == "top_down":
 			camera_yaw = 0.0
 			var aim_forward := Vector3(-sin(turret_world_yaw), 0.0, -cos(turret_world_yaw))
 			camera_look_offset = camera_look_offset.lerp(aim_forward * float(cam_preset["look_ahead"]), minf(1.0, delta * 5.0))
 			camera_follow_target = rendered_tank.position + camera_look_offset
-			camera.position = camera_follow_target + Vector3(cam_preset["offset"])
+			camera.position = camera_follow_target + Vector3(cam_preset["offset"]) + shake_vec
 			camera.look_at(camera_follow_target)
 		else:
 			camera_yaw = 0.0
 			camera_look_offset = Vector3.ZERO
 			camera_follow_target = rendered_tank.position
-			camera.position = camera_follow_target + Vector3(cam_preset["offset"])
+			camera.position = camera_follow_target + Vector3(cam_preset["offset"]) + shake_vec
 			camera.look_at(camera_follow_target)
 
 func _build_world() -> void:
@@ -1009,25 +1158,38 @@ func _build_tank_view(slot: int) -> Dictionary:
 	world_root.add_child(root)
 	var c: Color = COLORS[slot % COLORS.size()]
 	var body_mat: StandardMaterial3D = _material(c)
+	var trim_mat: StandardMaterial3D = _material(c.darkened(0.24))
 	var track_mat: StandardMaterial3D = _material(Color("1b2831"))
 	var metal_mat: StandardMaterial3D = _material(Color("63747c"))
-	_make_cube(root, Vector3(1.65, 0.62, 2.20), Vector3.ZERO, body_mat)
-	_make_cube(root, Vector3(0.43, 0.54, 2.48), Vector3(-0.95, -0.08, 0.0), track_mat)
-	_make_cube(root, Vector3(0.43, 0.54, 2.48), Vector3(0.95, -0.08, 0.0), track_mat)
-	_make_cube(root, Vector3(1.18, 0.10, 0.31), Vector3(0, -0.31, -0.83), metal_mat)
+	_make_cube(root, Vector3(1.65, 0.56, 2.24), Vector3(0, -0.02, 0), body_mat)
+	var glacis: MeshInstance3D = _make_cube(root, Vector3(1.48, 0.24, 0.62), Vector3(0, 0.22, -0.82), trim_mat)
+	glacis.rotation_degrees.x = 18.0
+	_make_cube(root, Vector3(0.45, 0.54, 2.52), Vector3(-0.96, -0.08, 0.0), track_mat)
+	_make_cube(root, Vector3(0.45, 0.54, 2.52), Vector3(0.96, -0.08, 0.0), track_mat)
+	_make_cube(root, Vector3(0.48, 0.10, 2.40), Vector3(-0.96, 0.23, 0.0), trim_mat)
+	_make_cube(root, Vector3(0.48, 0.10, 2.40), Vector3(0.96, 0.23, 0.0), trim_mat)
+	_make_cube(root, Vector3(1.10, 0.14, 0.42), Vector3(0, 0.24, 0.80), track_mat)
+	_make_cube(root, Vector3(0.18, 0.18, 0.26), Vector3(-0.42, 0.08, 1.15), metal_mat)
+	_make_cube(root, Vector3(0.18, 0.18, 0.26), Vector3(0.42, 0.08, 1.15), metal_mat)
+	_make_cube(root, Vector3(0.05, 0.85, 0.05), Vector3(0.68, 0.65, 0.92), metal_mat)
 	var turret := Node3D.new()
-	turret.position.y = 0.51
+	turret.position.y = 0.50
 	root.add_child(turret)
 	var turret_mesh := CylinderMesh.new()
-	turret_mesh.top_radius = 0.54
-	turret_mesh.bottom_radius = 0.72
-	turret_mesh.height = 0.40
+	turret_mesh.top_radius = 0.52
+	turret_mesh.bottom_radius = 0.74
+	turret_mesh.height = 0.42
 	var dome := MeshInstance3D.new()
 	dome.mesh = turret_mesh
 	dome.material_override = body_mat
 	turret.add_child(dome)
-	_make_cube(turret, Vector3(0.25, 0.25, 1.65), Vector3(0, 0.0, -0.94), metal_mat)
-	_make_cube(turret, Vector3(0.32, 0.32, 0.38), Vector3(0, 0.0, -1.74), track_mat)
+	_make_cube(turret, Vector3(0.44, 0.14, 0.44), Vector3(-0.14, 0.24, 0.14), trim_mat)
+	var barrel := Node3D.new()
+	barrel.name = "Barrel"
+	turret.add_child(barrel)
+	_make_cube(barrel, Vector3(0.32, 0.30, 0.42), Vector3(0, 0.0, -0.58), trim_mat)
+	_make_cube(barrel, Vector3(0.22, 0.22, 1.56), Vector3(0, 0.0, -1.04), metal_mat)
+	_make_cube(barrel, Vector3(0.32, 0.32, 0.36), Vector3(0, 0.0, -1.78), track_mat)
 	var aim_guide := Node3D.new()
 	aim_guide.name = "AimGuide"
 	turret.add_child(aim_guide)
@@ -1067,7 +1229,7 @@ func _build_tank_view(slot: int) -> Dictionary:
 	health.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	health.position.y = 1.29
 	root.add_child(health)
-	return {"root": root, "turret": turret, "health": health, "tag": nametag, "shield": shield_ring, "aim_guide": aim_guide, "peer": 0}
+	return {"root": root, "turret": turret, "barrel": barrel, "health": health, "tag": nametag, "shield": shield_ring, "aim_guide": aim_guide, "peer": 0}
 
 func _rendered_muzzle(owner: int, fallback: Vector3) -> Vector3:
 	if not visual_tanks.has(owner) or not targets.has(owner) or int(targets[owner][3]) <= 0:
@@ -1076,15 +1238,22 @@ func _rendered_muzzle(owner: int, fallback: Vector3) -> Vector3:
 	var turret: Node3D = visual_tanks[owner]["turret"]
 	return turret.global_transform * Vector3(0, 0, -1.90)
 
-func _create_shell(id: int, p: Vector2, owner: int = 0, age: float = 2.1) -> void:
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.21
-	mesh.height = 0.42
-	var shot := MeshInstance3D.new()
-	shot.mesh = mesh
-	var m: StandardMaterial3D = _material(Color("fff2ad"))
+func _create_shell(id: int, p: Vector2, owner: int = 0, age: float = 2.1, powered: bool = false) -> void:
+	var shot := Node3D.new()
+	var core_mesh := SphereMesh.new()
+	core_mesh.radius = 0.25 if powered else 0.20
+	core_mesh.height = 0.50 if powered else 0.40
+	var core := MeshInstance3D.new()
+	core.mesh = core_mesh
+	var core_color: Color = Color("ff8a3d") if powered else Color("fff2ad")
+	var m: StandardMaterial3D = _material(core_color)
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	shot.material_override = m
+	core.material_override = m
+	shot.add_child(core)
+	var tail_mat: StandardMaterial3D = _material(Color(core_color.r, core_color.g, core_color.b, 0.55))
+	tail_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	tail_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_make_cube(shot, Vector3(0.14 if powered else 0.10, 0.14 if powered else 0.10, 1.25 if powered else 0.90), Vector3(0, 0, 0.55), tail_mat)
 	shot.position = Vector3(p.x, 0.9, p.y)
 	world_root.add_child(shot)
 	# Older shells seen on join/reconnect already belong along their path.
@@ -1092,6 +1261,72 @@ func _create_shell(id: int, p: Vector2, owner: int = 0, age: float = 2.1) -> voi
 		shot.position = _rendered_muzzle(owner, shot.position)
 		shell_launches[id] = {"start": shot.position, "elapsed": 0.0}
 	visual_shells[id] = shot
+
+func _create_bubble(id: int, p: Vector2, kind: String, is_mystery: bool) -> void:
+	var meta_key: String = "mystery" if is_mystery else kind
+	var meta: Dictionary = BUBBLE_META.get(meta_key, BUBBLE_META["mystery"])
+	var col: Color = meta["color"]
+	var root := Node3D.new()
+	root.position = Vector3(p.x, 1.05, p.y)
+	world_root.add_child(root)
+	var orb_mesh := SphereMesh.new()
+	orb_mesh.radius = 0.62
+	orb_mesh.height = 1.24
+	var orb := MeshInstance3D.new()
+	orb.mesh = orb_mesh
+	var orb_mat: StandardMaterial3D = _material(Color(col.r, col.g, col.b, 0.72))
+	orb_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	orb_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	orb.material_override = orb_mat
+	root.add_child(orb)
+	var ring_mesh := TorusMesh.new()
+	ring_mesh.inner_radius = 0.78
+	ring_mesh.outer_radius = 0.92
+	ring_mesh.rings = 20
+	ring_mesh.ring_segments = 10
+	var ring := MeshInstance3D.new()
+	ring.mesh = ring_mesh
+	var ring_mat: StandardMaterial3D = _material(Color(col.r, col.g, col.b, 0.85))
+	ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ring.material_override = ring_mat
+	root.add_child(ring)
+	var lbl := Label3D.new()
+	lbl.text = str(meta["label"])
+	lbl.font_size = 48 if is_mystery else 34
+	lbl.pixel_size = 0.013
+	lbl.modulate = col.lightened(0.25)
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.position.y = 1.15
+	root.add_child(lbl)
+	visual_bubbles[id] = {"root": root, "orb": orb, "ring": ring, "label": lbl, "base_y": 1.05, "phase": float(id) * 1.1}
+
+func _spawn_sparks(p: Vector2, color: Color, count: int, height: float = 0.84) -> void:
+	for i in range(count):
+		var angle: float = TAU * float(i) / float(maxi(1, count)) + float(i) * 0.37
+		var spark := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(0.18, 0.18, 0.18)
+		spark.mesh = mesh
+		var m: StandardMaterial3D = _material(color)
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		spark.material_override = m
+		spark.position = Vector3(p.x, height, p.y)
+		world_root.add_child(spark)
+		var dest := Vector3(p.x + cos(angle) * 1.9, height + 0.7, p.y + sin(angle) * 1.9)
+		var tween := create_tween()
+		tween.set_parallel(true)
+		tween.tween_property(spark, "position", dest, 0.24)
+		tween.tween_property(spark, "scale", Vector3.ONE * 0.1, 0.24)
+		var clear_color: Color = color
+		clear_color.a = 0.0
+		tween.tween_property(m, "albedo_color", clear_color, 0.24)
+		tween.finished.connect(spark.queue_free)
+
+func _add_camera_shake(amount: float) -> void:
+	if camera_shake_enabled:
+		camera_shake = minf(0.45, camera_shake + amount)
 
 func _spawn_flash(p: Vector2, color: Color, final_size: float, height: float = 0.84) -> void:
 	var mesh := SphereMesh.new()
@@ -1143,7 +1378,7 @@ func _build_ui() -> void:
 	menu.add_theme_constant_override("separation", 10)
 	menu_panel.add_child(menu)
 	menu.add_child(_make_label("LBPLAYGROUND / LBTANKS", 30, Color("ffcf70")))
-	menu.add_child(_make_label("LABUDOVO BRDO | ONLINE BATTLE v0.2", 16, Color("b1c6d5")))
+	menu.add_child(_make_label("LABUDOVO BRDO | ONLINE BATTLE v0.4", 16, Color("b1c6d5")))
 	var server_choices := HBoxContainer.new()
 	server_choices.add_theme_constant_override("separation", 10)
 	menu.add_child(server_choices)
@@ -1212,6 +1447,9 @@ func _build_ui() -> void:
 	bar_fill.bg_color = Color("9bf3bd")
 	health_bar.add_theme_stylebox_override("fill", bar_fill)
 	left_info.add_child(health_bar)
+	effect_label = _make_label("", 16, Color("ffd859"))
+	effect_label.visible = false
+	left_info.add_child(effect_label)
 	connection_label = _make_label("Connected | measuring ping...", 15, Color("b1c6d5"))
 	left_info.add_child(connection_label)
 
@@ -1324,9 +1562,9 @@ func _build_ui() -> void:
 	settings_panel = PanelContainer.new()
 	settings_panel.set_anchors_preset(Control.PRESET_CENTER)
 	settings_panel.offset_left = -210
-	settings_panel.offset_top = -175
+	settings_panel.offset_top = -205
 	settings_panel.offset_right = 210
-	settings_panel.offset_bottom = 175
+	settings_panel.offset_bottom = 205
 	settings_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	settings_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.05, 0.11, 0.17, 0.96)))
 	settings_panel.visible = false
@@ -1357,6 +1595,11 @@ func _build_ui() -> void:
 	deadzone_btn.focus_mode = Control.FOCUS_NONE
 	deadzone_btn.pressed.connect(_cycle_deadzone)
 	settings_stack.add_child(deadzone_btn)
+	shake_toggle_btn = Button.new()
+	shake_toggle_btn.custom_minimum_size.y = 48
+	shake_toggle_btn.focus_mode = Control.FOCUS_NONE
+	shake_toggle_btn.pressed.connect(_toggle_shake)
+	settings_stack.add_child(shake_toggle_btn)
 	var close_settings_btn := Button.new()
 	close_settings_btn.text = "CLOSE"
 	close_settings_btn.custom_minimum_size.y = 48
@@ -1442,9 +1685,19 @@ func _update_hud() -> void:
 		var fill: StyleBoxFlat = health_bar.get_theme_stylebox("fill") as StyleBoxFlat
 		fill.bg_color = Color("9bf3bd") if int(mine[3]) > 35 else Color("ff9d91")
 		health_label.add_theme_color_override("font_color", Color("9bf3bd") if int(mine[3]) > 35 else Color("ff9d91"))
+		var active_fx: String = str(mine[12]) if mine.size() > 12 else ""
+		var active_fx_t: float = float(mine[13]) if mine.size() > 13 else 0.0
+		if not active_fx.is_empty() and active_fx_t > 0.0 and int(mine[3]) > 0:
+			var meta: Dictionary = BUBBLE_META.get(active_fx, BUBBLE_META["mystery"])
+			effect_label.text = "%s  %.1fs" % [str(meta["hud"]), active_fx_t]
+			effect_label.add_theme_color_override("font_color", meta["color"])
+			effect_label.visible = true
+		else:
+			effect_label.visible = false
 	else:
 		health_label.text = "Joining the arena..."
 		health_bar.value = 0
+		effect_label.visible = false
 	var lines: Array[String] = []
 	for id in players_data.keys():
 		var entry: Array = players_data[id]
@@ -1497,6 +1750,24 @@ func probe_ping(sent_ms: int) -> void:
 func pong(sent_ms: int) -> void:
 	ping_ms = Time.get_ticks_msec() - sent_ms
 
+@rpc("any_peer", "call_remote", "reliable", 4)
+func hello_client(client_proto: int) -> void:
+	if not is_dedicated or not multiplayer.is_server():
+		return
+	var id: int = multiplayer.get_remote_sender_id()
+	if client_proto != PROTOCOL_VERSION:
+		print("PROTO_MISMATCH peer=%d client=%d server=%d" % [id, client_proto, PROTOCOL_VERSION])
+		protocol_mismatch.rpc_id(id, PROTOCOL_VERSION)
+		var enet: ENetMultiplayerPeer = multiplayer.multiplayer_peer as ENetMultiplayerPeer
+		if enet != null:
+			enet.disconnect_peer(id)
+
+@rpc("authority", "call_remote", "reliable", 4)
+func protocol_mismatch(server_proto: int) -> void:
+	if is_dedicated:
+		return
+	_reset_connection("Version mismatch (client v%d, server v%d). Update LBTanks." % [PROTOCOL_VERSION, server_proto])
+
 func _update_debug() -> void:
 	if not connected:
 		return
@@ -1529,6 +1800,7 @@ func _load_settings() -> void:
 	camera_preset_index = clampi(int(cfg.get_value("camera", "preset", 0)), 0, CAMERA_PRESETS.size() - 1)
 	sound_enabled = bool(cfg.get_value("audio", "sound_enabled", true))
 	aim_guide_enabled = bool(cfg.get_value("visuals", "aim_guide_enabled", true))
+	camera_shake_enabled = bool(cfg.get_value("visuals", "camera_shake_enabled", true))
 	stick_deadzone = clampf(float(cfg.get_value("controls", "stick_deadzone", 0.12)), 0.06, 0.25)
 
 func _save_settings() -> void:
@@ -1538,6 +1810,7 @@ func _save_settings() -> void:
 	cfg.set_value("camera", "preset", camera_preset_index)
 	cfg.set_value("audio", "sound_enabled", sound_enabled)
 	cfg.set_value("visuals", "aim_guide_enabled", aim_guide_enabled)
+	cfg.set_value("visuals", "camera_shake_enabled", camera_shake_enabled)
 	cfg.set_value("controls", "stick_deadzone", stick_deadzone)
 	cfg.save(SETTINGS_PATH)
 
@@ -1570,6 +1843,8 @@ func _apply_settings() -> void:
 		aim_guide_btn.text = "AIM GUIDE: %s" % ("ON" if aim_guide_enabled else "OFF")
 	if is_instance_valid(deadzone_btn):
 		deadzone_btn.text = "DEADZONE: %s" % _deadzone_label()
+	if is_instance_valid(shake_toggle_btn):
+		shake_toggle_btn.text = "CAMERA SHAKE: %s" % ("ON" if camera_shake_enabled else "OFF")
 
 func _deadzone_label() -> String:
 	for preset in DEADZONE_PRESETS:
@@ -1589,6 +1864,13 @@ func _toggle_sound() -> void:
 
 func _toggle_aim_guide() -> void:
 	aim_guide_enabled = not aim_guide_enabled
+	_apply_settings()
+	_save_settings()
+
+func _toggle_shake() -> void:
+	camera_shake_enabled = not camera_shake_enabled
+	if not camera_shake_enabled:
+		camera_shake = 0.0
 	_apply_settings()
 	_save_settings()
 
