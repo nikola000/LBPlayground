@@ -9,6 +9,7 @@ const SettingsStore = preload("res://scripts/settings_store.gd")
 const MapData = preload("res://scripts/map_data.gd")
 const SoundSynth = preload("res://scripts/sound_synth.gd")
 const BotAI = preload("res://scripts/bot_ai.gd")
+const BarrelSystem = preload("res://scripts/barrel_system.gd")
 const JOYSTICK_SCRIPT: Script = preload("res://scripts/virtual_stick.gd")
 
 const PORT: int = 2456
@@ -21,6 +22,9 @@ const ARENA_HALF: float = 28.0
 const TANK_RADIUS: float = 1.03
 const MOVE_SPEED: float = 7.8
 const TURN_SPEED: float = 2.75
+const DASH_DURATION: float = 0.28
+const DASH_COOLDOWN: float = 4.5
+const DASH_SPEED_MULT: float = 2.55
 const SHELL_SPEED: float = 24.0
 const SHELL_RADIUS: float = 0.19
 const SHELL_DAMAGE: int = 34
@@ -98,6 +102,7 @@ var map_data: Dictionary = {}
 var players: Dictionary = {}        # id -> {p,yaw,turret,hp,kills,deaths,slot,respawn,shield,cd,throttle,steer,aim,fire,fx,fx_t}
 var shells: Array[Dictionary] = [] # {id,p,dir,owner,life,dmg}
 var bubbles: Array[Dictionary] = [] # {id,spot,pos,kind,mystery,active,respawn}
+var barrels: Array[Dictionary] = [] # {id,pos,active,respawn}
 var bubble_rng := RandomNumberGenerator.new()
 var next_shell_id: int = 1
 var next_bubble_id: int = 1
@@ -119,6 +124,7 @@ var tank_pool: Array[Dictionary] = []
 var visual_tanks: Dictionary = {}   # peer -> {root,turret,barrel,health,tag,shield,aim_guide,peer}
 var visual_shells: Dictionary = {}  # shell_id -> Node3D
 var visual_bubbles: Dictionary = {} # bubble_id -> {root,orb,ring,label,base_y}
+var visual_barrels: Dictionary = {} # barrel_id -> Node3D
 var targets: Dictionary = {}       # peer -> [Vector2,hull_angle,turret_angle,hp,...]
 var shell_targets: Dictionary = {}
 var shell_launches: Dictionary = {} # Short cosmetic bridge; never used for hits.
@@ -191,6 +197,9 @@ var end_ready_label: Label
 var reload_bar: ProgressBar
 var reload_timer: float = 0.0
 var reload_duration: float = FIRE_COOLDOWN
+var dash_bar: ProgressBar
+var dash_button: Button
+var local_dash_cd: float = 0.0
 var combat_overlay: Control
 var damage_flash: float = 0.0
 var hit_indicators: Array[Dictionary] = []
@@ -289,6 +298,7 @@ func _launch_server() -> void:
 			bot_target_count = clampi(int(arg.trim_prefix("--bots=")), 0, BotAI.MAX_BOTS)
 	bubble_rng.randomize()
 	_reset_bubbles()
+	BarrelSystem.reset_barrels(self)
 	print("LBPLAYGROUND_READY udp=%d max_clients=%d physics_fps=%d bots=%d" % [PORT, MAX_CLIENTS, Engine.physics_ticks_per_second, bot_target_count])
 
 func _peer_connected(id: int) -> void:
@@ -370,7 +380,8 @@ func _initial_player(slot: int) -> Dictionary:
 		"name": "P%d" % (slot + 1), "last_rpc_ms": 0, "rate_drops": 0,
 		"last_name_ms": 0, "last_ping_ms": 0, "ping_ms": -1,
 		"dmg_dealt": 0, "dmg_taken": 0, "healed": 0,
-		"color_idx": -1, "streak": 0
+		"color_idx": -1, "streak": 0,
+		"dash_t": 0.0, "dash_cd": 0.0
 	}
 
 func _pick_smart_spawn(spawning_id: int) -> Dictionary:
@@ -440,6 +451,7 @@ func _start_round(keep_positions: bool = false) -> void:
 	round_id += 1
 	shells.clear()
 	_reset_bubbles()
+	BarrelSystem.reset_barrels(self)
 	rematch_votes.clear()
 	active_match = true
 	finished_match = false
@@ -532,6 +544,20 @@ func set_bot_count(count: int) -> void:
 	var pname: String = str(players[sender_id].get("name", "Player"))
 	feed_event.rpc("%s set AI Bots: %s" % [pname, "OFF" if clamped == 0 else str(clamped)], "7fd4ff")
 
+@rpc("any_peer", "call_remote", "reliable")
+func request_dash() -> void:
+	if not is_dedicated or not multiplayer.is_server():
+		return
+	var id: int = multiplayer.get_remote_sender_id()
+	if not players.has(id) or finished_match:
+		return
+	var s: Dictionary = players[id]
+	if int(s["hp"]) <= 0 or float(s.get("dash_cd", 0.0)) > 0.0:
+		return
+	s["dash_t"] = DASH_DURATION
+	s["dash_cd"] = DASH_COOLDOWN
+	combat_event.rpc(4, s["p"], id)
+
 func _physics_process(delta: float) -> void:
 	if is_dedicated:
 		_server_tick(delta)
@@ -559,6 +585,8 @@ func _server_tick(delta: float) -> void:
 				s["steer"] = 0.0
 				s["fire"] = false
 			s["cd"] = maxf(0.0, float(s["cd"]) - delta)
+			s["dash_cd"] = maxf(0.0, float(s.get("dash_cd", 0.0)) - delta)
+			s["dash_t"] = maxf(0.0, float(s.get("dash_t", 0.0)) - delta)
 			if int(s["hp"]) <= 0:
 				s["respawn"] = maxf(0.0, float(s["respawn"]) - delta)
 				if float(s["respawn"]) <= 0.0:
@@ -571,8 +599,13 @@ func _server_tick(delta: float) -> void:
 					s["fx"] = ""
 			var fx: String = str(s["fx"])
 			var speed_mult: float = 1.35 if fx == "overdrive" else (0.60 if fx == "slow" else 1.0)
+			var dashing: bool = float(s.get("dash_t", 0.0)) > 0.0
+			if dashing:
+				speed_mult *= DASH_SPEED_MULT
 			var steer: float = float(s["steer"])
 			var throttle: float = float(s["throttle"])
+			if dashing and absf(throttle) < 0.25:
+				throttle = 1.0
 			var yaw: float = wrapf(float(s["yaw"]) - steer * TURN_SPEED * delta, -PI, PI)
 			s["yaw"] = yaw
 			var heading: Vector2 = Vector2(-sin(yaw), -cos(yaw))
@@ -592,6 +625,7 @@ func _server_tick(delta: float) -> void:
 				_fire_shell(id)
 		_update_shells(delta)
 		_update_bubbles(delta)
+		BarrelSystem.update_barrels(self, delta)
 		if active_match and time_left <= 0.0:
 			_finish_time_limit()
 	snapshot_clock += delta
@@ -646,6 +680,9 @@ func _update_shells(delta: float) -> void:
 			var point: Vector2 = old + d * SHELL_SPEED * delta * float(j + 1) / float(step_count)
 			if MapData.circle_hits_map(map_data, point, SHELL_RADIUS) or MapData.projectile_hits_terrain(map_data, point, shell_y):
 				combat_event.rpc(1, point)
+				hit = true
+				break
+			if BarrelSystem.check_shell_hit(self, point, shell_y, int(shell["owner"])):
 				hit = true
 				break
 			for target_id in players.keys():
@@ -819,7 +856,8 @@ func _make_snapshot() -> Dictionary:
 			s["respawn"], s["shield"], s["seq"], s["throttle"], s["steer"], s["fx"], s["fx_t"],
 			s.get("name", "P%d" % (int(s["slot"]) + 1)), (rematch_votes.has(id) or (int(id) < 0 and finished_match)),
 			int(s.get("dmg_dealt", 0)), int(s.get("dmg_taken", 0)), int(s.get("healed", 0)),
-			int(s.get("ping_ms", -1)), int(s.get("color_idx", -1))
+			int(s.get("ping_ms", -1)), int(s.get("color_idx", -1)),
+			float(s.get("dash_cd", 0.0))
 		]
 	var shell_data: Array = []
 	for s in shells:
@@ -828,10 +866,14 @@ func _make_snapshot() -> Dictionary:
 	for b in bubbles:
 		if bool(b["active"]):
 			bubble_data.append([b["id"], b["pos"], b["kind"], b["mystery"]])
+	var barrel_data: Array = []
+	for br in barrels:
+		if bool(br["active"]):
+			barrel_data.append([br["id"], br["pos"]])
 	return {
 		"proto": PROTOCOL_VERSION,
 		"serial": state_serial, "round": round_id,
-		"p": player_data, "s": shell_data, "b": bubble_data, "active": active_match,
+		"p": player_data, "s": shell_data, "b": bubble_data, "br": barrel_data, "active": active_match,
 		"finished": finished_match, "winner": winner_id,
 		"time": time_left, "votes": rematch_votes.size(),
 		"bots": bot_target_count, "humans": BotAI.human_count(self)
@@ -906,6 +948,11 @@ func _reset_connection(message: String) -> void:
 		if is_instance_valid(b["root"]):
 			b["root"].queue_free()
 	visual_bubbles.clear()
+	for br in visual_barrels.values():
+		if is_instance_valid(br):
+			br.queue_free()
+	visual_barrels.clear()
+	local_dash_cd = 0.0
 	targets.clear()
 	turret_world_yaws.clear()
 	local_turret_initialized = false
@@ -1054,6 +1101,21 @@ func _apply_state(snapshot: Dictionary) -> void:
 			if is_instance_valid(visual_bubbles[bid]["root"]):
 				visual_bubbles[bid]["root"].queue_free()
 			visual_bubbles.erase(bid)
+	var seen_barrels: Dictionary = {}
+	var incoming_barrels: Array = snapshot.get("br", [])
+	for entry in incoming_barrels:
+		var brid: int = int(entry[0])
+		var brpos: Vector2 = entry[1]
+		seen_barrels[brid] = true
+		if not visual_barrels.has(brid):
+			visual_barrels[brid] = ArenaVisuals.create_barrel_view(world_root, brpos, MapData.get_ground_height(map_data, brpos))
+	for brid in visual_barrels.keys():
+		if not seen_barrels.has(brid):
+			if is_instance_valid(visual_barrels[brid]):
+				visual_barrels[brid].queue_free()
+			visual_barrels.erase(brid)
+	if targets.has(my_id) and targets[my_id].size() > 21:
+		local_dash_cd = float(targets[my_id][21])
 	_update_hud()
 
 @rpc("authority", "call_remote", "reliable")
@@ -1103,6 +1165,12 @@ func combat_event(kind: int, pos: Vector2, owner: int = 0) -> void:
 		var bcol: Color = Color("ff786b") if is_nerf else Color("74f2ce")
 		ArenaVisuals.spawn_bubble_vfx(self, world_root, pos, bcol, ground_y + 0.95)
 		_play_sound("nerf" if is_nerf else "buff", 0.03)
+	elif kind == 4:
+		ArenaVisuals.spawn_dash_vfx(self, world_root, pos, ground_y + 0.65)
+		if owner == my_id:
+			_play_sound("dash", 0.04)
+			_add_camera_shake(0.10)
+			local_dash_cd = DASH_COOLDOWN
 
 func _send_input() -> void:
 	var keyboard_steer: float = Input.get_axis("tank_left", "tank_right")
@@ -1210,6 +1278,9 @@ func _input(event: InputEvent) -> void:
 		scoreboard_tab_held = event.pressed
 		if is_instance_valid(scoreboard_overlay):
 			scoreboard_overlay.visible = scoreboard_tab_held
+		return
+	if event is InputEventKey and event.physical_keycode == KEY_SHIFT and event.pressed and not event.echo:
+		_trigger_dash()
 		return
 	if OS.has_feature("mobile"):
 		return
@@ -1841,6 +1912,18 @@ func _add_minimap_ping(world_pos: Vector2, color: Color, dur: float = 1.2) -> vo
 func _update_feed_and_markers(delta: float) -> void:
 	if reload_timer > 0.0:
 		reload_timer = maxf(0.0, reload_timer - delta)
+	if local_dash_cd > 0.0:
+		local_dash_cd = maxf(0.0, local_dash_cd - delta)
+	if is_instance_valid(dash_bar):
+		var dratio: float = clampf(1.0 - local_dash_cd / DASH_COOLDOWN, 0.0, 1.0)
+		dash_bar.value = dratio * 100.0
+		var dfill: StyleBoxFlat = dash_bar.get_theme_stylebox("fill") as StyleBoxFlat
+		if dfill != null:
+			dfill.bg_color = Color("52e5ff") if dratio >= 0.999 else Color("3b6a7d")
+	if is_instance_valid(dash_button):
+		var ready_dash: bool = local_dash_cd <= 0.05
+		dash_button.text = "DASH" if ready_dash else "%.1fs" % local_dash_cd
+		dash_button.modulate = Color(1.0, 1.0, 1.0, 0.96) if ready_dash else Color(0.65, 0.72, 0.78, 0.72)
 	if is_instance_valid(reload_bar):
 		var ratio: float = 1.0 if reload_timer <= 0.0 or reload_duration <= 0.001 else clampf(1.0 - reload_timer / reload_duration, 0.0, 1.0)
 		reload_bar.value = ratio * 100.0
@@ -1944,6 +2027,14 @@ func _cycle_bot_count() -> void:
 	if connected:
 		set_bot_count.rpc_id(1, nxt)
 	_play_sound("ui_click", 0.02)
+
+func _trigger_dash() -> void:
+	if not connected or not input_focused or local_dash_cd > 0.05:
+		return
+	var my_id: int = multiplayer.get_unique_id()
+	if not targets.has(my_id) or int(targets[my_id][3]) <= 0:
+		return
+	request_dash.rpc_id(1)
 
 func _toggle_minimap_expanded(force_state: Variant = null) -> void:
 	if not is_instance_valid(minimap_overlay):

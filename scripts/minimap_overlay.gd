@@ -156,6 +156,15 @@ func _draw() -> void:
 		draw_arc(pp, rad, 0.0, TAU, 20, Color(p_col.r, p_col.g, p_col.b, p_alpha), 2.0 * sc, true)
 		draw_circle(pp, 2.2 * sc, Color(p_col.r, p_col.g, p_col.b, p_alpha))
 
+	# Active explosive barrels
+	var vbarrels: Dictionary = host.get("visual_barrels")
+	if vbarrels != null:
+		for bnode in vbarrels.values():
+			if bnode == null or not is_instance_valid(bnode) or not bnode.visible:
+				continue
+			var bp2: Vector2 = _world_to_mini(Vector2(bnode.position.x, bnode.position.z))
+			draw_circle(bp2, 2.3 * sc, Color("ff5c42"))
+
 	# Active bubbles
 	var vbubbles: Dictionary = host.get("visual_bubbles")
 	for bdata in vbubbles.values():

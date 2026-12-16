@@ -302,6 +302,26 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	rbar_fill.corner_radius_bottom_right = 3
 	host.reload_bar.add_theme_stylebox_override("fill", rbar_fill)
 	left_info.add_child(host.reload_bar)
+	host.dash_bar = ProgressBar.new()
+	host.dash_bar.custom_minimum_size = Vector2(0, 6)
+	host.dash_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	host.dash_bar.show_percentage = false
+	host.dash_bar.value = 100
+	var dbar_bg := StyleBoxFlat.new()
+	dbar_bg.bg_color = Color("182530")
+	dbar_bg.corner_radius_top_left = 3
+	dbar_bg.corner_radius_top_right = 3
+	dbar_bg.corner_radius_bottom_left = 3
+	dbar_bg.corner_radius_bottom_right = 3
+	host.dash_bar.add_theme_stylebox_override("background", dbar_bg)
+	var dbar_fill := StyleBoxFlat.new()
+	dbar_fill.bg_color = Color("52e5ff")
+	dbar_fill.corner_radius_top_left = 3
+	dbar_fill.corner_radius_top_right = 3
+	dbar_fill.corner_radius_bottom_left = 3
+	dbar_fill.corner_radius_bottom_right = 3
+	host.dash_bar.add_theme_stylebox_override("fill", dbar_fill)
+	left_info.add_child(host.dash_bar)
 	host.effect_label = make_label("", 15, Color("ffd859"))
 	host.effect_label.visible = false
 	left_info.add_child(host.effect_label)
@@ -680,6 +700,33 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	aim_hint.offset_bottom = -196.0
 	aim_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	host.hud_safe.add_child(aim_hint)
+
+	host.dash_button = Button.new()
+	host.dash_button.text = "DASH"
+	host.dash_button.anchor_left = 1.0
+	host.dash_button.anchor_right = 1.0
+	host.dash_button.anchor_top = 1.0
+	host.dash_button.anchor_bottom = 1.0
+	host.dash_button.offset_left = -268.0
+	host.dash_button.offset_right = -182.0
+	host.dash_button.offset_top = -104.0
+	host.dash_button.offset_bottom = -28.0
+	host.dash_button.focus_mode = Control.FOCUS_NONE
+	var dash_st := StyleBoxFlat.new()
+	dash_st.bg_color = Color(0.08, 0.36, 0.48, 0.88)
+	dash_st.corner_radius_top_left = 16
+	dash_st.corner_radius_top_right = 16
+	dash_st.corner_radius_bottom_left = 16
+	dash_st.corner_radius_bottom_right = 16
+	dash_st.border_width_left = 2
+	dash_st.border_width_top = 2
+	dash_st.border_width_right = 2
+	dash_st.border_width_bottom = 2
+	dash_st.border_color = Color("52e5ff")
+	host.dash_button.add_theme_stylebox_override("normal", dash_st)
+	host.dash_button.add_theme_font_size_override("font_size", 15)
+	host.dash_button.pressed.connect(host._trigger_dash)
+	host.hud_safe.add_child(host.dash_button)
 
 	host.settings_panel = PanelContainer.new()
 	host.settings_panel.set_anchors_preset(Control.PRESET_CENTER)

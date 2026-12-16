@@ -1558,6 +1558,52 @@ static func spawn_bubble_vfx(host: Node, world_root: Node3D, p: Vector2, color: 
 	spawn_sparks(host, world_root, p, color.lightened(0.25), 7, height + 0.15)
 
 
+static func spawn_dash_vfx(host: Node, world_root: Node3D, p: Vector2, height: float) -> void:
+	spawn_shockwave_ring(host, world_root, p, Color(0.32, 0.90, 1.0, 0.85), maxf(0.15, height - 0.35), 2.5, 0.26)
+	spawn_smoke_puffs(host, world_root, p, Color(0.55, 0.92, 1.0, 0.55), 3, height - 0.1, 0.95, 0.65, 0.30, 0.28, 1.05)
+
+
+static func create_barrel_view(world_root: Node3D, p: Vector2, ground_y: float) -> Node3D:
+	var root := Node3D.new()
+	root.position = Vector3(p.x, ground_y, p.y)
+	world_root.add_child(root)
+	var body_mesh := CylinderMesh.new()
+	body_mesh.top_radius = 0.46
+	body_mesh.bottom_radius = 0.48
+	body_mesh.height = 1.24
+	body_mesh.radial_segments = 14
+	var body := MeshInstance3D.new()
+	body.mesh = body_mesh
+	body.material_override = material(Color("d63b32"))
+	body.position.y = 0.62
+	root.add_child(body)
+	var band_mesh := CylinderMesh.new()
+	band_mesh.top_radius = 0.49
+	band_mesh.bottom_radius = 0.49
+	band_mesh.height = 0.20
+	band_mesh.radial_segments = 14
+	var band_mat: StandardMaterial3D = material(Color("ffd147"))
+	band_mat.emission_enabled = true
+	band_mat.emission = Color("ff9e2c")
+	band_mat.emission_energy_multiplier = 0.35
+	var band := MeshInstance3D.new()
+	band.mesh = band_mesh
+	band.material_override = band_mat
+	band.position.y = 0.64
+	root.add_child(band)
+	var cap_mesh := CylinderMesh.new()
+	cap_mesh.top_radius = 0.42
+	cap_mesh.bottom_radius = 0.42
+	cap_mesh.height = 0.08
+	cap_mesh.radial_segments = 14
+	var cap := MeshInstance3D.new()
+	cap.mesh = cap_mesh
+	cap.material_override = material(Color("262d33"))
+	cap.position.y = 1.26
+	root.add_child(cap)
+	return root
+
+
 static func spawn_floating_text(host: Node, world_root: Node3D, p: Vector2, height: float, text_val: String, color: Color, emphasize: bool = false) -> void:
 	if not is_instance_valid(world_root):
 		return
