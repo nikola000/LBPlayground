@@ -2,6 +2,12 @@ extends Node3D
 ## LBPlayground / LBTanks v0.2: one authoritative headless server, one shared match.
 ## All damage, movement, cooldowns, respawns and results run on the server.
 
+const ArenaVisuals = preload("res://scripts/arena_visuals.gd")
+const HudBuilder = preload("res://scripts/hud_builder.gd")
+const BubbleSystem = preload("res://scripts/bubble_system.gd")
+const SettingsStore = preload("res://scripts/settings_store.gd")
+const JOYSTICK_SCRIPT: Script = preload("res://scripts/virtual_stick.gd")
+
 const PORT: int = 2456
 const PROTOCOL_VERSION: int = 3
 const MAX_CLIENTS: int = 8
@@ -561,68 +567,13 @@ func _send_lifecycle() -> void:
 			receive_lifecycle.rpc_id(peer, snapshot)
 
 func _reset_bubbles() -> void:
-	bubbles.clear()
-	for idx in range(BUBBLE_SPOTS.size()):
-		var spot: Dictionary = BUBBLE_SPOTS[idx]
-		var is_mystery: bool = bool(spot["mystery"])
-		var kind: String = "mystery" if is_mystery else str(SIDE_BUFF_KINDS[(idx - 1) % SIDE_BUFF_KINDS.size()])
-		bubbles.append({
-			"id": next_bubble_id, "spot": idx, "pos": Vector2(spot["pos"]),
-			"kind": kind, "mystery": is_mystery, "active": true, "respawn": 0.0
-		})
-		next_bubble_id += 1
+	BubbleSystem.reset_bubbles(self)
 
 func _update_bubbles(delta: float) -> void:
-	if bubbles.is_empty():
-		_reset_bubbles()
-	var pickup_dist_sq: float = pow(TANK_RADIUS + BUBBLE_RADIUS, 2.0)
-	for b in bubbles:
-		if not bool(b["active"]):
-			b["respawn"] = maxf(0.0, float(b["respawn"]) - delta)
-			if float(b["respawn"]) <= 0.0:
-				b["id"] = next_bubble_id
-				next_bubble_id += 1
-				b["active"] = true
-				if not bool(b["mystery"]):
-					b["kind"] = str(SIDE_BUFF_KINDS[bubble_rng.randi_range(0, SIDE_BUFF_KINDS.size() - 1)])
-			continue
-		var bpos: Vector2 = b["pos"]
-		for id in players.keys():
-			var s: Dictionary = players[id]
-			if int(s["hp"]) <= 0:
-				continue
-			if Vector2(s["p"]).distance_squared_to(bpos) <= pickup_dist_sq:
-				var chosen: String = str(b["kind"])
-				if bool(b["mystery"]):
-					chosen = str(MYSTERY_OUTCOMES[bubble_rng.randi_range(0, MYSTERY_OUTCOMES.size() - 1)])
-				_apply_bubble_effect(id, chosen)
-				b["active"] = false
-				b["respawn"] = float(BUBBLE_SPOTS[int(b["spot"])]["respawn"])
-				combat_event.rpc(3, bpos, id)
-				_send_lifecycle()
-				break
+	BubbleSystem.update_bubbles(self, delta)
 
 func _apply_bubble_effect(id: int, effect: String) -> void:
-	if not players.has(id):
-		return
-	var s: Dictionary = players[id]
-	match effect:
-		"repair":
-			s["hp"] = mini(100, int(s["hp"]) + 35)
-		"overdrive":
-			s["fx"] = "overdrive"
-			s["fx_t"] = 6.0
-		"power":
-			s["fx"] = "power"
-			s["fx_t"] = 6.0
-		"shield":
-			s["shield"] = maxf(float(s["shield"]), 4.0)
-		"slow":
-			s["fx"] = "slow"
-			s["fx_t"] = 4.0
-		"overheat":
-			s["fx"] = "overheat"
-			s["fx_t"] = 4.0
+	BubbleSystem.apply_bubble_effect(self, id, effect)
 
 func _make_snapshot() -> Dictionary:
 	state_serial += 1
@@ -1107,81 +1058,7 @@ func _build_world() -> void:
 	world_root = Node3D.new()
 	world_root.name = "Arena"
 	add_child(world_root)
-	var span: float = ARENA_HALF * 2.0 + 2.0
-	var ground: StandardMaterial3D = _material(Color("243638"))
-	_make_cube(world_root, Vector3(span, 0.35, span), Vector3(0, -0.21, 0), ground)
-	var lane_mat: StandardMaterial3D = _material(Color("2c4144"))
-	_make_cube(world_root, Vector3(span - 4.0, 0.015, 7.6), Vector3(0, 0.008, 0), lane_mat)
-	_make_cube(world_root, Vector3(7.6, 0.015, span - 4.0), Vector3(0, 0.009, 0), lane_mat)
-	var plaza_mat: StandardMaterial3D = _material(Color("344e4f"))
-	_make_cube(world_root, Vector3(11.0, 0.02, 11.0), Vector3(0, 0.012, 0), plaza_mat)
-	var accent_line: StandardMaterial3D = _material(Color("c9a45c"))
-	for side in [-5.5, 5.5]:
-		_make_cube(world_root, Vector3(11.2, 0.03, 0.16), Vector3(0, 0.018, side), accent_line)
-		_make_cube(world_root, Vector3(0.16, 0.03, 11.2), Vector3(side, 0.018, 0), accent_line)
-	var line_mat: StandardMaterial3D = _material(Color("385457"))
-	for coord in [-21.0, -14.0, -7.0, 7.0, 14.0, 21.0]:
-		_make_cube(world_root, Vector3(0.06, 0.02, ARENA_HALF * 2.0 - 2.0), Vector3(coord, 0.014, 0), line_mat)
-		_make_cube(world_root, Vector3(ARENA_HALF * 2.0 - 2.0, 0.02, 0.06), Vector3(0, 0.014, coord), line_mat)
-	var wall_base: StandardMaterial3D = _material(Color("3b4d5a"))
-	var wall_trim: StandardMaterial3D = _material(Color("688192"))
-	var wall_offset: float = ARENA_HALF + 0.7
-	for x in [-wall_offset, wall_offset]:
-		_make_cube(world_root, Vector3(1.4, 2.2, span), Vector3(x, 0.95, 0), wall_base)
-		_make_cube(world_root, Vector3(1.55, 0.28, span), Vector3(x, 2.15, 0), wall_trim)
-	for z in [-wall_offset, wall_offset]:
-		_make_cube(world_root, Vector3(span, 2.2, 1.4), Vector3(0, 0.95, z), wall_base)
-		_make_cube(world_root, Vector3(span, 0.28, 1.55), Vector3(0, 2.15, z), wall_trim)
-	var pillar_mat: StandardMaterial3D = _material(Color("526877"))
-	for cx in [-wall_offset, wall_offset]:
-		for cz in [-wall_offset, wall_offset]:
-			_make_cube(world_root, Vector3(2.2, 2.8, 2.2), Vector3(cx, 1.25, cz), pillar_mat)
-	var cover_body: StandardMaterial3D = _material(Color("9d9685"))
-	var cover_cap: StandardMaterial3D = _material(Color("c4bba6"))
-	var cover_band: StandardMaterial3D = _material(Color("46545d"))
-	for box in COVER_BOXES:
-		var cx: float = box.position.x + box.size.x * 0.5
-		var cz: float = box.position.y + box.size.y * 0.5
-		_make_cube(world_root, Vector3(box.size.x, 1.85, box.size.y), Vector3(cx, 0.90, cz), cover_body)
-		_make_cube(world_root, Vector3(box.size.x + 0.08, 0.24, box.size.y + 0.08), Vector3(cx, 0.95, cz), cover_band)
-		_make_cube(world_root, Vector3(maxf(0.4, box.size.x - 0.16), 0.22, maxf(0.4, box.size.y - 0.16)), Vector3(cx, 1.92, cz), cover_cap)
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-56, -32, 0)
-	sun.light_color = Color("fff6e5")
-	sun.light_energy = 1.22
-	world_root.add_child(sun)
-	var sky := WorldEnvironment.new()
-	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("13222e")
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("9ebcd0")
-	env.ambient_light_energy = 0.88
-	sky.environment = env
-	world_root.add_child(sky)
-	camera = Camera3D.new()
-	camera.position = Vector3(0, 25, 17)
-	camera.fov = 63.0
-	camera.far = 190.0
-	world_root.add_child(camera)
-	camera.look_at(Vector3.ZERO)
-	camera.current = true
-
-func _material(c: Color) -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = c
-	mat.roughness = 0.86
-	return mat
-
-func _make_cube(parent: Node3D, cube_size: Vector3, at: Vector3, mat: Material) -> MeshInstance3D:
-	var mesh := BoxMesh.new()
-	mesh.size = cube_size
-	var part := MeshInstance3D.new()
-	part.mesh = mesh
-	part.material_override = mat
-	part.position = at
-	parent.add_child(part)
-	return part
+	camera = ArenaVisuals.build_world(world_root, ARENA_HALF, COVER_BOXES)
 
 func _prepare_tank_pool() -> void:
 	for slot in range(MAX_CLIENTS):
@@ -1223,85 +1100,7 @@ func _release_tank(id: int) -> void:
 	turret_world_yaws.erase(id)
 
 func _build_tank_view(slot: int) -> Dictionary:
-	var root := Node3D.new()
-	root.name = "TankSlot_%d" % slot
-	var initial := Vector2(-6.0 + float(slot) * 1.7, 0.0)
-	root.position = Vector3(initial.x, 0.38, initial.y)
-	world_root.add_child(root)
-	var c: Color = COLORS[slot % COLORS.size()]
-	var body_mat: StandardMaterial3D = _material(c)
-	var trim_mat: StandardMaterial3D = _material(c.darkened(0.24))
-	var track_mat: StandardMaterial3D = _material(Color("1b2831"))
-	var metal_mat: StandardMaterial3D = _material(Color("63747c"))
-	_make_cube(root, Vector3(1.65, 0.56, 2.24), Vector3(0, -0.02, 0), body_mat)
-	var glacis: MeshInstance3D = _make_cube(root, Vector3(1.48, 0.24, 0.62), Vector3(0, 0.22, -0.82), trim_mat)
-	glacis.rotation_degrees.x = 18.0
-	_make_cube(root, Vector3(0.45, 0.54, 2.52), Vector3(-0.96, -0.08, 0.0), track_mat)
-	_make_cube(root, Vector3(0.45, 0.54, 2.52), Vector3(0.96, -0.08, 0.0), track_mat)
-	_make_cube(root, Vector3(0.48, 0.10, 2.40), Vector3(-0.96, 0.23, 0.0), trim_mat)
-	_make_cube(root, Vector3(0.48, 0.10, 2.40), Vector3(0.96, 0.23, 0.0), trim_mat)
-	_make_cube(root, Vector3(1.10, 0.14, 0.42), Vector3(0, 0.24, 0.80), track_mat)
-	_make_cube(root, Vector3(0.18, 0.18, 0.26), Vector3(-0.42, 0.08, 1.15), metal_mat)
-	_make_cube(root, Vector3(0.18, 0.18, 0.26), Vector3(0.42, 0.08, 1.15), metal_mat)
-	_make_cube(root, Vector3(0.05, 0.85, 0.05), Vector3(0.68, 0.65, 0.92), metal_mat)
-	var turret := Node3D.new()
-	turret.position.y = 0.50
-	root.add_child(turret)
-	var turret_mesh := CylinderMesh.new()
-	turret_mesh.top_radius = 0.52
-	turret_mesh.bottom_radius = 0.74
-	turret_mesh.height = 0.42
-	var dome := MeshInstance3D.new()
-	dome.mesh = turret_mesh
-	dome.material_override = body_mat
-	turret.add_child(dome)
-	_make_cube(turret, Vector3(0.44, 0.14, 0.44), Vector3(-0.14, 0.24, 0.14), trim_mat)
-	var barrel := Node3D.new()
-	barrel.name = "Barrel"
-	turret.add_child(barrel)
-	_make_cube(barrel, Vector3(0.32, 0.30, 0.42), Vector3(0, 0.0, -0.58), trim_mat)
-	_make_cube(barrel, Vector3(0.22, 0.22, 1.56), Vector3(0, 0.0, -1.04), metal_mat)
-	_make_cube(barrel, Vector3(0.32, 0.32, 0.36), Vector3(0, 0.0, -1.78), track_mat)
-	var aim_guide := Node3D.new()
-	aim_guide.name = "AimGuide"
-	turret.add_child(aim_guide)
-	var aim_mat := StandardMaterial3D.new()
-	aim_mat.albedo_color = Color(1.0, 0.94, 0.65, 0.58)
-	aim_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	aim_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	for z_offset in [-3.4, -5.6, -7.8]:
-		_make_cube(aim_guide, Vector3(0.09, 0.03, 0.9), Vector3(0, -0.10, z_offset), aim_mat)
-	_make_cube(aim_guide, Vector3(0.20, 0.04, 0.20), Vector3(0, -0.10, -9.6), aim_mat)
-	var shield_mesh := TorusMesh.new()
-	shield_mesh.inner_radius = 1.24
-	shield_mesh.outer_radius = 1.44
-	shield_mesh.rings = 24
-	shield_mesh.ring_segments = 12
-	var shield_mat := StandardMaterial3D.new()
-	shield_mat.albedo_color = Color(0.42, 0.90, 1.0, 0.56)
-	shield_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	shield_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	var shield_ring := MeshInstance3D.new()
-	shield_ring.name = "ShieldRing"
-	shield_ring.mesh = shield_mesh
-	shield_ring.material_override = shield_mat
-	shield_ring.position = Vector3(0, 0.16, 0)
-	root.add_child(shield_ring)
-	var nametag := Label3D.new()
-	nametag.text = "YOU P1 P2 P3 P4 P5 P6 P7 P8"
-	nametag.font_size = 42
-	nametag.pixel_size = 0.011
-	nametag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	nametag.position.y = 1.75
-	root.add_child(nametag)
-	var health := Label3D.new()
-	health.text = "0123456789 HP SHIELD RESPAWNING"
-	health.font_size = 32
-	health.pixel_size = 0.011
-	health.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	health.position.y = 1.29
-	root.add_child(health)
-	return {"root": root, "turret": turret, "barrel": barrel, "health": health, "tag": nametag, "shield": shield_ring, "aim_guide": aim_guide, "peer": 0}
+	return ArenaVisuals.build_tank_view(world_root, slot, COLORS)
 
 func _rendered_muzzle(owner: int, fallback: Vector3) -> Vector3:
 	if not visual_tanks.has(owner) or not targets.has(owner) or int(targets[owner][3]) <= 0:
@@ -1311,23 +1110,7 @@ func _rendered_muzzle(owner: int, fallback: Vector3) -> Vector3:
 	return turret.global_transform * Vector3(0, 0, -1.90)
 
 func _create_shell(id: int, p: Vector2, owner: int = 0, age: float = 2.1, powered: bool = false) -> void:
-	var shot := Node3D.new()
-	var core_mesh := SphereMesh.new()
-	core_mesh.radius = 0.25 if powered else 0.20
-	core_mesh.height = 0.50 if powered else 0.40
-	var core := MeshInstance3D.new()
-	core.mesh = core_mesh
-	var core_color: Color = Color("ff8a3d") if powered else Color("fff2ad")
-	var m: StandardMaterial3D = _material(core_color)
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	core.material_override = m
-	shot.add_child(core)
-	var tail_mat: StandardMaterial3D = _material(Color(core_color.r, core_color.g, core_color.b, 0.55))
-	tail_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	tail_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_make_cube(shot, Vector3(0.14 if powered else 0.10, 0.14 if powered else 0.10, 1.25 if powered else 0.90), Vector3(0, 0, 0.55), tail_mat)
-	shot.position = Vector3(p.x, 0.9, p.y)
-	world_root.add_child(shot)
+	var shot: Node3D = ArenaVisuals.create_shell_view(world_root, p, powered)
 	# Older shells seen on join/reconnect already belong along their path.
 	if age <= 0.20 and visual_tanks.has(owner) and targets.has(owner) and int(targets[owner][3]) > 0:
 		shot.position = _rendered_muzzle(owner, shot.position)
@@ -1335,91 +1118,17 @@ func _create_shell(id: int, p: Vector2, owner: int = 0, age: float = 2.1, powere
 	visual_shells[id] = shot
 
 func _create_bubble(id: int, p: Vector2, kind: String, is_mystery: bool) -> void:
-	var meta_key: String = "mystery" if is_mystery else kind
-	var meta: Dictionary = BUBBLE_META.get(meta_key, BUBBLE_META["mystery"])
-	var col: Color = meta["color"]
-	var root := Node3D.new()
-	root.position = Vector3(p.x, 1.05, p.y)
-	world_root.add_child(root)
-	var orb_mesh := SphereMesh.new()
-	orb_mesh.radius = 0.62
-	orb_mesh.height = 1.24
-	var orb := MeshInstance3D.new()
-	orb.mesh = orb_mesh
-	var orb_mat: StandardMaterial3D = _material(Color(col.r, col.g, col.b, 0.72))
-	orb_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	orb_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	orb.material_override = orb_mat
-	root.add_child(orb)
-	var ring_mesh := TorusMesh.new()
-	ring_mesh.inner_radius = 0.78
-	ring_mesh.outer_radius = 0.92
-	ring_mesh.rings = 20
-	ring_mesh.ring_segments = 10
-	var ring := MeshInstance3D.new()
-	ring.mesh = ring_mesh
-	var ring_mat: StandardMaterial3D = _material(Color(col.r, col.g, col.b, 0.85))
-	ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	ring.material_override = ring_mat
-	root.add_child(ring)
-	var lbl := Label3D.new()
-	lbl.text = str(meta["label"])
-	lbl.font_size = 48 if is_mystery else 34
-	lbl.pixel_size = 0.013
-	lbl.modulate = col.lightened(0.25)
-	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.position.y = 1.15
-	root.add_child(lbl)
-	visual_bubbles[id] = {"root": root, "orb": orb, "ring": ring, "label": lbl, "base_y": 1.05, "phase": float(id) * 1.1}
+	visual_bubbles[id] = ArenaVisuals.create_bubble_view(world_root, id, p, kind, is_mystery, BUBBLE_META)
 
 func _spawn_sparks(p: Vector2, color: Color, count: int, height: float = 0.84) -> void:
-	for i in range(count):
-		var angle: float = TAU * float(i) / float(maxi(1, count)) + float(i) * 0.37
-		var spark := MeshInstance3D.new()
-		var mesh := BoxMesh.new()
-		mesh.size = Vector3(0.18, 0.18, 0.18)
-		spark.mesh = mesh
-		var m: StandardMaterial3D = _material(color)
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		spark.material_override = m
-		spark.position = Vector3(p.x, height, p.y)
-		world_root.add_child(spark)
-		var dest := Vector3(p.x + cos(angle) * 1.9, height + 0.7, p.y + sin(angle) * 1.9)
-		var tween := create_tween()
-		tween.set_parallel(true)
-		tween.tween_property(spark, "position", dest, 0.24)
-		tween.tween_property(spark, "scale", Vector3.ONE * 0.1, 0.24)
-		var clear_color: Color = color
-		clear_color.a = 0.0
-		tween.tween_property(m, "albedo_color", clear_color, 0.24)
-		tween.finished.connect(spark.queue_free)
+	ArenaVisuals.spawn_sparks(self, world_root, p, color, count, height)
 
 func _add_camera_shake(amount: float) -> void:
 	if camera_shake_enabled:
 		camera_shake = minf(0.45, camera_shake + amount)
 
 func _spawn_flash(p: Vector2, color: Color, final_size: float, height: float = 0.84) -> void:
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.38
-	mesh.height = 0.76
-	var effect := MeshInstance3D.new()
-	effect.mesh = mesh
-	var m: StandardMaterial3D = _material(color)
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	effect.material_override = m
-	effect.position = Vector3(p.x, height, p.y)
-	effect.scale = Vector3.ONE * 0.3
-	world_root.add_child(effect)
-	var tween := create_tween()
-	tween.set_parallel(true)
-	tween.tween_property(effect, "scale", Vector3.ONE * final_size, 0.24)
-	var clear_color: Color = color
-	clear_color.a = 0.0
-	tween.tween_property(m, "albedo_color", clear_color, 0.24)
-	tween.finished.connect(effect.queue_free)
+	ArenaVisuals.spawn_flash(self, world_root, p, color, final_size, height)
 
 func _play_sound(sound_name: String) -> void:
 	if not sound_enabled or not sound_cache.has(sound_name) or sound_cache[sound_name] == null:
@@ -1434,298 +1143,7 @@ func _play_sound(sound_name: String) -> void:
 # ----------------------------- INTERFACE ------------------------------
 
 func _build_ui() -> void:
-	var layer := CanvasLayer.new()
-	add_child(layer)
-	var screen := Control.new()
-	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(screen)
-
-	menu_panel = PanelContainer.new()
-	menu_panel.position = Vector2(32, 27)
-	menu_panel.custom_minimum_size = Vector2(440, 0)
-	menu_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.05, 0.12, 0.18, 0.94)))
-	screen.add_child(menu_panel)
-	var menu := VBoxContainer.new()
-	menu.add_theme_constant_override("separation", 10)
-	menu_panel.add_child(menu)
-	menu.add_child(_make_label("LBPLAYGROUND / LBTANKS", 30, Color("ffcf70")))
-	menu.add_child(_make_label("LABUDOVO BRDO | ONLINE BATTLE v0.4", 16, Color("b1c6d5")))
-	var server_choices := HBoxContainer.new()
-	server_choices.add_theme_constant_override("separation", 10)
-	menu.add_child(server_choices)
-	server_online_btn = Button.new()
-	server_online_btn.text = "ONLINE (VPS)"
-	server_online_btn.custom_minimum_size = Vector2(185, 42)
-	server_online_btn.pressed.connect(_select_server.bind(DEFAULT_SERVER))
-	server_choices.add_child(server_online_btn)
-	server_local_btn = Button.new()
-	server_local_btn.text = "LOCAL / LAN"
-	server_local_btn.custom_minimum_size = Vector2(185, 42)
-	var local_address: String = "192.168.137.1" if OS.has_feature("android") else "127.0.0.1"
-	server_local_btn.pressed.connect(_select_server.bind(local_address))
-	server_choices.add_child(server_local_btn)
-	menu.add_child(_make_label("Server IP (editable)", 16, Color.WHITE))
-	server_field = LineEdit.new()
-	server_field.text = DEFAULT_SERVER
-	server_field.placeholder_text = "Server IP or hostname"
-	server_field.virtual_keyboard_enabled = true
-	server_field.select_all_on_focus = true
-	server_field.clear_button_enabled = true
-	server_field.custom_minimum_size = Vector2(380, 48)
-	menu.add_child(server_field)
-	connect_btn = Button.new()
-	connect_btn.text = "CONNECT TO SERVER"
-	connect_btn.custom_minimum_size.y = 56
-	connect_btn.pressed.connect(_connect_or_disconnect)
-	menu.add_child(connect_btn)
-	menu_status = _make_label("Solo practice is available; two players start a match.", 17, Color("c5d6df"))
-	menu.add_child(menu_status)
-	menu.add_child(_make_label("W/S throttle | A/D turn | mouse aim | click/Space fire\nAndroid: left stick = move direction; hold right stick = aim + fire; release = stop", 15, Color("adc0c7")))
-
-	hud = Control.new()
-	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud.visible = false
-	screen.add_child(hud)
-	hud_safe = Control.new()
-	hud_safe.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	hud_safe.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud.add_child(hud_safe)
-	var top := PanelContainer.new()
-	top.position = Vector2(20, 14)
-	top.custom_minimum_size = Vector2(330, 0)
-	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.add_theme_stylebox_override("panel", _panel_style(Color(0.06, 0.12, 0.19, 0.85)))
-	hud_safe.add_child(top)
-	var left_info := VBoxContainer.new()
-	left_info.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	left_info.add_theme_constant_override("separation", 5)
-	top.add_child(left_info)
-	left_info.add_child(_make_label("LBTANKS  |  FIRST TO 5", 19, Color("ffcf70")))
-	match_label = _make_label("Waiting for players", 18, Color("d7e5e8"))
-	left_info.add_child(match_label)
-	health_label = _make_label("100 HP", 26, Color("9bf3bd"))
-	left_info.add_child(health_label)
-	health_bar = ProgressBar.new()
-	health_bar.custom_minimum_size = Vector2(0, 12)
-	health_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	health_bar.show_percentage = false
-	health_bar.value = 100
-	var bar_bg := StyleBoxFlat.new()
-	bar_bg.bg_color = Color("253844")
-	health_bar.add_theme_stylebox_override("background", bar_bg)
-	var bar_fill := StyleBoxFlat.new()
-	bar_fill.bg_color = Color("9bf3bd")
-	health_bar.add_theme_stylebox_override("fill", bar_fill)
-	left_info.add_child(health_bar)
-	effect_label = _make_label("", 16, Color("ffd859"))
-	effect_label.visible = false
-	left_info.add_child(effect_label)
-	connection_label = _make_label("Connected | measuring ping...", 15, Color("b1c6d5"))
-	left_info.add_child(connection_label)
-
-	var scores := PanelContainer.new()
-	scores.anchor_left = 0.5
-	scores.anchor_right = 0.5
-	scores.offset_left = -190.0
-	scores.offset_right = 190.0
-	scores.offset_top = 14.0
-	scores.custom_minimum_size = Vector2(380, 0)
-	scores.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	scores.add_theme_stylebox_override("panel", _panel_style(Color(0.06, 0.12, 0.19, 0.77)))
-	hud_safe.add_child(scores)
-	var score_info := VBoxContainer.new()
-	score_info.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	scores.add_child(score_info)
-	timer_label = _make_label("05:00", 24, Color.WHITE)
-	score_info.add_child(timer_label)
-	scoreboard = _make_label("", 17, Color("eff5f5"))
-	score_info.add_child(scoreboard)
-
-	settings_button = Button.new()
-	settings_button.text = "SETTINGS"
-	settings_button.toggle_mode = true
-	settings_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	settings_button.offset_left = -190
-	settings_button.offset_right = -20
-	settings_button.offset_top = 84
-	settings_button.offset_bottom = 136
-	settings_button.focus_mode = Control.FOCUS_NONE
-	hud_safe.add_child(settings_button)
-
-	debug_button = Button.new()
-	debug_button.text = "DEBUG"
-	debug_button.toggle_mode = true
-	debug_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	debug_button.offset_left = -190
-	debug_button.offset_right = -20
-	debug_button.offset_top = 148
-	debug_button.offset_bottom = 200
-	debug_button.focus_mode = Control.FOCUS_NONE
-	hud_safe.add_child(debug_button)
-	debug_panel = PanelContainer.new()
-	debug_panel.position = Vector2(20, 250)
-	debug_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	debug_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.03, 0.08, 0.13, 0.93)))
-	debug_panel.visible = false
-	hud_safe.add_child(debug_panel)
-	debug_label = _make_label("", 14, Color("b1c6d5"))
-	debug_panel.add_child(debug_label)
-	debug_button.toggled.connect(func(enabled: bool) -> void:
-		debug_panel.visible = enabled
-		debug_button.text = "HIDE DEBUG" if enabled else "DEBUG"
-	)
-
-	disconnect_btn = Button.new()
-	disconnect_btn.text = "LEAVE SERVER"
-	disconnect_btn.anchor_left = 1.0
-	disconnect_btn.anchor_right = 1.0
-	disconnect_btn.offset_left = -190.0
-	disconnect_btn.offset_right = -20.0
-	disconnect_btn.offset_top = 20.0
-	disconnect_btn.offset_bottom = 72.0
-	disconnect_btn.pressed.connect(_connect_or_disconnect)
-	hud_safe.add_child(disconnect_btn)
-
-	var joystick_script: Script = load("res://scripts/virtual_stick.gd")
-	local_drive = Control.new()
-	local_drive.set_script(joystick_script)
-	local_drive.anchor_top = 1.0
-	local_drive.anchor_bottom = 1.0
-	local_drive.offset_left = 25.0
-	local_drive.offset_right = 215.0
-	local_drive.offset_top = -210.0
-	local_drive.offset_bottom = -20.0
-	hud_safe.add_child(local_drive)
-	var drive_hint := _make_label("MOVE", 17, Color("f0f4ec"))
-	drive_hint.anchor_top = 1.0
-	drive_hint.anchor_bottom = 1.0
-	drive_hint.offset_left = 94.0
-	drive_hint.offset_right = 184.0
-	drive_hint.offset_top = -237.0
-	drive_hint.offset_bottom = -207.0
-	drive_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud_safe.add_child(drive_hint)
-
-	local_aim = Control.new()
-	local_aim.set_script(joystick_script)
-	local_aim.anchor_left = 1.0
-	local_aim.anchor_top = 1.0
-	local_aim.anchor_right = 1.0
-	local_aim.anchor_bottom = 1.0
-	local_aim.offset_left = -215.0
-	local_aim.offset_right = -25.0
-	local_aim.offset_top = -210.0
-	local_aim.offset_bottom = -20.0
-	hud_safe.add_child(local_aim)
-	var aim_hint := _make_label("AIM + FIRE", 17, Color("f0f4ec"))
-	aim_hint.anchor_left = 1.0
-	aim_hint.anchor_right = 1.0
-	aim_hint.anchor_top = 1.0
-	aim_hint.anchor_bottom = 1.0
-	aim_hint.offset_left = -170.0
-	aim_hint.offset_right = -30.0
-	aim_hint.offset_top = -239.0
-	aim_hint.offset_bottom = -210.0
-	aim_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud_safe.add_child(aim_hint)
-
-	settings_panel = PanelContainer.new()
-	settings_panel.set_anchors_preset(Control.PRESET_CENTER)
-	settings_panel.offset_left = -210
-	settings_panel.offset_top = -205
-	settings_panel.offset_right = 210
-	settings_panel.offset_bottom = 205
-	settings_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	settings_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.05, 0.11, 0.17, 0.96)))
-	settings_panel.visible = false
-	hud_safe.add_child(settings_panel)
-	var settings_stack := VBoxContainer.new()
-	settings_stack.add_theme_constant_override("separation", 12)
-	settings_panel.add_child(settings_stack)
-	var settings_title := _make_label("SETTINGS", 24, Color("ffcf70"))
-	settings_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	settings_stack.add_child(settings_title)
-	camera_mode_btn = Button.new()
-	camera_mode_btn.custom_minimum_size.y = 48
-	camera_mode_btn.focus_mode = Control.FOCUS_NONE
-	camera_mode_btn.pressed.connect(_cycle_camera_preset)
-	settings_stack.add_child(camera_mode_btn)
-	sound_toggle_btn = Button.new()
-	sound_toggle_btn.custom_minimum_size.y = 48
-	sound_toggle_btn.focus_mode = Control.FOCUS_NONE
-	sound_toggle_btn.pressed.connect(_toggle_sound)
-	settings_stack.add_child(sound_toggle_btn)
-	aim_guide_btn = Button.new()
-	aim_guide_btn.custom_minimum_size.y = 48
-	aim_guide_btn.focus_mode = Control.FOCUS_NONE
-	aim_guide_btn.pressed.connect(_toggle_aim_guide)
-	settings_stack.add_child(aim_guide_btn)
-	deadzone_btn = Button.new()
-	deadzone_btn.custom_minimum_size.y = 48
-	deadzone_btn.focus_mode = Control.FOCUS_NONE
-	deadzone_btn.pressed.connect(_cycle_deadzone)
-	settings_stack.add_child(deadzone_btn)
-	shake_toggle_btn = Button.new()
-	shake_toggle_btn.custom_minimum_size.y = 48
-	shake_toggle_btn.focus_mode = Control.FOCUS_NONE
-	shake_toggle_btn.pressed.connect(_toggle_shake)
-	settings_stack.add_child(shake_toggle_btn)
-	var close_settings_btn := Button.new()
-	close_settings_btn.text = "CLOSE"
-	close_settings_btn.custom_minimum_size.y = 48
-	close_settings_btn.focus_mode = Control.FOCUS_NONE
-	close_settings_btn.pressed.connect(func() -> void: settings_button.button_pressed = false)
-	settings_stack.add_child(close_settings_btn)
-	settings_button.toggled.connect(func(enabled: bool) -> void:
-		settings_panel.visible = enabled
-		settings_button.text = "CLOSE SETTINGS" if enabled else "SETTINGS"
-		if enabled:
-			_clear_controls()
-	)
-
-	end_panel = PanelContainer.new()
-	end_panel.set_anchors_preset(Control.PRESET_CENTER)
-	end_panel.offset_left = -220
-	end_panel.offset_top = -135
-	end_panel.offset_right = 220
-	end_panel.offset_bottom = 135
-	end_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.06, 0.12, 0.19, 0.95)))
-	end_panel.visible = false
-	hud_safe.add_child(end_panel)
-	var end_stack := VBoxContainer.new()
-	end_stack.add_theme_constant_override("separation", 20)
-	end_panel.add_child(end_stack)
-	result_label = _make_label("ROUND OVER", 26, Color("ffcf70"))
-	result_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	end_stack.add_child(result_label)
-	rematch_btn = Button.new()
-	rematch_btn.text = "VOTE REMATCH"
-	rematch_btn.custom_minimum_size.y = 56
-	rematch_btn.pressed.connect(_vote_rematch)
-	end_stack.add_child(rematch_btn)
-
-func _panel_style(bg: Color) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = bg
-	style.corner_radius_top_left = 15
-	style.corner_radius_top_right = 15
-	style.corner_radius_bottom_left = 15
-	style.corner_radius_bottom_right = 15
-	style.content_margin_left = 18
-	style.content_margin_right = 18
-	style.content_margin_top = 14
-	style.content_margin_bottom = 14
-	return style
-
-func _make_label(text_value: String, font_size: int, color: Color) -> Label:
-	var label := Label.new()
-	label.text = text_value
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", color)
-	return label
+	HudBuilder.build_ui(self, JOYSTICK_SCRIPT)
 
 func _vote_rematch() -> void:
 	if not connected or my_vote:
@@ -1736,69 +1154,7 @@ func _vote_rematch() -> void:
 	request_rematch.rpc_id(1, int(current_result.get("round", -1)))
 
 func _update_hud() -> void:
-	if not connected or current_result.is_empty():
-		return
-	var players_data: Dictionary = current_result.get("p", {})
-	var is_active: bool = current_result.get("active", false)
-	var is_done: bool = current_result.get("finished", false)
-	var remain: int = int(ceilf(float(current_result.get("time", ROUND_LENGTH))))
-	timer_label.text = "%02d:%02d" % [floori(float(remain) / 60.0), remain % 60]
-	if not is_active and not is_done:
-		timer_label.text = "TIMER PAUSED"
-	var my_id: int = multiplayer.get_unique_id()
-	if players_data.has(my_id):
-		var mine: Array = players_data[my_id]
-		health_label.text = "%d HP" % int(mine[3])
-		if int(mine[3]) <= 0 and not is_done:
-			health_label.text = "RESPAWN IN %.1f s" % maxf(float(mine[7]), 0.0)
-		elif int(mine[3]) > 0 and float(mine[8]) > 0:
-			health_label.text += " | SHIELD"
-		health_bar.value = int(mine[3])
-		var fill: StyleBoxFlat = health_bar.get_theme_stylebox("fill") as StyleBoxFlat
-		fill.bg_color = Color("9bf3bd") if int(mine[3]) > 35 else Color("ff9d91")
-		health_label.add_theme_color_override("font_color", Color("9bf3bd") if int(mine[3]) > 35 else Color("ff9d91"))
-		var active_fx: String = str(mine[12]) if mine.size() > 12 else ""
-		var active_fx_t: float = float(mine[13]) if mine.size() > 13 else 0.0
-		if not active_fx.is_empty() and active_fx_t > 0.0 and int(mine[3]) > 0:
-			var meta: Dictionary = BUBBLE_META.get(active_fx, BUBBLE_META["mystery"])
-			effect_label.text = "%s  %.1fs" % [str(meta["hud"]), active_fx_t]
-			effect_label.add_theme_color_override("font_color", meta["color"])
-			effect_label.visible = true
-		else:
-			effect_label.visible = false
-	else:
-		health_label.text = "Joining the arena..."
-		health_bar.value = 0
-		effect_label.visible = false
-	var lines: Array[String] = []
-	for id in players_data.keys():
-		var entry: Array = players_data[id]
-		var caption: String = "YOU" if int(id) == my_id else "P%d" % (int(entry[6]) + 1)
-		lines.append("%s  %d/%d  (%d D)" % [caption, int(entry[4]), SCORE_TO_WIN, int(entry[5])])
-	var rows: Array[String] = []
-	for i in range(0, lines.size(), 2):
-		rows.append(lines[i] + ("    |    " + lines[i + 1] if i + 1 < lines.size() else ""))
-	scoreboard.text = "\n".join(rows)
-	if is_done:
-		match_label.text = "MATCH FINISHED"
-		end_panel.visible = true
-		var win_id: int = int(current_result.get("winner", 0))
-		var title: String = "DRAW"
-		if win_id == my_id:
-			title = "VICTORY!"
-		elif win_id != 0:
-			title = "P%d WINS" % (int(players_data[win_id][6]) + 1) if players_data.has(win_id) else "OPPONENT WINS"
-		result_label.text = "%s\nRematch votes: %d / %d" % [title, int(current_result.get("votes", 0)), players_data.size()]
-		rematch_btn.disabled = my_vote
-		rematch_btn.text = "VOTE SENT" if my_vote else "VOTE REMATCH"
-	elif is_active:
-		match_label.text = "BATTLE IN PROGRESS"
-		end_panel.visible = false
-		my_vote = false
-	else:
-		match_label.text = "SOLO PRACTICE (%d/%d)" % [players_data.size(), MAX_CLIENTS]
-		end_panel.visible = false
-		my_vote = false
+	HudBuilder.update_hud(self)
 
 func _clear_controls() -> void:
 	if is_instance_valid(local_drive):
@@ -1841,18 +1197,7 @@ func protocol_mismatch(server_proto: int) -> void:
 	_reset_connection("Version mismatch (client v%d, server v%d). Update LBTanks." % [PROTOCOL_VERSION, server_proto])
 
 func _update_debug() -> void:
-	if not connected:
-		return
-	connection_label.text = "Connected | %s | %d/%d players" % ["%d ms" % ping_ms if ping_ms >= 0 else "ping...", targets.size(), MAX_CLIENTS]
-	if not debug_panel.visible:
-		return
-	var mine: Array = targets.get(multiplayer.get_unique_id(), [])
-	var ack: int = int(mine[9]) if mine.size() > 9 else -1
-	var accepted := Vector2(float(mine[10]), float(mine[11])) if mine.size() > 11 else Vector2.ZERO
-	debug_label.text = "CONNECTED peer=%d UDP %d | ping %d ms | players %d\nInput T/S %.2f / %.2f | sent %d ack %d\nServer T/S %.2f / %.2f | snapshot age %d ms" % [multiplayer.get_unique_id(), PORT, ping_ms, targets.size(), last_input.x, last_input.y, input_sequence, ack, accepted.x, accepted.y, Time.get_ticks_msec() - last_snapshot_ms]
-
-	debug_label.text += "\nRound %d | state %d | reliable updates %d" % [int(current_result.get("round", 0)), last_state_serial, lifecycle_count]
-	debug_label.text += "\nFPS %d | frame %.1f ms max %.1f\nSnapshots %d | gap max %d ms | update max %.2f ms" % [Engine.get_frames_per_second(), frame_ms, peak_frame_ms, snapshot_count, peak_snapshot_gap_ms, float(peak_snapshot_work_us) / 1000.0]
+	HudBuilder.update_debug(self)
 
 func _configure_input() -> void:
 	var bindings: Dictionary = {"tank_forward": KEY_W, "tank_reverse": KEY_S, "tank_left": KEY_A, "tank_right": KEY_D, "tank_fire": KEY_SPACE}
@@ -1864,65 +1209,16 @@ func _configure_input() -> void:
 			InputMap.action_add_event(action, key)
 
 func _load_settings() -> void:
-	if is_dedicated:
-		return
-	var cfg := ConfigFile.new()
-	if cfg.load(SETTINGS_PATH) != OK:
-		return
-	camera_preset_index = clampi(int(cfg.get_value("camera", "preset", 0)), 0, CAMERA_PRESETS.size() - 1)
-	sound_enabled = bool(cfg.get_value("audio", "sound_enabled", true))
-	aim_guide_enabled = bool(cfg.get_value("visuals", "aim_guide_enabled", true))
-	camera_shake_enabled = bool(cfg.get_value("visuals", "camera_shake_enabled", true))
-	stick_deadzone = clampf(float(cfg.get_value("controls", "stick_deadzone", 0.12)), 0.06, 0.25)
+	SettingsStore.load_settings(self)
 
 func _save_settings() -> void:
-	if is_dedicated:
-		return
-	var cfg := ConfigFile.new()
-	cfg.set_value("camera", "preset", camera_preset_index)
-	cfg.set_value("audio", "sound_enabled", sound_enabled)
-	cfg.set_value("visuals", "aim_guide_enabled", aim_guide_enabled)
-	cfg.set_value("visuals", "camera_shake_enabled", camera_shake_enabled)
-	cfg.set_value("controls", "stick_deadzone", stick_deadzone)
-	cfg.save(SETTINGS_PATH)
+	SettingsStore.save_settings(self)
 
 func _apply_settings() -> void:
-	var cam_preset: Dictionary = CAMERA_PRESETS[camera_preset_index]
-	if is_instance_valid(camera):
-		camera.fov = float(cam_preset["fov"])
-		if not connected:
-			var menu_offset: Vector3 = Vector3(cam_preset["offset"]) if cam_preset.has("offset") else Vector3(0.0, float(cam_preset["height"]), float(cam_preset["back"]))
-			camera.position = menu_offset
-			camera.look_at(Vector3.ZERO)
-		elif str(cam_preset.get("mode", "fixed")) == "turret":
-			var my_id: int = multiplayer.get_unique_id()
-			if visual_tanks.has(my_id):
-				var tank_root: Node3D = visual_tanks[my_id]["root"]
-				var tank_turret: Node3D = visual_tanks[my_id]["turret"]
-				camera_yaw = wrapf(tank_root.rotation.y + tank_turret.rotation.y, -PI, PI)
-				var forward := Vector3(-sin(camera_yaw), 0.0, -cos(camera_yaw))
-				camera.position = tank_root.position - forward * float(cam_preset["back"]) + Vector3(0.0, float(cam_preset["height"]), 0.0)
-				camera.look_at(tank_root.position + forward * float(cam_preset["look_ahead"]) + Vector3(0.0, 0.7, 0.0))
-	if is_instance_valid(local_drive):
-		local_drive.call("set_deadzone", stick_deadzone)
-	if is_instance_valid(local_aim):
-		local_aim.call("set_deadzone", stick_deadzone)
-	if is_instance_valid(camera_mode_btn):
-		camera_mode_btn.text = "CAMERA: %s" % str(cam_preset["name"])
-	if is_instance_valid(sound_toggle_btn):
-		sound_toggle_btn.text = "SOUND: %s" % ("ON" if sound_enabled else "OFF")
-	if is_instance_valid(aim_guide_btn):
-		aim_guide_btn.text = "AIM GUIDE: %s" % ("ON" if aim_guide_enabled else "OFF")
-	if is_instance_valid(deadzone_btn):
-		deadzone_btn.text = "DEADZONE: %s" % _deadzone_label()
-	if is_instance_valid(shake_toggle_btn):
-		shake_toggle_btn.text = "CAMERA SHAKE: %s" % ("ON" if camera_shake_enabled else "OFF")
+	SettingsStore.apply_settings(self)
 
 func _deadzone_label() -> String:
-	for preset in DEADZONE_PRESETS:
-		if absf(float(preset["value"]) - stick_deadzone) < 0.015:
-			return str(preset["name"])
-	return "%d%%" % int(round(stick_deadzone * 100.0))
+	return SettingsStore.deadzone_label(self)
 
 func _cycle_camera_preset() -> void:
 	camera_preset_index = (camera_preset_index + 1) % CAMERA_PRESETS.size()
@@ -1957,25 +1253,4 @@ func _cycle_deadzone() -> void:
 	_save_settings()
 
 func _update_safe_area() -> void:
-	if not is_instance_valid(hud_safe):
-		return
-	var vp_size: Vector2 = get_viewport().get_visible_rect().size
-	var win_size: Vector2i = DisplayServer.window_get_size()
-	var left_pad: float = 0.0
-	var top_pad: float = 0.0
-	var right_pad: float = 0.0
-	var bottom_pad: float = 0.0
-	if win_size.x > 0 and win_size.y > 0 and vp_size.x > 0.0 and vp_size.y > 0.0:
-		var safe: Rect2i = DisplayServer.get_display_safe_area()
-		if safe.size.x > 0 and safe.size.y > 0:
-			var scale_x: float = vp_size.x / float(win_size.x)
-			var scale_y: float = vp_size.y / float(win_size.y)
-			left_pad = clampf(float(safe.position.x) * scale_x, 0.0, vp_size.x * 0.15)
-			top_pad = clampf(float(safe.position.y) * scale_y, 0.0, vp_size.y * 0.15)
-			right_pad = clampf(float(win_size.x - (safe.position.x + safe.size.x)) * scale_x, 0.0, vp_size.x * 0.15)
-			bottom_pad = clampf(float(win_size.y - (safe.position.y + safe.size.y)) * scale_y, 0.0, vp_size.y * 0.15)
-	hud_safe.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	hud_safe.offset_left = left_pad
-	hud_safe.offset_top = top_pad
-	hud_safe.offset_right = -right_pad
-	hud_safe.offset_bottom = -bottom_pad
+	HudBuilder.update_safe_area(self)

@@ -1,0 +1,67 @@
+extends RefCounted
+## Client settings persistence (user://settings.cfg) and runtime application.
+
+
+static func load_settings(host: Node) -> void:
+	if host.is_dedicated:
+		return
+	var cfg := ConfigFile.new()
+	if cfg.load(host.SETTINGS_PATH) != OK:
+		return
+	host.camera_preset_index = clampi(int(cfg.get_value("camera", "preset", 0)), 0, host.CAMERA_PRESETS.size() - 1)
+	host.sound_enabled = bool(cfg.get_value("audio", "sound_enabled", true))
+	host.aim_guide_enabled = bool(cfg.get_value("visuals", "aim_guide_enabled", true))
+	host.camera_shake_enabled = bool(cfg.get_value("visuals", "camera_shake_enabled", true))
+	host.stick_deadzone = clampf(float(cfg.get_value("controls", "stick_deadzone", 0.12)), 0.06, 0.25)
+
+
+static func save_settings(host: Node) -> void:
+	if host.is_dedicated:
+		return
+	var cfg := ConfigFile.new()
+	cfg.set_value("camera", "preset", host.camera_preset_index)
+	cfg.set_value("audio", "sound_enabled", host.sound_enabled)
+	cfg.set_value("visuals", "aim_guide_enabled", host.aim_guide_enabled)
+	cfg.set_value("visuals", "camera_shake_enabled", host.camera_shake_enabled)
+	cfg.set_value("controls", "stick_deadzone", host.stick_deadzone)
+	cfg.save(host.SETTINGS_PATH)
+
+
+static func apply_settings(host: Node) -> void:
+	var cam_preset: Dictionary = host.CAMERA_PRESETS[host.camera_preset_index]
+	if is_instance_valid(host.camera):
+		host.camera.fov = float(cam_preset["fov"])
+		if not host.connected:
+			var menu_offset: Vector3 = Vector3(cam_preset["offset"]) if cam_preset.has("offset") else Vector3(0.0, float(cam_preset["height"]), float(cam_preset["back"]))
+			host.camera.position = menu_offset
+			host.camera.look_at(Vector3.ZERO)
+		elif str(cam_preset.get("mode", "fixed")) == "turret":
+			var my_id: int = host.multiplayer.get_unique_id()
+			if host.visual_tanks.has(my_id):
+				var tank_root: Node3D = host.visual_tanks[my_id]["root"]
+				var tank_turret: Node3D = host.visual_tanks[my_id]["turret"]
+				host.camera_yaw = wrapf(tank_root.rotation.y + tank_turret.rotation.y, -PI, PI)
+				var forward := Vector3(-sin(host.camera_yaw), 0.0, -cos(host.camera_yaw))
+				host.camera.position = tank_root.position - forward * float(cam_preset["back"]) + Vector3(0.0, float(cam_preset["height"]), 0.0)
+				host.camera.look_at(tank_root.position + forward * float(cam_preset["look_ahead"]) + Vector3(0.0, 0.7, 0.0))
+	if is_instance_valid(host.local_drive):
+		host.local_drive.call("set_deadzone", host.stick_deadzone)
+	if is_instance_valid(host.local_aim):
+		host.local_aim.call("set_deadzone", host.stick_deadzone)
+	if is_instance_valid(host.camera_mode_btn):
+		host.camera_mode_btn.text = "CAMERA: %s" % str(cam_preset["name"])
+	if is_instance_valid(host.sound_toggle_btn):
+		host.sound_toggle_btn.text = "SOUND: %s" % ("ON" if host.sound_enabled else "OFF")
+	if is_instance_valid(host.aim_guide_btn):
+		host.aim_guide_btn.text = "AIM GUIDE: %s" % ("ON" if host.aim_guide_enabled else "OFF")
+	if is_instance_valid(host.deadzone_btn):
+		host.deadzone_btn.text = "DEADZONE: %s" % deadzone_label(host)
+	if is_instance_valid(host.shake_toggle_btn):
+		host.shake_toggle_btn.text = "CAMERA SHAKE: %s" % ("ON" if host.camera_shake_enabled else "OFF")
+
+
+static func deadzone_label(host: Node) -> String:
+	for preset in host.DEADZONE_PRESETS:
+		if absf(float(preset["value"]) - host.stick_deadzone) < 0.015:
+			return str(preset["name"])
+	return "%d%%" % int(round(host.stick_deadzone * 100.0))
