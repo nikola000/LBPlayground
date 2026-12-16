@@ -101,7 +101,7 @@ static func _add_terrain_polygon(st: SurfaceTool, poly: PackedVector2Array, map_
 static func _add_building_walls(st: SurfaceTool, poly_in: PackedVector2Array, base_y: float, h: float) -> void:
 	var poly: PackedVector2Array = _ensure_ccw_xz(poly_in)
 	var n: int = poly.size()
-	var bottom_y: float = base_y - 1.2
+	var bottom_y: float = base_y - 2.2
 	var top_y: float = base_y + h
 	var v_bot: float = (top_y - bottom_y) / 6.5
 	var cum_u: float = 0.0

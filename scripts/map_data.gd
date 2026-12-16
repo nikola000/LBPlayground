@@ -125,11 +125,13 @@ static func load_map(path: String = DEFAULT_MAP_PATH) -> Dictionary:
 			continue
 		hills.append({
 			"id": str(hl.get("id", "")),
+			"shape": str(hl.get("shape", "ellipse")),
 			"center": Vector2(float(c[0]), float(c[1])),
 			"rx": maxf(1.0, float(hl.get("rx", 30.0))),
 			"rz": maxf(1.0, float(hl.get("rz", 30.0))),
 			"flat_rx": maxf(0.5, float(hl.get("flat_rx", 15.0))),
 			"flat_rz": maxf(0.5, float(hl.get("flat_rz", 15.0))),
+			"margin": maxf(0.5, float(hl.get("margin", 5.0))),
 			"height": float(hl.get("height", 0.8))
 		})
 	var spawns: Array[Vector2] = []
@@ -165,6 +167,17 @@ static func get_base_terrain_height(map_data: Dictionary, p: Vector2) -> float:
 	var h: float = float(map_data.get("base_elevation", 0.0))
 	for hl in map_data.get("hills", []):
 		var c: Vector2 = hl["center"]
+		if str(hl.get("shape", "ellipse")) == "box":
+			var dx: float = maxf(0.0, absf(p.x - c.x) - float(hl["flat_rx"]))
+			var dz: float = maxf(0.0, absf(p.y - c.y) - float(hl["flat_rz"]))
+			var dist: float = sqrt(dx * dx + dz * dz)
+			var margin: float = float(hl.get("margin", 5.0))
+			if dist <= 0.0:
+				h += float(hl["height"])
+			elif dist < margin:
+				var u: float = 1.0 - dist / margin
+				h += float(hl["height"]) * (u * u * (3.0 - 2.0 * u))
+			continue
 		var dx_out: float = (p.x - c.x) / float(hl["rx"])
 		var dz_out: float = (p.y - c.y) / float(hl["rz"])
 		var d_out: float = sqrt(dx_out * dx_out + dz_out * dz_out)

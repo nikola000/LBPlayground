@@ -78,12 +78,19 @@ func run_checks() -> void:
 	check(is_equal_approx(MapData.get_ground_height(md, Vector2(-29.0, -2.0)), 0.8), "school center height wrong")
 	check(is_equal_approx(MapData.get_ground_height(md, Vector2(-29.0, -30.0)), 0.8), "school north wing height wrong")
 	check(is_equal_approx(MapData.get_ground_height(md, Vector2(-29.0, 26.0)), 0.8), "school south wing height wrong")
+	for ar in md.get("areas", []):
+		if str(ar.get("kind", "")) == "pitch":
+			for pt in ar["poly"]:
+				check(is_equal_approx(MapData.get_ground_height(md, pt), 0.8), "pitch vertex %s is tilted (not flat at +0.8)" % pt)
 
 	# Retaining wall blocks direct step across drop-off (away from central ramp, across yellow upper/lower shared edge).
 	var lower_pl: Dictionary = plateaus[1]  # yellow_lower
 	var lp: PackedVector2Array = lower_pl["poly"]
-	var edge_mid: Vector2 = lp[3].lerp(lp[0], 0.15)
-	var pl_center: Vector2 = (lp[0] + lp[1] + lp[2] + lp[3]) * 0.25
+	var edge_mid: Vector2 = lp[lp.size() - 1].lerp(lp[0], 0.12)
+	var pl_center := Vector2.ZERO
+	for pt in lp:
+		pl_center += pt
+	pl_center /= float(lp.size())
 	var inward: Vector2 = (pl_center - edge_mid).normalized()
 	var inside_pt: Vector2 = edge_mid + inward * 2.5
 	var outside_pt: Vector2 = edge_mid - inward * 2.5
