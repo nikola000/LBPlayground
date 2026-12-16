@@ -13,7 +13,7 @@ def launch(name, args):
     processes.append(process)
     return process
 try:
-    server = launch('server', ['--quit-after', '1800', '--', '--server'])
+    server = launch('server', ['--quit-after', '3600', '--', '--server'])
     deadline = time.monotonic() + 10
     while 'LBPLAYGROUND_READY' not in (root / 'tests' / 'server.log').read_text(encoding='utf-8'):
         if server.poll() is not None or time.monotonic() > deadline:

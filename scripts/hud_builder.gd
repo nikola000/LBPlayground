@@ -820,6 +820,12 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.lobby_open_btn.focus_mode = Control.FOCUS_NONE
 	host.lobby_open_btn.pressed.connect(host._request_open_lobby)
 	settings_stack.add_child(host.lobby_open_btn)
+	var lb_settings_btn := Button.new()
+	lb_settings_btn.text = "LEADERBOARD (TOP 10)"
+	lb_settings_btn.custom_minimum_size.y = 44
+	lb_settings_btn.focus_mode = Control.FOCUS_NONE
+	lb_settings_btn.pressed.connect(host._open_leaderboard)
+	settings_stack.add_child(lb_settings_btn)
 	var close_settings_btn := Button.new()
 	close_settings_btn.text = "CLOSE"
 	close_settings_btn.custom_minimum_size.y = 48
@@ -955,14 +961,24 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.end_ready_label = make_label("Ready: 0 / 0", 14, Color("9fc1d6"))
 	host.end_ready_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	end_stack.add_child(host.end_ready_label)
+	var end_btns := HBoxContainer.new()
+	end_btns.add_theme_constant_override("separation", 10)
+	end_stack.add_child(end_btns)
 	host.rematch_btn = Button.new()
 	host.rematch_btn.text = "READY FOR REMATCH"
+	host.rematch_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	host.rematch_btn.custom_minimum_size.y = 50
 	var rematch_style := play_btn_style.duplicate() as StyleBoxFlat
 	host.rematch_btn.add_theme_stylebox_override("normal", rematch_style)
 	host.rematch_btn.add_theme_font_size_override("font_size", 17)
 	host.rematch_btn.pressed.connect(host._vote_rematch)
-	end_stack.add_child(host.rematch_btn)
+	end_btns.add_child(host.rematch_btn)
+	var end_lb_btn := Button.new()
+	end_lb_btn.text = "LEADERBOARD"
+	end_lb_btn.custom_minimum_size = Vector2(168, 50)
+	end_lb_btn.focus_mode = Control.FOCUS_NONE
+	end_lb_btn.pressed.connect(host._open_leaderboard)
+	end_btns.add_child(end_lb_btn)
 
 	# Pre-match READY Lobby overlay
 	host.lobby_panel = PanelContainer.new()
@@ -1025,6 +1041,93 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.lobby_ready_btn.add_theme_font_size_override("font_size", 17)
 	host.lobby_ready_btn.pressed.connect(host._toggle_lobby_ready)
 	lobby_stack.add_child(host.lobby_ready_btn)
+
+	# Persistent Server Leaderboard overlay (Top 10 + player profile)
+	host.leaderboard_panel = PanelContainer.new()
+	host.leaderboard_panel.set_anchors_preset(Control.PRESET_CENTER)
+	host.leaderboard_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	host.leaderboard_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	host.leaderboard_panel.offset_left = -360
+	host.leaderboard_panel.offset_right = 360
+	host.leaderboard_panel.offset_top = 0
+	host.leaderboard_panel.offset_bottom = 0
+	host.leaderboard_panel.custom_minimum_size = Vector2(720, 0)
+	host.leaderboard_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	host.leaderboard_panel.add_theme_stylebox_override("panel", end_style.duplicate())
+	host.leaderboard_panel.visible = false
+	host.hud_safe.add_child(host.leaderboard_panel)
+	var lb_stack := VBoxContainer.new()
+	lb_stack.add_theme_constant_override("separation", 8)
+	host.leaderboard_panel.add_child(lb_stack)
+	var lb_title := make_label("LABUDOVO BRDO LEADERBOARD", 26, Color("ffcf70"))
+	lb_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lb_stack.add_child(lb_title)
+	var lb_sub := make_label("TOP 10 COMMANDERS  •  SET A PLAYER NAME TO RANK", 13, Color("9fc1d6"))
+	lb_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lb_stack.add_child(lb_sub)
+	var lb_head := HBoxContainer.new()
+	lb_head.add_theme_constant_override("separation", 8)
+	lb_stack.add_child(lb_head)
+	lb_head.add_child(_make_col_label("#", 12, Color("8aa6b8"), 28.0, HORIZONTAL_ALIGNMENT_CENTER))
+	lb_head.add_child(_make_col_label("PLAYER", 12, Color("8aa6b8"), 0.0, HORIZONTAL_ALIGNMENT_LEFT, true))
+	lb_head.add_child(_make_col_label("RANK", 12, Color("8aa6b8"), 96.0, HORIZONTAL_ALIGNMENT_CENTER))
+	lb_head.add_child(_make_col_label("W", 12, Color("6ef0a8"), 44.0, HORIZONTAL_ALIGNMENT_CENTER))
+	lb_head.add_child(_make_col_label("K / D", 12, Color("ffe08a"), 68.0, HORIZONTAL_ALIGNMENT_CENTER))
+	lb_head.add_child(_make_col_label("BEST", 12, Color("ff9a62"), 54.0, HORIZONTAL_ALIGNMENT_CENTER))
+	lb_head.add_child(_make_col_label("DMG", 12, Color("ffae5c"), 72.0, HORIZONTAL_ALIGNMENT_RIGHT))
+	host.leaderboard_rows.clear()
+	for lbi in range(10):
+		var lr_panel := PanelContainer.new()
+		lr_panel.visible = false
+		var lr_style := _make_scoreboard_row_style(Color(0.07, 0.13, 0.20, 0.90), Color("ffd166"))
+		lr_panel.add_theme_stylebox_override("panel", lr_style)
+		lb_stack.add_child(lr_panel)
+		var lr_hbox := HBoxContainer.new()
+		lr_hbox.add_theme_constant_override("separation", 8)
+		lr_panel.add_child(lr_hbox)
+		var lr_pos := _make_col_label("%d" % (lbi + 1), 14, Color("ffd166"), 28.0, HORIZONTAL_ALIGNMENT_CENTER)
+		var lr_name := _make_col_label("-", 14, Color("f3f7fa"), 0.0, HORIZONTAL_ALIGNMENT_LEFT, true)
+		var lr_rank := _make_col_label("RECRUIT", 12, Color("9eb4c4"), 96.0, HORIZONTAL_ALIGNMENT_CENTER)
+		var lr_wins := _make_col_label("0", 14, Color("6ef0a8"), 44.0, HORIZONTAL_ALIGNMENT_CENTER)
+		var lr_kd := _make_col_label("0 / 0", 14, Color("ffe08a"), 68.0, HORIZONTAL_ALIGNMENT_CENTER)
+		var lr_streak := _make_col_label("0x", 14, Color("ff9a62"), 54.0, HORIZONTAL_ALIGNMENT_CENTER)
+		var lr_dmg := _make_col_label("0", 14, Color("ffae5c"), 72.0, HORIZONTAL_ALIGNMENT_RIGHT)
+		lr_hbox.add_child(lr_pos)
+		lr_hbox.add_child(lr_name)
+		lr_hbox.add_child(lr_rank)
+		lr_hbox.add_child(lr_wins)
+		lr_hbox.add_child(lr_kd)
+		lr_hbox.add_child(lr_streak)
+		lr_hbox.add_child(lr_dmg)
+		host.leaderboard_rows.append({
+			"panel": lr_panel, "style": lr_style, "pos": lr_pos, "name": lr_name,
+			"rank": lr_rank, "wins": lr_wins, "kd": lr_kd, "streak": lr_streak, "dmg": lr_dmg
+		})
+	host.leaderboard_empty_label = make_label("No ranked matches recorded yet. Finish a match with a nickname!", 14, Color("9ab1bf"))
+	host.leaderboard_empty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lb_stack.add_child(host.leaderboard_empty_label)
+	host.leaderboard_profile_label = make_label("Loading career profile...", 13, Color("9fc1d6"))
+	host.leaderboard_profile_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lb_stack.add_child(host.leaderboard_profile_label)
+	var lb_btns := HBoxContainer.new()
+	lb_btns.add_theme_constant_override("separation", 10)
+	lb_stack.add_child(lb_btns)
+	var lb_refresh := Button.new()
+	lb_refresh.text = "REFRESH"
+	lb_refresh.custom_minimum_size = Vector2(140, 44)
+	lb_refresh.focus_mode = Control.FOCUS_NONE
+	lb_refresh.pressed.connect(func() -> void:
+		if host.connected:
+			host.request_leaderboard.rpc_id(1)
+	)
+	lb_btns.add_child(lb_refresh)
+	var lb_close := Button.new()
+	lb_close.text = "CLOSE"
+	lb_close.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lb_close.custom_minimum_size.y = 44
+	lb_close.focus_mode = Control.FOCUS_NONE
+	lb_close.pressed.connect(host._close_leaderboard)
+	lb_btns.add_child(lb_close)
 	host.hud_safe.move_child(host.scoreboard_overlay, host.hud_safe.get_child_count() - 2)
 
 
@@ -1320,6 +1423,54 @@ static func update_hud(host: Node) -> void:
 				llines.append("  %s%s (%s)  —  %s" % [tm_tag, lname, lcls, "READY" if (lrd or int(lid) < 0) else "WAITING"])
 			host.lobby_players_label.text = "\n".join(llines) if not llines.is_empty() else "  Waiting for players..."
 			host.lobby_ready_btn.text = "UNREADY" if my_ready else "READY TO START"
+
+
+static func populate_leaderboard(host: Node, rows: Array, my_profile: Dictionary) -> void:
+	var rank_colors: Array[Color] = [Color("ffd166"), Color("d8e3ec"), Color("e09f6d")]
+	var my_name_lc: String = str(my_profile.get("name", host.player_name)).strip_edges().to_lower()
+	for i in range(host.leaderboard_rows.size()):
+		var row: Dictionary = host.leaderboard_rows[i]
+		var panel: PanelContainer = row["panel"]
+		if i >= rows.size():
+			panel.visible = false
+			continue
+		panel.visible = true
+		var entry: Array = rows[i]
+		var pname: String = str(entry[0])
+		var rtitle: String = str(entry[1])
+		var rcol: Color = Color(str(entry[2]))
+		var is_me: bool = (not my_name_lc.is_empty() and pname.strip_edges().to_lower() == my_name_lc)
+		var st: StyleBoxFlat = row["style"]
+		if is_me:
+			st.bg_color = Color(0.12, 0.24, 0.35, 0.96)
+			st.border_color = Color("ffcf70")
+		else:
+			st.bg_color = Color(0.07, 0.13, 0.20, 0.90) if (i % 2 == 0) else Color(0.055, 0.105, 0.165, 0.90)
+			st.border_color = Color(rcol.r, rcol.g, rcol.b, 0.65)
+		(row["pos"] as Label).text = "%d" % (i + 1)
+		(row["pos"] as Label).add_theme_color_override("font_color", rank_colors[i] if i < rank_colors.size() else Color("8fa8ba"))
+		(row["name"] as Label).text = pname + (" [YOU]" if is_me else "")
+		(row["name"] as Label).add_theme_color_override("font_color", Color("ffdf8e") if is_me else Color("f3f7fa"))
+		(row["rank"] as Label).text = rtitle
+		(row["rank"] as Label).add_theme_color_override("font_color", rcol)
+		(row["wins"] as Label).text = "%d" % int(entry[3])
+		(row["kd"] as Label).text = "%d / %d" % [int(entry[4]), int(entry[5])]
+		(row["streak"] as Label).text = "%dx" % int(entry[6])
+		(row["dmg"] as Label).text = "%d" % int(entry[7])
+	if is_instance_valid(host.leaderboard_empty_label):
+		host.leaderboard_empty_label.visible = rows.is_empty()
+	if is_instance_valid(host.leaderboard_profile_label):
+		if bool(my_profile.get("ranked", false)):
+			host.leaderboard_profile_label.text = "YOUR CAREER (#%d): %s  •  %dW / %dM  •  %dK / %dD  •  BEST %dx  •  %d DMG" % [
+				int(my_profile.get("pos", 0)), str(my_profile.get("title", "RECRUIT")),
+				int(my_profile.get("wins", 0)), int(my_profile.get("matches", 0)),
+				int(my_profile.get("kills", 0)), int(my_profile.get("deaths", 0)),
+				int(my_profile.get("best_streak", 0)), int(my_profile.get("dmg_dealt", 0))
+			]
+			host.leaderboard_profile_label.add_theme_color_override("font_color", Color(str(my_profile.get("color", "9fc1d6"))))
+		else:
+			host.leaderboard_profile_label.text = "Set a nickname in Main Menu and finish a match to appear on the Leaderboard."
+			host.leaderboard_profile_label.add_theme_color_override("font_color", Color("9fc1d6"))
 
 
 static func update_debug(host: Node) -> void:

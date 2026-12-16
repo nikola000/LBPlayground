@@ -12,6 +12,7 @@ const BotAI = preload("res://scripts/bot_ai.gd")
 const BarrelSystem = preload("res://scripts/barrel_system.gd")
 const ModeSystem = preload("res://scripts/mode_system.gd")
 const TankClasses = preload("res://scripts/tank_classes.gd")
+const LeaderboardStore = preload("res://scripts/leaderboard_store.gd")
 const JOYSTICK_SCRIPT: Script = preload("res://scripts/virtual_stick.gd")
 
 const PORT: int = 2456
@@ -124,6 +125,8 @@ var lobby_ready: Dictionary = {}
 var team_scores: Dictionary = {1: 0.0, 2: 0.0}
 var capture_zone_pos: Vector2 = Vector2(-2.3, 4.5)
 var capture_owner: int = 0
+var leaderboard: Dictionary = {}
+var leaderboard_path: String = LeaderboardStore.DEFAULT_PATH
 
 # Client visuals only.
 var is_dedicated: bool = false
@@ -203,6 +206,10 @@ var lobby_bots_btn: Button
 var lobby_swap_btn: Button
 var lobby_players_label: Label
 var lobby_ready_btn: Button
+var leaderboard_panel: PanelContainer
+var leaderboard_rows: Array[Dictionary] = []
+var leaderboard_empty_label: Label
+var leaderboard_profile_label: Label
 var effect_label: Label
 var feed_label: Label
 var minimap: Control
@@ -321,6 +328,9 @@ func _launch_server() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--bots="):
 			bot_target_count = clampi(int(arg.trim_prefix("--bots=")), 0, BotAI.MAX_BOTS)
+		elif arg.begins_with("--leaderboard="):
+			leaderboard_path = arg.trim_prefix("--leaderboard=")
+	leaderboard = LeaderboardStore.load_store(leaderboard_path)
 	bubble_rng.randomize()
 	_reset_bubbles()
 	BarrelSystem.reset_barrels(self)
@@ -413,9 +423,10 @@ func _initial_player(slot: int, class_idx: int = 0) -> Dictionary:
 		"name": "P%d" % (slot + 1), "last_rpc_ms": 0, "rate_drops": 0,
 		"last_name_ms": 0, "last_ping_ms": 0, "ping_ms": -1,
 		"dmg_dealt": 0, "dmg_taken": 0, "healed": 0,
-		"color_idx": -1, "streak": 0,
+		"color_idx": -1, "streak": 0, "best_streak": 0,
 		"dash_t": 0.0, "dash_cd": 0.0,
-		"team": 0, "class_idx": cidx, "pending_class_idx": cidx
+		"team": 0, "class_idx": cidx, "pending_class_idx": cidx,
+		"last_lb_ms": 0
 	}
 
 func _pick_smart_spawn(spawning_id: int) -> Dictionary:
@@ -888,6 +899,7 @@ func _damage_tank(target_id: int, shooter_id: int, point: Vector2, damage: int =
 		killer["kills"] = int(killer["kills"]) + 1
 		var new_streak: int = int(killer.get("streak", 0)) + 1
 		killer["streak"] = new_streak
+		killer["best_streak"] = maxi(int(killer.get("best_streak", 0)), new_streak)
 		var killer_name: String = str(killer.get("name", "P%d" % (int(killer["slot"]) + 1)))
 		print("KILL shooter=%d target=%d score=%d" % [shooter_id, target_id, int(killer["kills"])])
 		feed_event.rpc("%s destroyed %s" % [killer_name, victim_name], "ff9a62")
@@ -912,6 +924,7 @@ func _respawn(id: int) -> void:
 	fresh["dmg_dealt"] = int(state.get("dmg_dealt", 0))
 	fresh["dmg_taken"] = int(state.get("dmg_taken", 0))
 	fresh["healed"] = int(state.get("healed", 0))
+	fresh["best_streak"] = int(state.get("best_streak", 0))
 	fresh["ping_ms"] = int(state.get("ping_ms", -1))
 	fresh["color_idx"] = int(state.get("color_idx", -1))
 	fresh["team"] = int(state.get("team", 0))
@@ -932,6 +945,7 @@ func _finish_match(id: int) -> void:
 	winner_id = id
 	rematch_votes.clear()
 	shells.clear()
+	LeaderboardStore.record_match(self)
 	print("ROUND_OVER winner=%d" % winner_id)
 	_send_lifecycle()
 
@@ -1161,6 +1175,8 @@ func _reset_connection(message: String) -> void:
 		scoreboard_overlay.visible = false
 	if is_instance_valid(lobby_panel):
 		lobby_panel.visible = false
+	if is_instance_valid(leaderboard_panel):
+		leaderboard_panel.visible = false
 	ArenaVisuals.update_capture_zone_view(capture_zone_view, false, 0, 0.0)
 	scoreboard_tab_held = false
 	menu_status.text = message
@@ -1948,6 +1964,44 @@ func set_player_class(class_idx: int) -> void:
 		_send_lifecycle()
 	else:
 		feed_event.rpc_id(id, "Tank class set to %s (applies on respawn)" % TankClasses.class_name_str(cidx), "ffd166")
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_leaderboard() -> void:
+	if not is_dedicated or not multiplayer.is_server():
+		return
+	var id: int = multiplayer.get_remote_sender_id()
+	if not players.has(id):
+		return
+	var now_ms: int = Time.get_ticks_msec()
+	var s: Dictionary = players[id]
+	if int(s.get("last_lb_ms", 0)) > 0 and now_ms - int(s["last_lb_ms"]) < 800:
+		return
+	s["last_lb_ms"] = now_ms
+	var rows: Array = LeaderboardStore.build_top_rows(leaderboard)
+	var prof: Dictionary = LeaderboardStore.build_profile(leaderboard, str(s.get("name", "")))
+	receive_leaderboard.rpc_id(id, rows, prof)
+
+@rpc("authority", "call_remote", "reliable")
+func receive_leaderboard(rows: Array, my_profile: Dictionary) -> void:
+	if is_dedicated:
+		return
+	HudBuilder.populate_leaderboard(self, rows, my_profile)
+
+func _open_leaderboard() -> void:
+	if not connected:
+		return
+	if is_instance_valid(settings_button):
+		settings_button.button_pressed = false
+	if is_instance_valid(leaderboard_panel):
+		leaderboard_panel.visible = true
+	_clear_controls()
+	request_leaderboard.rpc_id(1)
+	_play_sound("ui_click", 0.02)
+
+func _close_leaderboard() -> void:
+	if is_instance_valid(leaderboard_panel):
+		leaderboard_panel.visible = false
+	_play_sound("ui_click", 0.02)
 
 @rpc("authority", "call_remote", "reliable", 5)
 func streak_event(killer_id: int, killer_name: String, label: String, count: int) -> void:
