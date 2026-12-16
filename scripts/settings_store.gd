@@ -10,9 +10,10 @@ static func load_settings(host: Node) -> void:
 		return
 	host.camera_preset_index = clampi(int(cfg.get_value("camera", "preset", 0)), 0, host.CAMERA_PRESETS.size() - 1)
 	host.sound_enabled = bool(cfg.get_value("audio", "sound_enabled", true))
-	host.aim_guide_enabled = bool(cfg.get_value("visuals", "aim_guide_enabled", true))
+	host.aim_guide_enabled = bool(cfg.get_value("visuals", "aim_guide_enabled", false))
 	host.camera_shake_enabled = bool(cfg.get_value("visuals", "camera_shake_enabled", true))
 	host.stick_deadzone = clampf(float(cfg.get_value("controls", "stick_deadzone", 0.12)), 0.06, 0.25)
+	host.player_name = str(cfg.get_value("player", "name", ""))
 
 
 static func save_settings(host: Node) -> void:
@@ -24,6 +25,7 @@ static func save_settings(host: Node) -> void:
 	cfg.set_value("visuals", "aim_guide_enabled", host.aim_guide_enabled)
 	cfg.set_value("visuals", "camera_shake_enabled", host.camera_shake_enabled)
 	cfg.set_value("controls", "stick_deadzone", host.stick_deadzone)
+	cfg.set_value("player", "name", host.player_name)
 	cfg.save(host.SETTINGS_PATH)
 
 
@@ -58,6 +60,8 @@ static func apply_settings(host: Node) -> void:
 		host.deadzone_btn.text = "DEADZONE: %s" % deadzone_label(host)
 	if is_instance_valid(host.shake_toggle_btn):
 		host.shake_toggle_btn.text = "CAMERA SHAKE: %s" % ("ON" if host.camera_shake_enabled else "OFF")
+	if is_instance_valid(host.name_field) and host.name_field.text.is_empty() and not host.player_name.is_empty():
+		host.name_field.text = host.player_name
 
 
 static func deadzone_label(host: Node) -> String:

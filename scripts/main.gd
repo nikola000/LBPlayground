@@ -9,8 +9,10 @@ const SettingsStore = preload("res://scripts/settings_store.gd")
 const JOYSTICK_SCRIPT: Script = preload("res://scripts/virtual_stick.gd")
 
 const PORT: int = 2456
-const PROTOCOL_VERSION: int = 3
+const PROTOCOL_VERSION: int = 4
 const MAX_CLIENTS: int = 8
+const MAX_INPUT_INTERVAL_MS: int = 25
+const NAME_MAX_LEN: int = 14
 const DEFAULT_SERVER: String = "87.106.165.69"
 const ARENA_HALF: float = 28.0
 const TANK_RADIUS: float = 1.03
@@ -123,6 +125,7 @@ var camera: Camera3D
 var local_drive: Control
 var local_aim: Control
 var menu_panel: PanelContainer
+var name_field: LineEdit
 var server_field: LineEdit
 var server_online_btn: Button
 var server_local_btn: Button
@@ -150,10 +153,15 @@ var aim_guide_btn: Button
 var deadzone_btn: Button
 var shake_toggle_btn: Button
 var effect_label: Label
+var feed_label: Label
+var hit_marker_label: Label
+var feed_entries: Array[Dictionary] = []
+var hit_marker_timer: float = 0.0
+var player_name: String = ""
 var camera_preset_index: int = 0
 var sound_enabled: bool = true
 var stick_deadzone: float = 0.12
-var aim_guide_enabled: bool = true
+var aim_guide_enabled: bool = false
 var camera_shake_enabled: bool = true
 var camera_shake: float = 0.0
 var bubble_anim_time: float = 0.0
@@ -271,7 +279,9 @@ func _initial_player(slot: int) -> Dictionary:
 		"slot": slot, "p": pos, "yaw": direction_angle, "turret": direction_angle,
 		"hp": 100, "kills": 0, "deaths": 0, "respawn": 0.0, "shield": SPAWN_PROTECTION,
 		"cd": 0.0, "throttle": 0.0, "steer": 0.0, "aim": Vector2.ZERO, "fire": false,
-		"seq": -1, "input_ms": 0, "fx": "", "fx_t": 0.0
+		"seq": -1, "input_ms": 0, "fx": "", "fx_t": 0.0,
+		"name": "P%d" % (slot + 1), "last_rpc_ms": 0, "rate_drops": 0,
+		"last_name_ms": 0, "last_ping_ms": 0
 	}
 
 func _place_player_at_free_spawn(state: Dictionary, spawning_id: int) -> bool:
@@ -304,6 +314,8 @@ func _start_round(keep_positions: bool = false) -> void:
 		var slot: int = int(players[id]["slot"])
 		var fresh: Dictionary = _initial_player(slot)
 		fresh["seq"] = players[id]["seq"]
+		fresh["name"] = players[id].get("name", "P%d" % (slot + 1))
+		fresh["rate_drops"] = players[id].get("rate_drops", 0)
 		# Joining starts the timer without teleporting or interrupting held input.
 		# An explicit rematch still resets tanks to their spawns.
 		if keep_positions:
@@ -326,10 +338,15 @@ func submit_input(throttle: float, steer: float, aim: Vector2, firing: bool, seq
 	if not is_finite(throttle) or not is_finite(steer) or not is_finite(aim.x) or not is_finite(aim.y):
 		return
 	var state: Dictionary = players[id]
+	var now_ms: int = Time.get_ticks_msec()
+	if int(state.get("last_rpc_ms", 0)) > 0 and now_ms - int(state["last_rpc_ms"]) < MAX_INPUT_INTERVAL_MS:
+		state["rate_drops"] = int(state.get("rate_drops", 0)) + 1
+		return
 	if sequence <= int(state["seq"]):
 		return
+	state["last_rpc_ms"] = now_ms
 	state["seq"] = sequence
-	state["input_ms"] = Time.get_ticks_msec()
+	state["input_ms"] = now_ms
 	state["throttle"] = clampf(throttle, -1.0, 1.0)
 	state["steer"] = clampf(steer, -1.0, 1.0)
 	state["aim"] = aim.limit_length(1.0) if aim.length_squared() > 0.01 else Vector2.ZERO
@@ -496,18 +513,21 @@ func _damage_tank(target_id: int, shooter_id: int, point: Vector2, damage: int =
 	var t: Dictionary = players[target_id]
 	t["hp"] = maxi(0, int(t["hp"]) - damage)
 	if int(t["hp"]) > 0:
-		combat_event.rpc(1, point)
+		combat_event.rpc(1, point, shooter_id)
 		_send_lifecycle()
 		return
 	t["deaths"] = int(t["deaths"]) + 1
 	t["respawn"] = RESPAWN_SECONDS
 	t["fx"] = ""
 	t["fx_t"] = 0.0
-	combat_event.rpc(2, t["p"])
+	combat_event.rpc(2, t["p"], shooter_id)
+	var victim_name: String = str(t.get("name", "P%d" % (int(t["slot"]) + 1)))
 	if players.has(shooter_id):
 		var killer: Dictionary = players[shooter_id]
 		killer["kills"] = int(killer["kills"]) + 1
+		var killer_name: String = str(killer.get("name", "P%d" % (int(killer["slot"]) + 1)))
 		print("KILL shooter=%d target=%d score=%d" % [shooter_id, target_id, int(killer["kills"])])
+		feed_event.rpc("%s destroyed %s" % [killer_name, victim_name], "ff9a62")
 		if int(killer["kills"]) >= SCORE_TO_WIN:
 			_finish_match(shooter_id)
 			return
@@ -523,6 +543,8 @@ func _respawn(id: int) -> void:
 	fresh["seq"] = state["seq"]
 	fresh["kills"] = state["kills"]
 	fresh["deaths"] = state["deaths"]
+	fresh["name"] = state.get("name", "P%d" % (slot + 1))
+	fresh["rate_drops"] = state.get("rate_drops", 0)
 	players[id] = fresh
 	_send_lifecycle()
 
@@ -575,12 +597,43 @@ func _update_bubbles(delta: float) -> void:
 func _apply_bubble_effect(id: int, effect: String) -> void:
 	BubbleSystem.apply_bubble_effect(self, id, effect)
 
+func _announce_bubble(id: int, effect: String) -> void:
+	if not players.has(id):
+		return
+	var s: Dictionary = players[id]
+	var pname: String = str(s.get("name", "P%d" % (int(s["slot"]) + 1)))
+	var meta: Dictionary = BUBBLE_META.get(effect, BUBBLE_META["mystery"])
+	var col: Color = meta["color"]
+	feed_event.rpc("%s got %s" % [pname, str(meta["hud"])], col.to_html(false))
+
+func _sanitize_name(raw: String, fallback_slot: int = -1) -> String:
+	var cleaned: String = ""
+	for i in range(raw.length()):
+		var ch: String = raw.substr(i, 1)
+		var code: int = ch.unicode_at(0)
+		var ok: bool = (code >= 48 and code <= 57) or (code >= 65 and code <= 90) or (code >= 97 and code <= 122) or ch == " " or ch == "_" or ch == "-"
+		if ok:
+			cleaned += ch
+	cleaned = cleaned.strip_edges()
+	if cleaned.length() > NAME_MAX_LEN:
+		cleaned = cleaned.substr(0, NAME_MAX_LEN).strip_edges()
+	if cleaned.is_empty() and fallback_slot >= 0:
+		return "P%d" % (fallback_slot + 1)
+	return cleaned
+
+func _display_name(id: int, entry: Array) -> String:
+	var slot_name: String = "P%d" % (int(entry[6]) + 1)
+	var custom: String = str(entry[14]) if entry.size() > 14 else ""
+	if custom.is_empty() or custom == slot_name:
+		return "YOU" if id == multiplayer.get_unique_id() else slot_name
+	return custom
+
 func _make_snapshot() -> Dictionary:
 	state_serial += 1
 	var player_data: Dictionary = {}
 	for id in players.keys():
 		var s: Dictionary = players[id]
-		player_data[id] = [s["p"], s["yaw"], s["turret"], s["hp"], s["kills"], s["deaths"], s["slot"], s["respawn"], s["shield"], s["seq"], s["throttle"], s["steer"], s["fx"], s["fx_t"]]
+		player_data[id] = [s["p"], s["yaw"], s["turret"], s["hp"], s["kills"], s["deaths"], s["slot"], s["respawn"], s["shield"], s["seq"], s["throttle"], s["steer"], s["fx"], s["fx_t"], s.get("name", "P%d" % (int(s["slot"]) + 1)), rematch_votes.has(id)]
 	var shell_data: Array = []
 	for s in shells:
 		shell_data.append([s["id"], s["p"], s["owner"], 2.1 - float(s["life"]), int(s.get("dmg", SHELL_DAMAGE)) > SHELL_DAMAGE])
@@ -607,7 +660,13 @@ func _connected_to_server() -> void:
 	menu_panel.visible = false
 	hud.visible = true
 	my_vote = false
+	if is_instance_valid(name_field):
+		player_name = _sanitize_name(name_field.text, -1)
+		name_field.text = player_name
+		_save_settings()
 	hello_client.rpc_id(1, PROTOCOL_VERSION)
+	if not player_name.is_empty():
+		set_player_name.rpc_id(1, player_name)
 	print("CLIENT_CONNECTED peer=%d" % multiplayer.get_unique_id())
 
 func _connection_failed() -> void:
@@ -665,6 +724,13 @@ func _reset_connection(message: String) -> void:
 	shell_targets.clear()
 	shell_launches.clear()
 	camera_shake = 0.0
+	feed_entries.clear()
+	hit_marker_timer = 0.0
+	if is_instance_valid(feed_label):
+		feed_label.text = ""
+		feed_label.visible = false
+	if is_instance_valid(hit_marker_label):
+		hit_marker_label.visible = false
 	current_result.clear()
 	my_vote = false
 	menu_panel.visible = true
@@ -724,6 +790,7 @@ func _apply_state(snapshot: Dictionary) -> void:
 			visual_tanks[id]["root"].rotation.y = float(data[1])
 			turret_world_yaws[id] = float(data[2])
 			visual_tanks[id]["turret"].rotation.y = wrapf(float(data[2]) - float(data[1]), -PI, PI)
+		visual_tanks[id]["tag"].text = _display_name(id, data)
 	for id in visual_tanks.keys():
 		if not visible_now.has(id):
 			_release_tank(int(id))
@@ -781,6 +848,8 @@ func combat_event(kind: int, pos: Vector2, owner: int = 0) -> void:
 		effect_size = 0.9
 		audio_key = "impact"
 		_spawn_sparks(pos, Color("ffd27d"), 4, height)
+		if owner == my_id and my_id != 0:
+			_show_hit_marker("HIT", Color("fff0a6"))
 	elif kind == 2:
 		c = Color("ff7049")
 		effect_size = 2.7
@@ -788,6 +857,8 @@ func combat_event(kind: int, pos: Vector2, owner: int = 0) -> void:
 		_spawn_flash(pos, Color("fff3c4"), 1.6, height + 0.1)
 		_spawn_sparks(pos, Color("ff934f"), 6, height)
 		_add_camera_shake(0.32)
+		if owner == my_id and my_id != 0:
+			_show_hit_marker("ELIMINATED!", Color("ff8057"))
 	elif kind == 3:
 		c = Color("74f2ce")
 		effect_size = 1.6
@@ -1024,6 +1095,7 @@ func _process(delta: float) -> void:
 		if Vector2(step_dir.x, step_dir.z).length_squared() > 0.0001:
 			shot.rotation.y = atan2(-step_dir.x, -step_dir.z)
 	camera_shake = maxf(0.0, camera_shake - delta * 1.8)
+	_update_feed_and_markers(delta)
 	var shake_vec := Vector3.ZERO
 	if camera_shake_enabled and camera_shake > 0.001:
 		shake_vec = Vector3(sin(bubble_anim_time * 55.0), cos(bubble_anim_time * 63.0), sin(bubble_anim_time * 47.0)) * camera_shake * 0.45
@@ -1171,8 +1243,17 @@ func _notification(what: int) -> void:
 
 @rpc("any_peer", "call_remote", "unreliable", 3)
 func probe_ping(sent_ms: int) -> void:
-	if is_dedicated and players.has(multiplayer.get_remote_sender_id()):
-		pong.rpc_id(multiplayer.get_remote_sender_id(), sent_ms)
+	if not is_dedicated:
+		return
+	var sender: int = multiplayer.get_remote_sender_id()
+	if not players.has(sender):
+		return
+	var now_ms: int = Time.get_ticks_msec()
+	var s: Dictionary = players[sender]
+	if int(s.get("last_ping_ms", 0)) > 0 and now_ms - int(s["last_ping_ms"]) < 400:
+		return
+	s["last_ping_ms"] = now_ms
+	pong.rpc_id(sender, sent_ms)
 
 @rpc("authority", "call_remote", "unreliable", 3)
 func pong(sent_ms: int) -> void:
@@ -1195,6 +1276,71 @@ func protocol_mismatch(server_proto: int) -> void:
 	if is_dedicated:
 		return
 	_reset_connection("Version mismatch (client v%d, server v%d). Update LBTanks." % [PROTOCOL_VERSION, server_proto])
+
+@rpc("any_peer", "call_remote", "reliable", 4)
+func set_player_name(raw_name: String) -> void:
+	if not is_dedicated or not multiplayer.is_server():
+		return
+	var id: int = multiplayer.get_remote_sender_id()
+	if not players.has(id):
+		return
+	var s: Dictionary = players[id]
+	var now_ms: int = Time.get_ticks_msec()
+	if int(s.get("last_name_ms", 0)) > 0 and now_ms - int(s["last_name_ms"]) < 1000:
+		s["rate_drops"] = int(s.get("rate_drops", 0)) + 1
+		return
+	s["last_name_ms"] = now_ms
+	s["name"] = _sanitize_name(raw_name, int(s["slot"]))
+	_send_lifecycle()
+
+@rpc("authority", "call_remote", "reliable", 4)
+func feed_event(text: String, color_hex: String = "f0f4ec") -> void:
+	if is_dedicated:
+		return
+	_push_feed(text, Color(color_hex))
+
+func _push_feed(text: String, color: Color) -> void:
+	feed_entries.append({"text": text, "color": color, "ttl": 5.0})
+	while feed_entries.size() > 4:
+		feed_entries.remove_at(0)
+	_refresh_feed_label()
+
+func _refresh_feed_label() -> void:
+	if not is_instance_valid(feed_label):
+		return
+	if feed_entries.is_empty():
+		feed_label.text = ""
+		feed_label.visible = false
+		return
+	var lines: Array[String] = []
+	for item in feed_entries:
+		lines.append(str(item["text"]))
+	feed_label.text = "\n".join(lines)
+	feed_label.add_theme_color_override("font_color", feed_entries[feed_entries.size() - 1]["color"])
+	feed_label.visible = true
+
+func _show_hit_marker(text: String, color: Color) -> void:
+	if not is_instance_valid(hit_marker_label):
+		return
+	hit_marker_label.text = text
+	hit_marker_label.add_theme_color_override("font_color", color)
+	hit_marker_label.visible = true
+	hit_marker_timer = 0.28
+
+func _update_feed_and_markers(delta: float) -> void:
+	if hit_marker_timer > 0.0:
+		hit_marker_timer = maxf(0.0, hit_marker_timer - delta)
+		if hit_marker_timer <= 0.0 and is_instance_valid(hit_marker_label):
+			hit_marker_label.visible = false
+	if not feed_entries.is_empty():
+		var changed: bool = false
+		for i in range(feed_entries.size() - 1, -1, -1):
+			feed_entries[i]["ttl"] = float(feed_entries[i]["ttl"]) - delta
+			if float(feed_entries[i]["ttl"]) <= 0.0:
+				feed_entries.remove_at(i)
+				changed = true
+		if changed:
+			_refresh_feed_label()
 
 func _update_debug() -> void:
 	HudBuilder.update_debug(self)

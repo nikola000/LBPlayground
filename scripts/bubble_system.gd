@@ -42,6 +42,7 @@ static func update_bubbles(host: Node, delta: float) -> void:
 				b["active"] = false
 				b["respawn"] = float(host.BUBBLE_SPOTS[int(b["spot"])]["respawn"])
 				host.combat_event.rpc(3, bpos, id)
+				host._announce_bubble(id, chosen)
 				host._send_lifecycle()
 				break
 

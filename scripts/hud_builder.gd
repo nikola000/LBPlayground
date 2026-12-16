@@ -57,6 +57,16 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	var local_address: String = "192.168.137.1" if OS.has_feature("android") else "127.0.0.1"
 	host.server_local_btn.pressed.connect(host._select_server.bind(local_address))
 	server_choices.add_child(host.server_local_btn)
+	menu.add_child(make_label("Player name (optional)", 16, Color.WHITE))
+	host.name_field = LineEdit.new()
+	host.name_field.text = host.player_name
+	host.name_field.placeholder_text = "Enter nickname (max 14)"
+	host.name_field.max_length = host.NAME_MAX_LEN
+	host.name_field.virtual_keyboard_enabled = true
+	host.name_field.select_all_on_focus = true
+	host.name_field.clear_button_enabled = true
+	host.name_field.custom_minimum_size = Vector2(380, 44)
+	menu.add_child(host.name_field)
 	menu.add_child(make_label("Server IP (editable)", 16, Color.WHITE))
 	host.server_field = LineEdit.new()
 	host.server_field.text = host.DEFAULT_SERVER
@@ -179,6 +189,26 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.disconnect_btn.offset_bottom = 72.0
 	host.disconnect_btn.pressed.connect(host._connect_or_disconnect)
 	host.hud_safe.add_child(host.disconnect_btn)
+
+	host.feed_label = make_label("", 15, Color("f0f4ec"))
+	host.feed_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	host.feed_label.offset_left = -410
+	host.feed_label.offset_right = -20
+	host.feed_label.offset_top = 210
+	host.feed_label.offset_bottom = 330
+	host.feed_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	host.feed_label.visible = false
+	host.hud_safe.add_child(host.feed_label)
+
+	host.hit_marker_label = make_label("HIT", 24, Color("fff0a6"))
+	host.hit_marker_label.set_anchors_preset(Control.PRESET_CENTER)
+	host.hit_marker_label.offset_left = -120
+	host.hit_marker_label.offset_right = 120
+	host.hit_marker_label.offset_top = -62
+	host.hit_marker_label.offset_bottom = -24
+	host.hit_marker_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	host.hit_marker_label.visible = false
+	host.hud_safe.add_child(host.hit_marker_label)
 
 	host.local_drive = Control.new()
 	host.local_drive.set_script(joystick_script)
@@ -336,7 +366,9 @@ static func update_hud(host: Node) -> void:
 	var lines: Array[String] = []
 	for id in players_data.keys():
 		var entry: Array = players_data[id]
-		var caption: String = "YOU" if int(id) == my_id else "P%d" % (int(entry[6]) + 1)
+		var caption: String = host._display_name(int(id), entry)
+		if int(id) == my_id and caption != "YOU":
+			caption += " (YOU)"
 		lines.append("%s  %d/%d  (%d D)" % [caption, int(entry[4]), host.SCORE_TO_WIN, int(entry[5])])
 	var rows: Array[String] = []
 	for i in range(0, lines.size(), 2):
@@ -350,10 +382,16 @@ static func update_hud(host: Node) -> void:
 		if win_id == my_id:
 			title = "VICTORY!"
 		elif win_id != 0:
-			title = "P%d WINS" % (int(players_data[win_id][6]) + 1) if players_data.has(win_id) else "OPPONENT WINS"
-		host.result_label.text = "%s\nRematch votes: %d / %d" % [title, int(host.current_result.get("votes", 0)), players_data.size()]
+			title = "%s WINS" % host._display_name(win_id, players_data[win_id]) if players_data.has(win_id) else "OPPONENT WINS"
+		var lobby_lines: Array[String] = []
+		for id in players_data.keys():
+			var entry: Array = players_data[id]
+			var pname: String = host._display_name(int(id), entry)
+			var is_ready: bool = bool(entry[15]) if entry.size() > 15 else false
+			lobby_lines.append("%s (%d K)  [%s]" % [pname, int(entry[4]), "READY" if is_ready else "WAITING"])
+		host.result_label.text = "%s\n%s\nReady: %d / %d" % [title, "\n".join(lobby_lines), int(host.current_result.get("votes", 0)), players_data.size()]
 		host.rematch_btn.disabled = host.my_vote
-		host.rematch_btn.text = "VOTE SENT" if host.my_vote else "VOTE REMATCH"
+		host.rematch_btn.text = "READY SENT" if host.my_vote else "READY FOR REMATCH"
 	elif is_active:
 		host.match_label.text = "BATTLE IN PROGRESS"
 		host.end_panel.visible = false

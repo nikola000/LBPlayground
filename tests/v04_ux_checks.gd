@@ -56,7 +56,7 @@ func run_checks() -> void:
 	var my_view: Dictionary = game.visual_tanks[my_id]
 	var enemy_view: Dictionary = game.visual_tanks[enemy_id]
 	check(my_view["root"].visible and my_view["shield"].visible, "local alive shielded tank should show root and shield ring")
-	check(my_view["aim_guide"].visible, "local alive tank should show aim guide when enabled")
+	check(not game.aim_guide_enabled and not my_view["aim_guide"].visible, "aim guide should default to OFF")
 	check(enemy_view["root"].visible and not enemy_view["shield"].visible, "unshielded enemy should hide shield ring")
 	check(not enemy_view["aim_guide"].visible, "remote enemy should never show local aim guide")
 	# OVER-TURRET (default) positions behind and above the turret (facing South -> camera is North of tank)
@@ -120,13 +120,13 @@ func run_checks() -> void:
 	game._process(0.05)
 	check(my_view["root"].visible and not my_view["shield"].visible, "expired shield should hide ring while keeping tank visible")
 
-	# Toggle aim guide off
-	game._toggle_aim_guide()
-	game._process(0.05)
-	check(not game.aim_guide_enabled and not my_view["aim_guide"].visible, "aim guide toggle off failed")
+	# Toggle aim guide on then off
 	game._toggle_aim_guide()
 	game._process(0.05)
 	check(game.aim_guide_enabled and my_view["aim_guide"].visible, "aim guide toggle on failed")
+	game._toggle_aim_guide()
+	game._process(0.05)
+	check(not game.aim_guide_enabled and not my_view["aim_guide"].visible, "aim guide toggle off failed")
 
 	# Dead tank hides root, shield and aim guide
 	game.targets[my_id][3] = 0
