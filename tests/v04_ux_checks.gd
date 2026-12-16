@@ -81,6 +81,33 @@ func run_checks() -> void:
 	game._cycle_camera_preset()
 	game._cycle_camera_preset()
 
+	# OVER-TURRET smooth continuous turret turn (does not stall on 15 Hz server snapshot)
+	game.targets[my_id][2] = 0.0
+	game.local_aim_hold = 0.0
+	for _i in range(25):
+		game._process(0.05)
+	var start_yaw: float = float(game.turret_world_yaws[my_id])
+	game.local_aim.set("value", Vector2(1.0, 0.0))
+	var prev_yaw: float = start_yaw
+	var monotonic_ok: bool = true
+	for _i in range(10):
+		game._process(0.016)
+		var cur_yaw: float = float(game.turret_world_yaws[my_id])
+		var step: float = angle_difference(prev_yaw, cur_yaw)
+		if step >= -0.005:
+			monotonic_ok = false
+		prev_yaw = cur_yaw
+	check(monotonic_ok, "OVER-TURRET turret turn should advance smoothly every frame without waiting for server snapshot")
+	# Hull rotation should not drag world turret yaw while aiming
+	game.targets[my_id][1] = 1.2
+	game.local_aim.set("value", Vector2.ZERO)
+	var locked_world: float = float(game.turret_world_yaws[my_id])
+	game._process(0.016)
+	var after_hull: float = wrapf(my_view["root"].rotation.y + my_view["turret"].rotation.y, -PI, PI)
+	check(absf(angle_difference(locked_world, after_hull)) < 0.05, "hull turn should not jerk world turret orientation")
+	game.targets[my_id][1] = 0.0
+	game.local_aim_hold = 0.0
+
 	# Shield expires -> ring hides, tank stays visible
 	game.targets[my_id][8] = 0.0
 	game._process(0.05)

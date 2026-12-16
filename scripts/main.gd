@@ -162,6 +162,12 @@ var input_focused: bool = true
 var camera_follow_target: Vector3 = Vector3.ZERO
 var camera_yaw: float = 0.0
 var camera_look_offset: Vector3 = Vector3.ZERO
+var turret_world_yaws: Dictionary = {}
+var local_turret_yaw: float = 0.0
+var local_turret_initialized: bool = false
+var local_aim_hold: float = 0.0
+var last_mouse_pos: Vector2 = Vector2(-1.0, -1.0)
+var mouse_aim_used: bool = false
 var snapshot_count: int = 0
 var peak_snapshot_gap_ms: int = 0
 var frame_ms: float = 0.0
@@ -702,6 +708,11 @@ func _reset_connection(message: String) -> void:
 			b["root"].queue_free()
 	visual_bubbles.clear()
 	targets.clear()
+	turret_world_yaws.clear()
+	local_turret_initialized = false
+	local_aim_hold = 0.0
+	last_mouse_pos = Vector2(-1.0, -1.0)
+	mouse_aim_used = false
 	shell_targets.clear()
 	shell_launches.clear()
 	camera_shake = 0.0
@@ -762,6 +773,7 @@ func _apply_state(snapshot: Dictionary) -> void:
 		if not visual_tanks.has(id):
 			_create_tank(id, int(data[6]), data[0])
 			visual_tanks[id]["root"].rotation.y = float(data[1])
+			turret_world_yaws[id] = float(data[2])
 			visual_tanks[id]["turret"].rotation.y = wrapf(float(data[2]) - float(data[1]), -PI, PI)
 	for id in visual_tanks.keys():
 		if not visible_now.has(id):
@@ -853,22 +865,14 @@ func _send_input() -> void:
 		float(int(Input.is_physical_key_pressed(KEY_DOWN)) - int(Input.is_physical_key_pressed(KEY_UP)))
 	)
 	var aim: Vector2 = Vector2.ZERO
-	if turret_cam:
-		var turn_input: float = analog_aim.x if absf(analog_aim.x) > stick_deadzone else arrows.x
-		if absf(turn_input) > 0.01:
-			var base_aim: Vector2 = last_aim
-			if targets.has(my_id):
-				var cur_turret: float = float(targets[my_id][2])
-				base_aim = Vector2(-sin(cur_turret), -cos(cur_turret))
-			aim = base_aim.rotated(turn_input * TURRET_CAM_AIM_SPEED / INPUT_HZ).normalized()
-		elif not OS.has_feature("mobile"):
-			aim = _mouse_aim()
-	else:
-		if analog_aim.length_squared() > 0.04:
+	if local_turret_initialized and local_aim_hold > 0.0:
+		aim = Vector2(-sin(local_turret_yaw), -cos(local_turret_yaw))
+	elif not turret_cam:
+		if analog_aim.length_squared() > stick_deadzone * stick_deadzone:
 			aim = analog_aim.normalized()
 		elif arrows.length_squared() > 0.01:
 			aim = arrows.normalized()
-		elif not OS.has_feature("mobile"):
+		elif not OS.has_feature("mobile") and mouse_aim_used:
 			aim = _mouse_aim()
 	if aim.length_squared() > 0.01:
 		last_aim = aim
@@ -936,6 +940,61 @@ func _camera_relative_stick(stick: Vector2, cam_yaw: float) -> Vector2:
 	var s: float = sin(cam_yaw)
 	return Vector2(c * stick.x + s * stick.y, -s * stick.x + c * stick.y)
 
+func _update_local_aim(delta: float, my_id: int) -> void:
+	if not connected or not targets.has(my_id):
+		return
+	var my_data: Array = targets[my_id]
+	if int(my_data[3]) <= 0:
+		local_turret_yaw = float(my_data[2])
+		local_turret_initialized = true
+		local_aim_hold = 0.0
+		return
+	if not local_turret_initialized:
+		local_turret_yaw = float(my_data[2])
+		local_turret_initialized = true
+	if not input_focused:
+		local_aim_hold = maxf(0.0, local_aim_hold - delta)
+		return
+	var analog_aim: Vector2 = local_aim.get("value")
+	var arrows: Vector2 = Vector2(
+		float(int(Input.is_physical_key_pressed(KEY_RIGHT)) - int(Input.is_physical_key_pressed(KEY_LEFT))),
+		float(int(Input.is_physical_key_pressed(KEY_DOWN)) - int(Input.is_physical_key_pressed(KEY_UP)))
+	)
+	var mouse_moved: bool = false
+	if not OS.has_feature("mobile"):
+		var mouse_pos: Vector2 = get_viewport().get_mouse_position()
+		if last_mouse_pos.x >= 0.0 and mouse_pos.distance_squared_to(last_mouse_pos) > 1.0:
+			mouse_moved = true
+			mouse_aim_used = true
+		last_mouse_pos = mouse_pos
+	var active_aim: bool = false
+	if _is_turret_camera():
+		var turn_input: float = analog_aim.x if absf(analog_aim.x) > stick_deadzone else arrows.x
+		if absf(turn_input) > 0.01:
+			local_turret_yaw = wrapf(local_turret_yaw - turn_input * TURRET_CAM_AIM_SPEED * delta, -PI, PI)
+			active_aim = true
+		elif mouse_moved:
+			var mouse_dir: Vector2 = _mouse_aim()
+			if mouse_dir.length_squared() > 0.01:
+				local_turret_yaw = lerp_angle(local_turret_yaw, atan2(-mouse_dir.x, -mouse_dir.y), 1.0 - exp(-14.0 * delta))
+				active_aim = true
+	else:
+		var desired_aim := Vector2.ZERO
+		if analog_aim.length_squared() > stick_deadzone * stick_deadzone:
+			desired_aim = analog_aim.normalized()
+		elif arrows.length_squared() > 0.01:
+			desired_aim = arrows.normalized()
+		elif not OS.has_feature("mobile") and mouse_aim_used:
+			desired_aim = _mouse_aim()
+		if desired_aim.length_squared() > 0.01:
+			local_turret_yaw = lerp_angle(local_turret_yaw, atan2(-desired_aim.x, -desired_aim.y), 1.0 - exp(-18.0 * delta))
+			active_aim = true
+	if active_aim:
+		local_aim_hold = 0.28
+		last_aim = Vector2(-sin(local_turret_yaw), -cos(local_turret_yaw))
+	else:
+		local_aim_hold = maxf(0.0, local_aim_hold - delta)
+
 # ----------------------------- VISUALS ------------------------------
 
 func _process(delta: float) -> void:
@@ -946,6 +1005,11 @@ func _process(delta: float) -> void:
 		peak_frame_ms = maxf(peak_frame_ms, frame_ms)
 	_update_debug()
 	var my_id: int = multiplayer.get_unique_id() if connected else 0
+	_update_local_aim(delta, my_id)
+	var pos_weight: float = 1.0 - exp(-13.0 * delta)
+	var hull_weight: float = 1.0 - exp(-16.0 * delta)
+	var remote_turret_weight: float = 1.0 - exp(-12.0 * delta)
+	var local_turret_weight: float = 1.0 - exp(-24.0 * delta)
 	for id in visual_tanks.keys():
 		if not targets.has(id):
 			continue
@@ -956,9 +1020,17 @@ func _process(delta: float) -> void:
 		var target_pos: Vector2 = data[0]
 		var target_height: float = -1.3 if int(data[3]) <= 0 else 0.38
 		var target_3d: Vector3 = Vector3(target_pos.x, target_height, target_pos.y)
-		root.position = root.position.lerp(target_3d, minf(1.0, delta * 13.0))
-		root.rotation.y = lerp_angle(root.rotation.y, float(data[1]), minf(1.0, delta * 16.0))
-		turret.rotation.y = lerp_angle(turret.rotation.y, wrapf(float(data[2]) - float(data[1]), -PI, PI), minf(1.0, delta * 20.0))
+		root.position = root.position.lerp(target_3d, pos_weight)
+		root.rotation.y = lerp_angle(root.rotation.y, float(data[1]), hull_weight)
+		var cur_world_turret: float = float(turret_world_yaws.get(id, float(data[2])))
+		if id == my_id and local_turret_initialized and local_aim_hold > 0.0 and int(data[3]) > 0:
+			cur_world_turret = lerp_angle(cur_world_turret, local_turret_yaw, local_turret_weight)
+		else:
+			cur_world_turret = lerp_angle(cur_world_turret, float(data[2]), remote_turret_weight)
+			if id == my_id and local_turret_initialized and local_aim_hold <= 0.0:
+				local_turret_yaw = cur_world_turret
+		turret_world_yaws[id] = cur_world_turret
+		turret.rotation.y = wrapf(cur_world_turret - root.rotation.y, -PI, PI)
 		var bar: Label3D = v["health"]
 		var alive: bool = int(data[3]) > 0
 		var has_shield: bool = float(data[8]) > 0.0 and alive
@@ -1012,11 +1084,11 @@ func _process(delta: float) -> void:
 		var cam_preset: Dictionary = CAMERA_PRESETS[camera_preset_index]
 		var cam_mode: String = str(cam_preset.get("mode", "fixed"))
 		if cam_mode == "turret":
-			camera_yaw = lerp_angle(camera_yaw, turret_world_yaw, minf(1.0, delta * 8.0))
+			camera_yaw = lerp_angle(camera_yaw, turret_world_yaw, 1.0 - exp(-9.0 * delta))
 			var forward := Vector3(-sin(camera_yaw), 0.0, -cos(camera_yaw))
 			camera_follow_target = rendered_tank.position + forward * float(cam_preset["look_ahead"]) + Vector3(0.0, 0.7, 0.0)
 			var desired_pos: Vector3 = rendered_tank.position - forward * float(cam_preset["back"]) + Vector3(0.0, float(cam_preset["height"]), 0.0)
-			camera.position = camera.position.lerp(desired_pos, minf(1.0, delta * 12.0)) + shake_vec
+			camera.position = desired_pos + shake_vec
 			camera.look_at(camera_follow_target)
 		elif cam_mode == "top_down":
 			camera_yaw = 0.0
@@ -1149,6 +1221,7 @@ func _release_tank(id: int) -> void:
 	view["peer"] = 0
 	visual_tanks.erase(id)
 	targets.erase(id)
+	turret_world_yaws.erase(id)
 
 func _build_tank_view(slot: int) -> Dictionary:
 	var root := Node3D.new()
