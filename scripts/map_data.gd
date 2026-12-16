@@ -143,6 +143,7 @@ static func load_map(path: String = DEFAULT_MAP_PATH) -> Dictionary:
 		hills.append({
 			"id": str(hl.get("id", "")),
 			"shape": str(hl.get("shape", "ellipse")),
+			"combine": str(hl.get("combine", "add")),
 			"center": Vector2(float(c[0]), float(c[1])),
 			"rx": maxf(1.0, float(hl.get("rx", 30.0))),
 			"rz": maxf(1.0, float(hl.get("rz", 30.0))),
@@ -182,36 +183,41 @@ static func load_map(path: String = DEFAULT_MAP_PATH) -> Dictionary:
 
 
 static func get_base_terrain_height(map_data: Dictionary, p: Vector2) -> float:
-	var h: float = float(map_data.get("base_elevation", 0.0))
+	var add_h: float = float(map_data.get("base_elevation", 0.0))
+	var max_h: float = 0.0
 	for hl in map_data.get("hills", []):
 		var c: Vector2 = hl["center"]
+		var contrib: float = 0.0
 		if str(hl.get("shape", "ellipse")) == "box":
 			var dx: float = maxf(0.0, absf(p.x - c.x) - float(hl["flat_rx"]))
 			var dz: float = maxf(0.0, absf(p.y - c.y) - float(hl["flat_rz"]))
 			var dist: float = sqrt(dx * dx + dz * dz)
 			var margin: float = float(hl.get("margin", 5.0))
 			if dist <= 0.0:
-				h += float(hl["height"])
+				contrib = float(hl["height"])
 			elif dist < margin:
 				var u: float = 1.0 - dist / margin
-				h += float(hl["height"]) * (u * u * (3.0 - 2.0 * u))
-			continue
-		var dx_out: float = (p.x - c.x) / float(hl["rx"])
-		var dz_out: float = (p.y - c.y) / float(hl["rz"])
-		var d_out: float = sqrt(dx_out * dx_out + dz_out * dz_out)
-		if d_out >= 1.0:
-			continue
-		var dx_flat: float = (p.x - c.x) / float(hl["flat_rx"])
-		var dz_flat: float = (p.y - c.y) / float(hl["flat_rz"])
-		var d_flat: float = sqrt(dx_flat * dx_flat + dz_flat * dz_flat)
-		if d_flat <= 1.0:
-			h += float(hl["height"])
+				contrib = float(hl["height"]) * (u * u * (3.0 - 2.0 * u))
 		else:
-			var t: float = clampf((d_flat - 1.0) / maxf(0.001, (d_flat / maxf(0.001, d_out)) - 1.0), 0.0, 1.0)
-			var u: float = 1.0 - t
-			var smooth: float = u * u * (3.0 - 2.0 * u)
-			h += float(hl["height"]) * smooth
-	return h
+			var dx_out: float = (p.x - c.x) / float(hl["rx"])
+			var dz_out: float = (p.y - c.y) / float(hl["rz"])
+			var d_out: float = sqrt(dx_out * dx_out + dz_out * dz_out)
+			if d_out < 1.0:
+				var dx_flat: float = (p.x - c.x) / float(hl["flat_rx"])
+				var dz_flat: float = (p.y - c.y) / float(hl["flat_rz"])
+				var d_flat: float = sqrt(dx_flat * dx_flat + dz_flat * dz_flat)
+				if d_flat <= 1.0:
+					contrib = float(hl["height"])
+				else:
+					var t: float = clampf((d_flat - 1.0) / maxf(0.001, (d_flat / maxf(0.001, d_out)) - 1.0), 0.0, 1.0)
+					var u: float = 1.0 - t
+					var smooth: float = u * u * (3.0 - 2.0 * u)
+					contrib = float(hl["height"]) * smooth
+		if str(hl.get("combine", "add")) == "max":
+			max_h = maxf(max_h, contrib)
+		else:
+			add_h += contrib
+	return add_h + max_h
 
 
 static func is_on_ramp(map_data: Dictionary, p: Vector2, pad: float = 0.0) -> bool:

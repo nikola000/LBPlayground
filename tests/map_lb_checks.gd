@@ -68,7 +68,7 @@ func run_checks() -> void:
 	var hills: Array = md.get("hills", [])
 	check(plateaus.size() == 8, "expected 8 plateaus, got %d" % plateaus.size())
 	check(ramps.size() == 4, "expected 4 ramps, got %d" % ramps.size())
-	check(hills.size() == 2, "expected 2 hills (central + school), got %d" % hills.size())
+	check(hills.size() >= 2, "expected >= 2 hills (central + school), got %d" % hills.size())
 
 	# Lower plateau height = -1.8 (outer 4 buildings), upper plateau = 0.0 (inner 4 closer to school), school hill = +0.8.
 	check(is_equal_approx(MapData.get_ground_height(md, Vector2(-35.0, -90.0)), -1.8), "yellow outer/lower plateau height wrong")

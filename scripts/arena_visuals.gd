@@ -234,29 +234,35 @@ static func _add_road_strip(st: SurfaceTool, pts: PackedVector2Array, width: flo
 			var pa_off: Vector2 = perp_a.lerp(perp_b, t0)
 			var pb_off: Vector2 = perp_a.lerp(perp_b, t1)
 			var p0: Vector2 = a - pa_off
+			var pm_a: Vector2 = a
 			var p1: Vector2 = a + pa_off
 			var p2: Vector2 = b + pb_off
+			var pm_b: Vector2 = b
 			var p3: Vector2 = b - pb_off
 			var h0: float = MapData.get_ground_height(map_data, p0)
+			var hma: float = MapData.get_ground_height(map_data, pm_a)
 			var h1: float = MapData.get_ground_height(map_data, p1)
 			var h2: float = MapData.get_ground_height(map_data, p2)
+			var hmb: float = MapData.get_ground_height(map_data, pm_b)
 			var h3: float = MapData.get_ground_height(map_data, p3)
-			var hmin: float = minf(minf(h0, h1), minf(h2, h3))
-			var hmax: float = maxf(maxf(h0, h1), maxf(h2, h3))
+			var hmin: float = minf(minf(minf(h0, h1), minf(h2, h3)), minf(hma, hmb))
+			var hmax: float = maxf(maxf(maxf(h0, h1), maxf(h2, h3)), maxf(hma, hmb))
 			if hmax - hmin > 1.45:
 				continue
-			st.set_uv(Vector2(0.0, step_v0))
-			st.add_vertex(Vector3(p0.x, h0 + y_offset, p0.y))
-			st.set_uv(Vector2(1.0, step_v0))
-			st.add_vertex(Vector3(p1.x, h1 + y_offset, p1.y))
-			st.set_uv(Vector2(1.0, step_v1))
-			st.add_vertex(Vector3(p2.x, h2 + y_offset, p2.y))
-			st.set_uv(Vector2(0.0, step_v0))
-			st.add_vertex(Vector3(p0.x, h0 + y_offset, p0.y))
-			st.set_uv(Vector2(1.0, step_v1))
-			st.add_vertex(Vector3(p2.x, h2 + y_offset, p2.y))
-			st.set_uv(Vector2(0.0, step_v1))
-			st.add_vertex(Vector3(p3.x, h3 + y_offset, p3.y))
+			# Left half (0.0 -> 0.5)
+			st.set_uv(Vector2(0.0, step_v0)); st.add_vertex(Vector3(p0.x, h0 + y_offset, p0.y))
+			st.set_uv(Vector2(0.5, step_v0)); st.add_vertex(Vector3(pm_a.x, hma + y_offset, pm_a.y))
+			st.set_uv(Vector2(0.5, step_v1)); st.add_vertex(Vector3(pm_b.x, hmb + y_offset, pm_b.y))
+			st.set_uv(Vector2(0.0, step_v0)); st.add_vertex(Vector3(p0.x, h0 + y_offset, p0.y))
+			st.set_uv(Vector2(0.5, step_v1)); st.add_vertex(Vector3(pm_b.x, hmb + y_offset, pm_b.y))
+			st.set_uv(Vector2(0.0, step_v1)); st.add_vertex(Vector3(p3.x, h3 + y_offset, p3.y))
+			# Right half (0.5 -> 1.0)
+			st.set_uv(Vector2(0.5, step_v0)); st.add_vertex(Vector3(pm_a.x, hma + y_offset, pm_a.y))
+			st.set_uv(Vector2(1.0, step_v0)); st.add_vertex(Vector3(p1.x, h1 + y_offset, p1.y))
+			st.set_uv(Vector2(1.0, step_v1)); st.add_vertex(Vector3(p2.x, h2 + y_offset, p2.y))
+			st.set_uv(Vector2(0.5, step_v0)); st.add_vertex(Vector3(pm_a.x, hma + y_offset, pm_a.y))
+			st.set_uv(Vector2(1.0, step_v1)); st.add_vertex(Vector3(p2.x, h2 + y_offset, p2.y))
+			st.set_uv(Vector2(0.5, step_v1)); st.add_vertex(Vector3(pm_b.x, hmb + y_offset, pm_b.y))
 		cum_v += length
 
 
@@ -922,10 +928,10 @@ static func build_world(world_root: Node3D, map_data: Dictionary) -> Camera3D:
 		var pts: PackedVector2Array = road["pts"]
 		var w: float = float(road["width"])
 		if kind in ["tertiary", "residential", "service"]:
-			_add_road_strip(asphalt_st, pts, w, map_data, 0.048, false)
+			_add_road_strip(asphalt_st, pts, w, map_data, 0.068, false)
 			has_asphalt = true
 		else:
-			_add_road_strip(path_st, pts, w, map_data, 0.040, true)
+			_add_road_strip(path_st, pts, w, map_data, 0.055, true)
 			has_path = true
 	if has_asphalt:
 		_commit_mesh(world_root, asphalt_st, StylizedMaterials.asphalt_material(), "Streets")
