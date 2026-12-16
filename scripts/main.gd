@@ -52,6 +52,7 @@ const CAMERA_PRESETS = [
 	{"name": "ANGLED", "mode": "fixed", "offset": Vector3(0.0, 25.0, 17.0), "fov": 63.0}
 ]
 const TURRET_CAM_AIM_SPEED: float = 2.6
+const MOUSE_TURRET_SENSITIVITY: float = 0.0055
 const DEADZONE_PRESETS = [
 	{"name": "LOW (8%)", "value": 0.08},
 	{"name": "NORMAL (12%)", "value": 0.12},
@@ -165,8 +166,8 @@ var camera_look_offset: Vector3 = Vector3.ZERO
 var turret_world_yaws: Dictionary = {}
 var local_turret_yaw: float = 0.0
 var local_turret_initialized: bool = false
-var local_aim_hold: float = 0.0
-var last_mouse_pos: Vector2 = Vector2(-1.0, -1.0)
+var local_aim_active: bool = false
+var pending_mouse_dx: float = 0.0
 var mouse_aim_used: bool = false
 var snapshot_count: int = 0
 var peak_snapshot_gap_ms: int = 0
@@ -710,8 +711,8 @@ func _reset_connection(message: String) -> void:
 	targets.clear()
 	turret_world_yaws.clear()
 	local_turret_initialized = false
-	local_aim_hold = 0.0
-	last_mouse_pos = Vector2(-1.0, -1.0)
+	local_aim_active = false
+	pending_mouse_dx = 0.0
 	mouse_aim_used = false
 	shell_targets.clear()
 	shell_launches.clear()
@@ -865,7 +866,7 @@ func _send_input() -> void:
 		float(int(Input.is_physical_key_pressed(KEY_DOWN)) - int(Input.is_physical_key_pressed(KEY_UP)))
 	)
 	var aim: Vector2 = Vector2.ZERO
-	if local_turret_initialized and local_aim_hold > 0.0:
+	if local_turret_initialized and local_aim_active:
 		aim = Vector2(-sin(local_turret_yaw), -cos(local_turret_yaw))
 	elif not turret_cam:
 		if analog_aim.length_squared() > stick_deadzone * stick_deadzone:
@@ -915,7 +916,8 @@ func _directional_drive_intent(stick: Vector2, hull_yaw: float) -> Vector2:
 	return Vector2(throttle, steer)
 
 func _mouse_aim() -> Vector2:
-	if not targets.has(multiplayer.get_unique_id()):
+	var my_id: int = multiplayer.get_unique_id()
+	if not targets.has(my_id):
 		return Vector2.ZERO
 	var origin: Vector3 = camera.project_ray_origin(get_viewport().get_mouse_position())
 	var direction: Vector3 = camera.project_ray_normal(get_viewport().get_mouse_position())
@@ -927,7 +929,10 @@ func _mouse_aim() -> Vector2:
 		var flat := Vector2(direction.x, direction.z)
 		return flat.normalized() if flat.length_squared() > 0.0001 else Vector2.ZERO
 	var ground_hit: Vector3 = origin + direction * t
-	var mine: Vector2 = targets[multiplayer.get_unique_id()][0]
+	var mine: Vector2 = targets[my_id][0]
+	if visual_tanks.has(my_id):
+		var rpos: Vector3 = visual_tanks[my_id]["root"].position
+		mine = Vector2(rpos.x, rpos.z)
 	return Vector2(ground_hit.x - mine.x, ground_hit.z - mine.y).normalized()
 
 func _is_turret_camera() -> bool:
@@ -940,45 +945,64 @@ func _camera_relative_stick(stick: Vector2, cam_yaw: float) -> Vector2:
 	var s: float = sin(cam_yaw)
 	return Vector2(c * stick.x + s * stick.y, -s * stick.x + c * stick.y)
 
+func _input(event: InputEvent) -> void:
+	if is_dedicated or OS.has_feature("mobile") or not connected or not input_focused:
+		return
+	if (is_instance_valid(settings_panel) and settings_panel.visible) or (is_instance_valid(end_panel) and end_panel.visible):
+		return
+	if event is InputEventMouseMotion:
+		if event.device == InputEvent.DEVICE_ID_EMULATION:
+			return
+		mouse_aim_used = true
+		if _is_turret_camera() and not local_drive.get("mouse_active") and not local_aim.get("mouse_active"):
+			pending_mouse_dx += event.relative.x
+
 func _update_local_aim(delta: float, my_id: int) -> void:
 	if not connected or not targets.has(my_id):
+		pending_mouse_dx = 0.0
 		return
 	var my_data: Array = targets[my_id]
 	if int(my_data[3]) <= 0:
 		local_turret_yaw = float(my_data[2])
 		local_turret_initialized = true
-		local_aim_hold = 0.0
+		local_aim_active = false
+		pending_mouse_dx = 0.0
 		return
 	if not local_turret_initialized:
 		local_turret_yaw = float(my_data[2])
 		local_turret_initialized = true
 	if not input_focused:
-		local_aim_hold = maxf(0.0, local_aim_hold - delta)
+		pending_mouse_dx = 0.0
 		return
 	var analog_aim: Vector2 = local_aim.get("value")
 	var arrows: Vector2 = Vector2(
 		float(int(Input.is_physical_key_pressed(KEY_RIGHT)) - int(Input.is_physical_key_pressed(KEY_LEFT))),
 		float(int(Input.is_physical_key_pressed(KEY_DOWN)) - int(Input.is_physical_key_pressed(KEY_UP)))
 	)
-	var mouse_moved: bool = false
-	if not OS.has_feature("mobile"):
-		var mouse_pos: Vector2 = get_viewport().get_mouse_position()
-		if last_mouse_pos.x >= 0.0 and mouse_pos.distance_squared_to(last_mouse_pos) > 1.0:
-			mouse_moved = true
-			mouse_aim_used = true
-		last_mouse_pos = mouse_pos
 	var active_aim: bool = false
 	if _is_turret_camera():
 		var turn_input: float = analog_aim.x if absf(analog_aim.x) > stick_deadzone else arrows.x
 		if absf(turn_input) > 0.01:
 			local_turret_yaw = wrapf(local_turret_yaw - turn_input * TURRET_CAM_AIM_SPEED * delta, -PI, PI)
 			active_aim = true
-		elif mouse_moved:
-			var mouse_dir: Vector2 = _mouse_aim()
-			if mouse_dir.length_squared() > 0.01:
-				local_turret_yaw = lerp_angle(local_turret_yaw, atan2(-mouse_dir.x, -mouse_dir.y), 1.0 - exp(-14.0 * delta))
-				active_aim = true
+		if absf(pending_mouse_dx) > 0.001:
+			local_turret_yaw = wrapf(local_turret_yaw - pending_mouse_dx * MOUSE_TURRET_SENSITIVITY, -PI, PI)
+			pending_mouse_dx = 0.0
+			active_aim = true
+		elif not OS.has_feature("mobile") and mouse_aim_used and not (is_instance_valid(settings_panel) and settings_panel.visible) and get_viewport().gui_get_hovered_control() == null:
+			var vp_w: float = get_viewport().get_visible_rect().size.x
+			if vp_w > 1.0:
+				var mx: float = get_viewport().get_mouse_position().x / vp_w
+				if mx < 0.08:
+					var edge: float = clampf((0.08 - mx) / 0.08, 0.0, 1.0)
+					local_turret_yaw = wrapf(local_turret_yaw + edge * TURRET_CAM_AIM_SPEED * delta, -PI, PI)
+					active_aim = true
+				elif mx > 0.92:
+					var edge: float = clampf((mx - 0.92) / 0.08, 0.0, 1.0)
+					local_turret_yaw = wrapf(local_turret_yaw - edge * TURRET_CAM_AIM_SPEED * delta, -PI, PI)
+					active_aim = true
 	else:
+		pending_mouse_dx = 0.0
 		var desired_aim := Vector2.ZERO
 		if analog_aim.length_squared() > stick_deadzone * stick_deadzone:
 			desired_aim = analog_aim.normalized()
@@ -987,13 +1011,11 @@ func _update_local_aim(delta: float, my_id: int) -> void:
 		elif not OS.has_feature("mobile") and mouse_aim_used:
 			desired_aim = _mouse_aim()
 		if desired_aim.length_squared() > 0.01:
-			local_turret_yaw = lerp_angle(local_turret_yaw, atan2(-desired_aim.x, -desired_aim.y), 1.0 - exp(-18.0 * delta))
+			local_turret_yaw = lerp_angle(local_turret_yaw, atan2(-desired_aim.x, -desired_aim.y), 1.0 - exp(-24.0 * delta))
 			active_aim = true
 	if active_aim:
-		local_aim_hold = 0.28
+		local_aim_active = true
 		last_aim = Vector2(-sin(local_turret_yaw), -cos(local_turret_yaw))
-	else:
-		local_aim_hold = maxf(0.0, local_aim_hold - delta)
 
 # ----------------------------- VISUALS ------------------------------
 
@@ -1009,7 +1031,6 @@ func _process(delta: float) -> void:
 	var pos_weight: float = 1.0 - exp(-13.0 * delta)
 	var hull_weight: float = 1.0 - exp(-16.0 * delta)
 	var remote_turret_weight: float = 1.0 - exp(-12.0 * delta)
-	var local_turret_weight: float = 1.0 - exp(-24.0 * delta)
 	for id in visual_tanks.keys():
 		if not targets.has(id):
 			continue
@@ -1023,11 +1044,11 @@ func _process(delta: float) -> void:
 		root.position = root.position.lerp(target_3d, pos_weight)
 		root.rotation.y = lerp_angle(root.rotation.y, float(data[1]), hull_weight)
 		var cur_world_turret: float = float(turret_world_yaws.get(id, float(data[2])))
-		if id == my_id and local_turret_initialized and local_aim_hold > 0.0 and int(data[3]) > 0:
-			cur_world_turret = lerp_angle(cur_world_turret, local_turret_yaw, local_turret_weight)
+		if id == my_id and local_turret_initialized and local_aim_active and int(data[3]) > 0:
+			cur_world_turret = lerp_angle(cur_world_turret, local_turret_yaw, 1.0 - exp(-35.0 * delta))
 		else:
 			cur_world_turret = lerp_angle(cur_world_turret, float(data[2]), remote_turret_weight)
-			if id == my_id and local_turret_initialized and local_aim_hold <= 0.0:
+			if id == my_id and local_turret_initialized and not local_aim_active:
 				local_turret_yaw = cur_world_turret
 		turret_world_yaws[id] = cur_world_turret
 		turret.rotation.y = wrapf(cur_world_turret - root.rotation.y, -PI, PI)
