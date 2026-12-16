@@ -76,7 +76,8 @@ static func sync_bots(host: Node) -> bool:
 		var slot: int = host._available_slot()
 		if slot == -1:
 			break
-		var fresh: Dictionary = host._initial_player(slot)
+		var bot_class: int = (absi(next_neg) - 1) % 3
+		var fresh: Dictionary = host._initial_player(slot, bot_class)
 		fresh["is_bot"] = true
 		fresh["ping_ms"] = 0
 		fresh["name"] = BOT_NAMES[(absi(next_neg) - 1) % BOT_NAMES.size()]

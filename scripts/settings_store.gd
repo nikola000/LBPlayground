@@ -24,6 +24,7 @@ static func load_settings(host: Node) -> void:
 	host.stick_deadzone = clampf(float(cfg.get_value("controls", "stick_deadzone", 0.12)), 0.06, 0.25)
 	host.player_name = str(cfg.get_value("player", "name", ""))
 	host.preferred_color_idx = clampi(int(cfg.get_value("player", "color_idx", -1)), -1, host.COLORS.size() - 1)
+	host.preferred_class_idx = host.TankClasses.clamp_class(int(cfg.get_value("player", "class_idx", 0)))
 	if schema_ver < SETTINGS_SCHEMA_VERSION:
 		save_settings(host)
 
@@ -41,6 +42,7 @@ static func save_settings(host: Node) -> void:
 	cfg.set_value("controls", "stick_deadzone", host.stick_deadzone)
 	cfg.set_value("player", "name", host.player_name)
 	cfg.set_value("player", "color_idx", host.preferred_color_idx)
+	cfg.set_value("player", "class_idx", host.preferred_class_idx)
 	cfg.save(host.SETTINGS_PATH)
 
 
@@ -88,6 +90,7 @@ static func apply_settings(host: Node) -> void:
 	if is_instance_valid(host.name_field) and host.name_field.text.is_empty() and not host.player_name.is_empty():
 		host.name_field.text = host.player_name
 	host._refresh_color_picker_ui()
+	host._refresh_class_picker_ui()
 
 
 static func deadzone_label(host: Node) -> String:

@@ -3,6 +3,7 @@ extends RefCounted
 
 const MapData = preload("res://scripts/map_data.gd")
 const StylizedMaterials = preload("res://scripts/stylized_materials.gd")
+const TankClasses = preload("res://scripts/tank_classes.gd")
 
 static var _vfx_box_mesh: BoxMesh = null
 static var _vfx_sphere_mesh: SphereMesh = null
@@ -1278,17 +1279,20 @@ static func build_tank_view(world_root: Node3D, slot: int, colors: Array) -> Dic
 	var trim_mat: StandardMaterial3D = material(c.darkened(0.24))
 	var track_mat: StandardMaterial3D = material(Color("1b2831"))
 	var metal_mat: StandardMaterial3D = material(Color("63747c"))
-	make_cube(root, Vector3(1.65, 0.56, 2.24), Vector3(0, -0.02, 0), body_mat)
-	var glacis: MeshInstance3D = make_cube(root, Vector3(1.48, 0.24, 0.62), Vector3(0, 0.22, -0.82), trim_mat)
+	var hull := Node3D.new()
+	hull.name = "Hull"
+	root.add_child(hull)
+	make_cube(hull, Vector3(1.65, 0.56, 2.24), Vector3(0, -0.02, 0), body_mat)
+	var glacis: MeshInstance3D = make_cube(hull, Vector3(1.48, 0.24, 0.62), Vector3(0, 0.22, -0.82), trim_mat)
 	glacis.rotation_degrees.x = 18.0
-	make_cube(root, Vector3(0.45, 0.54, 2.52), Vector3(-0.96, -0.08, 0.0), track_mat)
-	make_cube(root, Vector3(0.45, 0.54, 2.52), Vector3(0.96, -0.08, 0.0), track_mat)
-	make_cube(root, Vector3(0.48, 0.10, 2.40), Vector3(-0.96, 0.23, 0.0), trim_mat)
-	make_cube(root, Vector3(0.48, 0.10, 2.40), Vector3(0.96, 0.23, 0.0), trim_mat)
-	make_cube(root, Vector3(1.10, 0.14, 0.42), Vector3(0, 0.24, 0.80), track_mat)
-	make_cube(root, Vector3(0.18, 0.18, 0.26), Vector3(-0.42, 0.08, 1.15), metal_mat)
-	make_cube(root, Vector3(0.18, 0.18, 0.26), Vector3(0.42, 0.08, 1.15), metal_mat)
-	make_cube(root, Vector3(0.05, 0.85, 0.05), Vector3(0.68, 0.65, 0.92), metal_mat)
+	make_cube(hull, Vector3(0.45, 0.54, 2.52), Vector3(-0.96, -0.08, 0.0), track_mat)
+	make_cube(hull, Vector3(0.45, 0.54, 2.52), Vector3(0.96, -0.08, 0.0), track_mat)
+	make_cube(hull, Vector3(0.48, 0.10, 2.40), Vector3(-0.96, 0.23, 0.0), trim_mat)
+	make_cube(hull, Vector3(0.48, 0.10, 2.40), Vector3(0.96, 0.23, 0.0), trim_mat)
+	make_cube(hull, Vector3(1.10, 0.14, 0.42), Vector3(0, 0.24, 0.80), track_mat)
+	make_cube(hull, Vector3(0.18, 0.18, 0.26), Vector3(-0.42, 0.08, 1.15), metal_mat)
+	make_cube(hull, Vector3(0.18, 0.18, 0.26), Vector3(0.42, 0.08, 1.15), metal_mat)
+	make_cube(hull, Vector3(0.05, 0.85, 0.05), Vector3(0.68, 0.65, 0.92), metal_mat)
 	var turret := Node3D.new()
 	turret.position.y = 0.50
 	root.add_child(turret)
@@ -1347,10 +1351,38 @@ static func build_tank_view(world_root: Node3D, slot: int, colors: Array) -> Dic
 	health.position.y = 1.29
 	root.add_child(health)
 	return {
-		"root": root, "turret": turret, "barrel": barrel, "health": health,
+		"root": root, "hull": hull, "turret": turret, "barrel": barrel, "health": health,
 		"tag": nametag, "shield": shield_ring, "aim_guide": aim_guide,
-		"body_mat": body_mat, "trim_mat": trim_mat, "color": c, "peer": 0
+		"body_mat": body_mat, "trim_mat": trim_mat, "color": c, "class_idx": 0, "peer": 0
 	}
+
+
+static func set_tank_class(visual: Dictionary, class_idx: int) -> void:
+	var c: int = TankClasses.clamp_class(class_idx)
+	if int(visual.get("class_idx", -1)) == c:
+		return
+	visual["class_idx"] = c
+	var d: Dictionary = TankClasses.get_def(c)
+	var hull: Node3D = visual.get("hull")
+	if hull != null:
+		hull.scale = d["hull_scale"]
+	var turret: Node3D = visual.get("turret")
+	if turret != null:
+		turret.scale = d["turret_scale"]
+		turret.position.y = float(d["turret_y"])
+	var barrel: Node3D = visual.get("barrel")
+	if barrel != null:
+		barrel.scale = d["barrel_scale"]
+	var shield: Node3D = visual.get("shield")
+	if shield != null:
+		var sc: float = float(d["shield_scale"])
+		shield.scale = Vector3(sc, sc, sc)
+	var tag: Node3D = visual.get("tag")
+	if tag != null:
+		tag.position.y = 1.75 + (float(d["turret_y"]) - 0.50) * 1.4
+	var health: Node3D = visual.get("health")
+	if health != null:
+		health.position.y = 1.29 + (float(d["turret_y"]) - 0.50) * 1.4
 
 
 static func set_tank_color(visual: Dictionary, color: Color) -> void:

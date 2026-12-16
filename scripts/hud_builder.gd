@@ -188,6 +188,25 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 		color_row.add_child(cbtn)
 		host.color_picker_btns.append(cbtn)
 	host._refresh_color_picker_ui()
+	menu.add_child(make_label("Tank class", 14, Color("b9ced8")))
+	var class_row := HBoxContainer.new()
+	class_row.add_theme_constant_override("separation", 8)
+	menu.add_child(class_row)
+	host.class_picker_btns.clear()
+	for cls_i in range(host.TankClasses.CLASS_COUNT):
+		var cls_btn := Button.new()
+		cls_btn.text = host.TankClasses.class_name_str(cls_i)
+		cls_btn.custom_minimum_size = Vector2(0, 34)
+		cls_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cls_btn.focus_mode = Control.FOCUS_NONE
+		cls_btn.add_theme_font_size_override("font_size", 13)
+		cls_btn.pressed.connect(host._select_tank_class.bind(cls_i))
+		class_row.add_child(cls_btn)
+		host.class_picker_btns.append(cls_btn)
+	host.class_desc_label = make_label(host.TankClasses.class_desc(host.preferred_class_idx), 12, Color("9fc1d6"))
+	host.class_desc_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	menu.add_child(host.class_desc_label)
+	host._refresh_class_picker_ui()
 	menu.add_child(make_label("Server IP (editable)", 14, Color("b9ced8")))
 	host.server_field = LineEdit.new()
 	host.server_field.text = host.DEFAULT_SERVER
@@ -783,6 +802,12 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.bots_toggle_btn.focus_mode = Control.FOCUS_NONE
 	host.bots_toggle_btn.pressed.connect(host._cycle_bot_count)
 	settings_stack.add_child(host.bots_toggle_btn)
+	host.class_toggle_btn = Button.new()
+	host.class_toggle_btn.text = "TANK CLASS: MEDIUM"
+	host.class_toggle_btn.custom_minimum_size.y = 44
+	host.class_toggle_btn.focus_mode = Control.FOCUS_NONE
+	host.class_toggle_btn.pressed.connect(host._cycle_tank_class)
+	settings_stack.add_child(host.class_toggle_btn)
 	host.mode_toggle_btn = Button.new()
 	host.mode_toggle_btn.text = "MODE: FREE FOR ALL"
 	host.mode_toggle_btn.custom_minimum_size.y = 44
@@ -973,13 +998,19 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	lobby_controls.add_child(host.lobby_mode_btn)
 	host.lobby_bots_btn = Button.new()
 	host.lobby_bots_btn.text = "BOTS: OFF"
-	host.lobby_bots_btn.custom_minimum_size = Vector2(130, 42)
+	host.lobby_bots_btn.custom_minimum_size = Vector2(120, 42)
 	host.lobby_bots_btn.focus_mode = Control.FOCUS_NONE
 	host.lobby_bots_btn.pressed.connect(host._cycle_bot_count)
 	lobby_controls.add_child(host.lobby_bots_btn)
+	host.lobby_class_btn = Button.new()
+	host.lobby_class_btn.text = "CLASS: MEDIUM"
+	host.lobby_class_btn.custom_minimum_size = Vector2(142, 42)
+	host.lobby_class_btn.focus_mode = Control.FOCUS_NONE
+	host.lobby_class_btn.pressed.connect(host._cycle_tank_class)
+	lobby_controls.add_child(host.lobby_class_btn)
 	host.lobby_swap_btn = Button.new()
 	host.lobby_swap_btn.text = "SWAP TEAM"
-	host.lobby_swap_btn.custom_minimum_size = Vector2(126, 42)
+	host.lobby_swap_btn.custom_minimum_size = Vector2(116, 42)
 	host.lobby_swap_btn.focus_mode = Control.FOCUS_NONE
 	host.lobby_swap_btn.pressed.connect(host._request_swap_team)
 	lobby_controls.add_child(host.lobby_swap_btn)
@@ -1026,15 +1057,19 @@ static func update_hud(host: Node) -> void:
 	var my_id: int = host.multiplayer.get_unique_id()
 	if players_data.has(my_id):
 		var mine: Array = players_data[my_id]
-		host.health_label.text = "%d HP" % int(mine[3])
+		var my_cls: int = int(mine[24]) if mine.size() > 24 else 0
+		var my_max_hp: int = host.TankClasses.max_hp(my_cls)
+		var low_hp_cut: int = int(round(float(my_max_hp) * 0.35))
+		host.health_label.text = "%d / %d HP  •  %s" % [int(mine[3]), my_max_hp, host.TankClasses.class_short(my_cls)]
 		if int(mine[3]) <= 0 and not is_done:
 			host.health_label.text = "RESPAWN IN %.1f s" % maxf(float(mine[7]), 0.0)
 		elif int(mine[3]) > 0 and float(mine[8]) > 0:
 			host.health_label.text += " | SHIELD"
+		host.health_bar.max_value = my_max_hp
 		host.health_bar.value = int(mine[3])
 		var fill: StyleBoxFlat = host.health_bar.get_theme_stylebox("fill") as StyleBoxFlat
-		fill.bg_color = Color("9bf3bd") if int(mine[3]) > 35 else Color("ff9d91")
-		host.health_label.add_theme_color_override("font_color", Color("9bf3bd") if int(mine[3]) > 35 else Color("ff9d91"))
+		fill.bg_color = Color("9bf3bd") if int(mine[3]) > low_hp_cut else Color("ff9d91")
+		host.health_label.add_theme_color_override("font_color", Color("9bf3bd") if int(mine[3]) > low_hp_cut else Color("ff9d91"))
 		var active_fx: String = str(mine[12]) if mine.size() > 12 else ""
 		var active_fx_t: float = float(mine[13]) if mine.size() > 13 else 0.0
 		if not active_fx.is_empty() and active_fx_t > 0.0 and int(mine[3]) > 0:
@@ -1278,10 +1313,11 @@ static func update_hud(host: Node) -> void:
 				var lname: String = host._display_name(int(lid), le)
 				var ltm: int = int(le[22]) if le.size() > 22 else 0
 				var tm_tag: String = "[BLUE] " if ltm == 1 else ("[RED] " if ltm == 2 else "")
+				var lcls: String = host.TankClasses.class_short(int(le[24]) if le.size() > 24 else 0)
 				var lrd: bool = bool(le[23]) if le.size() > 23 else false
 				if int(lid) == my_id:
 					my_ready = lrd
-				llines.append("  %s%s  —  %s" % [tm_tag, lname, "READY" if (lrd or int(lid) < 0) else "WAITING"])
+				llines.append("  %s%s (%s)  —  %s" % [tm_tag, lname, lcls, "READY" if (lrd or int(lid) < 0) else "WAITING"])
 			host.lobby_players_label.text = "\n".join(llines) if not llines.is_empty() else "  Waiting for players..."
 			host.lobby_ready_btn.text = "UNREADY" if my_ready else "READY TO START"
 

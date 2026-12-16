@@ -1,6 +1,8 @@
 extends RefCounted
 ## Server-authoritative Buff & Mystery (?) Nerf bubble spawner, pickup and effect logic.
 
+const TankClasses = preload("res://scripts/tank_classes.gd")
+
 
 static func pick_random_bubble_pos(host: Node, exclude_bubble: Dictionary = {}) -> Vector2:
 	var pool: Array = host.map_data.get("candidate_spots", [])
@@ -103,7 +105,8 @@ static func apply_bubble_effect(host: Node, id: int, effect: String) -> void:
 	match effect:
 		"repair":
 			var old_hp: int = int(s["hp"])
-			var new_hp: int = mini(100, old_hp + 35)
+			var cap_hp: int = TankClasses.max_hp(int(s.get("class_idx", 0)))
+			var new_hp: int = mini(cap_hp, old_hp + 35)
 			s["hp"] = new_hp
 			s["healed"] = int(s.get("healed", 0)) + maxi(0, new_hp - old_hp)
 		"overdrive":

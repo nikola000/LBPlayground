@@ -11,10 +11,11 @@ const SoundSynth = preload("res://scripts/sound_synth.gd")
 const BotAI = preload("res://scripts/bot_ai.gd")
 const BarrelSystem = preload("res://scripts/barrel_system.gd")
 const ModeSystem = preload("res://scripts/mode_system.gd")
+const TankClasses = preload("res://scripts/tank_classes.gd")
 const JOYSTICK_SCRIPT: Script = preload("res://scripts/virtual_stick.gd")
 
 const PORT: int = 2456
-const PROTOCOL_VERSION: int = 6
+const PROTOCOL_VERSION: int = 7
 const MAX_CLIENTS: int = 8
 const MAX_INPUT_INTERVAL_MS: int = 25
 const NAME_MAX_LEN: int = 14
@@ -173,6 +174,11 @@ var last_tread_pos: Dictionary = {}
 var damage_smoke_clock: float = 0.0
 var preferred_color_idx: int = -1
 var color_picker_btns: Array[Button] = []
+var preferred_class_idx: int = 0
+var class_picker_btns: Array[Button] = []
+var class_desc_label: Label
+var class_toggle_btn: Button
+var lobby_class_btn: Button
 var streak_banner_label: Label
 var streak_banner_timer: float = 0.0
 var debug_label: Label
@@ -393,14 +399,15 @@ func _map_bubble_spots() -> Array:
 	var bs: Array = map_data.get("bubble_spots", [])
 	return bs if not bs.is_empty() else BUBBLE_SPOTS
 
-func _initial_player(slot: int) -> Dictionary:
+func _initial_player(slot: int, class_idx: int = 0) -> Dictionary:
 	var sp_list: Array = _map_spawns()
 	var pos: Vector2 = sp_list[slot % sp_list.size()]
 	var facing: Vector2 = -pos.normalized() if pos.length_squared() > 0.01 else Vector2(0.0, -1.0)
 	var direction_angle: float = atan2(-facing.x, -facing.y)
+	var cidx: int = TankClasses.clamp_class(class_idx)
 	return {
 		"slot": slot, "p": pos, "yaw": direction_angle, "turret": direction_angle,
-		"hp": 100, "kills": 0, "deaths": 0, "respawn": 0.0, "shield": SPAWN_PROTECTION,
+		"hp": TankClasses.max_hp(cidx), "kills": 0, "deaths": 0, "respawn": 0.0, "shield": SPAWN_PROTECTION,
 		"cd": 0.0, "throttle": 0.0, "steer": 0.0, "aim": Vector2.ZERO, "fire": false,
 		"seq": -1, "input_ms": 0, "fx": "", "fx_t": 0.0,
 		"name": "P%d" % (slot + 1), "last_rpc_ms": 0, "rate_drops": 0,
@@ -408,7 +415,7 @@ func _initial_player(slot: int) -> Dictionary:
 		"dmg_dealt": 0, "dmg_taken": 0, "healed": 0,
 		"color_idx": -1, "streak": 0,
 		"dash_t": 0.0, "dash_cd": 0.0,
-		"team": 0
+		"team": 0, "class_idx": cidx, "pending_class_idx": cidx
 	}
 
 func _pick_smart_spawn(spawning_id: int) -> Dictionary:
@@ -490,7 +497,8 @@ func _start_round(keep_positions: bool = false) -> void:
 	time_left = ROUND_LENGTH
 	for id in players.keys():
 		var slot: int = int(players[id]["slot"])
-		var fresh: Dictionary = _initial_player(slot)
+		var cidx: int = TankClasses.clamp_class(int(players[id].get("pending_class_idx", players[id].get("class_idx", 0))))
+		var fresh: Dictionary = _initial_player(slot, cidx)
 		fresh["seq"] = players[id]["seq"]
 		fresh["name"] = players[id].get("name", "P%d" % (slot + 1))
 		fresh["rate_drops"] = players[id].get("rate_drops", 0)
@@ -588,7 +596,7 @@ func request_dash() -> void:
 	if int(s["hp"]) <= 0 or float(s.get("dash_cd", 0.0)) > 0.0:
 		return
 	s["dash_t"] = DASH_DURATION
-	s["dash_cd"] = DASH_COOLDOWN
+	s["dash_cd"] = float(TankClasses.get_def(int(s.get("class_idx", 0)))["dash_cd"])
 	combat_event.rpc(4, s["p"], id)
 
 func _all_humans_ready_lobby() -> bool:
@@ -703,18 +711,19 @@ func _server_tick(delta: float) -> void:
 				if float(s["fx_t"]) <= 0.0:
 					s["fx"] = ""
 			var fx: String = str(s["fx"])
+			var cdef: Dictionary = TankClasses.get_def(int(s.get("class_idx", 0)))
 			var speed_mult: float = 1.35 if fx == "overdrive" else (0.60 if fx == "slow" else 1.0)
 			var dashing: bool = float(s.get("dash_t", 0.0)) > 0.0
 			if dashing:
-				speed_mult *= DASH_SPEED_MULT
+				speed_mult *= float(cdef["dash_mult"])
 			var steer: float = float(s["steer"])
 			var throttle: float = float(s["throttle"])
 			if dashing and absf(throttle) < 0.25:
 				throttle = 1.0
-			var yaw: float = wrapf(float(s["yaw"]) - steer * TURN_SPEED * delta, -PI, PI)
+			var yaw: float = wrapf(float(s["yaw"]) - steer * float(cdef["turn_speed"]) * delta, -PI, PI)
 			s["yaw"] = yaw
 			var heading: Vector2 = Vector2(-sin(yaw), -cos(yaw))
-			var move: Vector2 = heading * throttle * MOVE_SPEED * speed_mult * delta
+			var move: Vector2 = heading * throttle * float(cdef["move_speed"]) * speed_mult * delta
 			var p: Vector2 = s["p"]
 			var candidate: Vector2 = Vector2(p.x + move.x, p.y)
 			if not _position_blocked(candidate, id, true) and not MapData.step_blocked(map_data, p, candidate):
@@ -759,16 +768,43 @@ func _position_blocked(p: Vector2, moving_id: int, allow_escape: bool = false) -
 func _fire_shell(id: int) -> void:
 	var s: Dictionary = players[id]
 	var fx: String = str(s["fx"])
-	s["cd"] = OVERDRIVE_COOLDOWN if fx == "overdrive" else (OVERHEAT_COOLDOWN if fx == "overheat" else FIRE_COOLDOWN)
-	var dmg: int = POWER_SHELL_DAMAGE if fx == "power" else SHELL_DAMAGE
+	var cidx: int = int(s.get("class_idx", 0))
+	var cdef: Dictionary = TankClasses.get_def(cidx)
+	s["cd"] = TankClasses.fire_cooldown(cidx, fx)
+	var dmg: int = TankClasses.shell_damage(cidx, fx)
 	var angle: float = float(s["turret"])
 	var d: Vector2 = Vector2(-sin(angle), -cos(angle))
 	var p: Vector2 = s["p"] + d * 1.34
 	var shell_y: float = MapData.get_ground_height(map_data, s["p"]) + 0.72
-	var shell: Dictionary = {"id": next_shell_id, "p": p, "y": shell_y, "dir": d, "owner": id, "life": 2.1, "dmg": dmg}
+	var shell: Dictionary = {
+		"id": next_shell_id, "p": p, "y": shell_y, "dir": d, "owner": id, "life": 2.1,
+		"dmg": dmg, "speed": float(cdef["shell_speed"]), "splash": float(cdef["splash_radius"])
+	}
 	next_shell_id += 1
 	shells.append(shell)
 	combat_event.rpc(0, p, id)
+
+func _apply_shell_splash(center: Vector2, shell_y: float, shooter_id: int, base_dmg: int, radius: float, exclude_id: int) -> void:
+	if radius <= 0.0 or finished_match:
+		return
+	for target_id in players.keys():
+		if int(target_id) == shooter_id or int(target_id) == exclude_id:
+			continue
+		if not ModeSystem.are_hostile(self, shooter_id, int(target_id)):
+			continue
+		var target: Dictionary = players[target_id]
+		if int(target["hp"]) <= 0 or float(target["shield"]) > 0.0:
+			continue
+		var dist: float = center.distance_to(Vector2(target["p"]))
+		if dist > radius:
+			continue
+		var tgy: float = MapData.get_ground_height(map_data, target["p"])
+		if absf(shell_y - (tgy + 0.65)) > 1.8:
+			continue
+		var splash_dmg: int = maxi(8, int(round(float(base_dmg) * lerpf(0.55, 0.22, clampf(dist / radius, 0.0, 1.0)))))
+		_damage_tank(int(target_id), shooter_id, Vector2(target["p"]), splash_dmg)
+		if finished_match:
+			return
 
 func _update_shells(delta: float) -> void:
 	for i in range(shells.size() - 1, -1, -1):
@@ -779,17 +815,23 @@ func _update_shells(delta: float) -> void:
 			continue
 		var old: Vector2 = shell["p"]
 		var d: Vector2 = shell["dir"]
-		var step_count: int = maxi(1, int(ceilf(SHELL_SPEED * delta / 0.16)))
+		var sp: float = float(shell.get("speed", SHELL_SPEED))
+		var splash: float = float(shell.get("splash", 0.0))
+		var step_count: int = maxi(1, int(ceilf(sp * delta / 0.16)))
 		var hit: bool = false
+		var hit_point: Vector2 = old
+		var direct_target_id: int = 0
 		var shell_y: float = float(shell.get("y", 0.72))
 		for j in range(step_count):
-			var point: Vector2 = old + d * SHELL_SPEED * delta * float(j + 1) / float(step_count)
+			var point: Vector2 = old + d * sp * delta * float(j + 1) / float(step_count)
 			if MapData.circle_hits_map(map_data, point, SHELL_RADIUS) or MapData.projectile_hits_terrain(map_data, point, shell_y):
-				combat_event.rpc(1, point)
+				combat_event.rpc(2 if splash > 0.0 else 1, point, 0)
 				hit = true
+				hit_point = point
 				break
 			if BarrelSystem.check_shell_hit(self, point, shell_y, int(shell["owner"])):
 				hit = true
+				hit_point = point
 				break
 			for target_id in players.keys():
 				if target_id == int(shell["owner"]):
@@ -803,6 +845,8 @@ func _update_shells(delta: float) -> void:
 					var target_gy: float = MapData.get_ground_height(map_data, target["p"])
 					if absf(shell_y - (target_gy + 0.65)) > 1.05:
 						continue
+					direct_target_id = int(target_id)
+					hit_point = point
 					_damage_tank(target_id, int(shell["owner"]), point, int(shell.get("dmg", SHELL_DAMAGE)))
 					hit = true
 					break
@@ -811,9 +855,13 @@ func _update_shells(delta: float) -> void:
 		if finished_match:
 			return  # _finish_match() cleared all projectiles during this impact.
 		if hit:
+			if splash > 0.0:
+				_apply_shell_splash(hit_point, shell_y, int(shell["owner"]), int(shell.get("dmg", SHELL_DAMAGE)), splash, direct_target_id)
+				if finished_match:
+					return
 			shells.remove_at(i)
 		else:
-			shell["p"] = old + d * SHELL_SPEED * delta
+			shell["p"] = old + d * sp * delta
 
 func _damage_tank(target_id: int, shooter_id: int, point: Vector2, damage: int = SHELL_DAMAGE) -> void:
 	var t: Dictionary = players[target_id]
@@ -853,8 +901,9 @@ func _damage_tank(target_id: int, shooter_id: int, point: Vector2, damage: int =
 func _respawn(id: int) -> void:
 	var state: Dictionary = players[id]
 	var slot: int = int(state["slot"])
+	var cidx: int = TankClasses.clamp_class(int(state.get("pending_class_idx", state.get("class_idx", 0))))
 	# Preserve kills and deaths, but reset all movement, health and cooldowns.
-	var fresh: Dictionary = _initial_player(slot)
+	var fresh: Dictionary = _initial_player(slot, cidx)
 	if not _place_player_at_free_spawn(fresh, id):
 		return  # Remain dead and retry next physics tick instead of overlapping.
 	fresh["seq"] = state["seq"]
@@ -955,7 +1004,7 @@ func _make_snapshot(include_static: bool = true) -> Dictionary:
 			int(s.get("dmg_dealt", 0)), int(s.get("dmg_taken", 0)), int(s.get("healed", 0)),
 			int(s.get("ping_ms", -1)), int(s.get("color_idx", -1)),
 			float(s.get("dash_cd", 0.0)), int(s.get("team", 0)),
-			lobby_ready.has(id)
+			lobby_ready.has(id), int(s.get("class_idx", 0))
 		]
 	var shell_data: Array = []
 	for s in shells:
@@ -1010,6 +1059,8 @@ func _connected_to_server() -> void:
 		set_player_name.rpc_id(1, player_name)
 	if preferred_color_idx >= 0:
 		set_player_color.rpc_id(1, preferred_color_idx)
+	if preferred_class_idx != 0:
+		set_player_class.rpc_id(1, preferred_class_idx)
 	print("CLIENT_CONNECTED peer=%d" % multiplayer.get_unique_id())
 
 func _connection_failed() -> void:
@@ -1167,6 +1218,7 @@ func _apply_state(snapshot: Dictionary) -> void:
 			visual_tanks[id]["turret"].rotation.y = wrapf(float(data[2]) - float(data[1]), -PI, PI)
 		visual_tanks[id]["tag"].text = _display_name(id, data)
 		ArenaVisuals.set_tank_color(visual_tanks[id], _tank_color_for(data))
+		ArenaVisuals.set_tank_class(visual_tanks[id], int(data[24]) if data.size() > 24 else 0)
 		if had_prev and prev_hp > 0:
 			var new_hp: int = int(data[3])
 			var tpos: Vector2 = data[0]
@@ -1249,7 +1301,8 @@ func combat_event(kind: int, pos: Vector2, owner: int = 0) -> void:
 		if owner == my_id:
 			_add_camera_shake(0.16 if powered else 0.11)
 			var my_fx: String = str(targets[my_id][12]) if targets.has(my_id) and targets[my_id].size() > 12 else ""
-			reload_duration = OVERDRIVE_COOLDOWN if my_fx == "overdrive" else (OVERHEAT_COOLDOWN if my_fx == "overheat" else FIRE_COOLDOWN)
+			var my_cls: int = int(targets[my_id][24]) if targets.has(my_id) and targets[my_id].size() > 24 else preferred_class_idx
+			reload_duration = TankClasses.fire_cooldown(my_cls, my_fx)
 			reload_timer = reload_duration
 		elif owner != 0:
 			_add_minimap_ping(pos, Color("ff8c5a"), 1.2)
@@ -1286,7 +1339,8 @@ func combat_event(kind: int, pos: Vector2, owner: int = 0) -> void:
 		if owner == my_id:
 			_play_sound("dash", 0.04)
 			_add_camera_shake(0.10)
-			local_dash_cd = DASH_COOLDOWN
+			var my_cls2: int = int(targets[my_id][24]) if targets.has(my_id) and targets[my_id].size() > 24 else preferred_class_idx
+			local_dash_cd = float(TankClasses.get_def(my_cls2)["dash_cd"])
 
 func _send_input() -> void:
 	var keyboard_steer: float = Input.get_axis("tank_left", "tank_right")
@@ -1877,6 +1931,24 @@ func set_player_color(color_idx: int) -> void:
 	players[id]["color_idx"] = clampi(color_idx, -1, COLORS.size() - 1)
 	_send_lifecycle()
 
+@rpc("any_peer", "call_remote", "reliable")
+func set_player_class(class_idx: int) -> void:
+	if not is_dedicated or not multiplayer.is_server():
+		return
+	var id: int = multiplayer.get_remote_sender_id()
+	if not players.has(id):
+		return
+	var cidx: int = TankClasses.clamp_class(class_idx)
+	var s: Dictionary = players[id]
+	s["pending_class_idx"] = cidx
+	if in_lobby or not active_match or int(s["hp"]) <= 0 or float(s.get("shield", 0.0)) > 0.0:
+		s["class_idx"] = cidx
+		if int(s["hp"]) > 0:
+			s["hp"] = TankClasses.max_hp(cidx)
+		_send_lifecycle()
+	else:
+		feed_event.rpc_id(id, "Tank class set to %s (applies on respawn)" % TankClasses.class_name_str(cidx), "ffd166")
+
 @rpc("authority", "call_remote", "reliable", 5)
 func streak_event(killer_id: int, killer_name: String, label: String, count: int) -> void:
 	if is_dedicated:
@@ -1937,6 +2009,48 @@ func _refresh_color_picker_ui() -> void:
 		btn.add_theme_stylebox_override("hover", st)
 		btn.add_theme_stylebox_override("pressed", st)
 
+func _select_tank_class(idx: int) -> void:
+	preferred_class_idx = TankClasses.clamp_class(idx)
+	_refresh_class_picker_ui()
+	_save_settings()
+	if connected:
+		set_player_class.rpc_id(1, preferred_class_idx)
+	_play_sound("ui_click", 0.02)
+
+func _cycle_tank_class() -> void:
+	_select_tank_class((preferred_class_idx + 1) % TankClasses.CLASS_COUNT)
+
+func _refresh_class_picker_ui() -> void:
+	var cname: String = TankClasses.class_name_str(preferred_class_idx)
+	if is_instance_valid(class_desc_label):
+		class_desc_label.text = TankClasses.class_desc(preferred_class_idx)
+	if is_instance_valid(class_toggle_btn):
+		class_toggle_btn.text = "TANK CLASS: %s" % cname
+	if is_instance_valid(lobby_class_btn):
+		lobby_class_btn.text = "CLASS: %s" % cname
+	for i in range(class_picker_btns.size()):
+		var btn: Button = class_picker_btns[i]
+		if not is_instance_valid(btn):
+			continue
+		var selected: bool = (preferred_class_idx == i)
+		var def: Dictionary = TankClasses.get_def(i)
+		var acc: Color = def["accent"]
+		var st := StyleBoxFlat.new()
+		st.bg_color = Color(0.15, 0.25, 0.34, 0.98) if selected else Color(0.08, 0.13, 0.20, 0.92)
+		st.corner_radius_top_left = 8
+		st.corner_radius_top_right = 8
+		st.corner_radius_bottom_left = 8
+		st.corner_radius_bottom_right = 8
+		st.border_width_left = 2 if selected else 1
+		st.border_width_top = 2 if selected else 1
+		st.border_width_right = 2 if selected else 1
+		st.border_width_bottom = 2 if selected else 1
+		st.border_color = acc if selected else Color(0.28, 0.38, 0.48, 0.7)
+		btn.add_theme_stylebox_override("normal", st)
+		btn.add_theme_stylebox_override("hover", st)
+		btn.add_theme_stylebox_override("pressed", st)
+		btn.add_theme_color_override("font_color", acc if selected else Color("c9d8e2"))
+
 func _maybe_place_tread(id: int, pos: Vector2, ground_y: float, hull_yaw: float) -> void:
 	if tread_pool.is_empty():
 		return
@@ -1963,7 +2077,8 @@ func _update_damage_smoke(delta: float) -> void:
 	for id in targets.keys():
 		var data: Array = targets[id]
 		var hp_val: int = int(data[3])
-		if hp_val <= 0 or hp_val >= 35:
+		var max_hp_val: int = TankClasses.max_hp(int(data[24]) if data.size() > 24 else 0)
+		if hp_val <= 0 or hp_val >= int(round(float(max_hp_val) * 0.35)):
 			continue
 		var p: Vector2 = data[0]
 		var gy: float = MapData.get_ground_height(map_data, p)
@@ -2037,7 +2152,10 @@ func _update_feed_and_markers(delta: float) -> void:
 	if local_dash_cd > 0.0:
 		local_dash_cd = maxf(0.0, local_dash_cd - delta)
 	if is_instance_valid(dash_bar):
-		var dratio: float = clampf(1.0 - local_dash_cd / DASH_COOLDOWN, 0.0, 1.0)
+		var my_id_d: int = multiplayer.get_unique_id() if connected else 0
+		var my_cls_d: int = int(targets[my_id_d][24]) if targets.has(my_id_d) and targets[my_id_d].size() > 24 else preferred_class_idx
+		var max_dash_cd: float = float(TankClasses.get_def(my_cls_d)["dash_cd"])
+		var dratio: float = clampf(1.0 - local_dash_cd / maxf(0.1, max_dash_cd), 0.0, 1.0)
 		dash_bar.value = dratio * 100.0
 		var dfill: StyleBoxFlat = dash_bar.get_theme_stylebox("fill") as StyleBoxFlat
 		if dfill != null:
