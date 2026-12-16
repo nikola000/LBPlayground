@@ -120,9 +120,15 @@ func run_checks() -> void:
 	check(MapData.projectile_hits_terrain(md, Vector2(-10.0, 74.0), -1.8 + 0.72), "low-to-high shot was not blocked by retaining wall")
 	check(not MapData.projectile_hits_terrain(md, Vector2(-10.0, 84.0), -1.8 + 0.72), "lower-plateau shot wrongly hit own floor")
 
-	# Visual meshes for terrain, ramps, schoolyard, pitches, streets, and 34 cutaway-ready buildings exist on client.
+	# Center tactical cover obstacles must exist and block movement/shells.
+	var obstacles: Array = md.get("obstacles", [])
+	check(obstacles.size() >= 8, "expected >= 8 center cover obstacles, got %d" % obstacles.size())
+	for ob in obstacles:
+		check(game._position_blocked(ob["aabb"].get_center(), 0), "obstacle %s center was not blocked" % str(ob.get("id", "")))
+
+	# Visual meshes for terrain, ramps, schoolyard, pitches, streets, obstacles, and 34 cutaway-ready buildings exist on client.
 	if not game.is_dedicated:
-		for node_name in ["TerrainGrass", "LowerPlateaus", "UpperPlateaus", "RetainingWalls", "Ramps", "RampCurbs", "Buildings", "SoccerPitch", "TennisCourt", "Streets"]:
+		for node_name in ["TerrainGrass", "LowerPlateaus", "UpperPlateaus", "RetainingWalls", "Ramps", "RampCurbs", "Buildings", "Obstacles", "SoccerPitch", "TennisCourt", "Streets"]:
 			check(game.world_root.get_node_or_null(node_name) != null, "missing 3D mesh node: %s" % node_name)
 		var bviews: Array = game.world_root.get_meta("building_views", [])
 		check(bviews.size() == 34, "expected 34 cutaway building_views, got %d" % bviews.size())

@@ -11,6 +11,7 @@ static func load_map(path: String = DEFAULT_MAP_PATH) -> Dictionary:
 		"half_z": 28.0,
 		"base_elevation": 0.0,
 		"buildings": [],
+		"obstacles": [],
 		"areas": [],
 		"roads": [],
 		"plateaus": [],
@@ -43,6 +44,22 @@ static func load_map(path: String = DEFAULT_MAP_PATH) -> Dictionary:
 			"group": str(b.get("group", "other")),
 			"label": str(b.get("label", "")),
 			"height": float(b.get("height", 6.0)),
+			"poly": poly,
+			"aabb": rect
+		})
+	var obstacles: Array[Dictionary] = []
+	for ob in raw.get("obstacles", []):
+		var poly := PackedVector2Array()
+		for pt in ob.get("poly", []):
+			poly.append(Vector2(float(pt[0]), float(pt[1])))
+		if poly.size() < 3:
+			continue
+		var ab: Array = ob.get("aabb", [0, 0, 0, 0])
+		var rect := Rect2(float(ab[0]), float(ab[1]), float(ab[2]) - float(ab[0]), float(ab[3]) - float(ab[1]))
+		obstacles.append({
+			"id": str(ob.get("id", "")),
+			"kind": str(ob.get("kind", "barrier")),
+			"height": float(ob.get("height", 1.6)),
 			"poly": poly,
 			"aabb": rect
 		})
@@ -151,6 +168,7 @@ static func load_map(path: String = DEFAULT_MAP_PATH) -> Dictionary:
 		"half_z": float(raw.get("half_z", 102.5)),
 		"base_elevation": float(raw.get("base_elevation", 0.0)),
 		"buildings": buildings,
+		"obstacles": obstacles,
 		"areas": areas,
 		"roads": roads,
 		"plateaus": plateaus,
@@ -300,6 +318,20 @@ static func circle_hits_map(map_data: Dictionary, p: Vector2, radius: float) -> 
 		if not aabb.grow(radius).has_point(p):
 			continue
 		var poly: PackedVector2Array = b["poly"]
+		if Geometry2D.is_point_in_polygon(p, poly):
+			return true
+		var n: int = poly.size()
+		for i in range(n):
+			var a: Vector2 = poly[i]
+			var c: Vector2 = poly[(i + 1) % n]
+			var closest: Vector2 = Geometry2D.get_closest_point_to_segment(p, a, c)
+			if p.distance_squared_to(closest) <= r_sq:
+				return true
+	for ob in map_data.get("obstacles", []):
+		var aabb: Rect2 = ob["aabb"]
+		if not aabb.grow(radius).has_point(p):
+			continue
+		var poly: PackedVector2Array = ob["poly"]
 		if Geometry2D.is_point_in_polygon(p, poly):
 			return true
 		var n: int = poly.size()

@@ -243,7 +243,7 @@ static func _add_road_strip(st: SurfaceTool, pts: PackedVector2Array, width: flo
 			var h3: float = MapData.get_ground_height(map_data, p3)
 			var hmin: float = minf(minf(h0, h1), minf(h2, h3))
 			var hmax: float = maxf(maxf(h0, h1), maxf(h2, h3))
-			if hmax - hmin > 0.55:
+			if hmax - hmin > 1.45:
 				continue
 			st.set_uv(Vector2(0.0, step_v0))
 			st.add_vertex(Vector3(p0.x, h0 + y_offset, p0.y))
@@ -555,6 +555,67 @@ static func _build_court_details(world_root: Node3D, map_data: Dictionary) -> vo
 		_commit_mesh(world_root, line_st, lmat, "CourtLines")
 
 
+static func _build_obstacles(world_root: Node3D, map_data: Dictionary) -> void:
+	var obs_list: Array = map_data.get("obstacles", [])
+	var obs_root := Node3D.new()
+	obs_root.name = "Obstacles"
+	world_root.add_child(obs_root)
+	if obs_list.is_empty():
+		return
+	var concrete_mat: StandardMaterial3D = material(Color("a4aba5"))
+	var concrete_dark: StandardMaterial3D = material(Color("737c82"))
+	var cap_mat: StandardMaterial3D = material(Color("c2c7c0"))
+	var brick_mat: StandardMaterial3D = material(Color("9d6b56"))
+	var hedge_mat: StandardMaterial3D = material(Color("3c7d42"))
+	var plaster_mat: StandardMaterial3D = material(Color("dfd9cc"))
+	var glass_mat: StandardMaterial3D = material(Color("2b3f4f"))
+	var roof_mat: StandardMaterial3D = material(Color("456e50"))
+	var steel_mat: StandardMaterial3D = material(Color("35434d"))
+
+	for ob in obs_list:
+		var ab: Rect2 = ob["aabb"]
+		var c: Vector2 = ab.get_center()
+		var sx: float = maxf(0.8, ab.size.x)
+		var sz: float = maxf(0.8, ab.size.y)
+		var h: float = float(ob.get("height", 1.6))
+		var gy: float = MapData.get_ground_height(map_data, c)
+		var kind: String = str(ob.get("kind", "barrier"))
+		var node := Node3D.new()
+		node.name = str(ob.get("id", "Obstacle"))
+		node.position = Vector3(c.x, gy, c.y)
+		obs_root.add_child(node)
+		match kind:
+			"bleachers":
+				# 3-stepped concrete schoolyard bleachers facing east (+X) toward the soccer pitch
+				var tiers: int = 3
+				var step_w: float = sx / float(tiers)
+				for ti in range(tiers):
+					var th: float = h * float(tiers - ti) / float(tiers) + 0.25
+					var tx: float = -sx * 0.5 + step_w * (float(ti) + 0.5)
+					make_cube(node, Vector3(step_w - 0.04, th, sz - 0.2), Vector3(tx, th * 0.5 - 0.25, 0.0), concrete_mat)
+				make_cube(node, Vector3(sx, h + 0.25, 0.22), Vector3(0.0, (h + 0.25) * 0.5 - 0.25, -sz * 0.5 + 0.11), concrete_dark)
+				make_cube(node, Vector3(sx, h + 0.25, 0.22), Vector3(0.0, (h + 0.25) * 0.5 - 0.25, sz * 0.5 - 0.11), concrete_dark)
+			"kiosk":
+				# Small neighborhood pavilion/kiosk with dark window band and overhanging green roof
+				var wall_h: float = h - 0.35
+				make_cube(node, Vector3(sx - 0.3, wall_h + 0.3, sz - 0.3), Vector3(0.0, (wall_h + 0.3) * 0.5 - 0.3, 0.0), plaster_mat)
+				make_cube(node, Vector3(sx - 0.22, wall_h * 0.38, sz - 0.22), Vector3(0.0, wall_h * 0.62, 0.0), glass_mat)
+				make_cube(node, Vector3(sx + 0.45, 0.32, sz + 0.45), Vector3(0.0, wall_h + 0.16, 0.0), roof_mat)
+			"planter":
+				# Warm brick planter box topped with lush clipped green hedge
+				var base_h: float = h * 0.52 + 0.25
+				var hedge_h: float = h * 0.48
+				make_cube(node, Vector3(sx, base_h, sz), Vector3(0.0, base_h * 0.5 - 0.25, 0.0), brick_mat)
+				make_cube(node, Vector3(sx + 0.12, 0.12, sz + 0.12), Vector3(0.0, base_h - 0.25, 0.0), cap_mat)
+				make_cube(node, Vector3(sx - 0.35, hedge_h, sz - 0.35), Vector3(0.0, base_h - 0.20 + hedge_h * 0.5, 0.0), hedge_mat)
+			_:
+				# Architectural concrete park barrier wall with coping cap and steel accent posts
+				make_cube(node, Vector3(sx, h + 0.25, sz), Vector3(0.0, (h + 0.25) * 0.5 - 0.25, 0.0), concrete_mat)
+				make_cube(node, Vector3(sx + 0.14, 0.14, sz + 0.14), Vector3(0.0, h, 0.0), cap_mat)
+				make_cube(node, Vector3(0.24, h + 0.28, sz + 0.18), Vector3(-sx * 0.45, h * 0.5, 0.0), steel_mat)
+				make_cube(node, Vector3(0.24, h + 0.28, sz + 0.18), Vector3(sx * 0.45, h * 0.5, 0.0), steel_mat)
+
+
 static func _build_neighborhood_props(world_root: Node3D, map_data: Dictionary, hx: float, hz: float) -> void:
 	var span_x: float = hx * 2.0 + 4.0
 	var span_z: float = hz * 2.0 + 4.0
@@ -605,10 +666,23 @@ static func _build_neighborhood_props(world_root: Node3D, map_data: Dictionary, 
 	# Deterministic stylized park trees placed safely off roads, plateaus, ramps, courts, and tank lanes
 	var roads: Array = map_data.get("roads", [])
 	var plateaus: Array = map_data.get("plateaus", [])
+	var obstacles: Array = map_data.get("obstacles", [])
 	var areas: Array = map_data.get("areas", [])
 	var cspots: Array = map_data.get("candidate_spots", [])
 	var spawns: Array = map_data.get("spawns", [])
 	var bspots: Array = map_data.get("bubble_spots", [])
+	var road_boxes: Array[Dictionary] = []
+	for rd in roads:
+		var pts: PackedVector2Array = rd["pts"]
+		if pts.size() < 2:
+			continue
+		var min_p: Vector2 = pts[0]
+		var max_p: Vector2 = pts[0]
+		for pt in pts:
+			min_p.x = minf(min_p.x, pt.x); min_p.y = minf(min_p.y, pt.y)
+			max_p.x = maxf(max_p.x, pt.x); max_p.y = maxf(max_p.y, pt.y)
+		var min_w: float = float(rd["width"]) * 0.5 + 2.6
+		road_boxes.append({"pts": pts, "min_w2": min_w * min_w, "aabb": Rect2(min_p, max_p - min_p).grow(min_w)})
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 421337
 	var tree_list: Array[Dictionary] = []
@@ -624,14 +698,20 @@ static func _build_neighborhood_props(world_root: Node3D, map_data: Dictionary, 
 				continue
 			var ok: bool = true
 			for pl in plateaus:
-				if _poly_dist_sq(cand, pl["poly"]) < 4.84:
+				if Rect2(pl["aabb"]).grow(2.3).has_point(cand) and _poly_dist_sq(cand, pl["poly"]) < 4.84:
 					ok = false; break
 			if not ok: continue
-			for rd in roads:
-				var pts: PackedVector2Array = rd["pts"]
-				var min_w: float = float(rd["width"]) * 0.5 + 2.6
+			for ob in obstacles:
+				if Rect2(ob["aabb"]).grow(3.1).has_point(cand) and _poly_dist_sq(cand, ob["poly"]) < 9.0:
+					ok = false; break
+			if not ok: continue
+			for rb in road_boxes:
+				if not Rect2(rb["aabb"]).has_point(cand):
+					continue
+				var pts: PackedVector2Array = rb["pts"]
+				var min_w2: float = float(rb["min_w2"])
 				for i in range(pts.size() - 1):
-					if _seg_dist_sq(cand, pts[i], pts[i + 1]) < min_w * min_w:
+					if _seg_dist_sq(cand, pts[i], pts[i + 1]) < min_w2:
 						ok = false; break
 				if not ok: break
 			if not ok: continue
@@ -727,6 +807,79 @@ static func _build_neighborhood_props(world_root: Node3D, map_data: Dictionary, 
 		top_inst.multimesh = top_mm
 		top_inst.material_override = crown_mat
 		world_root.add_child(top_inst)
+
+	# Stylized streetlamps along the school ring street (287702449)
+	var lamp_pts: Array[Vector2] = []
+	for rd in roads:
+		if str(rd.get("id", "")) != "287702449":
+			continue
+		var pts: PackedVector2Array = rd["pts"]
+		var acc: float = 0.0
+		for i in range(pts.size() - 1):
+			var a: Vector2 = pts[i]
+			var b: Vector2 = pts[i + 1]
+			var d: Vector2 = b - a
+			var elen: float = d.length()
+			if elen < 0.2:
+				continue
+			acc += elen
+			if acc < 14.0:
+				continue
+			acc = 0.0
+			var mid: Vector2 = a.lerp(b, 0.5)
+			var perp := Vector2(-d.y, d.x) / elen
+			var sc_dir: Vector2 = (mid - Vector2(-15.5, -2.7)).normalized()
+			if perp.dot(sc_dir) < 0.0:
+				perp = -perp
+			var lp: Vector2 = mid + perp * 2.5
+			if MapData.circle_hits_map(map_data, lp, 1.5):
+				continue
+			var ok_lp: bool = true
+			for pl in plateaus:
+				if _poly_dist_sq(lp, pl["poly"]) < 1.2:
+					ok_lp = false; break
+			if ok_lp:
+				lamp_pts.append(lp)
+	if not lamp_pts.is_empty():
+		var pole_mm := MultiMesh.new()
+		pole_mm.transform_format = MultiMesh.TRANSFORM_3D
+		var pmesh2 := CylinderMesh.new()
+		pmesh2.top_radius = 0.08
+		pmesh2.bottom_radius = 0.13
+		pmesh2.height = 4.2
+		pmesh2.radial_segments = 6
+		pole_mm.mesh = pmesh2
+		pole_mm.instance_count = lamp_pts.size()
+
+		var head_mm := MultiMesh.new()
+		head_mm.transform_format = MultiMesh.TRANSFORM_3D
+		var hmesh := SphereMesh.new()
+		hmesh.radius = 0.28
+		hmesh.height = 0.42
+		hmesh.radial_segments = 8
+		hmesh.rings = 4
+		head_mm.mesh = hmesh
+		head_mm.instance_count = lamp_pts.size()
+
+		for i in range(lamp_pts.size()):
+			var lp: Vector2 = lamp_pts[i]
+			var gy: float = MapData.get_ground_height(map_data, lp)
+			pole_mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(lp.x, gy + 2.0, lp.y)))
+			head_mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(lp.x, gy + 4.15, lp.y)))
+
+		var pole_inst := MultiMeshInstance3D.new()
+		pole_inst.name = "StreetLampPoles"
+		pole_inst.multimesh = pole_mm
+		pole_inst.material_override = rail_mat
+		world_root.add_child(pole_inst)
+
+		var head_mat := material(Color("fff3cc"))
+		head_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		var head_inst := MultiMeshInstance3D.new()
+		head_inst.name = "StreetLampHeads"
+		head_inst.multimesh = head_mm
+		head_inst.material_override = head_mat
+		world_root.add_child(head_inst)
 
 
 static func build_world(world_root: Node3D, map_data: Dictionary) -> Camera3D:
@@ -835,6 +988,7 @@ static func build_world(world_root: Node3D, map_data: Dictionary) -> Camera3D:
 		})
 	world_root.set_meta("building_views", building_views)
 
+	_build_obstacles(world_root, map_data)
 	_build_neighborhood_props(world_root, map_data, hx, hz)
 
 	var sun := DirectionalLight3D.new()
