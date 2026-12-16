@@ -88,9 +88,11 @@ static func sync_bots(host: Node) -> bool:
 		cur_bots.append(next_neg)
 		changed = true
 		print("BOT_JOIN id=%d slot=%d name=%s clients=%d" % [next_neg, slot, fresh["name"], host.players.size()])
-	if host.players.size() >= 2 and not host.active_match and not host.finished_match:
+	if host.players.size() >= 2 and not host.active_match and not host.finished_match and not host.in_lobby:
 		host._start_round(true)
 		return true
+	if changed and host.game_mode != "ffa":
+		host.ModeSystem.rebalance_teams(host)
 	if host.players.size() < 2 and (host.active_match or host.finished_match):
 		host.active_match = false
 		host.finished_match = false
@@ -211,6 +213,9 @@ static func _tick_bot(host: Node, bot_id: int, s: Dictionary, brain: Dictionary,
 	if bubble_pos != null:
 		goal = Vector2(bubble_pos)
 		has_goal = true
+	elif str(host.get("game_mode")) == "capture" and p.distance_to(Vector2(host.capture_zone_pos)) > 7.5 and (enemy_id == -1 or enemy_dist > 22.0):
+		goal = Vector2(host.capture_zone_pos)
+		has_goal = true
 	elif enemy_id != -1 and enemy_dist < 52.0:
 		var ep: Vector2 = Vector2(host.players[enemy_id]["p"])
 		var to_enemy: Vector2 = ep - p
@@ -241,7 +246,8 @@ static func _tick_bot(host: Node, bot_id: int, s: Dictionary, brain: Dictionary,
 
 
 static func _is_hostile(host: Node, a: Dictionary, b: Dictionary) -> bool:
-	if str(host.get("game_mode")) == "tdm":
+	var mode: String = str(host.get("game_mode"))
+	if mode == "tdm" or mode == "capture":
 		var ta: int = int(a.get("team", 0))
 		var tb: int = int(b.get("team", 0))
 		if ta > 0 and tb > 0:

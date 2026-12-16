@@ -156,6 +156,24 @@ func _draw() -> void:
 		draw_arc(pp, rad, 0.0, TAU, 20, Color(p_col.r, p_col.g, p_col.b, p_alpha), 2.0 * sc, true)
 		draw_circle(pp, 2.2 * sc, Color(p_col.r, p_col.g, p_col.b, p_alpha))
 
+	# Capture zone circle (when Capture Zone mode is active)
+	var res_dict: Dictionary = host.get("current_result")
+	if res_dict != null and str(res_dict.get("mode", "ffa")) == "capture":
+		var cz_pos: Vector2 = Vector2(res_dict.get("cz_pos", Vector2(-2.3, 4.5)))
+		var cz_owner: int = int(res_dict.get("cz_own", 0))
+		var cz_col: Color = Color("e8f2fa")
+		if cz_owner == 1:
+			cz_col = Color("4da6ff")
+		elif cz_owner == 2:
+			cz_col = Color("ff6b6b")
+		elif cz_owner == -1:
+			cz_col = Color("ffb84d")
+		var cz_mini: Vector2 = _world_to_mini(cz_pos)
+		var cz_edge: Vector2 = _world_to_mini(cz_pos + Vector2(9.5, 0.0))
+		var cz_r: float = maxf(6.0, cz_mini.distance_to(cz_edge))
+		draw_circle(cz_mini, cz_r, Color(cz_col.r, cz_col.g, cz_col.b, 0.16))
+		draw_arc(cz_mini, cz_r, 0.0, TAU, 28, Color(cz_col.r, cz_col.g, cz_col.b, 0.85), 2.0 * sc, true)
+
 	# Active explosive barrels
 	var vbarrels: Dictionary = host.get("visual_barrels")
 	if vbarrels != null:
@@ -192,8 +210,14 @@ func _draw() -> void:
 		if troot == null or not troot.visible:
 			continue
 		var ep: Vector2 = _world_to_mini(Vector2(troot.position.x, troot.position.z))
+		var dot_col: Color = Color("ff5c6c")
+		if res_dict != null and str(res_dict.get("mode", "ffa")) != "ffa" and tgts.has(my_id):
+			var my_tm: int = int(tgts[my_id][22]) if tgts[my_id].size() > 22 else 0
+			var e_tm: int = int(tgts[pid][22]) if tgts[pid].size() > 22 else 0
+			if my_tm > 0 and e_tm == my_tm:
+				dot_col = Color("52b5ff")
 		draw_circle(ep, 4.4 * sc, Color(0.08, 0.08, 0.10, 0.95))
-		draw_circle(ep, 3.2 * sc, Color("ff5c6c"))
+		draw_circle(ep, 3.2 * sc, dot_col)
 		if expanded_mode and font != null:
 			var tag: Label3D = vtanks[pid].get("tag")
 			var pname: String = tag.text if tag != null else "P"

@@ -1604,6 +1604,75 @@ static func create_barrel_view(world_root: Node3D, p: Vector2, ground_y: float) 
 	return root
 
 
+static func create_capture_zone_view(world_root: Node3D, p: Vector2, ground_y: float, radius: float) -> Dictionary:
+	var root := Node3D.new()
+	root.position = Vector3(p.x, ground_y + 0.14, p.y)
+	root.visible = false
+	world_root.add_child(root)
+	var ring_mesh := TorusMesh.new()
+	ring_mesh.inner_radius = maxf(0.5, radius - 0.35)
+	ring_mesh.outer_radius = radius
+	ring_mesh.rings = 36
+	ring_mesh.ring_segments = 10
+	var ring_mat := StandardMaterial3D.new()
+	ring_mat.albedo_color = Color(0.92, 0.96, 1.0, 0.62)
+	ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var ring := MeshInstance3D.new()
+	ring.mesh = ring_mesh
+	ring.material_override = ring_mat
+	ring.scale = Vector3(1.0, 0.28, 1.0)
+	root.add_child(ring)
+	var beacon_mesh := CylinderMesh.new()
+	beacon_mesh.top_radius = 0.25
+	beacon_mesh.bottom_radius = 0.38
+	beacon_mesh.height = 6.0
+	beacon_mesh.radial_segments = 12
+	var beacon_mat := StandardMaterial3D.new()
+	beacon_mat.albedo_color = Color(0.92, 0.96, 1.0, 0.22)
+	beacon_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	beacon_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var beacon := MeshInstance3D.new()
+	beacon.mesh = beacon_mesh
+	beacon.material_override = beacon_mat
+	beacon.position.y = 3.0
+	root.add_child(beacon)
+	var lbl := Label3D.new()
+	lbl.text = "CAPTURE ZONE"
+	lbl.font_size = 54
+	lbl.pixel_size = 0.018
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.position.y = 5.4
+	root.add_child(lbl)
+	return {"root": root, "ring_mat": ring_mat, "beacon_mat": beacon_mat, "label": lbl}
+
+
+static func update_capture_zone_view(view: Dictionary, show: bool, owner: int, anim_t: float) -> void:
+	if view.is_empty():
+		return
+	var root: Node3D = view["root"]
+	root.visible = show
+	if not show:
+		return
+	var col: Color = Color("e8f2fa")
+	var txt: String = "CAPTURE ZONE"
+	if owner == 1:
+		col = Color("4da6ff")
+		txt = "BLUE ZONE"
+	elif owner == 2:
+		col = Color("ff6b6b")
+		txt = "RED ZONE"
+	elif owner == -1:
+		col = Color("ffb84d")
+		txt = "CONTESTED!"
+	var pulse: float = 0.55 + 0.20 * sin(anim_t * 3.8)
+	(view["ring_mat"] as StandardMaterial3D).albedo_color = Color(col.r, col.g, col.b, pulse)
+	(view["beacon_mat"] as StandardMaterial3D).albedo_color = Color(col.r, col.g, col.b, 0.18 + 0.08 * sin(anim_t * 3.8))
+	var lbl: Label3D = view["label"]
+	lbl.text = txt
+	lbl.modulate = col.lightened(0.15)
+
+
 static func spawn_floating_text(host: Node, world_root: Node3D, p: Vector2, height: float, text_val: String, color: Color, emphasize: bool = false) -> void:
 	if not is_instance_valid(world_root):
 		return

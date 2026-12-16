@@ -75,6 +75,7 @@ static func update_bubbles(host: Node, delta: float) -> void:
 				b["active"] = true
 				if not bool(b["mystery"]):
 					b["kind"] = str(host.SIDE_BUFF_KINDS[host.bubble_rng.randi_range(0, host.SIDE_BUFF_KINDS.size() - 1)])
+				host._send_lifecycle()
 			continue
 		var bpos: Vector2 = b["pos"]
 		for id in host.players.keys():

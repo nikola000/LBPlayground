@@ -119,3 +119,5 @@ static func detonate(host: Node, barrel: Dictionary, shooter_id: int, depth: int
 		for other in host.barrels:
 			if bool(other["active"]) and bpos.distance_to(Vector2(other["pos"])) <= BARREL_BLAST_RADIUS:
 				detonate(host, other, shooter_id, depth + 1)
+	if depth == 0 and not host.finished_match:
+		host._send_lifecycle()

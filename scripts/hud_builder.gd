@@ -779,10 +779,22 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	settings_stack.add_child(host.dev_mode_btn)
 	host.bots_toggle_btn = Button.new()
 	host.bots_toggle_btn.text = "AI BOTS: OFF"
-	host.bots_toggle_btn.custom_minimum_size.y = 48
+	host.bots_toggle_btn.custom_minimum_size.y = 44
 	host.bots_toggle_btn.focus_mode = Control.FOCUS_NONE
 	host.bots_toggle_btn.pressed.connect(host._cycle_bot_count)
 	settings_stack.add_child(host.bots_toggle_btn)
+	host.mode_toggle_btn = Button.new()
+	host.mode_toggle_btn.text = "MODE: FREE FOR ALL"
+	host.mode_toggle_btn.custom_minimum_size.y = 44
+	host.mode_toggle_btn.focus_mode = Control.FOCUS_NONE
+	host.mode_toggle_btn.pressed.connect(host._cycle_game_mode)
+	settings_stack.add_child(host.mode_toggle_btn)
+	host.lobby_open_btn = Button.new()
+	host.lobby_open_btn.text = "OPEN MATCH LOBBY"
+	host.lobby_open_btn.custom_minimum_size.y = 44
+	host.lobby_open_btn.focus_mode = Control.FOCUS_NONE
+	host.lobby_open_btn.pressed.connect(host._request_open_lobby)
+	settings_stack.add_child(host.lobby_open_btn)
 	var close_settings_btn := Button.new()
 	close_settings_btn.text = "CLOSE"
 	close_settings_btn.custom_minimum_size.y = 48
@@ -926,6 +938,62 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.rematch_btn.add_theme_font_size_override("font_size", 17)
 	host.rematch_btn.pressed.connect(host._vote_rematch)
 	end_stack.add_child(host.rematch_btn)
+
+	# Pre-match READY Lobby overlay
+	host.lobby_panel = PanelContainer.new()
+	host.lobby_panel.set_anchors_preset(Control.PRESET_CENTER)
+	host.lobby_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	host.lobby_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	host.lobby_panel.offset_left = -310
+	host.lobby_panel.offset_right = 310
+	host.lobby_panel.offset_top = 0
+	host.lobby_panel.offset_bottom = 0
+	host.lobby_panel.custom_minimum_size = Vector2(620, 0)
+	host.lobby_panel.add_theme_stylebox_override("panel", end_style)
+	host.lobby_panel.visible = false
+	host.hud_safe.add_child(host.lobby_panel)
+	var lobby_stack := VBoxContainer.new()
+	lobby_stack.add_theme_constant_override("separation", 10)
+	host.lobby_panel.add_child(lobby_stack)
+	var lobby_title := make_label("MATCH LOBBY", 28, Color("ffcf70"))
+	lobby_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lobby_stack.add_child(lobby_title)
+	host.lobby_meta_label = make_label("MODE: FREE FOR ALL  •  WAITING FOR READY", 14, Color("9fc1d6"))
+	host.lobby_meta_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lobby_stack.add_child(host.lobby_meta_label)
+	var lobby_controls := HBoxContainer.new()
+	lobby_controls.add_theme_constant_override("separation", 8)
+	lobby_stack.add_child(lobby_controls)
+	host.lobby_mode_btn = Button.new()
+	host.lobby_mode_btn.text = "MODE: FREE FOR ALL"
+	host.lobby_mode_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.lobby_mode_btn.custom_minimum_size.y = 42
+	host.lobby_mode_btn.focus_mode = Control.FOCUS_NONE
+	host.lobby_mode_btn.pressed.connect(host._cycle_game_mode)
+	lobby_controls.add_child(host.lobby_mode_btn)
+	host.lobby_bots_btn = Button.new()
+	host.lobby_bots_btn.text = "BOTS: OFF"
+	host.lobby_bots_btn.custom_minimum_size = Vector2(130, 42)
+	host.lobby_bots_btn.focus_mode = Control.FOCUS_NONE
+	host.lobby_bots_btn.pressed.connect(host._cycle_bot_count)
+	lobby_controls.add_child(host.lobby_bots_btn)
+	host.lobby_swap_btn = Button.new()
+	host.lobby_swap_btn.text = "SWAP TEAM"
+	host.lobby_swap_btn.custom_minimum_size = Vector2(126, 42)
+	host.lobby_swap_btn.focus_mode = Control.FOCUS_NONE
+	host.lobby_swap_btn.pressed.connect(host._request_swap_team)
+	lobby_controls.add_child(host.lobby_swap_btn)
+	host.lobby_players_label = make_label("", 15, Color("edf5fa"))
+	host.lobby_players_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	lobby_stack.add_child(host.lobby_players_label)
+	host.lobby_ready_btn = Button.new()
+	host.lobby_ready_btn.text = "READY TO START"
+	host.lobby_ready_btn.custom_minimum_size.y = 50
+	host.lobby_ready_btn.focus_mode = Control.FOCUS_NONE
+	host.lobby_ready_btn.add_theme_stylebox_override("normal", play_btn_style.duplicate())
+	host.lobby_ready_btn.add_theme_font_size_override("font_size", 17)
+	host.lobby_ready_btn.pressed.connect(host._toggle_lobby_ready)
+	lobby_stack.add_child(host.lobby_ready_btn)
 	host.hud_safe.move_child(host.scoreboard_overlay, host.hud_safe.get_child_count() - 2)
 
 
@@ -936,10 +1004,23 @@ static func update_hud(host: Node) -> void:
 	var is_active: bool = host.current_result.get("active", false)
 	var is_done: bool = host.current_result.get("finished", false)
 	var remain: int = int(ceilf(float(host.current_result.get("time", host.ROUND_LENGTH))))
+	var cur_mode: String = str(host.current_result.get("mode", "ffa"))
+	var in_lobby: bool = bool(host.current_result.get("lobby", false))
+	var ts1: int = int(round(float(host.current_result.get("ts1", 0.0))))
+	var ts2: int = int(round(float(host.current_result.get("ts2", 0.0))))
+	var cz_own: int = int(host.current_result.get("cz_own", 0))
+	var mode_short: String = "FFA" if cur_mode == "ffa" else ("TDM" if cur_mode == "tdm" else "CAPTURE")
 	if is_done:
-		host.timer_label.text = "MATCH FINISHED"
+		host.timer_label.text = "MATCH FINISHED  |  %s" % mode_short
+	elif in_lobby:
+		host.timer_label.text = "MATCH LOBBY  |  %s" % mode_short
 	elif not is_active:
 		host.timer_label.text = "SOLO PRACTICE  |  FIRST TO %d" % host.SCORE_TO_WIN
+	elif cur_mode == "tdm":
+		host.timer_label.text = "%02d:%02d  |  BLUE %d - %d RED" % [floori(float(remain) / 60.0), remain % 60, ts1, ts2]
+	elif cur_mode == "capture":
+		var ztxt: String = "NEUTRAL" if cz_own == 0 else ("BLUE" if cz_own == 1 else ("RED" if cz_own == 2 else "CONTESTED"))
+		host.timer_label.text = "%02d:%02d  |  BLUE %d - %d RED  •  %s" % [floori(float(remain) / 60.0), remain % 60, ts1, ts2, ztxt]
 	else:
 		host.timer_label.text = "%02d:%02d  |  FIRST TO %d" % [floori(float(remain) / 60.0), remain % 60, host.SCORE_TO_WIN]
 	var my_id: int = host.multiplayer.get_unique_id()
@@ -1069,12 +1150,20 @@ static func update_hud(host: Node) -> void:
 		host.end_panel.visible = true
 		var win_id: int = int(host.current_result.get("winner", 0))
 		var title: String = "DRAW"
-		if win_id == my_id:
+		var i_won: bool = false
+		if win_id == -101:
+			title = "BLUE TEAM WINS!"
+			i_won = players_data.has(my_id) and players_data[my_id].size() > 22 and int(players_data[my_id][22]) == 1
+		elif win_id == -102:
+			title = "RED TEAM WINS!"
+			i_won = players_data.has(my_id) and players_data[my_id].size() > 22 and int(players_data[my_id][22]) == 2
+		elif win_id == my_id:
 			title = "VICTORY!"
+			i_won = true
 		elif win_id != 0:
 			title = "%s WINS!" % host._display_name(win_id, players_data[win_id]) if players_data.has(win_id) else "OPPONENT WINS!"
 		host.result_label.text = title
-		host.result_label.add_theme_color_override("font_color", Color("6ef0a8") if win_id == my_id else Color("ffcf70"))
+		host.result_label.add_theme_color_override("font_color", Color("6ef0a8") if i_won else Color("ffcf70"))
 
 		var top_dmg_id: int = -1
 		var top_dmg_val: int = 0
@@ -1169,6 +1258,32 @@ static func update_hud(host: Node) -> void:
 	if is_instance_valid(host.bots_toggle_btn):
 		var bcnt: int = int(host.current_result.get("bots", 0))
 		host.bots_toggle_btn.text = "AI BOTS: OFF" if bcnt == 0 else "AI BOTS: %d" % bcnt
+	var mode_name: String = "FREE FOR ALL" if cur_mode == "ffa" else ("TEAM DEATHMATCH" if cur_mode == "tdm" else "CAPTURE ZONE")
+	if is_instance_valid(host.mode_toggle_btn):
+		host.mode_toggle_btn.text = "MODE: %s" % mode_name
+	if is_instance_valid(host.lobby_panel):
+		host.lobby_panel.visible = in_lobby and not is_done
+		if host.lobby_panel.visible:
+			var bcnt2: int = int(host.current_result.get("bots", 0))
+			var lvotes: int = int(host.current_result.get("lvotes", 0))
+			var htotal: int = maxi(1, int(host.current_result.get("humans", 1)))
+			host.lobby_meta_label.text = "%s  •  READY: %d / %d  (need 2+ tanks)" % [mode_name, lvotes, htotal]
+			host.lobby_mode_btn.text = "MODE: %s" % mode_name
+			host.lobby_bots_btn.text = "BOTS: OFF" if bcnt2 == 0 else "BOTS: %d" % bcnt2
+			host.lobby_swap_btn.visible = (cur_mode == "tdm" or cur_mode == "capture")
+			var llines: Array[String] = []
+			var my_ready: bool = false
+			for lid in sorted_ids:
+				var le: Array = players_data[lid]
+				var lname: String = host._display_name(int(lid), le)
+				var ltm: int = int(le[22]) if le.size() > 22 else 0
+				var tm_tag: String = "[BLUE] " if ltm == 1 else ("[RED] " if ltm == 2 else "")
+				var lrd: bool = bool(le[23]) if le.size() > 23 else false
+				if int(lid) == my_id:
+					my_ready = lrd
+				llines.append("  %s%s  —  %s" % [tm_tag, lname, "READY" if (lrd or int(lid) < 0) else "WAITING"])
+			host.lobby_players_label.text = "\n".join(llines) if not llines.is_empty() else "  Waiting for players..."
+			host.lobby_ready_btn.text = "UNREADY" if my_ready else "READY TO START"
 
 
 static func update_debug(host: Node) -> void:

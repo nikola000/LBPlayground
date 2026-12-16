@@ -10,6 +10,7 @@ const MapData = preload("res://scripts/map_data.gd")
 const SoundSynth = preload("res://scripts/sound_synth.gd")
 const BotAI = preload("res://scripts/bot_ai.gd")
 const BarrelSystem = preload("res://scripts/barrel_system.gd")
+const ModeSystem = preload("res://scripts/mode_system.gd")
 const JOYSTICK_SCRIPT: Script = preload("res://scripts/virtual_stick.gd")
 
 const PORT: int = 2456
@@ -116,6 +117,12 @@ var state_serial: int = 0
 var round_id: int = 0
 var bot_target_count: int = 0
 var bot_brains: Dictionary = {}
+var game_mode: String = "ffa"
+var in_lobby: bool = false
+var lobby_ready: Dictionary = {}
+var team_scores: Dictionary = {1: 0.0, 2: 0.0}
+var capture_zone_pos: Vector2 = Vector2(-2.3, 4.5)
+var capture_owner: int = 0
 
 # Client visuals only.
 var is_dedicated: bool = false
@@ -125,6 +132,7 @@ var visual_tanks: Dictionary = {}   # peer -> {root,turret,barrel,health,tag,shi
 var visual_shells: Dictionary = {}  # shell_id -> Node3D
 var visual_bubbles: Dictionary = {} # bubble_id -> {root,orb,ring,label,base_y}
 var visual_barrels: Dictionary = {} # barrel_id -> Node3D
+var capture_zone_view: Dictionary = {}
 var targets: Dictionary = {}       # peer -> [Vector2,hull_angle,turret_angle,hp,...]
 var shell_targets: Dictionary = {}
 var shell_launches: Dictionary = {} # Short cosmetic bridge; never used for hits.
@@ -180,6 +188,15 @@ var deadzone_btn: Button
 var shake_toggle_btn: Button
 var dev_mode_btn: Button
 var bots_toggle_btn: Button
+var mode_toggle_btn: Button
+var lobby_open_btn: Button
+var lobby_panel: PanelContainer
+var lobby_meta_label: Label
+var lobby_mode_btn: Button
+var lobby_bots_btn: Button
+var lobby_swap_btn: Button
+var lobby_players_label: Label
+var lobby_ready_btn: Button
 var effect_label: Label
 var feed_label: Label
 var minimap: Control
@@ -243,6 +260,7 @@ var peak_snapshot_work_us: int = 0
 
 func _ready() -> void:
 	map_data = MapData.load_map()
+	capture_zone_pos = ModeSystem.get_capture_zone_center(map_data)
 	multiplayer.peer_connected.connect(_peer_connected)
 	multiplayer.peer_disconnected.connect(_peer_disconnected)
 	multiplayer.connected_to_server.connect(_connected_to_server)
@@ -256,6 +274,7 @@ func _ready() -> void:
 	_load_settings()
 	_build_world()
 	tread_pool = ArenaVisuals.create_tread_pool(world_root, 96)
+	capture_zone_view = ArenaVisuals.create_capture_zone_view(world_root, capture_zone_pos, MapData.get_ground_height(map_data, capture_zone_pos), ModeSystem.CAPTURE_RADIUS)
 	_prepare_tank_pool()
 	_build_ui()
 	_apply_settings()
@@ -315,6 +334,8 @@ func _peer_connected(id: int) -> void:
 	if slot == -1:
 		return
 	var fresh: Dictionary = _initial_player(slot)
+	if ModeSystem.is_team_mode(game_mode):
+		fresh["team"] = ModeSystem.assign_team(self, id)
 	if not _place_player_at_free_spawn(fresh, id):
 		multiplayer.multiplayer_peer.disconnect_peer(id)
 		return
@@ -322,7 +343,7 @@ func _peer_connected(id: int) -> void:
 	rematch_votes.clear()
 	print("JOIN peer=%d slot=%d clients=%d" % [id, slot, players.size()])
 	if not BotAI.sync_bots(self):
-		if players.size() >= 2 and not active_match and not finished_match:
+		if players.size() >= 2 and not active_match and not finished_match and not in_lobby:
 			_start_round(true)
 		else:
 			_send_lifecycle()
@@ -332,11 +353,14 @@ func _peer_disconnected(id: int) -> void:
 		return
 	players.erase(id)
 	rematch_votes.erase(id)
+	lobby_ready.erase(id)
 	for i in range(shells.size() - 1, -1, -1):
 		if int(shells[i]["owner"]) == id:
 			shells.remove_at(i)
 	if BotAI.human_count(self) == 0:
 		BotAI.clear_bots(self)
+		in_lobby = false
+		lobby_ready.clear()
 	if players.size() < 2:
 		active_match = false
 		finished_match = false
@@ -344,6 +368,8 @@ func _peer_disconnected(id: int) -> void:
 		time_left = ROUND_LENGTH
 		rematch_votes.clear()
 	elif finished_match and _all_humans_voted_rematch():
+		_start_round()
+	elif in_lobby and _all_humans_ready_lobby():
 		_start_round()
 	print("LEFT peer=%d clients=%d" % [id, players.size()])
 	_send_lifecycle()
@@ -381,7 +407,8 @@ func _initial_player(slot: int) -> Dictionary:
 		"last_name_ms": 0, "last_ping_ms": 0, "ping_ms": -1,
 		"dmg_dealt": 0, "dmg_taken": 0, "healed": 0,
 		"color_idx": -1, "streak": 0,
-		"dash_t": 0.0, "dash_cd": 0.0
+		"dash_t": 0.0, "dash_cd": 0.0,
+		"team": 0
 	}
 
 func _pick_smart_spawn(spawning_id: int) -> Dictionary:
@@ -453,6 +480,10 @@ func _start_round(keep_positions: bool = false) -> void:
 	_reset_bubbles()
 	BarrelSystem.reset_barrels(self)
 	rematch_votes.clear()
+	in_lobby = false
+	lobby_ready.clear()
+	team_scores = {1: 0.0, 2: 0.0}
+	capture_owner = 0
 	active_match = true
 	finished_match = false
 	winner_id = 0
@@ -465,6 +496,7 @@ func _start_round(keep_positions: bool = false) -> void:
 		fresh["rate_drops"] = players[id].get("rate_drops", 0)
 		fresh["ping_ms"] = int(players[id].get("ping_ms", -1))
 		fresh["color_idx"] = int(players[id].get("color_idx", -1))
+		fresh["team"] = int(players[id].get("team", 0))
 		fresh["is_bot"] = bool(players[id].get("is_bot", int(id) < 0))
 		# Joining starts the timer without teleporting or interrupting held input.
 		# An explicit rematch still resets tanks to their spawns.
@@ -479,7 +511,8 @@ func _start_round(keep_positions: bool = false) -> void:
 		players[id] = fresh
 		if int(id) < 0:
 			bot_brains[id] = BotAI._new_brain(Vector2(fresh["p"]), float(fresh["turret"]), int(id))
-	print("ROUND_START clients=%d" % players.size())
+	ModeSystem.rebalance_teams(self)
+	print("ROUND_START mode=%s clients=%d" % [game_mode, players.size()])
 	_send_lifecycle()
 
 @rpc("any_peer", "call_remote", "unreliable_ordered", 1)
@@ -558,6 +591,78 @@ func request_dash() -> void:
 	s["dash_cd"] = DASH_COOLDOWN
 	combat_event.rpc(4, s["p"], id)
 
+func _all_humans_ready_lobby() -> bool:
+	var humans: int = BotAI.human_count(self)
+	if humans <= 0:
+		return false
+	var ready_cnt: int = 0
+	for id in players.keys():
+		if int(id) > 0 and lobby_ready.has(id):
+			ready_cnt += 1
+	return ready_cnt >= humans
+
+@rpc("any_peer", "call_remote", "reliable")
+func set_game_mode(mode_name: String) -> void:
+	if not is_dedicated or not multiplayer.is_server():
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	if not players.has(sender_id) or not ModeSystem.MODES.has(mode_name):
+		return
+	if mode_name == game_mode:
+		return
+	game_mode = mode_name
+	ModeSystem.rebalance_teams(self)
+	team_scores = {1: 0.0, 2: 0.0}
+	capture_owner = 0
+	var pname: String = str(players[sender_id].get("name", "Player"))
+	feed_event.rpc("%s switched mode to %s" % [pname, ModeSystem.mode_label(game_mode)], "ffcf70")
+	if active_match and not in_lobby:
+		_start_round()
+	else:
+		_send_lifecycle()
+
+@rpc("any_peer", "call_remote", "reliable")
+func open_lobby() -> void:
+	if not is_dedicated or not multiplayer.is_server():
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	if not players.has(sender_id):
+		return
+	in_lobby = true
+	active_match = false
+	finished_match = false
+	shells.clear()
+	lobby_ready.clear()
+	ModeSystem.rebalance_teams(self)
+	_send_lifecycle()
+
+@rpc("any_peer", "call_remote", "reliable")
+func toggle_lobby_ready() -> void:
+	if not is_dedicated or not multiplayer.is_server() or not in_lobby:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	if not players.has(sender_id):
+		return
+	if lobby_ready.has(sender_id):
+		lobby_ready.erase(sender_id)
+	else:
+		lobby_ready[sender_id] = true
+	if players.size() >= 2 and _all_humans_ready_lobby():
+		_start_round()
+	else:
+		_send_lifecycle()
+
+@rpc("any_peer", "call_remote", "reliable")
+func swap_team() -> void:
+	if not is_dedicated or not multiplayer.is_server() or not ModeSystem.is_team_mode(game_mode):
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	if not players.has(sender_id):
+		return
+	var cur: int = int(players[sender_id].get("team", 1))
+	players[sender_id]["team"] = 2 if cur == 1 else 1
+	_send_lifecycle()
+
 func _physics_process(delta: float) -> void:
 	if is_dedicated:
 		_server_tick(delta)
@@ -574,7 +679,7 @@ func _physics_process(delta: float) -> void:
 		probe_ping.rpc_id(1, Time.get_ticks_msec(), ping_ms)
 
 func _server_tick(delta: float) -> void:
-	if active_match or (players.size() == 1 and not finished_match):
+	if not in_lobby and (active_match or (players.size() == 1 and not finished_match)):
 		if active_match:
 			time_left = maxf(0.0, time_left - delta)
 		BotAI.update_bots(self, delta)
@@ -626,6 +731,7 @@ func _server_tick(delta: float) -> void:
 		_update_shells(delta)
 		_update_bubbles(delta)
 		BarrelSystem.update_barrels(self, delta)
+		ModeSystem.update_capture_zone(self, delta)
 		if active_match and time_left <= 0.0:
 			_finish_time_limit()
 	snapshot_clock += delta
@@ -688,6 +794,8 @@ func _update_shells(delta: float) -> void:
 			for target_id in players.keys():
 				if target_id == int(shell["owner"]):
 					continue
+				if not ModeSystem.are_hostile(self, int(shell["owner"]), int(target_id)):
+					continue
 				var target: Dictionary = players[target_id]
 				if int(target["hp"]) <= 0 or float(target["shield"]) > 0.0:
 					continue
@@ -738,8 +846,7 @@ func _damage_tank(target_id: int, shooter_id: int, point: Vector2, damage: int =
 		if new_streak >= 2:
 			var streak_txt: String = "DOUBLE KILL!" if new_streak == 2 else ("TRIPLE KILL!" if new_streak == 3 else ("RAMPAGE!" if new_streak == 4 else "UNSTOPPABLE!"))
 			streak_event.rpc(shooter_id, killer_name, streak_txt, new_streak)
-		if int(killer["kills"]) >= SCORE_TO_WIN:
-			_finish_match(shooter_id)
+		if ModeSystem.on_kill(self, shooter_id):
 			return
 	_send_lifecycle()
 
@@ -758,6 +865,7 @@ func _respawn(id: int) -> void:
 	fresh["healed"] = int(state.get("healed", 0))
 	fresh["ping_ms"] = int(state.get("ping_ms", -1))
 	fresh["color_idx"] = int(state.get("color_idx", -1))
+	fresh["team"] = int(state.get("team", 0))
 	fresh["name"] = state.get("name", "P%d" % (slot + 1))
 	fresh["rate_drops"] = state.get("rate_drops", 0)
 	fresh["is_bot"] = bool(state.get("is_bot", int(id) < 0))
@@ -767,18 +875,7 @@ func _respawn(id: int) -> void:
 	_send_lifecycle()
 
 func _finish_time_limit() -> void:
-	var leading: int = -1
-	var best: int = -1
-	var tie: bool = false
-	for id in players.keys():
-		var score: int = int(players[id]["kills"])
-		if score > best:
-			leading = int(id)
-			best = score
-			tie = false
-		elif score == best:
-			tie = true
-	_finish_match(0 if tie else leading)
+	_finish_match(ModeSystem.finish_time_limit(self))
 
 func _finish_match(id: int) -> void:
 	active_match = false
@@ -792,13 +889,13 @@ func _finish_match(id: int) -> void:
 func _send_snapshot() -> void:
 	if not is_dedicated or players.is_empty():
 		return
-	receive_snapshot.rpc(_make_snapshot())
+	receive_snapshot.rpc(_make_snapshot(false))
 
 func _send_lifecycle() -> void:
 	if not is_dedicated or players.is_empty():
 		return
 	# Infrequent full authoritative baselines; never accumulate score on clients.
-	var snapshot: Dictionary = _make_snapshot()
+	var snapshot: Dictionary = _make_snapshot(true)
 	var enet: ENetMultiplayerPeer = multiplayer.multiplayer_peer as ENetMultiplayerPeer
 	for peer in multiplayer.get_peers():
 		# Several disconnect signals can arrive in one poll. Do not send to a
@@ -846,7 +943,7 @@ func _display_name(id: int, entry: Array) -> String:
 		return "YOU" if id == multiplayer.get_unique_id() else slot_name
 	return custom
 
-func _make_snapshot() -> Dictionary:
+func _make_snapshot(include_static: bool = true) -> Dictionary:
 	state_serial += 1
 	var player_data: Dictionary = {}
 	for id in players.keys():
@@ -857,27 +954,41 @@ func _make_snapshot() -> Dictionary:
 			s.get("name", "P%d" % (int(s["slot"]) + 1)), (rematch_votes.has(id) or (int(id) < 0 and finished_match)),
 			int(s.get("dmg_dealt", 0)), int(s.get("dmg_taken", 0)), int(s.get("healed", 0)),
 			int(s.get("ping_ms", -1)), int(s.get("color_idx", -1)),
-			float(s.get("dash_cd", 0.0))
+			float(s.get("dash_cd", 0.0)), int(s.get("team", 0)),
+			lobby_ready.has(id)
 		]
 	var shell_data: Array = []
 	for s in shells:
 		shell_data.append([s["id"], s["p"], s["owner"], 2.1 - float(s["life"]), int(s.get("dmg", SHELL_DAMAGE)) > SHELL_DAMAGE])
-	var bubble_data: Array = []
-	for b in bubbles:
-		if bool(b["active"]):
-			bubble_data.append([b["id"], b["pos"], b["kind"], b["mystery"]])
-	var barrel_data: Array = []
-	for br in barrels:
-		if bool(br["active"]):
-			barrel_data.append([br["id"], br["pos"]])
-	return {
+	var out: Dictionary = {
 		"proto": PROTOCOL_VERSION,
 		"serial": state_serial, "round": round_id,
-		"p": player_data, "s": shell_data, "b": bubble_data, "br": barrel_data, "active": active_match,
+		"p": player_data, "s": shell_data, "active": active_match,
 		"finished": finished_match, "winner": winner_id,
 		"time": time_left, "votes": rematch_votes.size(),
-		"bots": bot_target_count, "humans": BotAI.human_count(self)
+		"bots": bot_target_count, "humans": BotAI.human_count(self),
+		"mode": game_mode, "lobby": in_lobby
 	}
+	if in_lobby:
+		out["lvotes"] = lobby_ready.size()
+	if ModeSystem.is_team_mode(game_mode):
+		out["ts1"] = float(team_scores.get(1, 0.0))
+		out["ts2"] = float(team_scores.get(2, 0.0))
+	if game_mode == "capture":
+		out["cz_pos"] = capture_zone_pos
+		out["cz_own"] = capture_owner
+	if include_static:
+		var bubble_data: Array = []
+		for b in bubbles:
+			if bool(b["active"]):
+				bubble_data.append([b["id"], b["pos"], b["kind"], b["mystery"]])
+		var barrel_data: Array = []
+		for br in barrels:
+			if bool(br["active"]):
+				barrel_data.append([br["id"], br["pos"]])
+		out["b"] = bubble_data
+		out["br"] = barrel_data
+	return out
 
 # ----------------------------- CLIENT NETWORK ------------------------------
 
@@ -997,6 +1108,9 @@ func _reset_connection(message: String) -> void:
 		minimap_overlay.visible = false
 	if is_instance_valid(scoreboard_overlay):
 		scoreboard_overlay.visible = false
+	if is_instance_valid(lobby_panel):
+		lobby_panel.visible = false
+	ArenaVisuals.update_capture_zone_view(capture_zone_view, false, 0, 0.0)
 	scoreboard_tab_held = false
 	menu_status.text = message
 
@@ -1084,36 +1198,38 @@ func _apply_state(snapshot: Dictionary) -> void:
 			visual_shells.erase(shell_id)
 			shell_targets.erase(shell_id)
 			shell_launches.erase(shell_id)
-	var seen_bubbles: Dictionary = {}
-	var incoming_bubbles: Array = snapshot.get("b", [])
-	for entry in incoming_bubbles:
-		var bid: int = int(entry[0])
-		var bpos: Vector2 = entry[1]
-		var bkind: String = str(entry[2])
-		var is_mystery: bool = bool(entry[3]) if entry.size() > 3 else false
-		seen_bubbles[bid] = true
-		if not visual_bubbles.has(bid):
-			_create_bubble(bid, bpos, bkind, is_mystery)
-			if is_mystery:
-				_add_minimap_ping(bpos, Color("ffd859"), 2.4)
-	for bid in visual_bubbles.keys():
-		if not seen_bubbles.has(bid):
-			if is_instance_valid(visual_bubbles[bid]["root"]):
-				visual_bubbles[bid]["root"].queue_free()
-			visual_bubbles.erase(bid)
-	var seen_barrels: Dictionary = {}
-	var incoming_barrels: Array = snapshot.get("br", [])
-	for entry in incoming_barrels:
-		var brid: int = int(entry[0])
-		var brpos: Vector2 = entry[1]
-		seen_barrels[brid] = true
-		if not visual_barrels.has(brid):
-			visual_barrels[brid] = ArenaVisuals.create_barrel_view(world_root, brpos, MapData.get_ground_height(map_data, brpos))
-	for brid in visual_barrels.keys():
-		if not seen_barrels.has(brid):
-			if is_instance_valid(visual_barrels[brid]):
-				visual_barrels[brid].queue_free()
-			visual_barrels.erase(brid)
+	if snapshot.has("b"):
+		var seen_bubbles: Dictionary = {}
+		var incoming_bubbles: Array = snapshot.get("b", [])
+		for entry in incoming_bubbles:
+			var bid: int = int(entry[0])
+			var bpos: Vector2 = entry[1]
+			var bkind: String = str(entry[2])
+			var is_mystery: bool = bool(entry[3]) if entry.size() > 3 else false
+			seen_bubbles[bid] = true
+			if not visual_bubbles.has(bid):
+				_create_bubble(bid, bpos, bkind, is_mystery)
+				if is_mystery:
+					_add_minimap_ping(bpos, Color("ffd859"), 2.4)
+		for bid in visual_bubbles.keys():
+			if not seen_bubbles.has(bid):
+				if is_instance_valid(visual_bubbles[bid]["root"]):
+					visual_bubbles[bid]["root"].queue_free()
+				visual_bubbles.erase(bid)
+	if snapshot.has("br"):
+		var seen_barrels: Dictionary = {}
+		var incoming_barrels: Array = snapshot.get("br", [])
+		for entry in incoming_barrels:
+			var brid: int = int(entry[0])
+			var brpos: Vector2 = entry[1]
+			seen_barrels[brid] = true
+			if not visual_barrels.has(brid):
+				visual_barrels[brid] = ArenaVisuals.create_barrel_view(world_root, brpos, MapData.get_ground_height(map_data, brpos))
+		for brid in visual_barrels.keys():
+			if not seen_barrels.has(brid):
+				if is_instance_valid(visual_barrels[brid]):
+					visual_barrels[brid].queue_free()
+				visual_barrels.erase(brid)
 	if targets.has(my_id) and targets[my_id].size() > 21:
 		local_dash_cd = float(targets[my_id][21])
 	_update_hud()
@@ -1426,6 +1542,7 @@ func _process(delta: float) -> void:
 	_update_damage_smoke(delta)
 	_update_engine_audio(delta, my_id)
 	bubble_anim_time += delta
+	ArenaVisuals.update_capture_zone_view(capture_zone_view, connected and str(current_result.get("mode", "ffa")) == "capture", int(current_result.get("cz_own", 0)), bubble_anim_time)
 	for b in visual_bubbles.values():
 		var broot: Node3D = b["root"]
 		broot.position.y = float(b["base_y"]) + sin(bubble_anim_time * 3.0 + float(b["phase"])) * 0.16
@@ -1777,6 +1894,11 @@ func streak_event(killer_id: int, killer_name: String, label: String, count: int
 		_play_sound("streak", 0.0)
 
 func _tank_color_for(entry: Array) -> Color:
+	var tm: int = int(entry[22]) if entry.size() > 22 else 0
+	if tm == 1:
+		return Color("4da6ff")
+	if tm == 2:
+		return Color("ff6b6b")
 	var slot: int = int(entry[6]) if entry.size() > 6 else 0
 	var cidx: int = int(entry[20]) if entry.size() > 20 else -1
 	if cidx >= 0 and cidx < COLORS.size():
@@ -2035,6 +2157,31 @@ func _trigger_dash() -> void:
 	if not targets.has(my_id) or int(targets[my_id][3]) <= 0:
 		return
 	request_dash.rpc_id(1)
+
+func _cycle_game_mode() -> void:
+	var cur: String = str(current_result.get("mode", "ffa"))
+	var idx: int = ModeSystem.MODES.find(cur)
+	var nxt: String = ModeSystem.MODES[(idx + 1) % ModeSystem.MODES.size()]
+	if connected:
+		set_game_mode.rpc_id(1, nxt)
+	_play_sound("ui_click", 0.02)
+
+func _request_open_lobby() -> void:
+	if is_instance_valid(settings_button):
+		settings_button.button_pressed = false
+	if connected:
+		open_lobby.rpc_id(1)
+	_play_sound("ui_click", 0.02)
+
+func _toggle_lobby_ready() -> void:
+	if connected:
+		toggle_lobby_ready.rpc_id(1)
+	_play_sound("ui_click", 0.02)
+
+func _request_swap_team() -> void:
+	if connected:
+		swap_team.rpc_id(1)
+	_play_sound("ui_click", 0.02)
 
 func _toggle_minimap_expanded(force_state: Variant = null) -> void:
 	if not is_instance_valid(minimap_overlay):
