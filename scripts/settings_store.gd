@@ -2,25 +2,36 @@ extends RefCounted
 ## Client settings persistence (user://settings.cfg) and runtime application.
 
 
+const SETTINGS_SCHEMA_VERSION: int = 2
+
+
 static func load_settings(host: Node) -> void:
 	if host.is_dedicated:
 		return
 	var cfg := ConfigFile.new()
 	if cfg.load(host.SETTINGS_PATH) != OK:
 		return
-	host.camera_preset_index = clampi(int(cfg.get_value("camera", "preset", 0)), 0, host.CAMERA_PRESETS.size() - 1)
+	var schema_ver: int = int(cfg.get_value("meta", "version", 1))
+	if schema_ver < SETTINGS_SCHEMA_VERSION:
+		host.camera_preset_index = 0
+		host.aim_guide_enabled = false
+	else:
+		host.camera_preset_index = clampi(int(cfg.get_value("camera", "preset", 0)), 0, host.CAMERA_PRESETS.size() - 1)
+		host.aim_guide_enabled = bool(cfg.get_value("visuals", "aim_guide_enabled", false))
 	host.sound_enabled = bool(cfg.get_value("audio", "sound_enabled", true))
-	host.aim_guide_enabled = bool(cfg.get_value("visuals", "aim_guide_enabled", false))
 	host.camera_shake_enabled = bool(cfg.get_value("visuals", "camera_shake_enabled", true))
 	host.dev_mode_enabled = bool(cfg.get_value("dev", "dev_mode_enabled", false))
 	host.stick_deadzone = clampf(float(cfg.get_value("controls", "stick_deadzone", 0.12)), 0.06, 0.25)
 	host.player_name = str(cfg.get_value("player", "name", ""))
+	if schema_ver < SETTINGS_SCHEMA_VERSION:
+		save_settings(host)
 
 
 static func save_settings(host: Node) -> void:
 	if host.is_dedicated:
 		return
 	var cfg := ConfigFile.new()
+	cfg.set_value("meta", "version", SETTINGS_SCHEMA_VERSION)
 	cfg.set_value("camera", "preset", host.camera_preset_index)
 	cfg.set_value("audio", "sound_enabled", host.sound_enabled)
 	cfg.set_value("visuals", "aim_guide_enabled", host.aim_guide_enabled)
