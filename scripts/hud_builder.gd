@@ -132,7 +132,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	brand_text.add_child(menu_title)
 	var menu_game := make_label("LBTANKS  •  LABUDOVO BRDO", 15, Color("f0f5f8"))
 	brand_text.add_child(menu_game)
-	var menu_sub := make_label("ONLINE MULTIPLAYER ARENA  v0.5", 12, Color("9fc1d6"))
+	var menu_sub := make_label("ONLINE MULTIPLAYER ARENA  v0.6", 12, Color("9fc1d6"))
 	brand_text.add_child(menu_sub)
 	var menu_div := ColorRect.new()
 	menu_div.custom_minimum_size = Vector2(0, 2)
