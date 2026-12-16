@@ -40,11 +40,20 @@ func run_checks() -> void:
 	check(up_east.distance_to(Vector2(1.0, 0.0)) < 0.01, "camera-relative east failed")
 	check(up_south.distance_to(Vector2(0.0, 1.0)) < 0.01, "camera-relative south failed")
 
-	# 2. Safe-area container & non-blocking HUD minimap
+	# 2. Safe-area container, clickable expandable minimap, and DEV MODE default OFF
 	check(is_instance_valid(game.hud_safe), "hud_safe missing")
 	check(game.hud_safe.mouse_filter == Control.MOUSE_FILTER_IGNORE, "hud_safe should ignore mouse")
-	check(is_instance_valid(game.minimap), "minimap missing")
-	check(game.minimap.mouse_filter == Control.MOUSE_FILTER_IGNORE, "minimap should ignore mouse")
+	check(is_instance_valid(game.minimap) and is_instance_valid(game.minimap_overlay), "minimap/overlay missing")
+	check(not game.minimap_overlay.visible, "expanded minimap should start closed")
+	game._toggle_minimap_expanded()
+	check(game.minimap_overlay.visible, "minimap toggle should open expanded map")
+	game._toggle_minimap_expanded(false)
+	check(not game.minimap_overlay.visible, "minimap toggle(false) should close expanded map")
+	check(not game.dev_mode_enabled and not game.debug_button.visible and not game.debug_panel.visible, "dev mode should default OFF and hide debug controls")
+	game._toggle_dev_mode()
+	check(game.dev_mode_enabled and game.debug_button.visible and game.debug_panel.visible, "enabling dev mode should show debug button and panel")
+	game._toggle_dev_mode()
+	check(not game.dev_mode_enabled and not game.debug_button.visible and not game.debug_panel.visible, "disabling dev mode should hide debug button and panel")
 	game._update_safe_area()
 
 	# 3. Shield ring and aim sightline visibility (no root.visible blinking)
@@ -163,6 +172,20 @@ func run_checks() -> void:
 	game._play_sound("shoot")
 	game._toggle_sound()
 	check(game.sound_enabled and game.sound_toggle_btn.text == "SOUND: ON", "sound toggle on failed")
+
+	# Free-look without firing (touch drag outside sticks & PC RMB drag)
+	var look_down := InputEventScreenTouch.new()
+	look_down.index = 7
+	look_down.position = Vector2(500.0, 260.0)
+	look_down.pressed = true
+	game._unhandled_input(look_down)
+	var look_drag := InputEventScreenDrag.new()
+	look_drag.index = 7
+	look_drag.relative = Vector2(80.0, 0.0)
+	game._unhandled_input(look_drag)
+	check(game.free_look_touch_id == 7 and absf(game.free_look_offset) > 0.2 and not game._wants_fire(), "touch free-look should pan camera without firing")
+	game._clear_controls()
+	check(game.free_look_touch_id == -1 and absf(game.free_look_offset) < 0.001, "clear_controls should reset free-look state")
 
 	# 5. Protocol version mismatch cleanly disconnects with message
 	game.connected = true

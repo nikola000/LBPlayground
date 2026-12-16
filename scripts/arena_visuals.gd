@@ -1384,3 +1384,82 @@ static func spawn_flash(host: Node, world_root: Node3D, p: Vector2, color: Color
 	clear_color.a = 0.0
 	tween.tween_property(m, "albedo_color", clear_color, 0.24)
 	tween.finished.connect(effect.queue_free)
+
+
+static func spawn_smoke_puffs(host: Node, world_root: Node3D, p: Vector2, color: Color, count: int, height: float, spread: float, rise: float, dur: float, start_scale: float = 0.35, end_scale: float = 1.45) -> void:
+	for i in range(count):
+		var ang: float = TAU * float(i) / float(maxi(1, count)) + float(i) * 0.61
+		var mesh := SphereMesh.new()
+		mesh.radius = 0.36
+		mesh.height = 0.72
+		mesh.radial_segments = 8
+		mesh.rings = 4
+		var puff := MeshInstance3D.new()
+		puff.mesh = mesh
+		var m := StandardMaterial3D.new()
+		m.albedo_color = color
+		m.roughness = 0.95
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		puff.material_override = m
+		puff.position = Vector3(p.x + cos(ang) * spread * 0.25, height, p.y + sin(ang) * spread * 0.25)
+		puff.scale = Vector3.ONE * start_scale
+		world_root.add_child(puff)
+		var dest := Vector3(p.x + cos(ang) * spread, height + rise + float(i % 2) * 0.35, p.y + sin(ang) * spread)
+		var tween := host.create_tween()
+		tween.set_parallel(true)
+		tween.tween_property(puff, "position", dest, dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tween.tween_property(puff, "scale", Vector3.ONE * end_scale, dur)
+		var clear_c: Color = color
+		clear_c.a = 0.0
+		tween.tween_property(m, "albedo_color", clear_c, dur)
+		tween.finished.connect(puff.queue_free)
+
+
+static func spawn_shockwave_ring(host: Node, world_root: Node3D, p: Vector2, color: Color, height: float, end_scale: float, dur: float = 0.34) -> void:
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.65
+	torus.outer_radius = 0.85
+	torus.rings = 18
+	torus.ring_segments = 6
+	var ring := MeshInstance3D.new()
+	ring.mesh = torus
+	var m: StandardMaterial3D = material(color)
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ring.material_override = m
+	ring.position = Vector3(p.x, height, p.y)
+	ring.scale = Vector3(0.4, 0.25, 0.4)
+	world_root.add_child(ring)
+	var tween := host.create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(ring, "scale", Vector3(end_scale, 0.15, end_scale), dur).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	var clear_c: Color = color
+	clear_c.a = 0.0
+	tween.tween_property(m, "albedo_color", clear_c, dur)
+	tween.finished.connect(ring.queue_free)
+
+
+static func spawn_muzzle_vfx(host: Node, world_root: Node3D, p: Vector2, height: float, powered: bool = false) -> void:
+	var flash_col: Color = Color("ffb74d") if powered else Color("ffe8a3")
+	spawn_flash(host, world_root, p, flash_col, 1.05 if powered else 0.72, height)
+	spawn_smoke_puffs(host, world_root, p, Color(0.84, 0.86, 0.88, 0.58), 3, height + 0.05, 0.75, 0.85, 0.36, 0.28, 1.05)
+
+
+static func spawn_impact_vfx(host: Node, world_root: Node3D, p: Vector2, height: float, is_hit: bool = false) -> void:
+	spawn_flash(host, world_root, p, Color("fff0b8") if is_hit else Color("ffd99e"), 1.15 if is_hit else 0.90, height)
+	spawn_sparks(host, world_root, p, Color("ffae42") if is_hit else Color("ffd27d"), 7 if is_hit else 5, height)
+	spawn_smoke_puffs(host, world_root, p, Color(0.62, 0.62, 0.60, 0.55), 3, height, 0.95, 0.9, 0.40, 0.32, 1.15)
+
+
+static func spawn_explosion_vfx(host: Node, world_root: Node3D, p: Vector2, height: float) -> void:
+	spawn_flash(host, world_root, p, Color("fff7cf"), 2.1, height + 0.15)
+	spawn_flash(host, world_root, p, Color("ff6b35"), 3.3, height + 0.05)
+	spawn_shockwave_ring(host, world_root, p, Color(1.0, 0.68, 0.28, 0.85), maxf(0.15, height - 0.55), 4.2, 0.38)
+	spawn_sparks(host, world_root, p, Color("ff934f"), 10, height + 0.1)
+	spawn_smoke_puffs(host, world_root, p, Color(0.24, 0.25, 0.27, 0.72), 5, height + 0.15, 2.2, 2.5, 0.72, 0.55, 2.2)
+
+
+static func spawn_bubble_vfx(host: Node, world_root: Node3D, p: Vector2, color: Color, height: float) -> void:
+	spawn_flash(host, world_root, p, color, 1.5, height)
+	spawn_shockwave_ring(host, world_root, p, Color(color.r, color.g, color.b, 0.85), height - 0.2, 2.6, 0.30)
+	spawn_sparks(host, world_root, p, color.lightened(0.25), 7, height + 0.15)

@@ -42,7 +42,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	menu.add_theme_constant_override("separation", 10)
 	host.menu_panel.add_child(menu)
 	menu.add_child(make_label("LBPLAYGROUND / LBTANKS", 30, Color("ffcf70")))
-	menu.add_child(make_label("LABUDOVO BRDO | ONLINE BATTLE v0.4", 16, Color("b1c6d5")))
+	menu.add_child(make_label("LABUDOVO BRDO | ONLINE BATTLE v0.5", 16, Color("b1c6d5")))
 	var server_choices := HBoxContainer.new()
 	server_choices.add_theme_constant_override("separation", 10)
 	menu.add_child(server_choices)
@@ -83,7 +83,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	menu.add_child(host.connect_btn)
 	host.menu_status = make_label("Solo practice is available; two players start a match.", 17, Color("c5d6df"))
 	menu.add_child(host.menu_status)
-	menu.add_child(make_label("W/S throttle | A/D turn | mouse aim | click/Space fire\nAndroid: left stick = move direction; hold right stick = aim + fire; release = stop", 15, Color("adc0c7")))
+	menu.add_child(make_label("W/S drive | A/D turn | mouse aim | click/Space fire | RMB drag look\nAndroid: left stick = move | right stick = aim+fire | drag screen = look around", 15, Color("adc0c7")))
 
 	host.hud = Control.new()
 	host.hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -95,54 +95,86 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.hud_safe.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	host.hud.add_child(host.hud_safe)
 	var top := PanelContainer.new()
-	top.position = Vector2(20, 14)
-	top.custom_minimum_size = Vector2(330, 0)
+	top.position = Vector2(18, 14)
+	top.custom_minimum_size = Vector2(248, 0)
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.add_theme_stylebox_override("panel", panel_style(Color(0.06, 0.12, 0.19, 0.85)))
+	var top_style := panel_style(Color(0.05, 0.10, 0.16, 0.78))
+	top_style.border_width_left = 2
+	top_style.border_width_top = 2
+	top_style.border_width_right = 2
+	top_style.border_width_bottom = 2
+	top_style.border_color = Color(0.45, 0.65, 0.78, 0.35)
+	top_style.content_margin_left = 14
+	top_style.content_margin_right = 14
+	top_style.content_margin_top = 10
+	top_style.content_margin_bottom = 10
+	top.add_theme_stylebox_override("panel", top_style)
 	host.hud_safe.add_child(top)
 	var left_info := VBoxContainer.new()
 	left_info.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	left_info.add_theme_constant_override("separation", 5)
 	top.add_child(left_info)
-	left_info.add_child(make_label("LBTANKS  |  FIRST TO 5", 19, Color("ffcf70")))
-	host.match_label = make_label("Waiting for players", 18, Color("d7e5e8"))
-	left_info.add_child(host.match_label)
-	host.health_label = make_label("100 HP", 26, Color("9bf3bd"))
+	host.health_label = make_label("100 HP", 24, Color("9bf3bd"))
 	left_info.add_child(host.health_label)
 	host.health_bar = ProgressBar.new()
-	host.health_bar.custom_minimum_size = Vector2(0, 12)
+	host.health_bar.custom_minimum_size = Vector2(0, 14)
 	host.health_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	host.health_bar.show_percentage = false
 	host.health_bar.value = 100
 	var bar_bg := StyleBoxFlat.new()
-	bar_bg.bg_color = Color("253844")
+	bar_bg.bg_color = Color("1f303c")
+	bar_bg.corner_radius_top_left = 6
+	bar_bg.corner_radius_top_right = 6
+	bar_bg.corner_radius_bottom_left = 6
+	bar_bg.corner_radius_bottom_right = 6
 	host.health_bar.add_theme_stylebox_override("background", bar_bg)
 	var bar_fill := StyleBoxFlat.new()
 	bar_fill.bg_color = Color("9bf3bd")
+	bar_fill.corner_radius_top_left = 6
+	bar_fill.corner_radius_top_right = 6
+	bar_fill.corner_radius_bottom_left = 6
+	bar_fill.corner_radius_bottom_right = 6
 	host.health_bar.add_theme_stylebox_override("fill", bar_fill)
 	left_info.add_child(host.health_bar)
-	host.effect_label = make_label("", 16, Color("ffd859"))
+	host.effect_label = make_label("", 15, Color("ffd859"))
 	host.effect_label.visible = false
 	left_info.add_child(host.effect_label)
-	host.connection_label = make_label("Connected | measuring ping...", 15, Color("b1c6d5"))
+	host.match_label = make_label("", 13, Color("b9ced8"))
+	host.match_label.visible = false
+	left_info.add_child(host.match_label)
+	host.connection_label = make_label("Connected | measuring ping...", 13, Color("93b0c2"))
+	host.connection_label.visible = false
 	left_info.add_child(host.connection_label)
 
 	var scores := PanelContainer.new()
 	scores.anchor_left = 0.5
 	scores.anchor_right = 0.5
-	scores.offset_left = -190.0
-	scores.offset_right = 190.0
-	scores.offset_top = 14.0
-	scores.custom_minimum_size = Vector2(380, 0)
+	scores.offset_left = -215.0
+	scores.offset_right = 215.0
+	scores.offset_top = 12.0
+	scores.custom_minimum_size = Vector2(430, 0)
 	scores.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	scores.add_theme_stylebox_override("panel", panel_style(Color(0.06, 0.12, 0.19, 0.77)))
+	var score_style := panel_style(Color(0.05, 0.10, 0.16, 0.80))
+	score_style.border_width_left = 2
+	score_style.border_width_top = 2
+	score_style.border_width_right = 2
+	score_style.border_width_bottom = 2
+	score_style.border_color = Color(1.0, 0.81, 0.44, 0.35)
+	score_style.content_margin_left = 16
+	score_style.content_margin_right = 16
+	score_style.content_margin_top = 8
+	score_style.content_margin_bottom = 9
+	scores.add_theme_stylebox_override("panel", score_style)
 	host.hud_safe.add_child(scores)
 	var score_info := VBoxContainer.new()
 	score_info.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	score_info.add_theme_constant_override("separation", 3)
 	scores.add_child(score_info)
-	host.timer_label = make_label("05:00", 24, Color.WHITE)
+	host.timer_label = make_label("05:00  |  FIRST TO 5", 20, Color("ffcf70"))
+	host.timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	score_info.add_child(host.timer_label)
-	host.scoreboard = make_label("", 17, Color("eff5f5"))
+	host.scoreboard = make_label("", 16, Color("eff5f5"))
+	host.scoreboard.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	score_info.add_child(host.scoreboard)
 
 	host.settings_button = Button.new()
@@ -159,6 +191,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.debug_button = Button.new()
 	host.debug_button.text = "DEBUG"
 	host.debug_button.toggle_mode = true
+	host.debug_button.visible = false
 	host.debug_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	host.debug_button.offset_left = -190
 	host.debug_button.offset_right = -20
@@ -167,7 +200,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.debug_button.focus_mode = Control.FOCUS_NONE
 	host.hud_safe.add_child(host.debug_button)
 	host.debug_panel = PanelContainer.new()
-	host.debug_panel.position = Vector2(20, 250)
+	host.debug_panel.position = Vector2(18, 160)
 	host.debug_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	host.debug_panel.add_theme_stylebox_override("panel", panel_style(Color(0.03, 0.08, 0.13, 0.93)))
 	host.debug_panel.visible = false
@@ -222,9 +255,31 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.minimap.offset_right = 78.0
 	host.minimap.offset_top = -170.0
 	host.minimap.offset_bottom = -14.0
-	host.minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	host.hud_safe.add_child(host.minimap)
-	host.minimap.call("setup", host)
+	host.minimap.call("setup", host, false)
+
+	host.minimap_overlay = ColorRect.new()
+	host.minimap_overlay.name = "MinimapOverlay"
+	host.minimap_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	host.minimap_overlay.color = Color(0.02, 0.05, 0.08, 0.72)
+	host.minimap_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	host.minimap_overlay.visible = false
+	host.minimap_overlay.gui_input.connect(func(ev: InputEvent) -> void:
+		if (ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and ev.pressed) or (ev is InputEventScreenTouch and ev.pressed):
+			host._toggle_minimap_expanded(false)
+	)
+	host.hud_safe.add_child(host.minimap_overlay)
+
+	host.minimap_expanded = Control.new()
+	host.minimap_expanded.name = "MinimapExpanded"
+	host.minimap_expanded.set_script(minimap_script)
+	host.minimap_expanded.set_anchors_preset(Control.PRESET_CENTER)
+	host.minimap_expanded.offset_left = -260.0
+	host.minimap_expanded.offset_right = 260.0
+	host.minimap_expanded.offset_top = -260.0
+	host.minimap_expanded.offset_bottom = 260.0
+	host.minimap_overlay.add_child(host.minimap_expanded)
+	host.minimap_expanded.call("setup", host, true)
 
 	host.local_drive = Control.new()
 	host.local_drive.set_script(joystick_script)
@@ -271,9 +326,9 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.settings_panel = PanelContainer.new()
 	host.settings_panel.set_anchors_preset(Control.PRESET_CENTER)
 	host.settings_panel.offset_left = -210
-	host.settings_panel.offset_top = -205
+	host.settings_panel.offset_top = -235
 	host.settings_panel.offset_right = 210
-	host.settings_panel.offset_bottom = 205
+	host.settings_panel.offset_bottom = 235
 	host.settings_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	host.settings_panel.add_theme_stylebox_override("panel", panel_style(Color(0.05, 0.11, 0.17, 0.96)))
 	host.settings_panel.visible = false
@@ -309,6 +364,11 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.shake_toggle_btn.focus_mode = Control.FOCUS_NONE
 	host.shake_toggle_btn.pressed.connect(host._toggle_shake)
 	settings_stack.add_child(host.shake_toggle_btn)
+	host.dev_mode_btn = Button.new()
+	host.dev_mode_btn.custom_minimum_size.y = 48
+	host.dev_mode_btn.focus_mode = Control.FOCUS_NONE
+	host.dev_mode_btn.pressed.connect(host._toggle_dev_mode)
+	settings_stack.add_child(host.dev_mode_btn)
 	var close_settings_btn := Button.new()
 	close_settings_btn.text = "CLOSE"
 	close_settings_btn.custom_minimum_size.y = 48
@@ -351,9 +411,12 @@ static func update_hud(host: Node) -> void:
 	var is_active: bool = host.current_result.get("active", false)
 	var is_done: bool = host.current_result.get("finished", false)
 	var remain: int = int(ceilf(float(host.current_result.get("time", host.ROUND_LENGTH))))
-	host.timer_label.text = "%02d:%02d" % [floori(float(remain) / 60.0), remain % 60]
-	if not is_active and not is_done:
-		host.timer_label.text = "TIMER PAUSED"
+	if is_done:
+		host.timer_label.text = "MATCH FINISHED"
+	elif not is_active:
+		host.timer_label.text = "SOLO PRACTICE  |  FIRST TO %d" % host.SCORE_TO_WIN
+	else:
+		host.timer_label.text = "%02d:%02d  |  FIRST TO %d" % [floori(float(remain) / 60.0), remain % 60, host.SCORE_TO_WIN]
 	var my_id: int = host.multiplayer.get_unique_id()
 	if players_data.has(my_id):
 		var mine: Array = players_data[my_id]
@@ -379,17 +442,26 @@ static func update_hud(host: Node) -> void:
 		host.health_label.text = "Joining the arena..."
 		host.health_bar.value = 0
 		host.effect_label.visible = false
+	var sorted_ids: Array = players_data.keys()
+	sorted_ids.sort_custom(func(a, b) -> bool:
+		var ea: Array = players_data[a]
+		var eb: Array = players_data[b]
+		if int(ea[4]) != int(eb[4]):
+			return int(ea[4]) > int(eb[4])
+		return int(ea[5]) < int(eb[5])
+	)
 	var lines: Array[String] = []
-	for id in players_data.keys():
+	for id in sorted_ids:
 		var entry: Array = players_data[id]
 		var caption: String = host._display_name(int(id), entry)
 		if int(id) == my_id and caption != "YOU":
 			caption += " (YOU)"
-		lines.append("%s  %d/%d  (%d D)" % [caption, int(entry[4]), host.SCORE_TO_WIN, int(entry[5])])
+		lines.append("%s  %d/%d  (%dD)" % [caption, int(entry[4]), host.SCORE_TO_WIN, int(entry[5])])
 	var rows: Array[String] = []
 	for i in range(0, lines.size(), 2):
-		rows.append(lines[i] + ("    |    " + lines[i + 1] if i + 1 < lines.size() else ""))
+		rows.append(lines[i] + ("   •   " + lines[i + 1] if i + 1 < lines.size() else ""))
 	host.scoreboard.text = "\n".join(rows)
+	host.match_label.visible = host.dev_mode_enabled
 	if is_done:
 		host.match_label.text = "MATCH FINISHED"
 		host.end_panel.visible = true

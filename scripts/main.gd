@@ -7,6 +7,7 @@ const HudBuilder = preload("res://scripts/hud_builder.gd")
 const BubbleSystem = preload("res://scripts/bubble_system.gd")
 const SettingsStore = preload("res://scripts/settings_store.gd")
 const MapData = preload("res://scripts/map_data.gd")
+const SoundSynth = preload("res://scripts/sound_synth.gd")
 const JOYSTICK_SCRIPT: Script = preload("res://scripts/virtual_stick.gd")
 
 const PORT: int = 2456
@@ -156,9 +157,12 @@ var sound_toggle_btn: Button
 var aim_guide_btn: Button
 var deadzone_btn: Button
 var shake_toggle_btn: Button
+var dev_mode_btn: Button
 var effect_label: Label
 var feed_label: Label
 var minimap: Control
+var minimap_overlay: ColorRect
+var minimap_expanded: Control
 var hit_marker_label: Label
 var feed_entries: Array[Dictionary] = []
 var hit_marker_timer: float = 0.0
@@ -168,7 +172,11 @@ var sound_enabled: bool = true
 var stick_deadzone: float = 0.12
 var aim_guide_enabled: bool = false
 var camera_shake_enabled: bool = true
+var dev_mode_enabled: bool = false
 var camera_shake: float = 0.0
+var free_look_offset: float = 0.0
+var free_look_touch_id: int = -1
+var free_look_rmb: bool = false
 var bubble_anim_time: float = 0.0
 var connection_label: Label
 var health_bar: ProgressBar
@@ -212,8 +220,7 @@ func _ready() -> void:
 	_update_safe_area()
 	get_viewport().size_changed.connect(_update_safe_area)
 	_warm_tank_pool()
-	for key in ["shoot", "impact", "boom"]:
-		sound_cache[key] = load("res://assets/audio/%s.wav" % key)
+	sound_cache = SoundSynth.build_all()
 
 # ----------------------------- SERVER ------------------------------
 
@@ -796,6 +803,8 @@ func _reset_connection(message: String) -> void:
 		settings_panel.visible = false
 	if is_instance_valid(settings_button):
 		settings_button.button_pressed = false
+	if is_instance_valid(minimap_overlay):
+		minimap_overlay.visible = false
 	menu_status.text = message
 
 @rpc("authority", "call_remote", "unreliable_ordered", 2)
@@ -887,41 +896,37 @@ func combat_event(kind: int, pos: Vector2, owner: int = 0) -> void:
 	if is_dedicated:
 		return
 	var my_id: int = multiplayer.get_unique_id() if connected else 0
-	var c: Color = Color("ffe6a0")
-	var effect_size: float = 0.55
-	var audio_key: String = "shoot"
-	var height: float = 0.84
+	var ground_y: float = MapData.get_ground_height(map_data, pos)
 	if kind == 0:
-		var muzzle: Vector3 = _rendered_muzzle(owner, Vector3(pos.x, 0.89, pos.y))
-		pos = Vector2(muzzle.x, muzzle.z)
-		height = muzzle.y
+		var muzzle: Vector3 = _rendered_muzzle(owner, Vector3(pos.x, ground_y + 0.89, pos.y))
+		var mp := Vector2(muzzle.x, muzzle.z)
+		var powered: bool = targets.has(owner) and targets[owner].size() > 12 and str(targets[owner][12]) == "power"
 		if visual_tanks.has(owner) and visual_tanks[owner].has("barrel"):
-			visual_tanks[owner]["barrel"].position.z = 0.28
+			visual_tanks[owner]["barrel"].position.z = 0.34 if powered else 0.28
 		if owner == my_id:
-			_add_camera_shake(0.11)
+			_add_camera_shake(0.16 if powered else 0.11)
+		ArenaVisuals.spawn_muzzle_vfx(self, world_root, mp, muzzle.y, powered)
+		_play_sound("power_shoot" if powered else "shoot", 0.07)
 	elif kind == 1:
-		c = Color("fff0c2")
-		effect_size = 0.9
-		audio_key = "impact"
-		_spawn_sparks(pos, Color("ffd27d"), 4, height)
-		if owner == my_id and my_id != 0:
+		var is_my_hit: bool = owner == my_id and my_id != 0
+		ArenaVisuals.spawn_impact_vfx(self, world_root, pos, ground_y + 0.84, is_my_hit)
+		_play_sound("impact", 0.09)
+		if is_my_hit:
+			_play_sound("hit", 0.04)
 			_show_hit_marker("HIT", Color("fff0a6"))
 	elif kind == 2:
-		c = Color("ff7049")
-		effect_size = 2.7
-		audio_key = "boom"
-		_spawn_flash(pos, Color("fff3c4"), 1.6, height + 0.1)
-		_spawn_sparks(pos, Color("ff934f"), 6, height)
-		_add_camera_shake(0.32)
+		ArenaVisuals.spawn_explosion_vfx(self, world_root, pos, ground_y + 0.90)
+		_add_camera_shake(0.36)
+		_play_sound("boom", 0.06)
 		if owner == my_id and my_id != 0:
+			_play_sound("hit", 0.02)
 			_show_hit_marker("ELIMINATED!", Color("ff8057"))
 	elif kind == 3:
-		c = Color("74f2ce")
-		effect_size = 1.6
-		audio_key = "impact"
-		_spawn_sparks(pos, Color("a8ffec"), 5, 0.95)
-	_spawn_flash(pos, c, effect_size, height)
-	_play_sound(audio_key)
+		var b_fx: String = str(targets[owner][12]) if targets.has(owner) and targets[owner].size() > 12 else ""
+		var is_nerf: bool = b_fx in ["slow", "overheat"]
+		var bcol: Color = Color("ff786b") if is_nerf else Color("74f2ce")
+		ArenaVisuals.spawn_bubble_vfx(self, world_root, pos, bcol, ground_y + 0.95)
+		_play_sound("nerf" if is_nerf else "buff", 0.03)
 
 func _send_input() -> void:
 	var keyboard_steer: float = Input.get_axis("tank_left", "tank_right")
@@ -1025,8 +1030,38 @@ func _camera_relative_stick(stick: Vector2, cam_yaw: float) -> Vector2:
 func _input(event: InputEvent) -> void:
 	if is_dedicated or OS.has_feature("mobile") or not connected or not input_focused:
 		return
-	if event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION:
+	if event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION and not free_look_rmb:
 		mouse_aim_used = true
+
+func _unhandled_input(event: InputEvent) -> void:
+	if is_dedicated or not connected or not input_focused:
+		return
+	var ui_open: bool = (is_instance_valid(settings_panel) and settings_panel.visible) or (is_instance_valid(end_panel) and end_panel.visible) or (is_instance_valid(minimap_overlay) and minimap_overlay.visible)
+	if ui_open:
+		free_look_touch_id = -1
+		free_look_rmb = false
+		return
+	if event is InputEventScreenTouch:
+		var drive_tid: int = int(local_drive.get("touch_index")) if is_instance_valid(local_drive) else -1
+		var aim_tid: int = int(local_aim.get("touch_index")) if is_instance_valid(local_aim) else -1
+		if event.pressed and free_look_touch_id == -1:
+			var on_stick_or_map: bool = (
+				event.index == drive_tid or event.index == aim_tid
+				or (is_instance_valid(local_drive) and local_drive.get_global_rect().has_point(event.position))
+				or (is_instance_valid(local_aim) and local_aim.get_global_rect().has_point(event.position))
+				or (is_instance_valid(minimap) and minimap.get_global_rect().has_point(event.position))
+			)
+			if not on_stick_or_map:
+				free_look_touch_id = event.index
+		elif not event.pressed and event.index == free_look_touch_id:
+			free_look_touch_id = -1
+	elif event is InputEventScreenDrag:
+		if event.index == free_look_touch_id:
+			free_look_offset = wrapf(free_look_offset - event.relative.x * 0.0068, -PI, PI)
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
+		free_look_rmb = event.pressed
+	elif event is InputEventMouseMotion and free_look_rmb:
+		free_look_offset = wrapf(free_look_offset - event.relative.x * 0.0058, -PI, PI)
 
 func _update_local_aim(delta: float, my_id: int) -> void:
 	if not connected or not targets.has(my_id):
@@ -1047,8 +1082,8 @@ func _update_local_aim(delta: float, my_id: int) -> void:
 		float(int(Input.is_physical_key_pressed(KEY_RIGHT)) - int(Input.is_physical_key_pressed(KEY_LEFT))),
 		float(int(Input.is_physical_key_pressed(KEY_DOWN)) - int(Input.is_physical_key_pressed(KEY_UP)))
 	)
-	var ui_open: bool = (is_instance_valid(settings_panel) and settings_panel.visible) or (is_instance_valid(end_panel) and end_panel.visible)
-	var can_mouse_aim: bool = not OS.has_feature("mobile") and mouse_aim_used and not ui_open and not local_drive.get("mouse_active") and not local_aim.get("mouse_active")
+	var ui_open: bool = (is_instance_valid(settings_panel) and settings_panel.visible) or (is_instance_valid(end_panel) and end_panel.visible) or (is_instance_valid(minimap_overlay) and minimap_overlay.visible)
+	var can_mouse_aim: bool = not OS.has_feature("mobile") and mouse_aim_used and not free_look_rmb and not ui_open and not local_drive.get("mouse_active") and not local_aim.get("mouse_active")
 	var active_aim: bool = false
 	if _is_turret_camera():
 		var turn_input: float = analog_aim.x if absf(analog_aim.x) > stick_deadzone else arrows.x
@@ -1086,6 +1121,8 @@ func _process(delta: float) -> void:
 	_update_debug()
 	if is_instance_valid(minimap) and hud.visible:
 		minimap.queue_redraw()
+	if is_instance_valid(minimap_expanded) and is_instance_valid(minimap_overlay) and minimap_overlay.visible:
+		minimap_expanded.queue_redraw()
 	var my_id: int = multiplayer.get_unique_id() if connected else 0
 	_update_local_aim(delta, my_id)
 	var pos_weight: float = 1.0 - exp(-13.0 * delta)
@@ -1168,7 +1205,12 @@ func _process(delta: float) -> void:
 		var cam_preset: Dictionary = CAMERA_PRESETS[camera_preset_index]
 		var cam_mode: String = str(cam_preset.get("mode", "fixed"))
 		if cam_mode == "turret":
-			camera_yaw = lerp_angle(camera_yaw, turret_world_yaw, 1.0 - exp(-6.5 * delta))
+			var is_free_looking: bool = free_look_touch_id != -1 or free_look_rmb
+			if not is_free_looking:
+				free_look_offset = lerp_angle(free_look_offset, 0.0, 1.0 - exp(-7.5 * delta))
+			var desired_cam_yaw: float = wrapf(turret_world_yaw + free_look_offset, -PI, PI)
+			var cam_rate: float = 18.0 if is_free_looking else 6.5
+			camera_yaw = lerp_angle(camera_yaw, desired_cam_yaw, 1.0 - exp(-cam_rate * delta))
 			var forward := Vector3(-sin(camera_yaw), 0.0, -cos(camera_yaw))
 			camera_follow_target = rendered_tank.position + forward * float(cam_preset["look_ahead"]) + Vector3(0.0, 0.7, 0.0)
 			var desired_pos: Vector3 = rendered_tank.position - forward * float(cam_preset["back"]) + Vector3(0.0, float(cam_preset["height"]), 0.0)
@@ -1340,12 +1382,14 @@ func _add_camera_shake(amount: float) -> void:
 func _spawn_flash(p: Vector2, color: Color, final_size: float, height: float = 0.84) -> void:
 	ArenaVisuals.spawn_flash(self, world_root, p, color, final_size, height + MapData.get_ground_height(map_data, p))
 
-func _play_sound(sound_name: String) -> void:
+func _play_sound(sound_name: String, pitch_jitter: float = 0.05) -> void:
 	if not sound_enabled or not sound_cache.has(sound_name) or sound_cache[sound_name] == null:
 		return
 	var player := AudioStreamPlayer.new()
 	player.stream = sound_cache[sound_name]
-	player.volume_db = -6.0
+	player.volume_db = -5.0
+	if pitch_jitter > 0.0:
+		player.pitch_scale = randf_range(1.0 - pitch_jitter, 1.0 + pitch_jitter)
 	add_child(player)
 	player.finished.connect(player.queue_free)
 	player.play()
@@ -1371,6 +1415,9 @@ func _clear_controls() -> void:
 		local_drive.call("reset")
 	if is_instance_valid(local_aim):
 		local_aim.call("reset")
+	free_look_touch_id = -1
+	free_look_rmb = false
+	free_look_offset = 0.0
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
@@ -1525,6 +1572,31 @@ func _toggle_shake() -> void:
 		camera_shake = 0.0
 	_apply_settings()
 	_save_settings()
+
+func _toggle_dev_mode() -> void:
+	dev_mode_enabled = not dev_mode_enabled
+	_apply_settings()
+	if dev_mode_enabled and is_instance_valid(debug_button):
+		debug_button.button_pressed = true
+	_save_settings()
+
+func _toggle_minimap_expanded(force_state: Variant = null) -> void:
+	if not is_instance_valid(minimap_overlay):
+		return
+	var next_open: bool = (not minimap_overlay.visible) if force_state == null else bool(force_state)
+	minimap_overlay.visible = next_open
+	if next_open:
+		_clear_controls()
+		if is_instance_valid(minimap_expanded):
+			var vp: Vector2 = get_viewport().get_visible_rect().size
+			var side: float = clampf(minf(vp.x, vp.y) * 0.78, 280.0, 560.0)
+			var half: float = side * 0.5
+			minimap_expanded.offset_left = -half
+			minimap_expanded.offset_right = half
+			minimap_expanded.offset_top = -half
+			minimap_expanded.offset_bottom = half
+			minimap_expanded.queue_redraw()
+	_play_sound("ui_click", 0.02)
 
 func _cycle_deadzone() -> void:
 	var next_index: int = 0

@@ -1,7 +1,8 @@
 extends Control
-## Lightweight non-blocking HUD minimap/radar for Labudovo Brdo.
+## Lightweight HUD minimap/radar and expandable full-screen tactical map for Labudovo Brdo.
 
 var host: Node = null
+var expanded_mode: bool = false
 var _cached_size: Vector2 = Vector2.ZERO
 var _half_x: float = 100.0
 var _half_z: float = 100.0
@@ -13,10 +14,26 @@ var _ramps: Array[Dictionary] = []
 var _buildings: Array[Dictionary] = []
 
 
-func setup(host_node: Node) -> void:
+func setup(host_node: Node, is_expanded: bool = false) -> void:
 	host = host_node
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	expanded_mode = is_expanded
+	_pad = 16.0 if expanded_mode else 7.0
+	mouse_filter = Control.MOUSE_FILTER_STOP
 	_rebuild_cache()
+
+
+func _gui_input(event: InputEvent) -> void:
+	if host == null:
+		return
+	var clicked: bool = false
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		clicked = true
+	elif event is InputEventScreenTouch and event.pressed:
+		clicked = true
+	if clicked:
+		accept_event()
+		if host.has_method("_toggle_minimap_expanded"):
+			host.call("_toggle_minimap_expanded")
 
 
 func _world_to_mini(p: Vector2) -> Vector2:
@@ -55,7 +72,7 @@ func _rebuild_cache() -> void:
 		var elev: float = float(pl.get("elevation", 0.0))
 		_plateaus.append({
 			"pts": _map_poly(pl["poly"]),
-			"col": Color(0.55, 0.53, 0.48, 0.42) if elev >= -0.5 else Color(0.42, 0.47, 0.45, 0.36)
+			"col": Color(0.55, 0.53, 0.48, 0.45) if elev >= -0.5 else Color(0.42, 0.47, 0.45, 0.38)
 		})
 
 	for ar in md.get("areas", []):
@@ -63,7 +80,7 @@ func _rebuild_cache() -> void:
 			var is_tennis: bool = "tennis" in str(ar.get("sport", ""))
 			_pitches.append({
 				"pts": _map_poly(ar["poly"]),
-				"col": Color(0.76, 0.42, 0.28, 0.65) if is_tennis else Color(0.24, 0.62, 0.34, 0.65)
+				"col": Color(0.76, 0.42, 0.28, 0.72) if is_tennis else Color(0.24, 0.62, 0.34, 0.72)
 			})
 
 	for rd in md.get("roads", []):
@@ -100,10 +117,10 @@ func _draw() -> void:
 	if _cached_size != size or (_buildings.is_empty() and not (host.get("map_data") as Dictionary).is_empty()):
 		_rebuild_cache()
 
-	# Backdrop & border
+	var sc: float = 1.85 if expanded_mode else 1.0
 	var rect := Rect2(Vector2.ZERO, size)
-	draw_rect(rect, Color(0.05, 0.11, 0.16, 0.84), true)
-	draw_rect(Rect2(_pad, _pad, size.x - _pad * 2.0, size.y - _pad * 2.0), Color(0.16, 0.30, 0.20, 0.55), true)
+	draw_rect(rect, Color(0.05, 0.11, 0.16, 0.94 if expanded_mode else 0.84), true)
+	draw_rect(Rect2(_pad, _pad, size.x - _pad * 2.0, size.y - _pad * 2.0), Color(0.16, 0.30, 0.20, 0.62), true)
 
 	for pl in _plateaus:
 		var pts: PackedVector2Array = pl["pts"]
@@ -116,10 +133,10 @@ func _draw() -> void:
 			draw_colored_polygon(pts, pi["col"])
 
 	for rpts in _roads:
-		draw_polyline(rpts, Color(0.18, 0.22, 0.25, 0.85), 2.0, true)
+		draw_polyline(rpts, Color(0.18, 0.22, 0.25, 0.88), 2.0 * sc, true)
 
 	for rm in _ramps:
-		draw_line(rm["a"], rm["b"], Color("e8bf4a"), 2.4, true)
+		draw_line(rm["a"], rm["b"], Color("e8bf4a"), 2.6 * sc, true)
 
 	for b in _buildings:
 		var pts: PackedVector2Array = b["pts"]
@@ -135,13 +152,14 @@ func _draw() -> void:
 		var bp: Vector2 = _world_to_mini(Vector2(root_node.position.x, root_node.position.z))
 		var lbl: Label3D = bdata.get("label")
 		var is_myst: bool = lbl != null and lbl.text == "?"
-		draw_circle(bp, 2.8 if is_myst else 2.2, Color("ffd859") if is_myst else Color("5ce1ff"))
+		draw_circle(bp, (3.2 if is_myst else 2.4) * sc, Color("ffd859") if is_myst else Color("5ce1ff"))
 
 	# Players (remote enemies first, local player on top)
 	var my_id: int = host.multiplayer.get_unique_id() if host.multiplayer != null else 0
 	var vtanks: Dictionary = host.get("visual_tanks")
 	var tgts: Dictionary = host.get("targets")
 	var tyaws: Dictionary = host.get("turret_world_yaws")
+	var font: Font = ThemeDB.fallback_font
 
 	for pid in vtanks.keys():
 		if pid == my_id:
@@ -152,8 +170,12 @@ func _draw() -> void:
 		if troot == null or not troot.visible:
 			continue
 		var ep: Vector2 = _world_to_mini(Vector2(troot.position.x, troot.position.z))
-		draw_circle(ep, 4.4, Color(0.08, 0.08, 0.10, 0.95))
-		draw_circle(ep, 3.2, Color("ff5c6c"))
+		draw_circle(ep, 4.4 * sc, Color(0.08, 0.08, 0.10, 0.95))
+		draw_circle(ep, 3.2 * sc, Color("ff5c6c"))
+		if expanded_mode and font != null:
+			var tag: Label3D = vtanks[pid].get("tag")
+			var pname: String = tag.text if tag != null else "P"
+			draw_string(font, ep + Vector2(8.0, -6.0), pname, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("ffccd2"))
 
 	if vtanks.has(my_id) and tgts.has(my_id) and int(tgts[my_id][3]) > 0:
 		var mroot: Node3D = vtanks[my_id].get("root")
@@ -162,23 +184,28 @@ func _draw() -> void:
 			var yaw: float = float(tyaws.get(my_id, float(tgts[my_id][2])))
 			var fwd := Vector2(-sin(yaw), -cos(yaw)).normalized()
 			var right := Vector2(-fwd.y, fwd.x)
-			# Subtle aim/camera direction cone
 			var cone := PackedVector2Array([
 				mp,
-				mp + (fwd * 15.0 - right * 7.0),
-				mp + (fwd * 15.0 + right * 7.0)
+				mp + (fwd * 15.0 * sc - right * 7.0 * sc),
+				mp + (fwd * 15.0 * sc + right * 7.0 * sc)
 			])
-			draw_colored_polygon(cone, Color(1.0, 0.92, 0.55, 0.20))
-			# Crisp player arrow
+			draw_colored_polygon(cone, Color(1.0, 0.92, 0.55, 0.22))
 			var arrow := PackedVector2Array([
-				mp + fwd * 6.2,
-				mp - fwd * 4.2 + right * 4.2,
-				mp - fwd * 2.4,
-				mp - fwd * 4.2 - right * 4.2
+				mp + fwd * 6.2 * sc,
+				mp - fwd * 4.2 * sc + right * 4.2 * sc,
+				mp - fwd * 2.4 * sc,
+				mp - fwd * 4.2 * sc - right * 4.2 * sc
 			])
 			draw_colored_polygon(arrow, Color("fff3a8"))
-			draw_polyline(PackedVector2Array([arrow[0], arrow[1], arrow[2], arrow[3], arrow[0]]), Color(0.10, 0.14, 0.18, 0.95), 1.3, true)
+			draw_polyline(PackedVector2Array([arrow[0], arrow[1], arrow[2], arrow[3], arrow[0]]), Color(0.10, 0.14, 0.18, 0.95), 1.4, true)
+			if expanded_mode and font != null:
+				draw_string(font, mp + Vector2(10.0, -8.0), "YOU", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("fff3a8"))
 
-	# Frame border + North tick
-	draw_rect(rect, Color(0.55, 0.72, 0.82, 0.55), false, 1.5)
-	draw_line(Vector2(size.x * 0.5, 1.0), Vector2(size.x * 0.5, 5.5), Color("ffcf70"), 2.0)
+	# Frame border + North tick + subtle tap hint
+	draw_rect(rect, Color(0.55, 0.72, 0.82, 0.65), false, 2.0 if expanded_mode else 1.5)
+	draw_line(Vector2(size.x * 0.5, 1.0), Vector2(size.x * 0.5, 7.0 if expanded_mode else 5.0), Color("ffcf70"), 2.2)
+	if font != null:
+		if expanded_mode:
+			draw_string(font, Vector2(14.0, size.y - 10.0), "TAP MAP TO CLOSE  |  GOLD = RAMPS  |  YELLOW = ?", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.84, 0.91, 0.96, 0.88))
+		else:
+			draw_string(font, Vector2(size.x - 24.0, size.y - 5.0), "+", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.85, 0.92, 0.98, 0.72))
