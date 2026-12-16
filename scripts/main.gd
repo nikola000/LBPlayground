@@ -298,23 +298,68 @@ func _initial_player(slot: int) -> Dictionary:
 		"last_name_ms": 0, "last_ping_ms": 0
 	}
 
-func _place_player_at_free_spawn(state: Dictionary, spawning_id: int) -> bool:
-	# Prefer the assigned spawn, then scan the existing spawn points in order.
-	# Strict collision checks here never use movement's overlap-escape exception.
-	var sp_list: Array = _map_spawns()
-	for offset in range(sp_list.size()):
-		var spawn_point: Vector2 = state["p"] if offset == 0 else sp_list[(int(state["slot"]) + offset) % sp_list.size()]
-		if _position_blocked(spawn_point, spawning_id):
+func _pick_smart_spawn(spawning_id: int) -> Dictionary:
+	var pool: Array = map_data.get("candidate_spots", [])
+	if pool.is_empty():
+		pool = _map_spawns()
+	var alive_others: Array[Vector2] = []
+	for oid in players.keys():
+		if oid == spawning_id:
 			continue
-		if spawn_point != state["p"]:
-			var facing: Vector2 = -spawn_point.normalized() if spawn_point.length_squared() > 0.01 else Vector2(0.0, -1.0)
-			var angle: float = atan2(-facing.x, -facing.y)
-			state["yaw"] = angle
-			state["turret"] = angle
-		state["p"] = spawn_point
-		return true
-	# Never put a tank inside another if no safe spawn is available.
-	return false
+		var os: Dictionary = players[oid]
+		if int(os.get("hp", 0)) > 0:
+			alive_others.append(Vector2(os["p"]))
+	var safe_candidates: Array[Dictionary] = []
+	var fallback_candidates: Array[Dictionary] = []
+	for raw_p in pool:
+		var p: Vector2 = Vector2(raw_p)
+		if _position_blocked(p, spawning_id):
+			continue
+		if alive_others.is_empty():
+			safe_candidates.append({"pos": p, "score": 0.0})
+			continue
+		var min_dist: float = 1e9
+		for ep in alive_others:
+			min_dist = minf(min_dist, p.distance_to(ep))
+		var band_score: float = min_dist if min_dist <= 75.0 else (75.0 - (min_dist - 75.0) * 0.25)
+		if min_dist >= 22.0:
+			safe_candidates.append({"pos": p, "score": band_score})
+		else:
+			fallback_candidates.append({"pos": p, "score": min_dist})
+	var chosen_pool: Array[Dictionary] = safe_candidates if not safe_candidates.is_empty() else fallback_candidates
+	if chosen_pool.is_empty():
+		return {"ok": false, "pos": Vector2.ZERO}
+	if not alive_others.is_empty():
+		chosen_pool.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["score"]) > float(b["score"]))
+	var top_count: int = chosen_pool.size() if alive_others.is_empty() else mini(16, chosen_pool.size())
+	var idx: int = bubble_rng.randi_range(0, top_count - 1)
+	return {"ok": true, "pos": Vector2(chosen_pool[idx]["pos"])}
+
+
+func _place_player_at_free_spawn(state: Dictionary, spawning_id: int) -> bool:
+	# Prefer a smart unblocked candidate spot with healthy enemy spacing, then fall back to _map_spawns().
+	# Strict collision checks here never use movement's overlap-escape exception.
+	var pick: Dictionary = _pick_smart_spawn(spawning_id)
+	var chosen := Vector2.ZERO
+	var found: bool = bool(pick["ok"])
+	if found:
+		chosen = Vector2(pick["pos"])
+	else:
+		var sp_list: Array = _map_spawns()
+		for offset in range(sp_list.size()):
+			var spawn_point: Vector2 = sp_list[(int(state["slot"]) + offset) % sp_list.size()]
+			if not _position_blocked(spawn_point, spawning_id):
+				chosen = spawn_point
+				found = true
+				break
+	if not found:
+		return false
+	var facing: Vector2 = -chosen.normalized() if chosen.length_squared() > 0.01 else Vector2(0.0, -1.0)
+	var angle: float = atan2(-facing.x, -facing.y)
+	state["yaw"] = angle
+	state["turret"] = angle
+	state["p"] = chosen
+	return true
 
 func _start_round(keep_positions: bool = false) -> void:
 	round_id += 1
@@ -339,6 +384,8 @@ func _start_round(keep_positions: bool = false) -> void:
 					fresh[field] = players[id][field]
 			elif not _place_player_at_free_spawn(fresh, id):
 				continue
+		elif not _place_player_at_free_spawn(fresh, id):
+			continue
 		players[id] = fresh
 	print("ROUND_START clients=%d" % players.size())
 	_send_lifecycle()

@@ -9,6 +9,7 @@ static func load_map(path: String = DEFAULT_MAP_PATH) -> Dictionary:
 		"name": "Fallback Arena",
 		"half_x": 28.0,
 		"half_z": 28.0,
+		"base_elevation": 0.0,
 		"buildings": [],
 		"areas": [],
 		"roads": [],
@@ -16,7 +17,8 @@ static func load_map(path: String = DEFAULT_MAP_PATH) -> Dictionary:
 		"ramps": [],
 		"hills": [],
 		"spawns": [Vector2(-22, -21), Vector2(22, 21), Vector2(22, -21), Vector2(-22, 21), Vector2(0, -23), Vector2(0, 23), Vector2(-23, 0), Vector2(23, 0)],
-		"bubble_spots": []
+		"bubble_spots": [],
+		"candidate_spots": []
 	}
 	if not FileAccess.file_exists(path):
 		push_warning("Map file not found: %s" % path)
@@ -141,10 +143,11 @@ static func load_map(path: String = DEFAULT_MAP_PATH) -> Dictionary:
 			"mystery": bool(bs.get("mystery", false)),
 			"respawn": float(bs.get("respawn", 12.0))
 		})
-	return {
+	var result: Dictionary = {
 		"name": str(raw.get("name", "Labudovo Brdo")),
 		"half_x": float(raw.get("half_x", 65.0)),
 		"half_z": float(raw.get("half_z", 102.5)),
+		"base_elevation": float(raw.get("base_elevation", 0.0)),
 		"buildings": buildings,
 		"areas": areas,
 		"roads": roads,
@@ -154,10 +157,33 @@ static func load_map(path: String = DEFAULT_MAP_PATH) -> Dictionary:
 		"spawns": spawns,
 		"bubble_spots": bubble_spots
 	}
+	result["candidate_spots"] = build_candidate_spots(result)
+	return result
 
 
-static func get_ground_height(map_data: Dictionary, p: Vector2) -> float:
-	# 1. Ramps smoothly bridge plateaus and override the retaining-wall step inside their footprint.
+static func get_base_terrain_height(map_data: Dictionary, p: Vector2) -> float:
+	var h: float = float(map_data.get("base_elevation", 0.0))
+	for hl in map_data.get("hills", []):
+		var c: Vector2 = hl["center"]
+		var dx_out: float = (p.x - c.x) / float(hl["rx"])
+		var dz_out: float = (p.y - c.y) / float(hl["rz"])
+		var d_out: float = sqrt(dx_out * dx_out + dz_out * dz_out)
+		if d_out >= 1.0:
+			continue
+		var dx_flat: float = (p.x - c.x) / float(hl["flat_rx"])
+		var dz_flat: float = (p.y - c.y) / float(hl["flat_rz"])
+		var d_flat: float = sqrt(dx_flat * dx_flat + dz_flat * dz_flat)
+		if d_flat <= 1.0:
+			h += float(hl["height"])
+		else:
+			var t: float = clampf((d_flat - 1.0) / maxf(0.001, (d_flat / maxf(0.001, d_out)) - 1.0), 0.0, 1.0)
+			var u: float = 1.0 - t
+			var smooth: float = u * u * (3.0 - 2.0 * u)
+			h += float(hl["height"]) * smooth
+	return h
+
+
+static func is_on_ramp(map_data: Dictionary, p: Vector2, pad: float = 0.0) -> bool:
 	for rm in map_data.get("ramps", []):
 		var s: Vector2 = rm["start"]
 		var e: Vector2 = rm["end"]
@@ -170,35 +196,65 @@ static func get_ground_height(map_data: Dictionary, p: Vector2) -> float:
 		var rel: Vector2 = p - s
 		var along: float = rel.dot(fwd)
 		var across: float = absf(rel.dot(right))
-		if along >= -0.05 and along <= length + 0.05 and across <= float(rm["width"]) * 0.5:
+		if along >= -pad and along <= length + pad and across <= float(rm["width"]) * 0.5 + pad:
+			return true
+	return false
+
+
+static func get_ground_height(map_data: Dictionary, p: Vector2) -> float:
+	# 1. Ramps smoothly bridge plateaus and override retaining-wall steps inside their footprint.
+	for rm in map_data.get("ramps", []):
+		var s: Vector2 = rm["start"]
+		var e: Vector2 = rm["end"]
+		var dir: Vector2 = e - s
+		var length: float = dir.length()
+		if length < 0.1:
+			continue
+		var fwd: Vector2 = dir / length
+		var right: Vector2 = Vector2(-fwd.y, fwd.x)
+		var rel: Vector2 = p - s
+		var along: float = rel.dot(fwd)
+		var across: float = absf(rel.dot(right))
+		if along >= -0.10 and along <= length + 0.10 and across <= float(rm["width"]) * 0.5:
 			var t: float = clampf(along / length, 0.0, 1.0)
 			return lerpf(float(rm["y0"]), float(rm["y1"]), t)
-	# 2. Lower plateaus drop below street/upper-plato level.
+	# 2. Upper plateaus stay flat at their designated elevation.
+	for pl in map_data.get("plateaus", []):
+		if str(pl.get("kind", "")) == "upper":
+			var ab: Rect2 = pl["aabb"]
+			if ab.has_point(p) and Geometry2D.is_point_in_polygon(p, pl["poly"]):
+				return float(pl["elevation"])
+	# 3. Lower plateaus drop below upper-plato level.
 	for pl in map_data.get("plateaus", []):
 		if str(pl.get("kind", "")) == "lower":
 			var ab: Rect2 = pl["aabb"]
 			if ab.has_point(p) and Geometry2D.is_point_in_polygon(p, pl["poly"]):
 				return float(pl["elevation"])
-	# 3. Gradual hills (e.g. school & schoolyard mound).
-	var h: float = 0.0
-	for hl in map_data.get("hills", []):
-		var c: Vector2 = hl["center"]
-		var dx_out: float = (p.x - c.x) / float(hl["rx"])
-		var dz_out: float = (p.y - c.y) / float(hl["rz"])
-		var d_out: float = sqrt(dx_out * dx_out + dz_out * dz_out)
-		if d_out >= 1.0:
-			continue
-		var dx_flat: float = (p.x - c.x) / float(hl["flat_rx"])
-		var dz_flat: float = (p.y - c.y) / float(hl["flat_rz"])
-		var d_flat: float = sqrt(dx_flat * dx_flat + dz_flat * dz_flat)
-		if d_flat <= 1.0:
-			h = maxf(h, float(hl["height"]))
-		else:
-			var t: float = clampf((d_flat - 1.0) / maxf(0.001, (d_flat / maxf(0.001, d_out)) - 1.0), 0.0, 1.0)
-			var u: float = 1.0 - t
-			var smooth: float = u * u * (3.0 - 2.0 * u)
-			h = maxf(h, float(hl["height"]) * smooth)
-	return h
+	# 4. Smooth continuous base terrain + gradual hills.
+	return get_base_terrain_height(map_data, p)
+
+
+static func build_candidate_spots(map_data: Dictionary, step: float = 6.5, wall_clearance: float = 3.0) -> Array[Vector2]:
+	var spots: Array[Vector2] = []
+	var hx: float = float(map_data.get("half_x", 65.0))
+	var hz: float = float(map_data.get("half_z", 102.5))
+	var dirs: Array[Vector2] = [Vector2(1.0, 0.0), Vector2(-1.0, 0.0), Vector2(0.0, 1.0), Vector2(0.0, -1.0)]
+	var x: float = -hx + 5.0
+	while x <= hx - 5.0:
+		var z: float = -hz + 5.0
+		while z <= hz - 5.0:
+			var p := Vector2(x, z)
+			if not circle_hits_map(map_data, p, wall_clearance) and not is_on_ramp(map_data, p, 1.5):
+				var flat_ok: bool = true
+				for d in dirs:
+					if step_blocked(map_data, p, p + d * 2.2):
+						flat_ok = false
+						break
+				if flat_ok:
+					spots.append(p)
+			z += step
+		x += step
+	return spots
 
 
 static func step_blocked(map_data: Dictionary, from_p: Vector2, to_p: Vector2, max_step: float = 0.55) -> bool:

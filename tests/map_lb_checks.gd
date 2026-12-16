@@ -38,10 +38,20 @@ func run_checks() -> void:
 
 	# Every bubble spot must be unblocked for TANK_RADIUS.
 	var bspots: Array = game._map_bubble_spots()
-	check(bspots.size() == 5, "expected 5 bubble spots")
+	check(bspots.size() == 7, "expected 7 bubble spots, got %d" % bspots.size())
 	for i in range(bspots.size()):
 		var bp: Vector2 = bspots[i]["pos"]
 		check(not game._position_blocked(bp, 0), "bubble spot %d at %s is blocked" % [i, bp])
+
+	# Candidate spots grid across entire map must contain >= 100 valid flat unblocked spots.
+	var MapData = game.MapData
+	var cspots: Array = md.get("candidate_spots", [])
+	check(cspots.size() >= 100, "expected >= 100 candidate spots, got %d" % cspots.size())
+	for c_raw in cspots:
+		var cp: Vector2 = Vector2(c_raw)
+		check(not game._position_blocked(cp, 0), "candidate spot %s is blocked" % cp)
+		for dir in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+			check(not MapData.step_blocked(md, cp, cp + dir * 2.2), "candidate spot %s is not flat" % cp)
 
 	# Center of any building must be blocked; outside map bounds must be blocked.
 	var sample_b: Dictionary = buildings[0]
@@ -52,15 +62,14 @@ func run_checks() -> void:
 	check(game._position_blocked(Vector2(hx + 2.0, 0.0), 0), "east boundary was not enforced")
 	check(game._position_blocked(Vector2(0.0, hz + 2.0), 0), "south boundary was not enforced")
 
-	# Phase 2 elevation: 8 plateaus (4 lower + 4 upper), 8 ramps, 1 gradual school hill.
+	# Phase 2 elevation: 8 plateaus (4 lower + 4 upper), 4 wide central ramps, 2 smooth hills (central + school).
 	var plateaus: Array = md.get("plateaus", [])
 	var ramps: Array = md.get("ramps", [])
 	var hills: Array = md.get("hills", [])
 	check(plateaus.size() == 8, "expected 8 plateaus, got %d" % plateaus.size())
-	check(ramps.size() == 8, "expected 8 ramps, got %d" % ramps.size())
-	check(hills.size() == 1, "expected 1 school hill, got %d" % hills.size())
+	check(ramps.size() == 4, "expected 4 ramps, got %d" % ramps.size())
+	check(hills.size() == 2, "expected 2 hills (central + school), got %d" % hills.size())
 
-	var MapData = game.MapData
 	# Lower plateau height = -1.8 (outer 4 buildings), upper plateau = 0.0 (inner 4 closer to school), school hill = +0.8.
 	check(is_equal_approx(MapData.get_ground_height(md, Vector2(-35.0, -90.0)), -1.8), "yellow outer/lower plateau height wrong")
 	check(is_equal_approx(MapData.get_ground_height(md, Vector2(-24.0, -62.0)), 0.0), "yellow inner/upper plateau height wrong")
@@ -70,10 +79,10 @@ func run_checks() -> void:
 	check(is_equal_approx(MapData.get_ground_height(md, Vector2(-29.0, -30.0)), 0.8), "school north wing height wrong")
 	check(is_equal_approx(MapData.get_ground_height(md, Vector2(-29.0, 26.0)), 0.8), "school south wing height wrong")
 
-	# Retaining wall blocks direct step across drop-off (away from ramp, across first lower plateau's side edge).
+	# Retaining wall blocks direct step across drop-off (away from central ramp, across yellow upper/lower shared edge).
 	var lower_pl: Dictionary = plateaus[1]  # yellow_lower
 	var lp: PackedVector2Array = lower_pl["poly"]
-	var edge_mid: Vector2 = lp[1].lerp(lp[2], 0.5)
+	var edge_mid: Vector2 = lp[3].lerp(lp[0], 0.15)
 	var pl_center: Vector2 = (lp[0] + lp[1] + lp[2] + lp[3]) * 0.25
 	var inward: Vector2 = (pl_center - edge_mid).normalized()
 	var inside_pt: Vector2 = edge_mid + inward * 2.5

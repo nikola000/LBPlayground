@@ -42,10 +42,15 @@ func ticks(count: int) -> void:
 func run_checks() -> void:
 	check(game.is_dedicated, "bubble_checks must run with -- --server")
 	fresh()
-	check(game.bubbles.size() == 5, "expected 5 arena bubbles")
-	check(bool(game.bubbles[0]["mystery"]) and Vector2(game.bubbles[0]["pos"]) == Vector2(game._map_bubble_spots()[0]["pos"]), "center bubble should be mystery at configured center spot")
+	check(game.bubbles.size() == game._map_bubble_spots().size(), "expected configured number of arena bubbles")
+	var has_mystery: bool = false
+	for b in game.bubbles:
+		check(not game._position_blocked(Vector2(b["pos"]), 0), "bubble spawned in blocked spot")
+		if bool(b["mystery"]):
+			has_mystery = true
+	check(has_mystery, "expected at least 1 mystery bubble")
 	var snap: Dictionary = game._make_snapshot()
-	check(snap.get("b", []).size() == 5, "snapshot should include all 5 active bubbles")
+	check(snap.get("b", []).size() == game.bubbles.size(), "snapshot should include all active bubbles")
 
 	# 1. REPAIR (+35 HP, clamped to 100)
 	game.players[101]["hp"] = 50
@@ -120,23 +125,25 @@ func run_checks() -> void:
 	ticks(130)
 	check(str(game.players[101]["fx"]) == "", "overheat did not expire after 4s")
 
-	# 7. Physical pickup + respawn timer + death clears active fx
+	# 7. Physical pickup + respawn timer (with new random position) + death clears active fx
 	fresh()
-	var side_bubble: Dictionary = game.bubbles[1]
+	var side_bubble: Dictionary = game.bubbles[2]
 	var old_bid: int = int(side_bubble["id"])
-	game.players[101]["p"] = Vector2(side_bubble["pos"])
+	var old_bpos: Vector2 = Vector2(side_bubble["pos"])
+	game.players[101]["p"] = old_bpos
 	ticks(1)
 	check(not bool(side_bubble["active"]), "tank walking onto bubble did not collect it")
 	game.players[101]["p"] = Vector2(-22.0, -21.0)
 	ticks(365)
 	check(bool(side_bubble["active"]) and int(side_bubble["id"]) != old_bid, "collected bubble did not respawn after 12s with new id")
+	check(not game._position_blocked(Vector2(side_bubble["pos"]), 0), "respawned bubble is in a blocked spot")
 
-	# Mystery pickup works at center
+	# Mystery pickup works
 	fresh()
 	var center_bubble: Dictionary = game.bubbles[0]
 	game.players[101]["p"] = Vector2(center_bubble["pos"])
 	ticks(1)
-	check(not bool(center_bubble["active"]), "center mystery bubble was not collected")
+	check(not bool(center_bubble["active"]), "mystery bubble was not collected")
 
 	# Death clears fx
 	fresh()

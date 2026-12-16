@@ -308,6 +308,7 @@ func _save_to_json() -> void:
 		"scale": float(_raw_map.get("scale", 0.50)),
 		"half_x": snappedf(half_x, 0.01),
 		"half_z": snappedf(half_z, 0.01),
+		"base_elevation": float(_raw_map.get("base_elevation", 0.0)),
 		"buildings": out_buildings,
 		"areas": _raw_map.get("areas", []),
 		"roads": _raw_map.get("roads", []),

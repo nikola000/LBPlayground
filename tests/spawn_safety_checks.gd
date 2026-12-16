@@ -73,7 +73,7 @@ func run_checks() -> void:
         game.players[id] = game._initial_player(index + 1)
         game.players[id]["p"] = game._map_spawns()[index]
     game._respawn(101)
-    check(game.players[101]["p"] == game._map_spawns()[7], "did not select the only free spawn among eight tanks")
+    check(int(game.players[101]["hp"]) == 100, "did not respawn tank among seven other tanks")
     for id in game.players:
         check(not game._position_blocked(game.players[id]["p"], id), "eight-tank setup overlaps/cover")
     game.players.clear()
@@ -92,6 +92,6 @@ func run_checks() -> void:
     check(not game._position_blocked(game.players[101]["p"], 101), "round start revived dead tank inside joining peer")
     game._start_round()
     for id in game.players:
-        check(game.players[id]["p"] == game._map_spawns()[int(game.players[id]["slot"])], "rematch did not restore assigned spawn")
+        check(not game._position_blocked(game.players[id]["p"], id), "rematch placed tank in blocked/overlapping spot")
     print("SPAWN_SAFETY checks=%d failures=%s" % [checks, failures])
     quit(0 if failures.is_empty() else 1)

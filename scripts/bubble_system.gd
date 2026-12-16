@@ -2,15 +2,60 @@ extends RefCounted
 ## Server-authoritative Buff & Mystery (?) Nerf bubble spawner, pickup and effect logic.
 
 
+static func pick_random_bubble_pos(host: Node, exclude_bubble: Dictionary = {}) -> Vector2:
+	var pool: Array = host.map_data.get("candidate_spots", [])
+	if pool.is_empty():
+		var spots: Array = host._map_bubble_spots()
+		if not spots.is_empty():
+			return Vector2(spots[host.bubble_rng.randi_range(0, spots.size() - 1)]["pos"])
+		return Vector2.ZERO
+	var other_bubbles: Array[Vector2] = []
+	for ob in host.bubbles:
+		if not exclude_bubble.is_empty() and int(ob.get("id", -1)) == int(exclude_bubble.get("id", -2)):
+			continue
+		if bool(ob.get("active", false)):
+			other_bubbles.append(Vector2(ob["pos"]))
+	var alive_players: Array[Vector2] = []
+	for s in host.players.values():
+		if int(s.get("hp", 0)) > 0:
+			alive_players.append(Vector2(s["p"]))
+	var rules: Array = [[22.0, 10.0], [12.0, 4.0], [0.0, 0.0]]
+	for rule in rules:
+		var min_b2: float = pow(float(rule[0]), 2.0)
+		var min_p2: float = pow(float(rule[1]), 2.0)
+		for _attempt in range(50):
+			var cand: Vector2 = Vector2(pool[host.bubble_rng.randi_range(0, pool.size() - 1)])
+			if host._position_blocked(cand, 0):
+				continue
+			var ok: bool = true
+			for obp in other_bubbles:
+				if cand.distance_squared_to(obp) < min_b2:
+					ok = false
+					break
+			if not ok:
+				continue
+			for pp in alive_players:
+				if cand.distance_squared_to(pp) < min_p2:
+					ok = false
+					break
+			if ok:
+				return cand
+	var fallback_spots: Array = host._map_bubble_spots()
+	if not fallback_spots.is_empty():
+		return Vector2(fallback_spots[host.bubble_rng.randi_range(0, fallback_spots.size() - 1)]["pos"])
+	return Vector2(pool[0])
+
+
 static func reset_bubbles(host: Node) -> void:
 	host.bubbles.clear()
 	var spots: Array = host._map_bubble_spots()
 	for idx in range(spots.size()):
 		var spot: Dictionary = spots[idx]
 		var is_mystery: bool = bool(spot["mystery"])
-		var kind: String = "mystery" if is_mystery else str(host.SIDE_BUFF_KINDS[(idx - 1) % host.SIDE_BUFF_KINDS.size()])
+		var kind: String = "mystery" if is_mystery else str(host.SIDE_BUFF_KINDS[idx % host.SIDE_BUFF_KINDS.size()])
+		var pos: Vector2 = pick_random_bubble_pos(host)
 		host.bubbles.append({
-			"id": host.next_bubble_id, "spot": idx, "pos": Vector2(spot["pos"]),
+			"id": host.next_bubble_id, "spot": idx, "pos": pos,
 			"kind": kind, "mystery": is_mystery, "active": true, "respawn": 0.0
 		})
 		host.next_bubble_id += 1
@@ -26,6 +71,7 @@ static func update_bubbles(host: Node, delta: float) -> void:
 			if float(b["respawn"]) <= 0.0:
 				b["id"] = host.next_bubble_id
 				host.next_bubble_id += 1
+				b["pos"] = pick_random_bubble_pos(host, b)
 				b["active"] = true
 				if not bool(b["mystery"]):
 					b["kind"] = str(host.SIDE_BUFF_KINDS[host.bubble_rng.randi_range(0, host.SIDE_BUFF_KINDS.size() - 1)])
