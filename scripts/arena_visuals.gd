@@ -1520,3 +1520,30 @@ static func spawn_bubble_vfx(host: Node, world_root: Node3D, p: Vector2, color: 
 	spawn_flash(host, world_root, p, color, 1.5, height)
 	spawn_shockwave_ring(host, world_root, p, Color(color.r, color.g, color.b, 0.85), height - 0.2, 2.6, 0.30)
 	spawn_sparks(host, world_root, p, color.lightened(0.25), 7, height + 0.15)
+
+
+static func spawn_floating_text(host: Node, world_root: Node3D, p: Vector2, height: float, text_val: String, color: Color, emphasize: bool = false) -> void:
+	if not is_instance_valid(world_root):
+		return
+	var lbl := Label3D.new()
+	lbl.text = text_val
+	lbl.font_size = 56 if emphasize else 44
+	lbl.outline_size = 10
+	lbl.outline_modulate = Color(0.04, 0.06, 0.09, 0.92)
+	lbl.pixel_size = 0.0135 if emphasize else 0.012
+	lbl.modulate = color
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.no_depth_test = true
+	var jitter_x: float = randf_range(-0.35, 0.35)
+	lbl.position = Vector3(p.x + jitter_x, height, p.y)
+	world_root.add_child(lbl)
+	var dest := Vector3(p.x + jitter_x, height + (1.75 if emphasize else 1.35), p.y)
+	var clear_c := Color(color.r, color.g, color.b, 0.0)
+	var clear_o := Color(0.04, 0.06, 0.09, 0.0)
+	var dur: float = 0.85 if emphasize else 0.72
+	var tween := host.create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(lbl, "position", dest, dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(lbl, "modulate", clear_c, dur).set_delay(dur * 0.32)
+	tween.tween_property(lbl, "outline_modulate", clear_o, dur).set_delay(dur * 0.32)
+	tween.finished.connect(lbl.queue_free)

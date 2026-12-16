@@ -171,6 +171,17 @@ var scoreboard_header_meta: Label
 var scoreboard_rows: Array[Dictionary] = []
 var scoreboard_empty_label: Label
 var scoreboard_tab_held: bool = false
+var end_title_label: Label
+var end_subtitle_label: Label
+var end_rows: Array[Dictionary] = []
+var end_ready_label: Label
+var reload_bar: ProgressBar
+var reload_timer: float = 0.0
+var reload_duration: float = FIRE_COOLDOWN
+var combat_overlay: Control
+var damage_flash: float = 0.0
+var hit_indicators: Array[Dictionary] = []
+var minimap_pings: Array[Dictionary] = []
 var hit_marker_label: Label
 var feed_entries: Array[Dictionary] = []
 var hit_marker_timer: float = 0.0
@@ -316,7 +327,7 @@ func _initial_player(slot: int) -> Dictionary:
 		"cd": 0.0, "throttle": 0.0, "steer": 0.0, "aim": Vector2.ZERO, "fire": false,
 		"seq": -1, "input_ms": 0, "fx": "", "fx_t": 0.0,
 		"name": "P%d" % (slot + 1), "last_rpc_ms": 0, "rate_drops": 0,
-		"last_name_ms": 0, "last_ping_ms": 0,
+		"last_name_ms": 0, "last_ping_ms": 0, "ping_ms": -1,
 		"dmg_dealt": 0, "dmg_taken": 0, "healed": 0
 	}
 
@@ -398,6 +409,7 @@ func _start_round(keep_positions: bool = false) -> void:
 		fresh["seq"] = players[id]["seq"]
 		fresh["name"] = players[id].get("name", "P%d" % (slot + 1))
 		fresh["rate_drops"] = players[id].get("rate_drops", 0)
+		fresh["ping_ms"] = int(players[id].get("ping_ms", -1))
 		# Joining starts the timer without teleporting or interrupting held input.
 		# An explicit rematch still resets tanks to their spawns.
 		if keep_positions:
@@ -462,7 +474,7 @@ func _physics_process(delta: float) -> void:
 	ping_clock += delta
 	if ping_clock >= 1.0:
 		ping_clock = 0.0
-		probe_ping.rpc_id(1, Time.get_ticks_msec())
+		probe_ping.rpc_id(1, Time.get_ticks_msec(), ping_ms)
 
 func _server_tick(delta: float) -> void:
 	if active_match or (players.size() == 1 and not finished_match):
@@ -629,6 +641,7 @@ func _respawn(id: int) -> void:
 	fresh["dmg_dealt"] = int(state.get("dmg_dealt", 0))
 	fresh["dmg_taken"] = int(state.get("dmg_taken", 0))
 	fresh["healed"] = int(state.get("healed", 0))
+	fresh["ping_ms"] = int(state.get("ping_ms", -1))
 	fresh["name"] = state.get("name", "P%d" % (slot + 1))
 	fresh["rate_drops"] = state.get("rate_drops", 0)
 	players[id] = fresh
@@ -723,7 +736,8 @@ func _make_snapshot() -> Dictionary:
 			s["p"], s["yaw"], s["turret"], s["hp"], s["kills"], s["deaths"], s["slot"],
 			s["respawn"], s["shield"], s["seq"], s["throttle"], s["steer"], s["fx"], s["fx_t"],
 			s.get("name", "P%d" % (int(s["slot"]) + 1)), rematch_votes.has(id),
-			int(s.get("dmg_dealt", 0)), int(s.get("dmg_taken", 0)), int(s.get("healed", 0))
+			int(s.get("dmg_dealt", 0)), int(s.get("dmg_taken", 0)), int(s.get("healed", 0)),
+			int(s.get("ping_ms", -1))
 		]
 	var shell_data: Array = []
 	for s in shells:
@@ -815,6 +829,13 @@ func _reset_connection(message: String) -> void:
 	shell_targets.clear()
 	shell_launches.clear()
 	camera_shake = 0.0
+	reload_timer = 0.0
+	reload_duration = FIRE_COOLDOWN
+	damage_flash = 0.0
+	hit_indicators.clear()
+	minimap_pings.clear()
+	if is_instance_valid(combat_overlay):
+		combat_overlay.queue_redraw()
 	feed_entries.clear()
 	hit_marker_timer = 0.0
 	if is_instance_valid(feed_label):
@@ -874,11 +895,14 @@ func _apply_state(snapshot: Dictionary) -> void:
 	current_result = snapshot
 	var raw_players: Dictionary = snapshot.get("p", {})
 	var visible_now: Dictionary = {}
+	var my_id: int = multiplayer.get_unique_id() if connected else 0
 	for key in raw_players.keys():
 		var id: int = int(key)
 		var data: Array = raw_players[key]
 		if data.size() < 9:
 			continue
+		var had_prev: bool = targets.has(id)
+		var prev_hp: int = int(targets[id][3]) if had_prev else int(data[3])
 		visible_now[id] = true
 		targets[id] = data
 		if not visual_tanks.has(id):
@@ -887,6 +911,19 @@ func _apply_state(snapshot: Dictionary) -> void:
 			turret_world_yaws[id] = float(data[2])
 			visual_tanks[id]["turret"].rotation.y = wrapf(float(data[2]) - float(data[1]), -PI, PI)
 		visual_tanks[id]["tag"].text = _display_name(id, data)
+		if had_prev and prev_hp > 0:
+			var new_hp: int = int(data[3])
+			var tpos: Vector2 = data[0]
+			var gy: float = MapData.get_ground_height(map_data, tpos)
+			if new_hp < prev_hp:
+				var dmg_amt: int = prev_hp - new_hp
+				var big_hit: bool = dmg_amt >= POWER_SHELL_DAMAGE
+				ArenaVisuals.spawn_floating_text(self, world_root, tpos, gy + 2.15, "-%d%s" % [dmg_amt, "!" if big_hit else ""], Color("ffcf54") if big_hit else Color("ff786b"), big_hit)
+				if id == my_id:
+					damage_flash = maxf(damage_flash, 0.45)
+			elif new_hp > prev_hp:
+				var heal_amt: int = new_hp - prev_hp
+				ArenaVisuals.spawn_floating_text(self, world_root, tpos, gy + 2.15, "+%d HP" % heal_amt, Color("6ef0a8"), false)
 	for id in visual_tanks.keys():
 		if not visible_now.has(id):
 			_release_tank(int(id))
@@ -915,6 +952,8 @@ func _apply_state(snapshot: Dictionary) -> void:
 		seen_bubbles[bid] = true
 		if not visual_bubbles.has(bid):
 			_create_bubble(bid, bpos, bkind, is_mystery)
+			if is_mystery:
+				_add_minimap_ping(bpos, Color("ffd859"), 2.4)
 	for bid in visual_bubbles.keys():
 		if not seen_bubbles.has(bid):
 			if is_instance_valid(visual_bubbles[bid]["root"]):
@@ -936,6 +975,11 @@ func combat_event(kind: int, pos: Vector2, owner: int = 0) -> void:
 			visual_tanks[owner]["barrel"].position.z = 0.34 if powered else 0.28
 		if owner == my_id:
 			_add_camera_shake(0.16 if powered else 0.11)
+			var my_fx: String = str(targets[my_id][12]) if targets.has(my_id) and targets[my_id].size() > 12 else ""
+			reload_duration = OVERDRIVE_COOLDOWN if my_fx == "overdrive" else (OVERHEAT_COOLDOWN if my_fx == "overheat" else FIRE_COOLDOWN)
+			reload_timer = reload_duration
+		elif owner != 0:
+			_add_minimap_ping(pos, Color("ff8c5a"), 1.2)
 		ArenaVisuals.spawn_muzzle_vfx(self, world_root, mp, muzzle.y, powered)
 		_play_sound("power_shoot" if powered else "shoot", 0.07)
 	elif kind == 1:
@@ -945,6 +989,9 @@ func combat_event(kind: int, pos: Vector2, owner: int = 0) -> void:
 		if is_my_hit:
 			_play_sound("hit", 0.04)
 			_show_hit_marker("HIT", Color("fff0a6"))
+		elif owner != 0 and owner != my_id and targets.has(my_id) and Vector2(targets[my_id][0]).distance_to(pos) < 3.2:
+			var src_pos: Vector2 = Vector2(targets[owner][0]) if targets.has(owner) else pos
+			_add_hit_indicator(src_pos)
 	elif kind == 2:
 		ArenaVisuals.spawn_explosion_vfx(self, world_root, pos, ground_y + 0.90)
 		_add_camera_shake(0.36)
@@ -952,6 +999,9 @@ func combat_event(kind: int, pos: Vector2, owner: int = 0) -> void:
 		if owner == my_id and my_id != 0:
 			_play_sound("hit", 0.02)
 			_show_hit_marker("ELIMINATED!", Color("ff8057"))
+		elif owner != 0 and owner != my_id and targets.has(my_id) and Vector2(targets[my_id][0]).distance_to(pos) < 3.2:
+			var src_pos2: Vector2 = Vector2(targets[owner][0]) if targets.has(owner) else pos
+			_add_hit_indicator(src_pos2)
 	elif kind == 3:
 		var b_fx: String = str(targets[owner][12]) if targets.has(owner) and targets[owner].size() > 12 else ""
 		var is_nerf: bool = b_fx in ["slow", "overheat"]
@@ -1471,7 +1521,7 @@ func _notification(what: int) -> void:
 		input_focused = true
 
 @rpc("any_peer", "call_remote", "unreliable", 3)
-func probe_ping(sent_ms: int) -> void:
+func probe_ping(sent_ms: int, reported_ping: int = -1) -> void:
 	if not is_dedicated:
 		return
 	var sender: int = multiplayer.get_remote_sender_id()
@@ -1482,6 +1532,8 @@ func probe_ping(sent_ms: int) -> void:
 	if int(s.get("last_ping_ms", 0)) > 0 and now_ms - int(s["last_ping_ms"]) < 400:
 		return
 	s["last_ping_ms"] = now_ms
+	if reported_ping >= 0:
+		s["ping_ms"] = clampi(reported_ping, 0, 999)
 	pong.rpc_id(sender, sent_ms)
 
 @rpc("authority", "call_remote", "unreliable", 3)
@@ -1556,7 +1608,45 @@ func _show_hit_marker(text: String, color: Color) -> void:
 	hit_marker_label.visible = true
 	hit_marker_timer = 0.28
 
+func _add_hit_indicator(source_world: Vector2) -> void:
+	damage_flash = maxf(damage_flash, 0.55)
+	hit_indicators.append({"pos": source_world, "ttl": 0.95, "max_ttl": 0.95})
+	while hit_indicators.size() > 6:
+		hit_indicators.remove_at(0)
+	if is_instance_valid(combat_overlay):
+		combat_overlay.queue_redraw()
+
+func _add_minimap_ping(world_pos: Vector2, color: Color, dur: float = 1.2) -> void:
+	minimap_pings.append({"pos": world_pos, "color": color, "ttl": dur, "max_ttl": dur})
+	while minimap_pings.size() > 14:
+		minimap_pings.remove_at(0)
+
 func _update_feed_and_markers(delta: float) -> void:
+	if reload_timer > 0.0:
+		reload_timer = maxf(0.0, reload_timer - delta)
+	if is_instance_valid(reload_bar):
+		var ratio: float = 1.0 if reload_timer <= 0.0 or reload_duration <= 0.001 else clampf(1.0 - reload_timer / reload_duration, 0.0, 1.0)
+		reload_bar.value = ratio * 100.0
+		var rfill: StyleBoxFlat = reload_bar.get_theme_stylebox("fill") as StyleBoxFlat
+		if rfill != null:
+			rfill.bg_color = Color("ffd859") if ratio >= 0.999 else Color("63b4d1")
+	var redraw_combat: bool = false
+	if damage_flash > 0.0:
+		damage_flash = maxf(0.0, damage_flash - delta * 1.45)
+		redraw_combat = true
+	if not hit_indicators.is_empty():
+		for i in range(hit_indicators.size() - 1, -1, -1):
+			hit_indicators[i]["ttl"] = float(hit_indicators[i]["ttl"]) - delta
+			if float(hit_indicators[i]["ttl"]) <= 0.0:
+				hit_indicators.remove_at(i)
+		redraw_combat = true
+	if redraw_combat and is_instance_valid(combat_overlay):
+		combat_overlay.queue_redraw()
+	if not minimap_pings.is_empty():
+		for i in range(minimap_pings.size() - 1, -1, -1):
+			minimap_pings[i]["ttl"] = float(minimap_pings[i]["ttl"]) - delta
+			if float(minimap_pings[i]["ttl"]) <= 0.0:
+				minimap_pings.remove_at(i)
 	if hit_marker_timer > 0.0:
 		hit_marker_timer = maxf(0.0, hit_marker_timer - delta)
 		if hit_marker_timer <= 0.0 and is_instance_valid(hit_marker_label):

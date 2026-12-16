@@ -187,7 +187,7 @@ func run_checks() -> void:
 	game._clear_controls()
 	check(game.free_look_touch_id == -1 and absf(game.free_look_offset) < 0.001, "clear_controls should reset free-look state")
 
-	# Tab scoreboard overlay (hold TAB / toggle + DMG / TAKEN / HEALED columns)
+	# Tab scoreboard overlay (hold TAB / toggle + DMG / TAKEN / HEALED / MS columns + reload/combat/minimap pings + end screen)
 	game.current_result = {
 		"proto": game.PROTOCOL_VERSION,
 		"serial": 50,
@@ -198,8 +198,8 @@ func run_checks() -> void:
 		"time": 240.0,
 		"votes": 0,
 		"p": {
-			my_id: [Vector2(-5.0, 0.0), 0.0, 0.0, 66, 2, 1, 0, 0.0, 0.0, 1, 0.0, 0.0, "", 0.0, "Bogdan", false, 234, 134, 35],
-			enemy_id: [Vector2(5.0, 0.0), 0.0, 0.0, 0, 1, 2, 1, 1.5, 0.0, 1, 0.0, 0.0, "", 0.0, "Rival", false, 134, 234, 15]
+			my_id: [Vector2(-5.0, 0.0), 0.0, 0.0, 66, 2, 1, 0, 0.0, 0.0, 1, 0.0, 0.0, "", 0.0, "Bogdan", false, 234, 134, 35, 28],
+			enemy_id: [Vector2(5.0, 0.0), 0.0, 0.0, 0, 1, 2, 1, 1.5, 0.0, 1, 0.0, 0.0, "", 0.0, "Rival", false, 134, 234, 15, 92]
 		},
 		"s": [],
 		"b": []
@@ -207,8 +207,28 @@ func run_checks() -> void:
 	game._update_hud()
 	check(game.scoreboard_rows.size() == game.MAX_CLIENTS, "scoreboard row pool size mismatch")
 	check(game.scoreboard_rows[0]["panel"].visible and game.scoreboard_rows[1]["panel"].visible and not game.scoreboard_rows[2]["panel"].visible, "scoreboard visible row count mismatch")
-	check(game.scoreboard_rows[0]["dmg"].text == "234" and game.scoreboard_rows[0]["taken"].text == "134" and game.scoreboard_rows[0]["healed"].text == "35", "scoreboard top row DMG/TAKEN/HEALED mismatch")
-	check(game.scoreboard_rows[1]["dmg"].text == "134" and game.scoreboard_rows[1]["taken"].text == "234" and game.scoreboard_rows[1]["healed"].text == "15" and game.scoreboard_rows[1]["status"].text == "RESPAWN", "scoreboard second row stats/status mismatch")
+	check(game.scoreboard_rows[0]["dmg"].text == "234" and game.scoreboard_rows[0]["taken"].text == "134" and game.scoreboard_rows[0]["healed"].text == "35" and game.scoreboard_rows[0]["ping"].text == "28", "scoreboard top row DMG/TAKEN/HEALED/MS mismatch")
+	check(game.scoreboard_rows[1]["dmg"].text == "134" and game.scoreboard_rows[1]["taken"].text == "234" and game.scoreboard_rows[1]["healed"].text == "15" and game.scoreboard_rows[1]["ping"].text == "92" and game.scoreboard_rows[1]["status"].text == "RESPAWN", "scoreboard second row stats/status/MS mismatch")
+	# Reload bar, hit-direction indicator, and minimap action ping
+	check(is_instance_valid(game.reload_bar) and is_instance_valid(game.combat_overlay), "reload_bar or combat_overlay missing")
+	game.reload_timer = game.FIRE_COOLDOWN
+	game.reload_duration = game.FIRE_COOLDOWN
+	game._update_feed_and_markers(0.325)
+	check(game.reload_bar.value > 40.0 and game.reload_bar.value < 60.0, "reload bar did not animate mid-cooldown")
+	game._add_hit_indicator(Vector2(15.0, 0.0))
+	game._add_minimap_ping(Vector2(15.0, 0.0), Color("ff8c5a"), 1.0)
+	check(game.hit_indicators.size() == 1 and game.damage_flash > 0.4 and game.minimap_pings.size() == 1, "hit indicator / minimap ping not registered")
+	# End-of-match table + MVP/TOP DMG/MEDIC badges
+	game.current_result["finished"] = true
+	game.current_result["active"] = false
+	game.current_result["winner"] = my_id
+	game.current_result["votes"] = 1
+	game.current_result["p"][my_id][15] = true
+	game._update_hud()
+	check(game.end_panel.visible and game.result_label.text == "VICTORY!", "end_panel should show VICTORY for local winner")
+	check("MVP:" in game.end_subtitle_label.text and "TOP DMG:" in game.end_subtitle_label.text and "MEDIC:" in game.end_subtitle_label.text, "end_subtitle_label missing awards")
+	check(game.end_rows[0]["panel"].visible and game.end_rows[0]["ready"].text == "READY" and game.end_rows[1]["ready"].text == "WAITING", "end_rows ready badges mismatch")
+	game.end_panel.visible = false
 	var tab_down := InputEventKey.new()
 	tab_down.physical_keycode = KEY_TAB
 	tab_down.pressed = true

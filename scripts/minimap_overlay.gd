@@ -143,6 +143,19 @@ func _draw() -> void:
 		if pts.size() >= 3:
 			draw_colored_polygon(pts, b["col"])
 
+	# Active action pings (shots / mystery bubble spawns)
+	var pings: Array = host.get("minimap_pings")
+	for ping in pings:
+		var p_ttl: float = float(ping["ttl"])
+		var p_max: float = maxf(0.01, float(ping["max_ttl"]))
+		var progress: float = clampf(1.0 - p_ttl / p_max, 0.0, 1.0)
+		var p_alpha: float = (1.0 - progress) * 0.92
+		var p_col: Color = ping["color"]
+		var pp: Vector2 = _world_to_mini(Vector2(ping["pos"]))
+		var rad: float = (3.5 + progress * 11.5) * sc
+		draw_arc(pp, rad, 0.0, TAU, 20, Color(p_col.r, p_col.g, p_col.b, p_alpha), 2.0 * sc, true)
+		draw_circle(pp, 2.2 * sc, Color(p_col.r, p_col.g, p_col.b, p_alpha))
+
 	# Active bubbles
 	var vbubbles: Dictionary = host.get("visual_bubbles")
 	for bdata in vbubbles.values():

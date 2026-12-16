@@ -66,30 +66,61 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	layer.add_child(screen)
 
 	host.menu_panel = PanelContainer.new()
-	host.menu_panel.position = Vector2(32, 27)
-	host.menu_panel.custom_minimum_size = Vector2(440, 0)
-	host.menu_panel.add_theme_stylebox_override("panel", panel_style(Color(0.05, 0.12, 0.18, 0.94)))
+	host.menu_panel.set_anchors_preset(Control.PRESET_CENTER)
+	host.menu_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	host.menu_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	host.menu_panel.offset_left = -245.0
+	host.menu_panel.offset_right = 245.0
+	host.menu_panel.offset_top = 0.0
+	host.menu_panel.offset_bottom = 0.0
+	host.menu_panel.custom_minimum_size = Vector2(490, 0)
+	var menu_style := panel_style(Color(0.05, 0.09, 0.15, 0.96))
+	menu_style.corner_radius_top_left = 18
+	menu_style.corner_radius_top_right = 18
+	menu_style.corner_radius_bottom_left = 18
+	menu_style.corner_radius_bottom_right = 18
+	menu_style.border_width_left = 2
+	menu_style.border_width_top = 2
+	menu_style.border_width_right = 2
+	menu_style.border_width_bottom = 2
+	menu_style.border_color = Color(1.0, 0.81, 0.44, 0.65)
+	menu_style.content_margin_left = 26
+	menu_style.content_margin_right = 26
+	menu_style.content_margin_top = 22
+	menu_style.content_margin_bottom = 20
+	host.menu_panel.add_theme_stylebox_override("panel", menu_style)
 	screen.add_child(host.menu_panel)
 	var menu := VBoxContainer.new()
 	menu.add_theme_constant_override("separation", 10)
 	host.menu_panel.add_child(menu)
-	menu.add_child(make_label("LBPLAYGROUND / LBTANKS", 30, Color("ffcf70")))
-	menu.add_child(make_label("LABUDOVO BRDO | ONLINE BATTLE v0.5", 16, Color("b1c6d5")))
+	var menu_title := make_label("LBPLAYGROUND / LBTANKS", 28, Color("ffcf70"))
+	menu_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	menu.add_child(menu_title)
+	var menu_sub := make_label("LABUDOVO BRDO ARENA  •  ONLINE MULTIPLAYER v0.5", 14, Color("9fc1d6"))
+	menu_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	menu.add_child(menu_sub)
+	var menu_div := ColorRect.new()
+	menu_div.custom_minimum_size = Vector2(0, 2)
+	menu_div.color = Color(1.0, 0.81, 0.44, 0.28)
+	menu_div.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	menu.add_child(menu_div)
 	var server_choices := HBoxContainer.new()
 	server_choices.add_theme_constant_override("separation", 10)
 	menu.add_child(server_choices)
 	host.server_online_btn = Button.new()
 	host.server_online_btn.text = "ONLINE (VPS)"
-	host.server_online_btn.custom_minimum_size = Vector2(185, 42)
+	host.server_online_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.server_online_btn.custom_minimum_size = Vector2(0, 42)
 	host.server_online_btn.pressed.connect(host._select_server.bind(host.DEFAULT_SERVER))
 	server_choices.add_child(host.server_online_btn)
 	host.server_local_btn = Button.new()
 	host.server_local_btn.text = "LOCAL / LAN"
-	host.server_local_btn.custom_minimum_size = Vector2(185, 42)
+	host.server_local_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.server_local_btn.custom_minimum_size = Vector2(0, 42)
 	var local_address: String = "192.168.137.1" if OS.has_feature("android") else "127.0.0.1"
 	host.server_local_btn.pressed.connect(host._select_server.bind(local_address))
 	server_choices.add_child(host.server_local_btn)
-	menu.add_child(make_label("Player name (optional)", 16, Color.WHITE))
+	menu.add_child(make_label("Player name (optional)", 14, Color("b9ced8")))
 	host.name_field = LineEdit.new()
 	host.name_field.text = host.player_name
 	host.name_field.placeholder_text = "Enter nickname (max 14)"
@@ -97,31 +128,56 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.name_field.virtual_keyboard_enabled = true
 	host.name_field.select_all_on_focus = true
 	host.name_field.clear_button_enabled = true
-	host.name_field.custom_minimum_size = Vector2(380, 44)
+	host.name_field.custom_minimum_size = Vector2(0, 44)
 	menu.add_child(host.name_field)
-	menu.add_child(make_label("Server IP (editable)", 16, Color.WHITE))
+	menu.add_child(make_label("Server IP (editable)", 14, Color("b9ced8")))
 	host.server_field = LineEdit.new()
 	host.server_field.text = host.DEFAULT_SERVER
 	host.server_field.placeholder_text = "Server IP or hostname"
 	host.server_field.virtual_keyboard_enabled = true
 	host.server_field.select_all_on_focus = true
 	host.server_field.clear_button_enabled = true
-	host.server_field.custom_minimum_size = Vector2(380, 48)
+	host.server_field.custom_minimum_size = Vector2(0, 44)
 	menu.add_child(host.server_field)
 	host.connect_btn = Button.new()
 	host.connect_btn.text = "CONNECT TO SERVER"
-	host.connect_btn.custom_minimum_size.y = 56
+	host.connect_btn.custom_minimum_size.y = 54
+	var play_btn_style := StyleBoxFlat.new()
+	play_btn_style.bg_color = Color("246b52")
+	play_btn_style.corner_radius_top_left = 10
+	play_btn_style.corner_radius_top_right = 10
+	play_btn_style.corner_radius_bottom_left = 10
+	play_btn_style.corner_radius_bottom_right = 10
+	play_btn_style.border_width_left = 2
+	play_btn_style.border_width_top = 2
+	play_btn_style.border_width_right = 2
+	play_btn_style.border_width_bottom = 2
+	play_btn_style.border_color = Color("6ef0a8")
+	host.connect_btn.add_theme_stylebox_override("normal", play_btn_style)
+	var play_hover := play_btn_style.duplicate() as StyleBoxFlat
+	play_hover.bg_color = Color("2e8567")
+	host.connect_btn.add_theme_stylebox_override("hover", play_hover)
+	host.connect_btn.add_theme_font_size_override("font_size", 18)
 	host.connect_btn.pressed.connect(host._connect_or_disconnect)
 	menu.add_child(host.connect_btn)
-	host.menu_status = make_label("Solo practice is available; two players start a match.", 17, Color("c5d6df"))
+	host.menu_status = make_label("Solo practice is available; two players start a match.", 15, Color("c5d6df"))
+	host.menu_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	menu.add_child(host.menu_status)
-	menu.add_child(make_label("W/S drive | A/D turn | mouse aim | click/Space fire | RMB drag look\nAndroid: left stick = move | right stick = aim+fire | drag screen = look around", 15, Color("adc0c7")))
+	var menu_hints := make_label("PC: W/S drive • A/D turn • mouse aim • click/Space fire • RMB look • TAB scores\nMobile: left stick move • right stick aim+fire • drag screen look • tap scores", 13, Color("8da8b8"))
+	menu_hints.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	menu.add_child(menu_hints)
 
 	host.hud = Control.new()
 	host.hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	host.hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	host.hud.visible = false
 	screen.add_child(host.hud)
+	var combat_script: Script = preload("res://scripts/combat_hud_overlay.gd")
+	host.combat_overlay = Control.new()
+	host.combat_overlay.name = "CombatOverlay"
+	host.combat_overlay.set_script(combat_script)
+	host.hud.add_child(host.combat_overlay)
+	host.combat_overlay.call("setup", host)
 	host.hud_safe = Control.new()
 	host.hud_safe.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	host.hud_safe.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -168,6 +224,26 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	bar_fill.corner_radius_bottom_right = 6
 	host.health_bar.add_theme_stylebox_override("fill", bar_fill)
 	left_info.add_child(host.health_bar)
+	host.reload_bar = ProgressBar.new()
+	host.reload_bar.custom_minimum_size = Vector2(0, 6)
+	host.reload_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	host.reload_bar.show_percentage = false
+	host.reload_bar.value = 100
+	var rbar_bg := StyleBoxFlat.new()
+	rbar_bg.bg_color = Color("182530")
+	rbar_bg.corner_radius_top_left = 3
+	rbar_bg.corner_radius_top_right = 3
+	rbar_bg.corner_radius_bottom_left = 3
+	rbar_bg.corner_radius_bottom_right = 3
+	host.reload_bar.add_theme_stylebox_override("background", rbar_bg)
+	var rbar_fill := StyleBoxFlat.new()
+	rbar_fill.bg_color = Color("ffd859")
+	rbar_fill.corner_radius_top_left = 3
+	rbar_fill.corner_radius_top_right = 3
+	rbar_fill.corner_radius_bottom_left = 3
+	rbar_fill.corner_radius_bottom_right = 3
+	host.reload_bar.add_theme_stylebox_override("fill", rbar_fill)
+	left_info.add_child(host.reload_bar)
 	host.effect_label = make_label("", 15, Color("ffd859"))
 	host.effect_label.visible = false
 	left_info.add_child(host.effect_label)
@@ -229,11 +305,11 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	sb_panel.set_anchors_preset(Control.PRESET_CENTER)
 	sb_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	sb_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	sb_panel.offset_left = -370.0
-	sb_panel.offset_right = 370.0
+	sb_panel.offset_left = -395.0
+	sb_panel.offset_right = 395.0
 	sb_panel.offset_top = 0.0
 	sb_panel.offset_bottom = 0.0
-	sb_panel.custom_minimum_size = Vector2(740, 0)
+	sb_panel.custom_minimum_size = Vector2(790, 0)
 	sb_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sb_style := panel_style(Color(0.05, 0.09, 0.15, 0.96))
 	sb_style.corner_radius_top_left = 16
@@ -298,7 +374,8 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	hdr_row.add_child(_make_col_label("DMG", 13, Color("ffae5c"), 72.0, HORIZONTAL_ALIGNMENT_RIGHT))
 	hdr_row.add_child(_make_col_label("TAKEN", 13, Color("ff8590"), 74.0, HORIZONTAL_ALIGNMENT_RIGHT))
 	hdr_row.add_child(_make_col_label("HEALED", 13, Color("6ef0a8"), 74.0, HORIZONTAL_ALIGNMENT_RIGHT))
-	hdr_row.add_child(_make_col_label("STATUS", 13, hdr_col, 82.0, HORIZONTAL_ALIGNMENT_RIGHT))
+	hdr_row.add_child(_make_col_label("STATUS", 13, hdr_col, 78.0, HORIZONTAL_ALIGNMENT_RIGHT))
+	hdr_row.add_child(_make_col_label("MS", 13, hdr_col, 50.0, HORIZONTAL_ALIGNMENT_RIGHT))
 
 	var rows_box := VBoxContainer.new()
 	rows_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -355,13 +432,15 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 		var dmg_lbl := _make_col_label("0", 16, Color("ffae5c"), 72.0, HORIZONTAL_ALIGNMENT_RIGHT)
 		var taken_lbl := _make_col_label("0", 16, Color("ff8590"), 74.0, HORIZONTAL_ALIGNMENT_RIGHT)
 		var healed_lbl := _make_col_label("0", 16, Color("6ef0a8"), 74.0, HORIZONTAL_ALIGNMENT_RIGHT)
-		var status_lbl := _make_col_label("100 HP", 14, Color("9bf3bd"), 82.0, HORIZONTAL_ALIGNMENT_RIGHT)
+		var status_lbl := _make_col_label("100 HP", 14, Color("9bf3bd"), 78.0, HORIZONTAL_ALIGNMENT_RIGHT)
+		var ping_lbl := _make_col_label("--", 14, Color("9ab4c2"), 50.0, HORIZONTAL_ALIGNMENT_RIGHT)
 		row_hbox.add_child(kills_lbl)
 		row_hbox.add_child(deaths_lbl)
 		row_hbox.add_child(dmg_lbl)
 		row_hbox.add_child(taken_lbl)
 		row_hbox.add_child(healed_lbl)
 		row_hbox.add_child(status_lbl)
+		row_hbox.add_child(ping_lbl)
 
 		host.scoreboard_rows.append({
 			"panel": row_panel,
@@ -374,7 +453,8 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 			"dmg": dmg_lbl,
 			"taken": taken_lbl,
 			"healed": healed_lbl,
-			"status": status_lbl
+			"status": status_lbl,
+			"ping": ping_lbl
 		})
 
 	var sb_hint := make_label("Hold TAB (PC)  •  Tap top score bar or anywhere to close", 13, Color("8da8b8"))
@@ -592,22 +672,132 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 
 	host.end_panel = PanelContainer.new()
 	host.end_panel.set_anchors_preset(Control.PRESET_CENTER)
-	host.end_panel.offset_left = -220
-	host.end_panel.offset_top = -135
-	host.end_panel.offset_right = 220
-	host.end_panel.offset_bottom = 135
-	host.end_panel.add_theme_stylebox_override("panel", panel_style(Color(0.06, 0.12, 0.19, 0.95)))
+	host.end_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	host.end_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	host.end_panel.offset_left = -360
+	host.end_panel.offset_right = 360
+	host.end_panel.offset_top = 0
+	host.end_panel.offset_bottom = 0
+	host.end_panel.custom_minimum_size = Vector2(720, 0)
+	var end_style := panel_style(Color(0.05, 0.09, 0.15, 0.97))
+	end_style.corner_radius_top_left = 18
+	end_style.corner_radius_top_right = 18
+	end_style.corner_radius_bottom_left = 18
+	end_style.corner_radius_bottom_right = 18
+	end_style.border_width_left = 2
+	end_style.border_width_top = 2
+	end_style.border_width_right = 2
+	end_style.border_width_bottom = 2
+	end_style.border_color = Color("ffcf70")
+	end_style.content_margin_left = 22
+	end_style.content_margin_right = 22
+	end_style.content_margin_top = 18
+	end_style.content_margin_bottom = 18
+	host.end_panel.add_theme_stylebox_override("panel", end_style)
 	host.end_panel.visible = false
 	host.hud_safe.add_child(host.end_panel)
 	var end_stack := VBoxContainer.new()
-	end_stack.add_theme_constant_override("separation", 20)
+	end_stack.add_theme_constant_override("separation", 10)
 	host.end_panel.add_child(end_stack)
-	host.result_label = make_label("ROUND OVER", 26, Color("ffcf70"))
+	host.result_label = make_label("ROUND OVER", 28, Color("ffcf70"))
 	host.result_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	end_stack.add_child(host.result_label)
+	host.end_subtitle_label = make_label("", 14, Color("9fc1d6"))
+	host.end_subtitle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	end_stack.add_child(host.end_subtitle_label)
+	var end_div := ColorRect.new()
+	end_div.custom_minimum_size = Vector2(0, 2)
+	end_div.color = Color(1.0, 0.81, 0.44, 0.30)
+	end_div.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	end_stack.add_child(end_div)
+
+	var ehdr_panel := PanelContainer.new()
+	ehdr_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ehdr_style := StyleBoxFlat.new()
+	ehdr_style.bg_color = Color(0.08, 0.15, 0.23, 0.95)
+	ehdr_style.corner_radius_top_left = 8
+	ehdr_style.corner_radius_top_right = 8
+	ehdr_style.corner_radius_bottom_left = 8
+	ehdr_style.corner_radius_bottom_right = 8
+	ehdr_style.content_margin_left = 15
+	ehdr_style.content_margin_right = 12
+	ehdr_style.content_margin_top = 6
+	ehdr_style.content_margin_bottom = 6
+	ehdr_panel.add_theme_stylebox_override("panel", ehdr_style)
+	end_stack.add_child(ehdr_panel)
+	var ehdr_row := HBoxContainer.new()
+	ehdr_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ehdr_row.add_theme_constant_override("separation", 8)
+	ehdr_panel.add_child(ehdr_row)
+	ehdr_row.add_child(_make_col_label("#", 13, hdr_col, 28.0, HORIZONTAL_ALIGNMENT_CENTER))
+	ehdr_row.add_child(_make_col_label("PLAYER", 13, hdr_col, 0.0, HORIZONTAL_ALIGNMENT_LEFT, true))
+	ehdr_row.add_child(_make_col_label("K/D", 13, Color("ffd875"), 56.0, HORIZONTAL_ALIGNMENT_CENTER))
+	ehdr_row.add_child(_make_col_label("DMG", 13, Color("ffae5c"), 68.0, HORIZONTAL_ALIGNMENT_RIGHT))
+	ehdr_row.add_child(_make_col_label("TAKEN", 13, Color("ff8590"), 68.0, HORIZONTAL_ALIGNMENT_RIGHT))
+	ehdr_row.add_child(_make_col_label("HEALED", 13, Color("6ef0a8"), 68.0, HORIZONTAL_ALIGNMENT_RIGHT))
+	ehdr_row.add_child(_make_col_label("REMATCH", 13, hdr_col, 86.0, HORIZONTAL_ALIGNMENT_RIGHT))
+
+	var end_rows_box := VBoxContainer.new()
+	end_rows_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	end_rows_box.add_theme_constant_override("separation", 6)
+	end_stack.add_child(end_rows_box)
+	host.end_rows.clear()
+	for _ei in range(host.MAX_CLIENTS):
+		var erow_panel := PanelContainer.new()
+		erow_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		erow_panel.visible = false
+		var erow_style := _make_scoreboard_row_style(Color(0.07, 0.13, 0.20, 0.90), Color(0.45, 0.65, 0.78, 0.45))
+		erow_panel.add_theme_stylebox_override("panel", erow_style)
+		end_rows_box.add_child(erow_panel)
+		var erow_hbox := HBoxContainer.new()
+		erow_hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		erow_hbox.add_theme_constant_override("separation", 8)
+		erow_panel.add_child(erow_hbox)
+		var erank := _make_col_label("1", 15, Color("ffd166"), 28.0, HORIZONTAL_ALIGNMENT_CENTER)
+		erow_hbox.add_child(erank)
+		var epcell := HBoxContainer.new()
+		epcell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		epcell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		epcell.add_theme_constant_override("separation", 8)
+		erow_hbox.add_child(epcell)
+		var esw := Panel.new()
+		esw.custom_minimum_size = Vector2(11, 11)
+		esw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		esw.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var esw_st := StyleBoxFlat.new()
+		esw_st.bg_color = Color("ffd166")
+		esw_st.corner_radius_top_left = 6
+		esw_st.corner_radius_top_right = 6
+		esw_st.corner_radius_bottom_left = 6
+		esw_st.corner_radius_bottom_right = 6
+		esw.add_theme_stylebox_override("panel", esw_st)
+		epcell.add_child(esw)
+		var ename := _make_col_label("PLAYER", 15, Color("f3f7fa"), 0.0, HORIZONTAL_ALIGNMENT_LEFT, true)
+		epcell.add_child(ename)
+		var ekd := _make_col_label("0 / 0", 15, Color("ffe08a"), 56.0, HORIZONTAL_ALIGNMENT_CENTER)
+		var edmg := _make_col_label("0", 15, Color("ffae5c"), 68.0, HORIZONTAL_ALIGNMENT_RIGHT)
+		var etaken := _make_col_label("0", 15, Color("ff8590"), 68.0, HORIZONTAL_ALIGNMENT_RIGHT)
+		var ehealed := _make_col_label("0", 15, Color("6ef0a8"), 68.0, HORIZONTAL_ALIGNMENT_RIGHT)
+		var eready := _make_col_label("WAITING", 13, Color("8fa8ba"), 86.0, HORIZONTAL_ALIGNMENT_RIGHT)
+		erow_hbox.add_child(ekd)
+		erow_hbox.add_child(edmg)
+		erow_hbox.add_child(etaken)
+		erow_hbox.add_child(ehealed)
+		erow_hbox.add_child(eready)
+		host.end_rows.append({
+			"panel": erow_panel, "style": erow_style, "swatch_style": esw_st,
+			"rank": erank, "name": ename, "kd": ekd, "dmg": edmg, "taken": etaken, "healed": ehealed, "ready": eready
+		})
+
+	host.end_ready_label = make_label("Ready: 0 / 0", 14, Color("9fc1d6"))
+	host.end_ready_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	end_stack.add_child(host.end_ready_label)
 	host.rematch_btn = Button.new()
-	host.rematch_btn.text = "VOTE REMATCH"
-	host.rematch_btn.custom_minimum_size.y = 56
+	host.rematch_btn.text = "READY FOR REMATCH"
+	host.rematch_btn.custom_minimum_size.y = 50
+	var rematch_style := play_btn_style.duplicate() as StyleBoxFlat
+	host.rematch_btn.add_theme_stylebox_override("normal", rematch_style)
+	host.rematch_btn.add_theme_font_size_override("font_size", 17)
 	host.rematch_btn.pressed.connect(host._vote_rematch)
 	end_stack.add_child(host.rematch_btn)
 	host.hud_safe.move_child(host.scoreboard_overlay, host.hud_safe.get_child_count() - 2)
@@ -688,6 +878,9 @@ static func update_hud(host: Node) -> void:
 		var dmg_dealt: int = int(entry[16]) if entry.size() > 16 else 0
 		var dmg_taken: int = int(entry[17]) if entry.size() > 17 else 0
 		var healed: int = int(entry[18]) if entry.size() > 18 else 0
+		var p_ping: int = int(entry[19]) if entry.size() > 19 else -1
+		if id == my_id and p_ping < 0 and host.ping_ms >= 0:
+			p_ping = host.ping_ms
 		var alive: bool = hp_val > 0
 		lines.append("%s  %d/%d" % [caption, kills, host.SCORE_TO_WIN])
 
@@ -727,6 +920,14 @@ static func update_hud(host: Node) -> void:
 		else:
 			status_lbl.text = "RESPAWN"
 			status_lbl.add_theme_color_override("font_color", Color("ff7c7c"))
+		var ping_lbl: Label = row["ping"]
+		if p_ping >= 0:
+			ping_lbl.text = "%d" % p_ping
+			var pcol: Color = Color("6ef0a8") if p_ping < 65 else (Color("ffcf70") if p_ping <= 130 else Color("ff7c7c"))
+			ping_lbl.add_theme_color_override("font_color", pcol)
+		else:
+			ping_lbl.text = "--"
+			ping_lbl.add_theme_color_override("font_color", Color("7d95a6"))
 	if is_instance_valid(host.scoreboard_empty_label):
 		host.scoreboard_empty_label.visible = sorted_ids.is_empty()
 	var rows: Array[String] = []
@@ -742,15 +943,89 @@ static func update_hud(host: Node) -> void:
 		if win_id == my_id:
 			title = "VICTORY!"
 		elif win_id != 0:
-			title = "%s WINS" % host._display_name(win_id, players_data[win_id]) if players_data.has(win_id) else "OPPONENT WINS"
-		var lobby_lines: Array[String] = []
+			title = "%s WINS!" % host._display_name(win_id, players_data[win_id]) if players_data.has(win_id) else "OPPONENT WINS!"
+		host.result_label.text = title
+		host.result_label.add_theme_color_override("font_color", Color("6ef0a8") if win_id == my_id else Color("ffcf70"))
+
+		var top_dmg_id: int = -1
+		var top_dmg_val: int = 0
+		var top_heal_id: int = -1
+		var top_heal_val: int = 0
 		for id in sorted_ids:
-			var entry: Array = players_data[id]
-			var pname: String = host._display_name(int(id), entry)
-			var is_ready: bool = bool(entry[15]) if entry.size() > 15 else false
-			var dmg_val: int = int(entry[16]) if entry.size() > 16 else 0
-			lobby_lines.append("%s  %dK/%dD • %d DMG  [%s]" % [pname, int(entry[4]), int(entry[5]), dmg_val, "READY" if is_ready else "WAITING"])
-		host.result_label.text = "%s\n%s\nReady: %d / %d" % [title, "\n".join(lobby_lines), int(host.current_result.get("votes", 0)), players_data.size()]
+			var e: Array = players_data[id]
+			var d_val: int = int(e[16]) if e.size() > 16 else 0
+			var h_val: int = int(e[18]) if e.size() > 18 else 0
+			if d_val > top_dmg_val:
+				top_dmg_val = d_val
+				top_dmg_id = int(id)
+			if h_val > top_heal_val:
+				top_heal_val = h_val
+				top_heal_id = int(id)
+		var awards: Array[String] = []
+		if not sorted_ids.is_empty():
+			var mvp_id: int = win_id if (win_id != 0 and players_data.has(win_id)) else int(sorted_ids[0])
+			awards.append("MVP: %s" % host._display_name(mvp_id, players_data[mvp_id]))
+		if top_dmg_id != -1 and top_dmg_val > 0:
+			awards.append("TOP DMG: %s (%d)" % [host._display_name(top_dmg_id, players_data[top_dmg_id]), top_dmg_val])
+		if top_heal_id != -1 and top_heal_val > 0:
+			awards.append("MEDIC: %s (+%d)" % [host._display_name(top_heal_id, players_data[top_heal_id]), top_heal_val])
+		if is_instance_valid(host.end_subtitle_label):
+			host.end_subtitle_label.text = "  •  ".join(awards) if not awards.is_empty() else "FINAL MATCH SUMMARY"
+
+		for eidx in range(host.end_rows.size()):
+			var erow: Dictionary = host.end_rows[eidx]
+			var epanel: PanelContainer = erow["panel"]
+			if eidx >= sorted_ids.size():
+				epanel.visible = false
+				continue
+			epanel.visible = true
+			var pid: int = int(sorted_ids[eidx])
+			var pentry: Array = players_data[pid]
+			var pslot: int = int(pentry[6])
+			var pcol: Color = host.COLORS[pslot % host.COLORS.size()]
+			var pname: String = host._display_name(pid, pentry)
+			var badges: Array[String] = []
+			if pid == my_id and pname != "YOU":
+				badges.append("YOU")
+			if pid == win_id and win_id != 0:
+				badges.append("MVP")
+			elif pid == top_dmg_id and top_dmg_val > 0:
+				badges.append("TOP DMG")
+			if pid == top_heal_id and top_heal_val > 0 and badges.size() < 2:
+				badges.append("MEDIC")
+			if not badges.is_empty():
+				pname += " [%s]" % "/".join(badges)
+			var is_me_end: bool = (pid == my_id)
+			var est: StyleBoxFlat = erow["style"]
+			if is_me_end:
+				est.bg_color = Color(0.12, 0.24, 0.35, 0.96)
+				est.border_color = Color("ffcf70")
+				est.border_width_top = 1
+				est.border_width_right = 1
+				est.border_width_bottom = 1
+			else:
+				est.bg_color = Color(0.07, 0.13, 0.20, 0.90) if (eidx % 2 == 0) else Color(0.055, 0.105, 0.165, 0.90)
+				est.border_color = Color(pcol.r, pcol.g, pcol.b, 0.65)
+				est.border_width_top = 0
+				est.border_width_right = 0
+				est.border_width_bottom = 0
+			(erow["swatch_style"] as StyleBoxFlat).bg_color = pcol
+			var erank_lbl: Label = erow["rank"]
+			erank_lbl.text = "%d" % (eidx + 1)
+			erank_lbl.add_theme_color_override("font_color", rank_colors[eidx] if eidx < rank_colors.size() else Color("8fa8ba"))
+			var ename_lbl: Label = erow["name"]
+			ename_lbl.text = pname
+			ename_lbl.add_theme_color_override("font_color", Color("ffdf8e") if is_me_end else Color("f3f7fa"))
+			(erow["kd"] as Label).text = "%d / %d" % [int(pentry[4]), int(pentry[5])]
+			(erow["dmg"] as Label).text = "%d" % (int(pentry[16]) if pentry.size() > 16 else 0)
+			(erow["taken"] as Label).text = "%d" % (int(pentry[17]) if pentry.size() > 17 else 0)
+			(erow["healed"] as Label).text = "%d" % (int(pentry[18]) if pentry.size() > 18 else 0)
+			var is_ready: bool = bool(pentry[15]) if pentry.size() > 15 else false
+			var eready_lbl: Label = erow["ready"]
+			eready_lbl.text = "READY" if is_ready else "WAITING"
+			eready_lbl.add_theme_color_override("font_color", Color("6ef0a8") if is_ready else Color("8fa8ba"))
+		if is_instance_valid(host.end_ready_label):
+			host.end_ready_label.text = "Ready for rematch: %d / %d" % [int(host.current_result.get("votes", 0)), players_data.size()]
 		host.rematch_btn.disabled = host.my_vote
 		host.rematch_btn.text = "READY SENT" if host.my_vote else "READY FOR REMATCH"
 	elif is_active:
