@@ -152,6 +152,15 @@ var disconnect_btn: Button
 var sound_cache: Dictionary = {}
 var sfx_pool: Array[AudioStreamPlayer] = []
 var sfx_pool_idx: int = 0
+var engine_player: AudioStreamPlayer
+var tread_pool: Array[MeshInstance3D] = []
+var tread_idx: int = 0
+var last_tread_pos: Dictionary = {}
+var damage_smoke_clock: float = 0.0
+var preferred_color_idx: int = -1
+var color_picker_btns: Array[Button] = []
+var streak_banner_label: Label
+var streak_banner_timer: float = 0.0
 var debug_label: Label
 var debug_panel: PanelContainer
 var debug_button: Button
@@ -237,6 +246,7 @@ func _ready() -> void:
 	_configure_input()
 	_load_settings()
 	_build_world()
+	tread_pool = ArenaVisuals.create_tread_pool(world_root, 96)
 	_prepare_tank_pool()
 	_build_ui()
 	_apply_settings()
@@ -249,6 +259,20 @@ func _ready() -> void:
 		ap.volume_db = -5.0
 		add_child(ap)
 		sfx_pool.append(ap)
+	engine_player = AudioStreamPlayer.new()
+	engine_player.stream = sound_cache.get("engine")
+	engine_player.volume_db = -26.0
+	add_child(engine_player)
+
+func _exit_tree() -> void:
+	if is_instance_valid(engine_player):
+		engine_player.stop()
+		engine_player.stream = null
+	for ap in sfx_pool:
+		if is_instance_valid(ap):
+			ap.stop()
+			ap.stream = null
+	sound_cache.clear()
 
 # ----------------------------- SERVER ------------------------------
 
@@ -345,7 +369,8 @@ func _initial_player(slot: int) -> Dictionary:
 		"seq": -1, "input_ms": 0, "fx": "", "fx_t": 0.0,
 		"name": "P%d" % (slot + 1), "last_rpc_ms": 0, "rate_drops": 0,
 		"last_name_ms": 0, "last_ping_ms": 0, "ping_ms": -1,
-		"dmg_dealt": 0, "dmg_taken": 0, "healed": 0
+		"dmg_dealt": 0, "dmg_taken": 0, "healed": 0,
+		"color_idx": -1, "streak": 0
 	}
 
 func _pick_smart_spawn(spawning_id: int) -> Dictionary:
@@ -427,6 +452,7 @@ func _start_round(keep_positions: bool = false) -> void:
 		fresh["name"] = players[id].get("name", "P%d" % (slot + 1))
 		fresh["rate_drops"] = players[id].get("rate_drops", 0)
 		fresh["ping_ms"] = int(players[id].get("ping_ms", -1))
+		fresh["color_idx"] = int(players[id].get("color_idx", -1))
 		fresh["is_bot"] = bool(players[id].get("is_bot", int(id) < 0))
 		# Joining starts the timer without teleporting or interrupting held input.
 		# An explicit rematch still resets tanks to their spawns.
@@ -658,6 +684,7 @@ func _damage_tank(target_id: int, shooter_id: int, point: Vector2, damage: int =
 		_send_lifecycle()
 		return
 	t["deaths"] = int(t["deaths"]) + 1
+	t["streak"] = 0
 	t["respawn"] = RESPAWN_SECONDS
 	t["fx"] = ""
 	t["fx_t"] = 0.0
@@ -666,9 +693,14 @@ func _damage_tank(target_id: int, shooter_id: int, point: Vector2, damage: int =
 	if players.has(shooter_id):
 		var killer: Dictionary = players[shooter_id]
 		killer["kills"] = int(killer["kills"]) + 1
+		var new_streak: int = int(killer.get("streak", 0)) + 1
+		killer["streak"] = new_streak
 		var killer_name: String = str(killer.get("name", "P%d" % (int(killer["slot"]) + 1)))
 		print("KILL shooter=%d target=%d score=%d" % [shooter_id, target_id, int(killer["kills"])])
 		feed_event.rpc("%s destroyed %s" % [killer_name, victim_name], "ff9a62")
+		if new_streak >= 2:
+			var streak_txt: String = "DOUBLE KILL!" if new_streak == 2 else ("TRIPLE KILL!" if new_streak == 3 else ("RAMPAGE!" if new_streak == 4 else "UNSTOPPABLE!"))
+			streak_event.rpc(shooter_id, killer_name, streak_txt, new_streak)
 		if int(killer["kills"]) >= SCORE_TO_WIN:
 			_finish_match(shooter_id)
 			return
@@ -688,6 +720,7 @@ func _respawn(id: int) -> void:
 	fresh["dmg_taken"] = int(state.get("dmg_taken", 0))
 	fresh["healed"] = int(state.get("healed", 0))
 	fresh["ping_ms"] = int(state.get("ping_ms", -1))
+	fresh["color_idx"] = int(state.get("color_idx", -1))
 	fresh["name"] = state.get("name", "P%d" % (slot + 1))
 	fresh["rate_drops"] = state.get("rate_drops", 0)
 	fresh["is_bot"] = bool(state.get("is_bot", int(id) < 0))
@@ -786,7 +819,7 @@ func _make_snapshot() -> Dictionary:
 			s["respawn"], s["shield"], s["seq"], s["throttle"], s["steer"], s["fx"], s["fx_t"],
 			s.get("name", "P%d" % (int(s["slot"]) + 1)), (rematch_votes.has(id) or (int(id) < 0 and finished_match)),
 			int(s.get("dmg_dealt", 0)), int(s.get("dmg_taken", 0)), int(s.get("healed", 0)),
-			int(s.get("ping_ms", -1))
+			int(s.get("ping_ms", -1)), int(s.get("color_idx", -1))
 		]
 	var shell_data: Array = []
 	for s in shells:
@@ -822,6 +855,8 @@ func _connected_to_server() -> void:
 	hello_client.rpc_id(1, PROTOCOL_VERSION)
 	if not player_name.is_empty():
 		set_player_name.rpc_id(1, player_name)
+	if preferred_color_idx >= 0:
+		set_player_color.rpc_id(1, preferred_color_idx)
 	print("CLIENT_CONNECTED peer=%d" % multiplayer.get_unique_id())
 
 func _connection_failed() -> void:
@@ -893,6 +928,15 @@ func _reset_connection(message: String) -> void:
 		feed_label.visible = false
 	if is_instance_valid(hit_marker_label):
 		hit_marker_label.visible = false
+	streak_banner_timer = 0.0
+	if is_instance_valid(streak_banner_label):
+		streak_banner_label.visible = false
+	if is_instance_valid(engine_player) and engine_player.playing:
+		engine_player.stop()
+	last_tread_pos.clear()
+	for tr in tread_pool:
+		if is_instance_valid(tr):
+			tr.visible = false
 	current_result.clear()
 	my_vote = false
 	menu_panel.visible = true
@@ -961,6 +1005,7 @@ func _apply_state(snapshot: Dictionary) -> void:
 			turret_world_yaws[id] = float(data[2])
 			visual_tanks[id]["turret"].rotation.y = wrapf(float(data[2]) - float(data[1]), -PI, PI)
 		visual_tanks[id]["tag"].text = _display_name(id, data)
+		ArenaVisuals.set_tank_color(visual_tanks[id], _tank_color_for(data))
 		if had_prev and prev_hp > 0:
 			var new_hp: int = int(data[3])
 			var tpos: Vector2 = data[0]
@@ -1305,6 +1350,10 @@ func _process(delta: float) -> void:
 		if v.has("barrel"):
 			var barrel: Node3D = v["barrel"]
 			barrel.position.z = lerpf(barrel.position.z, 0.0, minf(1.0, delta * 14.0))
+		if alive:
+			_maybe_place_tread(id, target_pos, ground_y, root.rotation.y)
+	_update_damage_smoke(delta)
+	_update_engine_audio(delta, my_id)
 	bubble_anim_time += delta
 	for b in visual_bubbles.values():
 		var broot: Node3D = b["root"]
@@ -1630,6 +1679,124 @@ func feed_event(text: String, color_hex: String = "f0f4ec") -> void:
 		return
 	_push_feed(text, Color(color_hex))
 
+@rpc("any_peer", "call_remote", "reliable")
+func set_player_color(color_idx: int) -> void:
+	if not is_dedicated or not multiplayer.is_server():
+		return
+	var id: int = multiplayer.get_remote_sender_id()
+	if not players.has(id):
+		return
+	players[id]["color_idx"] = clampi(color_idx, -1, COLORS.size() - 1)
+	_send_lifecycle()
+
+@rpc("authority", "call_remote", "reliable", 5)
+func streak_event(killer_id: int, killer_name: String, label: String, count: int) -> void:
+	if is_dedicated:
+		return
+	var is_me: bool = killer_id == multiplayer.get_unique_id()
+	var banner_col: Color = Color("ffcf54") if count == 2 else (Color("ff8c42") if count == 3 else Color("ff5c77"))
+	_push_feed("%s — %s (%dx)" % [killer_name, label, count], banner_col)
+	if is_instance_valid(streak_banner_label):
+		streak_banner_label.text = "%s  •  %s" % [label, "YOU" if is_me else killer_name]
+		streak_banner_label.add_theme_color_override("font_color", banner_col)
+		streak_banner_label.modulate = Color(1.0, 1.0, 1.0, 1.0)
+		streak_banner_label.visible = true
+		streak_banner_timer = 2.1
+	if is_me:
+		_play_sound("streak", 0.0)
+
+func _tank_color_for(entry: Array) -> Color:
+	var slot: int = int(entry[6]) if entry.size() > 6 else 0
+	var cidx: int = int(entry[20]) if entry.size() > 20 else -1
+	if cidx >= 0 and cidx < COLORS.size():
+		return COLORS[cidx]
+	return COLORS[slot % COLORS.size()]
+
+func _select_tank_color(idx: int) -> void:
+	preferred_color_idx = clampi(idx, -1, COLORS.size() - 1)
+	_refresh_color_picker_ui()
+	_save_settings()
+	if connected:
+		set_player_color.rpc_id(1, preferred_color_idx)
+	_play_sound("ui_click", 0.02)
+
+func _refresh_color_picker_ui() -> void:
+	if color_picker_btns.is_empty():
+		return
+	for i in range(color_picker_btns.size()):
+		var btn: Button = color_picker_btns[i]
+		if not is_instance_valid(btn):
+			continue
+		var idx_val: int = i - 1
+		var selected: bool = (preferred_color_idx == idx_val)
+		var st := StyleBoxFlat.new()
+		st.bg_color = Color("243647") if idx_val < 0 else COLORS[idx_val]
+		st.corner_radius_top_left = 7
+		st.corner_radius_top_right = 7
+		st.corner_radius_bottom_left = 7
+		st.corner_radius_bottom_right = 7
+		st.border_width_left = 3 if selected else 1
+		st.border_width_top = 3 if selected else 1
+		st.border_width_right = 3 if selected else 1
+		st.border_width_bottom = 3 if selected else 1
+		st.border_color = Color("ffffff") if selected else Color(0.15, 0.22, 0.30, 0.9)
+		btn.add_theme_stylebox_override("normal", st)
+		btn.add_theme_stylebox_override("hover", st)
+		btn.add_theme_stylebox_override("pressed", st)
+
+func _maybe_place_tread(id: int, pos: Vector2, ground_y: float, hull_yaw: float) -> void:
+	if tread_pool.is_empty():
+		return
+	if last_tread_pos.has(id):
+		var prev: Vector2 = last_tread_pos[id]
+		if prev.distance_squared_to(pos) < 0.95:
+			return
+	last_tread_pos[id] = pos
+	var right := Vector2(cos(hull_yaw), -sin(hull_yaw))
+	for side in [-0.72, 0.72]:
+		var mi: MeshInstance3D = tread_pool[tread_idx]
+		tread_idx = (tread_idx + 1) % tread_pool.size()
+		var tp: Vector2 = pos + right * side
+		var ty: float = MapData.get_ground_height(map_data, tp) + 0.045
+		mi.position = Vector3(tp.x, ty, tp.y)
+		mi.rotation = Vector3(-PI * 0.5, hull_yaw, 0.0)
+		mi.visible = true
+
+func _update_damage_smoke(delta: float) -> void:
+	damage_smoke_clock += delta
+	if damage_smoke_clock < 0.24:
+		return
+	damage_smoke_clock = 0.0
+	for id in targets.keys():
+		var data: Array = targets[id]
+		var hp_val: int = int(data[3])
+		if hp_val <= 0 or hp_val >= 35:
+			continue
+		var p: Vector2 = data[0]
+		var gy: float = MapData.get_ground_height(map_data, p)
+		ArenaVisuals.spawn_smoke_puffs(self, world_root, p, Color(0.18, 0.19, 0.21, 0.65), 1, gy + 0.85, 0.38, 1.35, 0.65, 0.22, 0.88)
+		if randf() < 0.35:
+			ArenaVisuals.spawn_sparks(self, world_root, p, Color("ff9e42"), 2, gy + 0.82)
+
+func _update_engine_audio(delta: float, my_id: int) -> void:
+	if not is_instance_valid(engine_player) or DisplayServer.get_name() == "headless":
+		return
+	var should_play: bool = connected and sound_enabled and targets.has(my_id) and int(targets[my_id][3]) > 0
+	if not should_play:
+		if engine_player.playing:
+			engine_player.stop()
+		return
+	if not engine_player.playing:
+		engine_player.play()
+	var mine: Array = targets[my_id]
+	var load_amt: float = clampf(absf(float(mine[10])) + absf(float(mine[11])) * 0.45, 0.0, 1.0)
+	var fx: String = str(mine[12]) if mine.size() > 12 else ""
+	var boost: float = 0.22 if fx == "overdrive" else 0.0
+	var target_pitch: float = 0.78 + load_amt * 0.48 + boost
+	var target_vol: float = lerpf(-25.0, -15.0, load_amt)
+	engine_player.pitch_scale = lerpf(engine_player.pitch_scale, target_pitch, minf(1.0, delta * 8.0))
+	engine_player.volume_db = lerpf(engine_player.volume_db, target_vol, minf(1.0, delta * 8.0))
+
 func _push_feed(text: String, color: Color) -> void:
 	feed_entries.append({"text": text, "color": color, "ttl": 5.0})
 	while feed_entries.size() > 4:
@@ -1701,6 +1868,13 @@ func _update_feed_and_markers(delta: float) -> void:
 		hit_marker_timer = maxf(0.0, hit_marker_timer - delta)
 		if hit_marker_timer <= 0.0 and is_instance_valid(hit_marker_label):
 			hit_marker_label.visible = false
+	if streak_banner_timer > 0.0:
+		streak_banner_timer = maxf(0.0, streak_banner_timer - delta)
+		if is_instance_valid(streak_banner_label):
+			if streak_banner_timer <= 0.0:
+				streak_banner_label.visible = false
+			elif streak_banner_timer < 0.5:
+				streak_banner_label.modulate = Color(1.0, 1.0, 1.0, streak_banner_timer / 0.5)
 	if not feed_entries.is_empty():
 		var changed: bool = false
 		for i in range(feed_entries.size() - 1, -1, -1):

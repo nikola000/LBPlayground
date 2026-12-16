@@ -13,7 +13,10 @@ static func build_all() -> Dictionary:
 		"boom": _make_explosion(0.62),
 		"buff": _make_chime(true),
 		"nerf": _make_chime(false),
-		"ui_click": _make_click()
+		"ui_click": _make_click(),
+		"streak": _make_streak_fanfare(),
+		"dash": _make_dash_whoosh(),
+		"engine": _make_engine_loop()
 	}
 
 
@@ -137,3 +140,72 @@ static func _make_click() -> AudioStreamWAV:
 		var t: float = float(i) / float(SAMPLE_RATE)
 		out[i] = sin(TAU * 1280.0 * t) * exp(-t * 130.0) * 0.32
 	return _to_wav(out)
+
+
+static func _make_streak_fanfare() -> AudioStreamWAV:
+	var dur: float = 0.42
+	var n: int = int(dur * SAMPLE_RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var notes: PackedFloat32Array = PackedFloat32Array([523.25, 659.25, 783.99, 1046.5])
+	var step_t: float = 0.085
+	for i in range(n):
+		var t: float = float(i) / float(SAMPLE_RATE)
+		var idx: int = mini(notes.size() - 1, int(t / step_t))
+		var lt: float = t - float(idx) * step_t
+		var freq: float = notes[idx]
+		var env: float = minf(1.0, lt * 100.0) * exp(-lt * (7.0 if idx == notes.size() - 1 else 14.0))
+		var s: float = sin(TAU * freq * t) * 0.65 + sin(TAU * freq * 1.5 * t) * 0.25 + sin(TAU * freq * 2.0 * t) * 0.15
+		out[i] = clampf(s * env * 0.62, -0.95, 0.95)
+	return _to_wav(out)
+
+
+static func _make_dash_whoosh() -> AudioStreamWAV:
+	var dur: float = 0.28
+	var n: int = int(dur * SAMPLE_RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var lp: float = 0.0
+	var phase: float = 0.0
+	for i in range(n):
+		var t: float = float(i) / float(SAMPLE_RATE)
+		var u: float = t / dur
+		var freq: float = lerpf(140.0, 420.0, u)
+		phase += TAU * freq / float(SAMPLE_RATE)
+		var raw_n: float = _noise(i + 701)
+		lp = lp * 0.68 + raw_n * 0.32
+		var env: float = sin(PI * u) * exp(-t * 2.2)
+		out[i] = clampf((sin(phase) * 0.45 + lp * 0.85) * env * 0.72, -0.95, 0.95)
+	return _to_wav(out)
+
+
+static func _make_engine_loop() -> AudioStreamWAV:
+	var rate: int = 11025
+	var dur: float = 0.25
+	var n: int = int(dur * rate)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var lp: float = 0.0
+	for i in range(n):
+		var t: float = float(i) / float(rate)
+		# Integer cycle frequencies (12, 24, 36 cycles per 0.25s) for seamless loop.
+		var base: float = sin(TAU * 48.0 * t) * 0.48 + sin(TAU * 96.0 * t) * 0.28 + sin(TAU * 144.0 * t) * 0.12
+		var chug: float = 0.84 + 0.16 * sin(TAU * 12.0 * t)
+		var raw_n: float = _noise(i + 303)
+		lp = lp * 0.88 + raw_n * 0.12
+		out[i] = clampf((base * chug + lp * 0.20) * 0.55, -0.9, 0.9)
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	for i in range(n):
+		var v: int = clampi(int(round(out[i] * 32767.0)), -32767, 32767)
+		data[i * 2] = v & 0xff
+		data[i * 2 + 1] = (v >> 8) & 0xff
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = rate
+	wav.stereo = false
+	wav.data = data
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_begin = 0
+	wav.loop_end = n
+	return wav

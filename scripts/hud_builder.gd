@@ -165,6 +165,29 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.name_field.clear_button_enabled = true
 	host.name_field.custom_minimum_size = Vector2(0, 44)
 	menu.add_child(host.name_field)
+	menu.add_child(make_label("Tank color", 14, Color("b9ced8")))
+	var color_row := HBoxContainer.new()
+	color_row.add_theme_constant_override("separation", 6)
+	menu.add_child(color_row)
+	host.color_picker_btns.clear()
+	var auto_btn := Button.new()
+	auto_btn.text = "AUTO"
+	auto_btn.custom_minimum_size = Vector2(54, 32)
+	auto_btn.focus_mode = Control.FOCUS_NONE
+	auto_btn.add_theme_font_size_override("font_size", 12)
+	auto_btn.pressed.connect(host._select_tank_color.bind(-1))
+	color_row.add_child(auto_btn)
+	host.color_picker_btns.append(auto_btn)
+	for ci in range(host.COLORS.size()):
+		var cbtn := Button.new()
+		cbtn.text = ""
+		cbtn.custom_minimum_size = Vector2(36, 32)
+		cbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cbtn.focus_mode = Control.FOCUS_NONE
+		cbtn.pressed.connect(host._select_tank_color.bind(ci))
+		color_row.add_child(cbtn)
+		host.color_picker_btns.append(cbtn)
+	host._refresh_color_picker_ui()
 	menu.add_child(make_label("Server IP (editable)", 14, Color("b9ced8")))
 	host.server_field = LineEdit.new()
 	host.server_field.text = host.DEFAULT_SERVER
@@ -562,6 +585,18 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.hit_marker_label.visible = false
 	host.hud_safe.add_child(host.hit_marker_label)
 
+	host.streak_banner_label = make_label("", 32, Color("ffcf70"))
+	host.streak_banner_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	host.streak_banner_label.offset_left = -280
+	host.streak_banner_label.offset_right = 280
+	host.streak_banner_label.offset_top = 108
+	host.streak_banner_label.offset_bottom = 158
+	host.streak_banner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	host.streak_banner_label.add_theme_constant_override("outline_size", 6)
+	host.streak_banner_label.add_theme_color_override("font_outline_color", Color(0.03, 0.06, 0.10, 0.92))
+	host.streak_banner_label.visible = false
+	host.hud_safe.add_child(host.streak_banner_label)
+
 	var minimap_script: Script = preload("res://scripts/minimap_overlay.gd")
 	host.minimap = Control.new()
 	host.minimap.name = "Minimap"
@@ -912,7 +947,7 @@ static func update_hud(host: Node) -> void:
 		var id: int = int(sorted_ids[idx])
 		var entry: Array = players_data[id]
 		var slot: int = int(entry[6])
-		var slot_col: Color = host.COLORS[slot % host.COLORS.size()]
+		var slot_col: Color = host._tank_color_for(entry)
 		var caption: String = host._display_name(id, entry)
 		if id == my_id and caption != "YOU":
 			caption += " (YOU)"
@@ -1029,7 +1064,7 @@ static func update_hud(host: Node) -> void:
 			var pid: int = int(sorted_ids[eidx])
 			var pentry: Array = players_data[pid]
 			var pslot: int = int(pentry[6])
-			var pcol: Color = host.COLORS[pslot % host.COLORS.size()]
+			var pcol: Color = host._tank_color_for(pentry)
 			var pname: String = host._display_name(pid, pentry)
 			var badges: Array[String] = []
 			if pid == my_id and pname != "YOU":

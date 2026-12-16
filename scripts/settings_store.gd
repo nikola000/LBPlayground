@@ -23,6 +23,7 @@ static func load_settings(host: Node) -> void:
 	host.dev_mode_enabled = bool(cfg.get_value("dev", "dev_mode_enabled", false))
 	host.stick_deadzone = clampf(float(cfg.get_value("controls", "stick_deadzone", 0.12)), 0.06, 0.25)
 	host.player_name = str(cfg.get_value("player", "name", ""))
+	host.preferred_color_idx = clampi(int(cfg.get_value("player", "color_idx", -1)), -1, host.COLORS.size() - 1)
 	if schema_ver < SETTINGS_SCHEMA_VERSION:
 		save_settings(host)
 
@@ -39,6 +40,7 @@ static func save_settings(host: Node) -> void:
 	cfg.set_value("dev", "dev_mode_enabled", host.dev_mode_enabled)
 	cfg.set_value("controls", "stick_deadzone", host.stick_deadzone)
 	cfg.set_value("player", "name", host.player_name)
+	cfg.set_value("player", "color_idx", host.preferred_color_idx)
 	cfg.save(host.SETTINGS_PATH)
 
 
@@ -85,6 +87,7 @@ static func apply_settings(host: Node) -> void:
 		host.connection_label.visible = host.dev_mode_enabled
 	if is_instance_valid(host.name_field) and host.name_field.text.is_empty() and not host.player_name.is_empty():
 		host.name_field.text = host.player_name
+	host._refresh_color_picker_ui()
 
 
 static func deadzone_label(host: Node) -> String:

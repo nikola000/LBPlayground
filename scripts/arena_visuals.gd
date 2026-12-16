@@ -1346,7 +1346,43 @@ static func build_tank_view(world_root: Node3D, slot: int, colors: Array) -> Dic
 	health.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	health.position.y = 1.29
 	root.add_child(health)
-	return {"root": root, "turret": turret, "barrel": barrel, "health": health, "tag": nametag, "shield": shield_ring, "aim_guide": aim_guide, "peer": 0}
+	return {
+		"root": root, "turret": turret, "barrel": barrel, "health": health,
+		"tag": nametag, "shield": shield_ring, "aim_guide": aim_guide,
+		"body_mat": body_mat, "trim_mat": trim_mat, "color": c, "peer": 0
+	}
+
+
+static func set_tank_color(visual: Dictionary, color: Color) -> void:
+	if visual.get("color") == color:
+		return
+	visual["color"] = color
+	var body_mat: StandardMaterial3D = visual.get("body_mat")
+	var trim_mat: StandardMaterial3D = visual.get("trim_mat")
+	if body_mat != null:
+		body_mat.albedo_color = color
+	if trim_mat != null:
+		trim_mat.albedo_color = color.darkened(0.24)
+
+
+static func create_tread_pool(world_root: Node3D, count: int = 96) -> Array[MeshInstance3D]:
+	var pool: Array[MeshInstance3D] = []
+	var qmesh := QuadMesh.new()
+	qmesh.size = Vector2(0.32, 0.56)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.08, 0.10, 0.12, 0.42)
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	for _i in range(count):
+		var mi := MeshInstance3D.new()
+		mi.mesh = qmesh
+		mi.material_override = mat
+		mi.rotation_degrees.x = -90.0
+		mi.visible = false
+		world_root.add_child(mi)
+		pool.append(mi)
+	return pool
 
 
 static func create_shell_view(world_root: Node3D, p: Vector2, powered: bool) -> Node3D:
