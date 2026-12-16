@@ -8,6 +8,7 @@ const BubbleSystem = preload("res://scripts/bubble_system.gd")
 const SettingsStore = preload("res://scripts/settings_store.gd")
 const MapData = preload("res://scripts/map_data.gd")
 const SoundSynth = preload("res://scripts/sound_synth.gd")
+const BotAI = preload("res://scripts/bot_ai.gd")
 const JOYSTICK_SCRIPT: Script = preload("res://scripts/virtual_stick.gd")
 
 const PORT: int = 2456
@@ -108,6 +109,8 @@ var rematch_votes: Dictionary = {}
 var snapshot_clock: float = 0.0
 var state_serial: int = 0
 var round_id: int = 0
+var bot_target_count: int = 0
+var bot_brains: Dictionary = {}
 
 # Client visuals only.
 var is_dedicated: bool = false
@@ -161,6 +164,7 @@ var aim_guide_btn: Button
 var deadzone_btn: Button
 var shake_toggle_btn: Button
 var dev_mode_btn: Button
+var bots_toggle_btn: Button
 var effect_label: Label
 var feed_label: Label
 var minimap: Control
@@ -256,14 +260,24 @@ func _launch_server() -> void:
 		get_tree().quit(1)
 		return
 	multiplayer.multiplayer_peer = enet
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--bots="):
+			bot_target_count = clampi(int(arg.trim_prefix("--bots=")), 0, BotAI.MAX_BOTS)
 	bubble_rng.randomize()
 	_reset_bubbles()
-	print("LBPLAYGROUND_READY udp=%d max_clients=%d physics_fps=%d" % [PORT, MAX_CLIENTS, Engine.physics_ticks_per_second])
+	print("LBPLAYGROUND_READY udp=%d max_clients=%d physics_fps=%d bots=%d" % [PORT, MAX_CLIENTS, Engine.physics_ticks_per_second, bot_target_count])
 
 func _peer_connected(id: int) -> void:
 	if not is_dedicated:
 		return
 	var slot: int = _available_slot()
+	if slot == -1:
+		# Free a bot slot if arena is full of bots so a human can join.
+		for oid in players.keys():
+			if int(oid) < 0:
+				BotAI._remove_bot(self, int(oid))
+				slot = _available_slot()
+				break
 	if slot == -1:
 		return
 	var fresh: Dictionary = _initial_player(slot)
@@ -273,10 +287,11 @@ func _peer_connected(id: int) -> void:
 	players[id] = fresh
 	rematch_votes.clear()
 	print("JOIN peer=%d slot=%d clients=%d" % [id, slot, players.size()])
-	if players.size() >= 2 and not active_match and not finished_match:
-		_start_round(true)
-	else:
-		_send_lifecycle()
+	if not BotAI.sync_bots(self):
+		if players.size() >= 2 and not active_match and not finished_match:
+			_start_round(true)
+		else:
+			_send_lifecycle()
 
 func _peer_disconnected(id: int) -> void:
 	if not is_dedicated:
@@ -286,13 +301,15 @@ func _peer_disconnected(id: int) -> void:
 	for i in range(shells.size() - 1, -1, -1):
 		if int(shells[i]["owner"]) == id:
 			shells.remove_at(i)
+	if BotAI.human_count(self) == 0:
+		BotAI.clear_bots(self)
 	if players.size() < 2:
 		active_match = false
 		finished_match = false
 		winner_id = 0
 		time_left = ROUND_LENGTH
 		rematch_votes.clear()
-	elif finished_match and rematch_votes.size() >= players.size():
+	elif finished_match and _all_humans_voted_rematch():
 		_start_round()
 	print("LEFT peer=%d clients=%d" % [id, players.size()])
 	_send_lifecycle()
@@ -410,6 +427,7 @@ func _start_round(keep_positions: bool = false) -> void:
 		fresh["name"] = players[id].get("name", "P%d" % (slot + 1))
 		fresh["rate_drops"] = players[id].get("rate_drops", 0)
 		fresh["ping_ms"] = int(players[id].get("ping_ms", -1))
+		fresh["is_bot"] = bool(players[id].get("is_bot", int(id) < 0))
 		# Joining starts the timer without teleporting or interrupting held input.
 		# An explicit rematch still resets tanks to their spawns.
 		if keep_positions:
@@ -421,6 +439,8 @@ func _start_round(keep_positions: bool = false) -> void:
 		elif not _place_player_at_free_spawn(fresh, id):
 			continue
 		players[id] = fresh
+		if int(id) < 0:
+			bot_brains[id] = BotAI._new_brain(Vector2(fresh["p"]), float(fresh["turret"]), int(id))
 	print("ROUND_START clients=%d" % players.size())
 	_send_lifecycle()
 
@@ -448,6 +468,16 @@ func submit_input(throttle: float, steer: float, aim: Vector2, firing: bool, seq
 	state["aim"] = aim.limit_length(1.0) if aim.length_squared() > 0.01 else Vector2.ZERO
 	state["fire"] = firing
 
+func _all_humans_voted_rematch() -> bool:
+	var humans: int = BotAI.human_count(self)
+	if humans <= 0:
+		return false
+	var voted: int = 0
+	for id in players.keys():
+		if int(id) > 0 and rematch_votes.has(id):
+			voted += 1
+	return voted >= humans
+
 @rpc("any_peer", "call_remote", "reliable")
 func request_rematch(voted_round: int) -> void:
 	if not is_dedicated or not finished_match or voted_round != round_id:
@@ -456,10 +486,25 @@ func request_rematch(voted_round: int) -> void:
 	if not players.has(id) or rematch_votes.has(id):
 		return
 	rematch_votes[id] = true
-	if players.size() >= 2 and rematch_votes.size() >= players.size():
+	if players.size() >= 2 and _all_humans_voted_rematch():
 		_start_round()
 	else:
 		_send_lifecycle()
+
+@rpc("any_peer", "call_remote", "reliable")
+func set_bot_count(count: int) -> void:
+	if not is_dedicated or not multiplayer.is_server():
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	if not players.has(sender_id):
+		return
+	var clamped: int = clampi(count, 0, BotAI.MAX_BOTS)
+	if clamped == bot_target_count:
+		return
+	bot_target_count = clamped
+	BotAI.sync_bots(self)
+	var pname: String = str(players[sender_id].get("name", "Player"))
+	feed_event.rpc("%s set AI Bots: %s" % [pname, "OFF" if clamped == 0 else str(clamped)], "7fd4ff")
 
 func _physics_process(delta: float) -> void:
 	if is_dedicated:
@@ -480,9 +525,10 @@ func _server_tick(delta: float) -> void:
 	if active_match or (players.size() == 1 and not finished_match):
 		if active_match:
 			time_left = maxf(0.0, time_left - delta)
+		BotAI.update_bots(self, delta)
 		for id in players.keys():
 			var s: Dictionary = players[id]
-			if Time.get_ticks_msec() - int(s["input_ms"]) > 500:
+			if int(id) > 0 and Time.get_ticks_msec() - int(s["input_ms"]) > 500:
 				s["throttle"] = 0.0
 				s["steer"] = 0.0
 				s["fire"] = false
@@ -644,7 +690,10 @@ func _respawn(id: int) -> void:
 	fresh["ping_ms"] = int(state.get("ping_ms", -1))
 	fresh["name"] = state.get("name", "P%d" % (slot + 1))
 	fresh["rate_drops"] = state.get("rate_drops", 0)
+	fresh["is_bot"] = bool(state.get("is_bot", int(id) < 0))
 	players[id] = fresh
+	if int(id) < 0:
+		bot_brains[id] = BotAI._new_brain(Vector2(fresh["p"]), float(fresh["turret"]), int(id))
 	_send_lifecycle()
 
 func _finish_time_limit() -> void:
@@ -735,7 +784,7 @@ func _make_snapshot() -> Dictionary:
 		player_data[id] = [
 			s["p"], s["yaw"], s["turret"], s["hp"], s["kills"], s["deaths"], s["slot"],
 			s["respawn"], s["shield"], s["seq"], s["throttle"], s["steer"], s["fx"], s["fx_t"],
-			s.get("name", "P%d" % (int(s["slot"]) + 1)), rematch_votes.has(id),
+			s.get("name", "P%d" % (int(s["slot"]) + 1)), (rematch_votes.has(id) or (int(id) < 0 and finished_match)),
 			int(s.get("dmg_dealt", 0)), int(s.get("dmg_taken", 0)), int(s.get("healed", 0)),
 			int(s.get("ping_ms", -1))
 		]
@@ -751,7 +800,8 @@ func _make_snapshot() -> Dictionary:
 		"serial": state_serial, "round": round_id,
 		"p": player_data, "s": shell_data, "b": bubble_data, "active": active_match,
 		"finished": finished_match, "winner": winner_id,
-		"time": time_left, "votes": rematch_votes.size()
+		"time": time_left, "votes": rematch_votes.size(),
+		"bots": bot_target_count, "humans": BotAI.human_count(self)
 	}
 
 # ----------------------------- CLIENT NETWORK ------------------------------
@@ -1713,6 +1763,13 @@ func _toggle_dev_mode() -> void:
 	if dev_mode_enabled and is_instance_valid(debug_button):
 		debug_button.button_pressed = true
 	_save_settings()
+
+func _cycle_bot_count() -> void:
+	var cur: int = int(current_result.get("bots", 0))
+	var nxt: int = (cur + 1) % 4
+	if connected:
+		set_bot_count.rpc_id(1, nxt)
+	_play_sound("ui_click", 0.02)
 
 func _toggle_minimap_expanded(force_state: Variant = null) -> void:
 	if not is_instance_valid(minimap_overlay):

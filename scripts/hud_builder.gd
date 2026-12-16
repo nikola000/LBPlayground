@@ -648,10 +648,13 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 
 	host.settings_panel = PanelContainer.new()
 	host.settings_panel.set_anchors_preset(Control.PRESET_CENTER)
+	host.settings_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	host.settings_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	host.settings_panel.offset_left = -210
-	host.settings_panel.offset_top = -235
+	host.settings_panel.offset_top = 0
 	host.settings_panel.offset_right = 210
-	host.settings_panel.offset_bottom = 235
+	host.settings_panel.offset_bottom = 0
+	host.settings_panel.custom_minimum_size = Vector2(420, 0)
 	host.settings_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	host.settings_panel.add_theme_stylebox_override("panel", panel_style(Color(0.05, 0.11, 0.17, 0.96)))
 	host.settings_panel.visible = false
@@ -692,6 +695,12 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.dev_mode_btn.focus_mode = Control.FOCUS_NONE
 	host.dev_mode_btn.pressed.connect(host._toggle_dev_mode)
 	settings_stack.add_child(host.dev_mode_btn)
+	host.bots_toggle_btn = Button.new()
+	host.bots_toggle_btn.text = "AI BOTS: OFF"
+	host.bots_toggle_btn.custom_minimum_size.y = 48
+	host.bots_toggle_btn.focus_mode = Control.FOCUS_NONE
+	host.bots_toggle_btn.pressed.connect(host._cycle_bot_count)
+	settings_stack.add_child(host.bots_toggle_btn)
 	var close_settings_btn := Button.new()
 	close_settings_btn.text = "CLOSE"
 	close_settings_btn.custom_minimum_size.y = 48
@@ -956,7 +965,10 @@ static func update_hud(host: Node) -> void:
 			status_lbl.text = "RESPAWN"
 			status_lbl.add_theme_color_override("font_color", Color("ff7c7c"))
 		var ping_lbl: Label = row["ping"]
-		if p_ping >= 0:
+		if id < 0:
+			ping_lbl.text = "BOT"
+			ping_lbl.add_theme_color_override("font_color", Color("7fd4ff"))
+		elif p_ping >= 0:
 			ping_lbl.text = "%d" % p_ping
 			var pcol: Color = Color("6ef0a8") if p_ping < 65 else (Color("ffcf70") if p_ping <= 130 else Color("ff7c7c"))
 			ping_lbl.add_theme_color_override("font_color", pcol)
@@ -1060,7 +1072,8 @@ static func update_hud(host: Node) -> void:
 			eready_lbl.text = "READY" if is_ready else "WAITING"
 			eready_lbl.add_theme_color_override("font_color", Color("6ef0a8") if is_ready else Color("8fa8ba"))
 		if is_instance_valid(host.end_ready_label):
-			host.end_ready_label.text = "Ready for rematch: %d / %d" % [int(host.current_result.get("votes", 0)), players_data.size()]
+			var human_total: int = int(host.current_result.get("humans", players_data.size()))
+			host.end_ready_label.text = "Ready for rematch: %d / %d" % [int(host.current_result.get("votes", 0)), maxi(1, human_total)]
 		host.rematch_btn.disabled = host.my_vote
 		host.rematch_btn.text = "READY SENT" if host.my_vote else "READY FOR REMATCH"
 	elif is_active:
@@ -1071,6 +1084,9 @@ static func update_hud(host: Node) -> void:
 		host.match_label.text = "SOLO PRACTICE (%d/%d)" % [players_data.size(), host.MAX_CLIENTS]
 		host.end_panel.visible = false
 		host.my_vote = false
+	if is_instance_valid(host.bots_toggle_btn):
+		var bcnt: int = int(host.current_result.get("bots", 0))
+		host.bots_toggle_btn.text = "AI BOTS: OFF" if bcnt == 0 else "AI BOTS: %d" % bcnt
 
 
 static func update_debug(host: Node) -> void:

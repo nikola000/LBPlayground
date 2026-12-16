@@ -1,0 +1,391 @@
+extends RefCounted
+## Server-authoritative AI bot controller for LBTanks.
+## Bots live in `host.players` under negative peer IDs (-1, -2, ...) and obey
+## the exact same movement, collision, projectile, bubble, damage, and respawn rules.
+
+const MapData = preload("res://scripts/map_data.gd")
+
+const BOT_NAMES: Array[String] = [
+	"BOT Alpha", "BOT Bravo", "BOT Charlie", "BOT Delta", "BOT Echo", "BOT Foxtrot"
+]
+const MAX_BOTS: int = 4
+const POSITIVE_BUBBLES: Array[String] = ["repair", "overdrive", "power", "shield"]
+
+
+static func is_bot(id: int) -> bool:
+	return id < 0
+
+
+static func human_count(host: Node) -> int:
+	var count: int = 0
+	for id in host.players.keys():
+		if int(id) > 0:
+			count += 1
+	return count
+
+
+static func bot_count(host: Node) -> int:
+	var count: int = 0
+	for id in host.players.keys():
+		if int(id) < 0:
+			count += 1
+	return count
+
+
+static func clear_bots(host: Node) -> void:
+	var removed: bool = false
+	for id in host.players.keys():
+		if int(id) < 0:
+			_remove_bot(host, int(id))
+			removed = true
+	host.bot_brains.clear()
+	if removed and host.players.size() < 2:
+		host.active_match = false
+		host.finished_match = false
+		host.winner_id = 0
+		host.time_left = host.ROUND_LENGTH
+		host.rematch_votes.clear()
+
+
+static func sync_bots(host: Node) -> bool:
+	if not host.is_dedicated:
+		return false
+	var humans: int = human_count(host)
+	if humans <= 0:
+		var had_bots: bool = bot_count(host) > 0
+		if had_bots:
+			clear_bots(host)
+		return had_bots
+	var target: int = clampi(int(host.bot_target_count), 0, mini(MAX_BOTS, host.MAX_CLIENTS - humans))
+	var changed: bool = false
+	var cur_bots: Array[int] = []
+	for id in host.players.keys():
+		if int(id) < 0:
+			cur_bots.append(int(id))
+	cur_bots.sort()  # e.g. [-3, -2, -1]
+	# Remove excess bots (most negative IDs first).
+	while cur_bots.size() > target:
+		var drop_id: int = cur_bots.pop_front()
+		_remove_bot(host, drop_id)
+		changed = true
+	# Add missing bots.
+	var next_neg: int = -1
+	while cur_bots.size() < target:
+		while host.players.has(next_neg):
+			next_neg -= 1
+		var slot: int = host._available_slot()
+		if slot == -1:
+			break
+		var fresh: Dictionary = host._initial_player(slot)
+		fresh["is_bot"] = true
+		fresh["ping_ms"] = 0
+		fresh["name"] = BOT_NAMES[(absi(next_neg) - 1) % BOT_NAMES.size()]
+		fresh["input_ms"] = Time.get_ticks_msec()
+		if not host._place_player_at_free_spawn(fresh, next_neg):
+			break
+		host.players[next_neg] = fresh
+		host.bot_brains[next_neg] = _new_brain(fresh["p"], float(fresh["turret"]), next_neg)
+		cur_bots.append(next_neg)
+		changed = true
+		print("BOT_JOIN id=%d slot=%d name=%s clients=%d" % [next_neg, slot, fresh["name"], host.players.size()])
+	if host.players.size() >= 2 and not host.active_match and not host.finished_match:
+		host._start_round(true)
+		return true
+	if host.players.size() < 2 and (host.active_match or host.finished_match):
+		host.active_match = false
+		host.finished_match = false
+		host.winner_id = 0
+		host.time_left = host.ROUND_LENGTH
+		host.rematch_votes.clear()
+		changed = true
+	if changed:
+		host._send_lifecycle()
+	return changed
+
+
+static func _remove_bot(host: Node, bot_id: int) -> void:
+	host.players.erase(bot_id)
+	host.rematch_votes.erase(bot_id)
+	host.bot_brains.erase(bot_id)
+	for i in range(host.shells.size() - 1, -1, -1):
+		if int(host.shells[i]["owner"]) == bot_id:
+			host.shells.remove_at(i)
+	print("BOT_LEFT id=%d clients=%d" % [bot_id, host.players.size()])
+
+
+static func _new_brain(pos: Vector2, turret_yaw: float, seed_id: int) -> Dictionary:
+	return {
+		"waypoint": pos,
+		"has_wp": false,
+		"repath_t": 0.2,
+		"strafe_dir": 1.0 if (absi(seed_id) % 2 == 0) else -1.0,
+		"strafe_t": 2.2,
+		"stuck_t": 0.0,
+		"last_pos": pos,
+		"reverse_t": 0.0,
+		"reverse_turn": 1.0,
+		"aim_yaw": turret_yaw,
+		"wobble_t": float(absi(seed_id)) * 1.7
+	}
+
+
+static func update_bots(host: Node, delta: float) -> void:
+	var now_ms: int = Time.get_ticks_msec()
+	for id in host.players.keys():
+		if int(id) >= 0:
+			continue
+		var bot_id: int = int(id)
+		var s: Dictionary = host.players[bot_id]
+		s["input_ms"] = now_ms
+		if int(s["hp"]) <= 0:
+			s["throttle"] = 0.0
+			s["steer"] = 0.0
+			s["fire"] = false
+			continue
+		if not host.bot_brains.has(bot_id):
+			host.bot_brains[bot_id] = _new_brain(Vector2(s["p"]), float(s["turret"]), bot_id)
+		var brain: Dictionary = host.bot_brains[bot_id]
+		_tick_bot(host, bot_id, s, brain, delta)
+
+
+static func _tick_bot(host: Node, bot_id: int, s: Dictionary, brain: Dictionary, delta: float) -> void:
+	var p: Vector2 = Vector2(s["p"])
+	var yaw: float = float(s["yaw"])
+	brain["wobble_t"] = float(brain["wobble_t"]) + delta
+	brain["strafe_t"] = float(brain["strafe_t"]) - delta
+	if float(brain["strafe_t"]) <= 0.0:
+		brain["strafe_dir"] = -float(brain["strafe_dir"])
+		brain["strafe_t"] = host.bubble_rng.randf_range(1.8, 3.6)
+
+	# Stuck detection & short reverse recovery.
+	if float(brain["reverse_t"]) > 0.0:
+		brain["reverse_t"] = maxf(0.0, float(brain["reverse_t"]) - delta)
+		s["throttle"] = -0.85
+		s["steer"] = float(brain["reverse_turn"])
+	else:
+		brain["stuck_t"] = float(brain["stuck_t"]) + delta
+		if float(brain["stuck_t"]) >= 1.1:
+			var moved: float = p.distance_to(Vector2(brain["last_pos"]))
+			brain["last_pos"] = p
+			brain["stuck_t"] = 0.0
+			if moved < 0.85:
+				brain["reverse_t"] = 0.65
+				brain["reverse_turn"] = 1.0 if host.bubble_rng.randf() > 0.5 else -1.0
+				brain["has_wp"] = false
+				s["throttle"] = -0.85
+				s["steer"] = float(brain["reverse_turn"])
+				_aim_and_fire(host, bot_id, s, brain, delta, -1, 1e9, false)
+				return
+
+	# Find nearest living enemy and check LOS.
+	var enemy_id: int = -1
+	var enemy_dist: float = 1e9
+	var enemy_los: bool = false
+	for oid in host.players.keys():
+		if int(oid) == bot_id:
+			continue
+		var os: Dictionary = host.players[oid]
+		if int(os["hp"]) <= 0:
+			continue
+		if not _is_hostile(host, s, os):
+			continue
+		var d: float = p.distance_to(Vector2(os["p"]))
+		var los: bool = d < 46.0 and _has_los(host.map_data, p, Vector2(os["p"]))
+		var better: bool = false
+		if enemy_id == -1:
+			better = true
+		elif los and not enemy_los and d < 42.0:
+			better = true
+		elif los == enemy_los and d < enemy_dist:
+			better = true
+		if better:
+			enemy_id = int(oid)
+			enemy_dist = d
+			enemy_los = los
+
+	# Pick movement goal: low-HP repair > nearby buff > combat positioning > patrol waypoint.
+	var goal: Vector2 = p
+	var has_goal: bool = false
+	var hp: int = int(s["hp"])
+	var bubble_pos: Variant = _find_bubble_goal(host, p, hp < 55)
+	if bubble_pos != null:
+		goal = Vector2(bubble_pos)
+		has_goal = true
+	elif enemy_id != -1 and enemy_dist < 52.0:
+		var ep: Vector2 = Vector2(host.players[enemy_id]["p"])
+		var to_enemy: Vector2 = ep - p
+		var dir_to: Vector2 = to_enemy.normalized() if to_enemy.length_squared() > 0.01 else Vector2(0, -1)
+		if enemy_dist > 23.0 or not enemy_los:
+			goal = ep
+		elif enemy_dist < 11.0:
+			goal = p - dir_to * 10.0 + Vector2(-dir_to.y, dir_to.x) * float(brain["strafe_dir"]) * 6.0
+		else:
+			var side := Vector2(-dir_to.y, dir_to.x) * float(brain["strafe_dir"])
+			goal = p + side * 12.0 + dir_to * 2.5
+		has_goal = true
+	else:
+		brain["repath_t"] = float(brain["repath_t"]) - delta
+		var wp: Vector2 = Vector2(brain["waypoint"])
+		if not bool(brain["has_wp"]) or float(brain["repath_t"]) <= 0.0 or p.distance_to(wp) < 4.5:
+			wp = _pick_waypoint(host, p, enemy_id)
+			brain["waypoint"] = wp
+			brain["has_wp"] = true
+			brain["repath_t"] = host.bubble_rng.randf_range(4.0, 7.5)
+		goal = wp
+		has_goal = true
+
+	if has_goal and float(brain["reverse_t"]) <= 0.0:
+		_steer_toward(host, s, p, yaw, goal)
+
+	_aim_and_fire(host, bot_id, s, brain, delta, enemy_id, enemy_dist, enemy_los)
+
+
+static func _is_hostile(host: Node, a: Dictionary, b: Dictionary) -> bool:
+	if str(host.get("game_mode")) == "tdm":
+		var ta: int = int(a.get("team", 0))
+		var tb: int = int(b.get("team", 0))
+		if ta > 0 and tb > 0:
+			return ta != tb
+	return true
+
+
+static func _find_bubble_goal(host: Node, p: Vector2, urgent_heal: bool) -> Variant:
+	var best_pos: Variant = null
+	var best_dist: float = 48.0 if urgent_heal else 20.0
+	for b in host.bubbles:
+		if not bool(b.get("active", false)):
+			continue
+		var kind: String = str(b.get("kind", ""))
+		if urgent_heal:
+			if kind != "repair" and kind != "shield":
+				continue
+		else:
+			if not POSITIVE_BUBBLES.has(kind):
+				continue
+		var bp: Vector2 = Vector2(b["pos"])
+		var d: float = p.distance_to(bp)
+		if d < best_dist:
+			best_dist = d
+			best_pos = bp
+	return best_pos
+
+
+static func _pick_waypoint(host: Node, p: Vector2, enemy_id: int) -> Vector2:
+	var pool: Array = host.map_data.get("candidate_spots", [])
+	if pool.is_empty():
+		pool = host._map_spawns()
+	if pool.is_empty():
+		return Vector2.ZERO
+	# Bias toward enemy if one exists, otherwise roam toward center / random spots.
+	var anchor: Vector2 = Vector2(host.players[enemy_id]["p"]) if enemy_id != -1 and host.players.has(enemy_id) else Vector2.ZERO
+	var best: Vector2 = Vector2(pool[host.bubble_rng.randi_range(0, pool.size() - 1)])
+	var best_score: float = -1e9
+	for _i in range(mini(10, pool.size())):
+		var cand: Vector2 = Vector2(pool[host.bubble_rng.randi_range(0, pool.size() - 1)])
+		var d_self: float = p.distance_to(cand)
+		if d_self < 10.0:
+			continue
+		var d_anchor: float = cand.distance_to(anchor)
+		var score: float = -d_anchor * 0.65 - absf(d_self - 28.0) * 0.35 + host.bubble_rng.randf_range(-6.0, 6.0)
+		if score > best_score:
+			best_score = score
+			best = cand
+	return best
+
+
+static func _steer_toward(host: Node, s: Dictionary, p: Vector2, yaw: float, goal: Vector2) -> void:
+	var to_goal: Vector2 = goal - p
+	if to_goal.length_squared() < 1.0:
+		s["throttle"] = 0.0
+		s["steer"] = 0.0
+		return
+	var desired_yaw: float = atan2(-to_goal.x, -to_goal.y)
+	# Check forward feelers and deflect away from walls / buildings / ledges.
+	var fwd_blocked: bool = _feeler_blocked(host, p, yaw, 3.4) or _feeler_blocked(host, p, yaw, 6.0)
+	if fwd_blocked:
+		var left_score: float = _feeler_clearance(host, p, yaw + 0.55) + _feeler_clearance(host, p, yaw + 1.1)
+		var right_score: float = _feeler_clearance(host, p, yaw - 0.55) + _feeler_clearance(host, p, yaw - 1.1)
+		if left_score <= 0.1 and right_score <= 0.1:
+			s["throttle"] = -0.65
+			s["steer"] = 1.0
+			return
+		desired_yaw = yaw + (1.05 if left_score >= right_score else -1.05)
+	var diff: float = angle_difference(yaw, desired_yaw)
+	# In main.gd: yaw = wrapf(yaw - steer * TURN_SPEED * delta, -PI, PI)
+	# So positive steer turns toward negative yaw (right), negative steer turns left.
+	s["steer"] = clampf(-diff * 2.2, -1.0, 1.0)
+	var abs_diff: float = absf(diff)
+	if abs_diff < 0.55:
+		s["throttle"] = 1.0
+	elif abs_diff < 1.25:
+		s["throttle"] = 0.65
+	else:
+		s["throttle"] = 0.25
+
+
+static func _feeler_blocked(host: Node, p: Vector2, angle: float, dist: float) -> bool:
+	var heading := Vector2(-sin(angle), -cos(angle))
+	var pt: Vector2 = p + heading * dist
+	if MapData.circle_hits_map(host.map_data, pt, host.TANK_RADIUS * 1.15):
+		return true
+	if MapData.step_blocked(host.map_data, p, pt):
+		return true
+	return false
+
+
+static func _feeler_clearance(host: Node, p: Vector2, angle: float) -> float:
+	var score: float = 0.0
+	if not _feeler_blocked(host, p, angle, 3.2):
+		score += 1.0
+	if not _feeler_blocked(host, p, angle, 6.2):
+		score += 1.0
+	return score
+
+
+static func _has_los(map_data: Dictionary, from_p: Vector2, to_p: Vector2) -> bool:
+	var dist: float = from_p.distance_to(to_p)
+	if dist < 1.5:
+		return true
+	var shell_y: float = MapData.get_ground_height(map_data, from_p) + 0.72
+	var target_gy: float = MapData.get_ground_height(map_data, to_p)
+	if absf(shell_y - (target_gy + 0.65)) > 1.05:
+		return false
+	var steps: int = maxi(2, int(ceilf(dist / 1.4)))
+	for i in range(1, steps):
+		var t: float = float(i) / float(steps)
+		var pt: Vector2 = from_p.lerp(to_p, t)
+		if MapData.circle_hits_map(map_data, pt, 0.25) or MapData.projectile_hits_terrain(map_data, pt, shell_y):
+			return false
+	return true
+
+
+static func _aim_and_fire(host: Node, _bot_id: int, s: Dictionary, brain: Dictionary, delta: float, enemy_id: int, enemy_dist: float, enemy_los: bool) -> void:
+	var p: Vector2 = Vector2(s["p"])
+	var aim_yaw: float = float(brain["aim_yaw"])
+	var target_yaw: float = float(s["yaw"])
+	var should_fire: bool = false
+	if enemy_id != -1 and host.players.has(enemy_id):
+		var target: Dictionary = host.players[enemy_id]
+		var tp: Vector2 = Vector2(target["p"])
+		# Mild lead on moving targets for natural feel.
+		var t_yaw: float = float(target["yaw"])
+		var t_vel: Vector2 = Vector2(-sin(t_yaw), -cos(t_yaw)) * float(target["throttle"]) * host.MOVE_SPEED
+		var lead_t: float = clampf(enemy_dist / host.SHELL_SPEED, 0.0, 1.2) * 0.42
+		var predicted: Vector2 = tp + t_vel * lead_t
+		var to_target: Vector2 = predicted - p
+		if to_target.length_squared() > 0.01:
+			var wobble: float = sin(float(brain["wobble_t"]) * 3.1) * 0.055
+			target_yaw = wrapf(atan2(-to_target.x, -to_target.y) + wobble, -PI, PI)
+		var diff: float = angle_difference(aim_yaw, target_yaw)
+		var max_step: float = 4.0 * delta
+		aim_yaw = wrapf(aim_yaw + clampf(diff, -max_step, max_step), -PI, PI)
+		var shield_up: bool = float(target.get("shield", 0.0)) > 0.0
+		if enemy_los and not shield_up and enemy_dist < 44.0 and absf(angle_difference(aim_yaw, target_yaw)) < 0.20:
+			should_fire = true
+	else:
+		var diff: float = angle_difference(aim_yaw, target_yaw)
+		var max_step: float = 3.2 * delta
+		aim_yaw = wrapf(aim_yaw + clampf(diff, -max_step, max_step), -PI, PI)
+	brain["aim_yaw"] = aim_yaw
+	s["aim"] = Vector2(-sin(aim_yaw), -cos(aim_yaw))
+	s["fire"] = should_fire
