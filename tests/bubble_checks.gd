@@ -43,7 +43,7 @@ func run_checks() -> void:
 	check(game.is_dedicated, "bubble_checks must run with -- --server")
 	fresh()
 	check(game.bubbles.size() == 5, "expected 5 arena bubbles")
-	check(bool(game.bubbles[0]["mystery"]) and Vector2(game.bubbles[0]["pos"]) == Vector2.ZERO, "center bubble should be mystery at origin")
+	check(bool(game.bubbles[0]["mystery"]) and Vector2(game.bubbles[0]["pos"]) == Vector2(game._map_bubble_spots()[0]["pos"]), "center bubble should be mystery at configured center spot")
 	var snap: Dictionary = game._make_snapshot()
 	check(snap.get("b", []).size() == 5, "snapshot should include all 5 active bubbles")
 
@@ -134,7 +134,7 @@ func run_checks() -> void:
 	# Mystery pickup works at center
 	fresh()
 	var center_bubble: Dictionary = game.bubbles[0]
-	game.players[101]["p"] = Vector2.ZERO
+	game.players[101]["p"] = Vector2(center_bubble["pos"])
 	ticks(1)
 	check(not bool(center_bubble["active"]), "center mystery bubble was not collected")
 

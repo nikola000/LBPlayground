@@ -6,10 +6,11 @@ const ArenaVisuals = preload("res://scripts/arena_visuals.gd")
 const HudBuilder = preload("res://scripts/hud_builder.gd")
 const BubbleSystem = preload("res://scripts/bubble_system.gd")
 const SettingsStore = preload("res://scripts/settings_store.gd")
+const MapData = preload("res://scripts/map_data.gd")
 const JOYSTICK_SCRIPT: Script = preload("res://scripts/virtual_stick.gd")
 
 const PORT: int = 2456
-const PROTOCOL_VERSION: int = 4
+const PROTOCOL_VERSION: int = 5
 const MAX_CLIENTS: int = 8
 const MAX_INPUT_INTERVAL_MS: int = 25
 const NAME_MAX_LEN: int = 14
@@ -86,6 +87,9 @@ const COVER_BOXES = [
 	Rect2(-18.5, -2.8, 2.6, 5.6),
 	Rect2(15.9, -2.8, 2.6, 5.6)
 ]
+
+# Shared map data (loaded from maps/labudovo_brdo.json on both server and client).
+var map_data: Dictionary = {}
 
 # Server state only; never authoritative on a client.
 var players: Dictionary = {}        # id -> {p,yaw,turret,hp,kills,deaths,slot,respawn,shield,cd,throttle,steer,aim,fire,fx,fx_t}
@@ -188,6 +192,7 @@ var peak_frame_ms: float = 0.0
 var peak_snapshot_work_us: int = 0
 
 func _ready() -> void:
+	map_data = MapData.load_map()
 	multiplayer.peer_connected.connect(_peer_connected)
 	multiplayer.peer_disconnected.connect(_peer_disconnected)
 	multiplayer.connected_to_server.connect(_connected_to_server)
@@ -271,9 +276,18 @@ func _available_slot() -> int:
 			return slot
 	return -1
 
+func _map_spawns() -> Array:
+	var sp: Array = map_data.get("spawns", [])
+	return sp if not sp.is_empty() else SPAWNS
+
+func _map_bubble_spots() -> Array:
+	var bs: Array = map_data.get("bubble_spots", [])
+	return bs if not bs.is_empty() else BUBBLE_SPOTS
+
 func _initial_player(slot: int) -> Dictionary:
-	var pos: Vector2 = SPAWNS[slot]
-	var facing: Vector2 = -pos.normalized()
+	var sp_list: Array = _map_spawns()
+	var pos: Vector2 = sp_list[slot % sp_list.size()]
+	var facing: Vector2 = -pos.normalized() if pos.length_squared() > 0.01 else Vector2(0.0, -1.0)
 	var direction_angle: float = atan2(-facing.x, -facing.y)
 	return {
 		"slot": slot, "p": pos, "yaw": direction_angle, "turret": direction_angle,
@@ -287,12 +301,13 @@ func _initial_player(slot: int) -> Dictionary:
 func _place_player_at_free_spawn(state: Dictionary, spawning_id: int) -> bool:
 	# Prefer the assigned spawn, then scan the existing spawn points in order.
 	# Strict collision checks here never use movement's overlap-escape exception.
-	for offset in range(SPAWNS.size()):
-		var spawn_point: Vector2 = state["p"] if offset == 0 else SPAWNS[(int(state["slot"]) + offset) % SPAWNS.size()]
+	var sp_list: Array = _map_spawns()
+	for offset in range(sp_list.size()):
+		var spawn_point: Vector2 = state["p"] if offset == 0 else sp_list[(int(state["slot"]) + offset) % sp_list.size()]
 		if _position_blocked(spawn_point, spawning_id):
 			continue
 		if spawn_point != state["p"]:
-			var facing: Vector2 = -spawn_point.normalized()
+			var facing: Vector2 = -spawn_point.normalized() if spawn_point.length_squared() > 0.01 else Vector2(0.0, -1.0)
 			var angle: float = atan2(-facing.x, -facing.y)
 			state["yaw"] = angle
 			state["turret"] = angle
@@ -432,11 +447,8 @@ func _server_tick(delta: float) -> void:
 		_send_snapshot()
 
 func _position_blocked(p: Vector2, moving_id: int, allow_escape: bool = false) -> bool:
-	if absf(p.x) > ARENA_HALF - TANK_RADIUS or absf(p.y) > ARENA_HALF - TANK_RADIUS:
+	if MapData.circle_hits_map(map_data, p, TANK_RADIUS):
 		return true
-	for box in COVER_BOXES:
-		if box.grow(TANK_RADIUS).has_point(p):
-			return true
 	for other_id in players.keys():
 		if other_id == moving_id:
 			continue
@@ -477,16 +489,7 @@ func _update_shells(delta: float) -> void:
 		var hit: bool = false
 		for j in range(step_count):
 			var point: Vector2 = old + d * SHELL_SPEED * delta * float(j + 1) / float(step_count)
-			if absf(point.x) > ARENA_HALF - SHELL_RADIUS or absf(point.y) > ARENA_HALF - SHELL_RADIUS:
-				combat_event.rpc(1, point)
-				hit = true
-				break
-			var cover_hit: bool = false
-			for box in COVER_BOXES:
-				if box.grow(SHELL_RADIUS).has_point(point):
-					cover_hit = true
-					break
-			if cover_hit:
+			if MapData.circle_hits_map(map_data, point, SHELL_RADIUS):
 				combat_event.rpc(1, point)
 				hit = true
 				break
@@ -1130,7 +1133,7 @@ func _build_world() -> void:
 	world_root = Node3D.new()
 	world_root.name = "Arena"
 	add_child(world_root)
-	camera = ArenaVisuals.build_world(world_root, ARENA_HALF, COVER_BOXES)
+	camera = ArenaVisuals.build_world(world_root, map_data)
 
 func _prepare_tank_pool() -> void:
 	for slot in range(MAX_CLIENTS):

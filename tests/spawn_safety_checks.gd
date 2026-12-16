@@ -29,7 +29,7 @@ func run_checks() -> void:
     game.players[101]["seq"] = 42
     game.players[101]["kills"] = 2
     game.players[101]["deaths"] = 3
-    game.players[202]["p"] = game.SPAWNS[0]
+    game.players[202]["p"] = game._map_spawns()[0]
     var camper: Vector2 = game.players[202]["p"]
     game._respawn(101)
     var spawned: Vector2 = game.players[101]["p"]
@@ -71,27 +71,27 @@ func run_checks() -> void:
     for index in range(7):
         var id: int = 202 + index
         game.players[id] = game._initial_player(index + 1)
-        game.players[id]["p"] = game.SPAWNS[index]
+        game.players[id]["p"] = game._map_spawns()[index]
     game._respawn(101)
-    check(game.players[101]["p"] == game.SPAWNS[7], "did not select the only free spawn among eight tanks")
+    check(game.players[101]["p"] == game._map_spawns()[7], "did not select the only free spawn among eight tanks")
     for id in game.players:
         check(not game._position_blocked(game.players[id]["p"], id), "eight-tank setup overlaps/cover")
     game.players.clear()
     game.players[202] = game._initial_player(1)
-    game.players[202]["p"] = game.SPAWNS[0]
+    game.players[202]["p"] = game._map_spawns()[0]
     game.active_match = false
     game._peer_connected(101)
     check(not game._position_blocked(game.players[101]["p"], 101), "joining peer overlapped existing tank")
-    check(game.players[202]["p"] == game.SPAWNS[0], "join teleported existing tank")
+    check(game.players[202]["p"] == game._map_spawns()[0], "join teleported existing tank")
     game.players.clear()
     game.players[101] = game._initial_player(0)
     game.players[101]["hp"] = 0
-    game.players[101]["p"] = game.SPAWNS[1]
+    game.players[101]["p"] = game._map_spawns()[1]
     game.active_match = false
     game._peer_connected(202)
     check(not game._position_blocked(game.players[101]["p"], 101), "round start revived dead tank inside joining peer")
     game._start_round()
     for id in game.players:
-        check(game.players[id]["p"] == game.SPAWNS[int(game.players[id]["slot"])], "rematch did not restore assigned spawn")
+        check(game.players[id]["p"] == game._map_spawns()[int(game.players[id]["slot"])], "rematch did not restore assigned spawn")
     print("SPAWN_SAFETY checks=%d failures=%s" % [checks, failures])
     quit(0 if failures.is_empty() else 1)

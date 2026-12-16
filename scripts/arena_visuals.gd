@@ -20,63 +20,215 @@ static func make_cube(parent: Node3D, cube_size: Vector3, at: Vector3, mat: Mate
 	return part
 
 
-static func build_world(world_root: Node3D, arena_half: float, cover_boxes: Array) -> Camera3D:
-	var span: float = arena_half * 2.0 + 2.0
-	var ground: StandardMaterial3D = material(Color("243638"))
-	make_cube(world_root, Vector3(span, 0.35, span), Vector3(0, -0.21, 0), ground)
-	var lane_mat: StandardMaterial3D = material(Color("2c4144"))
-	make_cube(world_root, Vector3(span - 4.0, 0.015, 7.6), Vector3(0, 0.008, 0), lane_mat)
-	make_cube(world_root, Vector3(7.6, 0.015, span - 4.0), Vector3(0, 0.009, 0), lane_mat)
-	var plaza_mat: StandardMaterial3D = material(Color("344e4f"))
-	make_cube(world_root, Vector3(11.0, 0.02, 11.0), Vector3(0, 0.012, 0), plaza_mat)
-	var accent_line: StandardMaterial3D = material(Color("c9a45c"))
-	for side in [-5.5, 5.5]:
-		make_cube(world_root, Vector3(11.2, 0.03, 0.16), Vector3(0, 0.018, side), accent_line)
-		make_cube(world_root, Vector3(0.16, 0.03, 11.2), Vector3(side, 0.018, 0), accent_line)
-	var line_mat: StandardMaterial3D = material(Color("385457"))
-	for coord in [-21.0, -14.0, -7.0, 7.0, 14.0, 21.0]:
-		make_cube(world_root, Vector3(0.06, 0.02, arena_half * 2.0 - 2.0), Vector3(coord, 0.014, 0), line_mat)
-		make_cube(world_root, Vector3(arena_half * 2.0 - 2.0, 0.02, 0.06), Vector3(0, 0.014, coord), line_mat)
+static func _ensure_ccw_xz(poly: PackedVector2Array) -> PackedVector2Array:
+	var area2: float = 0.0
+	var n: int = poly.size()
+	for i in range(n):
+		var a: Vector2 = poly[i]
+		var b: Vector2 = poly[(i + 1) % n]
+		area2 += a.x * b.y - b.x * a.y
+	if area2 < 0.0:
+		var rev := PackedVector2Array()
+		for i in range(n - 1, -1, -1):
+			rev.append(poly[i])
+		return rev
+	return poly
+
+
+static func _add_flat_polygon(st: SurfaceTool, poly: PackedVector2Array, y: float) -> void:
+	var tris: PackedInt32Array = Geometry2D.triangulate_polygon(poly)
+	if tris.size() < 3:
+		return
+	st.set_normal(Vector3(0.0, 1.0, 0.0))
+	for i in range(0, tris.size(), 3):
+		var p0: Vector2 = poly[tris[i]]
+		var p1: Vector2 = poly[tris[i + 1]]
+		var p2: Vector2 = poly[tris[i + 2]]
+		st.add_vertex(Vector3(p0.x, y, p0.y))
+		st.add_vertex(Vector3(p1.x, y, p1.y))
+		st.add_vertex(Vector3(p2.x, y, p2.y))
+
+
+static func _add_building_walls(st: SurfaceTool, poly_in: PackedVector2Array, h: float) -> void:
+	var poly: PackedVector2Array = _ensure_ccw_xz(poly_in)
+	var n: int = poly.size()
+	for i in range(n):
+		var a: Vector2 = poly[i]
+		var b: Vector2 = poly[(i + 1) % n]
+		var edge: Vector2 = b - a
+		if edge.length_squared() < 0.0001:
+			continue
+		var outward := Vector3(edge.y, 0.0, -edge.x).normalized()
+		st.set_normal(outward)
+		var v0 := Vector3(a.x, 0.0, a.y)
+		var v1 := Vector3(b.x, 0.0, b.y)
+		var v2 := Vector3(b.x, h, b.y)
+		var v3 := Vector3(a.x, h, a.y)
+		st.add_vertex(v0)
+		st.add_vertex(v1)
+		st.add_vertex(v2)
+		st.add_vertex(v0)
+		st.add_vertex(v2)
+		st.add_vertex(v3)
+
+
+static func _add_road_strip(st: SurfaceTool, pts: PackedVector2Array, width: float, y: float) -> void:
+	var half_w: float = width * 0.5
+	st.set_normal(Vector3(0.0, 1.0, 0.0))
+	for i in range(pts.size() - 1):
+		var a: Vector2 = pts[i]
+		var b: Vector2 = pts[i + 1]
+		var d: Vector2 = b - a
+		var length: float = d.length()
+		if length < 0.05:
+			continue
+		var perp: Vector2 = Vector2(-d.y, d.x) / length * half_w
+		var p0: Vector2 = a - perp
+		var p1: Vector2 = a + perp
+		var p2: Vector2 = b + perp
+		var p3: Vector2 = b - perp
+		st.add_vertex(Vector3(p0.x, y, p0.y))
+		st.add_vertex(Vector3(p1.x, y, p1.y))
+		st.add_vertex(Vector3(p2.x, y, p2.y))
+		st.add_vertex(Vector3(p0.x, y, p0.y))
+		st.add_vertex(Vector3(p2.x, y, p2.y))
+		st.add_vertex(Vector3(p3.x, y, p3.y))
+
+
+static func _commit_mesh(parent: Node3D, st: SurfaceTool, mat: StandardMaterial3D, mesh_name: String) -> void:
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var mi := MeshInstance3D.new()
+	mi.name = mesh_name
+	mi.mesh = st.commit()
+	mi.material_override = mat
+	parent.add_child(mi)
+
+
+static func build_world(world_root: Node3D, map_data: Dictionary) -> Camera3D:
+	var hx: float = float(map_data.get("half_x", 65.0))
+	var hz: float = float(map_data.get("half_z", 102.5))
+	var span_x: float = hx * 2.0 + 4.0
+	var span_z: float = hz * 2.0 + 4.0
+	var ground: StandardMaterial3D = material(Color("2d4238"))
+	make_cube(world_root, Vector3(span_x, 0.4, span_z), Vector3(0.0, -0.22, 0.0), ground)
+
+	# Schoolyard and sports pitches from real OSM polygons.
+	var yard_st := SurfaceTool.new()
+	yard_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var soccer_st := SurfaceTool.new()
+	soccer_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var tennis_st := SurfaceTool.new()
+	tennis_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var has_yard: bool = false
+	var has_soccer: bool = false
+	var has_tennis: bool = false
+	for area in map_data.get("areas", []):
+		var poly: PackedVector2Array = area["poly"]
+		if str(area["kind"]) == "pitch":
+			if "tennis" in str(area.get("sport", "")):
+				_add_flat_polygon(tennis_st, poly, 0.045)
+				has_tennis = true
+			else:
+				_add_flat_polygon(soccer_st, poly, 0.045)
+				has_soccer = true
+		else:
+			_add_flat_polygon(yard_st, poly, 0.025)
+			has_yard = true
+	if has_yard:
+		_commit_mesh(world_root, yard_st, material(Color("525d63")), "Schoolyard")
+	if has_soccer:
+		_commit_mesh(world_root, soccer_st, material(Color("2e7548")), "SoccerPitch")
+	if has_tennis:
+		_commit_mesh(world_root, tennis_st, material(Color("b85e3c")), "TennisCourt")
+
+	# Real OSM streets and footpaths batched into two meshes.
+	var asphalt_st := SurfaceTool.new()
+	asphalt_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var path_st := SurfaceTool.new()
+	path_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var has_asphalt: bool = false
+	var has_path: bool = false
+	for road in map_data.get("roads", []):
+		var kind: String = str(road["kind"])
+		var pts: PackedVector2Array = road["pts"]
+		var w: float = float(road["width"])
+		if kind in ["tertiary", "residential", "service"]:
+			_add_road_strip(asphalt_st, pts, w, 0.035)
+			has_asphalt = true
+		else:
+			_add_road_strip(path_st, pts, w, 0.030)
+			has_path = true
+	if has_asphalt:
+		_commit_mesh(world_root, asphalt_st, material(Color("343e45")), "Streets")
+	if has_path:
+		_commit_mesh(world_root, path_st, material(Color("687378")), "Footpaths")
+
+	# Real 34 OSM buildings batched by Labudovo Brdo color group (low draw calls for Android).
+	var group_colors: Dictionary = {
+		"yellow": Color("d9b44a"),
+		"blue": Color("5a8db8"),
+		"red": Color("c46458"),
+		"green": Color("63a375"),
+		"school": Color("cfd4cc"),
+		"other": Color("8d938e")
+	}
+	var roof_colors: Dictionary = {
+		"yellow": Color("7d6e4c"),
+		"blue": Color("4a5e70"),
+		"red": Color("6e4a47"),
+		"green": Color("486352"),
+		"school": Color("6c7570"),
+		"other": Color("5c615d")
+	}
+	var wall_sts: Dictionary = {}
+	var roof_sts: Dictionary = {}
+	for b in map_data.get("buildings", []):
+		var grp: String = str(b.get("group", "other"))
+		if not wall_sts.has(grp):
+			var wst := SurfaceTool.new()
+			wst.begin(Mesh.PRIMITIVE_TRIANGLES)
+			wall_sts[grp] = wst
+			var rst := SurfaceTool.new()
+			rst.begin(Mesh.PRIMITIVE_TRIANGLES)
+			roof_sts[grp] = rst
+		var poly: PackedVector2Array = b["poly"]
+		var h: float = float(b.get("height", 6.0))
+		_add_building_walls(wall_sts[grp], poly, h)
+		_add_flat_polygon(roof_sts[grp], poly, h)
+	for grp in wall_sts.keys():
+		_commit_mesh(world_root, wall_sts[grp], material(group_colors.get(grp, Color("8d938e"))), "Buildings_%s" % grp)
+		_commit_mesh(world_root, roof_sts[grp], material(roof_colors.get(grp, Color("5c615d"))), "Roofs_%s" % grp)
+
+	# Perimeter walls around the playable sector.
 	var wall_base: StandardMaterial3D = material(Color("3b4d5a"))
 	var wall_trim: StandardMaterial3D = material(Color("688192"))
-	var wall_offset: float = arena_half + 0.7
-	for x in [-wall_offset, wall_offset]:
-		make_cube(world_root, Vector3(1.4, 2.2, span), Vector3(x, 0.95, 0), wall_base)
-		make_cube(world_root, Vector3(1.55, 0.28, span), Vector3(x, 2.15, 0), wall_trim)
-	for z in [-wall_offset, wall_offset]:
-		make_cube(world_root, Vector3(span, 2.2, 1.4), Vector3(0, 0.95, z), wall_base)
-		make_cube(world_root, Vector3(span, 0.28, 1.55), Vector3(0, 2.15, z), wall_trim)
-	var pillar_mat: StandardMaterial3D = material(Color("526877"))
-	for cx in [-wall_offset, wall_offset]:
-		for cz in [-wall_offset, wall_offset]:
-			make_cube(world_root, Vector3(2.2, 2.8, 2.2), Vector3(cx, 1.25, cz), pillar_mat)
-	var cover_body: StandardMaterial3D = material(Color("9d9685"))
-	var cover_cap: StandardMaterial3D = material(Color("c4bba6"))
-	var cover_band: StandardMaterial3D = material(Color("46545d"))
-	for box in cover_boxes:
-		var cx: float = box.position.x + box.size.x * 0.5
-		var cz: float = box.position.y + box.size.y * 0.5
-		make_cube(world_root, Vector3(box.size.x, 1.85, box.size.y), Vector3(cx, 0.90, cz), cover_body)
-		make_cube(world_root, Vector3(box.size.x + 0.08, 0.24, box.size.y + 0.08), Vector3(cx, 0.95, cz), cover_band)
-		make_cube(world_root, Vector3(maxf(0.4, box.size.x - 0.16), 0.22, maxf(0.4, box.size.y - 0.16)), Vector3(cx, 1.92, cz), cover_cap)
+	var wx: float = hx + 0.7
+	var wz: float = hz + 0.7
+	for x in [-wx, wx]:
+		make_cube(world_root, Vector3(1.4, 2.2, span_z), Vector3(x, 0.95, 0.0), wall_base)
+		make_cube(world_root, Vector3(1.55, 0.28, span_z), Vector3(x, 2.15, 0.0), wall_trim)
+	for z in [-wz, wz]:
+		make_cube(world_root, Vector3(span_x, 2.2, 1.4), Vector3(0.0, 0.95, z), wall_base)
+		make_cube(world_root, Vector3(span_x, 0.28, 1.55), Vector3(0.0, 2.15, z), wall_trim)
+
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-56, -32, 0)
 	sun.light_color = Color("fff6e5")
-	sun.light_energy = 1.22
+	sun.light_energy = 1.24
 	world_root.add_child(sun)
 	var sky := WorldEnvironment.new()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color("13222e")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("9ebcd0")
-	env.ambient_light_energy = 0.88
+	env.ambient_light_color = Color("a2c0d4")
+	env.ambient_light_energy = 0.90
 	sky.environment = env
 	world_root.add_child(sky)
 	var camera := Camera3D.new()
-	camera.position = Vector3(0, 25, 17)
-	camera.fov = 63.0
-	camera.far = 190.0
+	camera.position = Vector3(0, 32, 22)
+	camera.fov = 64.0
+	camera.far = 260.0
 	world_root.add_child(camera)
 	camera.look_at(Vector3.ZERO)
 	camera.current = true

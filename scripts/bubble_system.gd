@@ -4,8 +4,9 @@ extends RefCounted
 
 static func reset_bubbles(host: Node) -> void:
 	host.bubbles.clear()
-	for idx in range(host.BUBBLE_SPOTS.size()):
-		var spot: Dictionary = host.BUBBLE_SPOTS[idx]
+	var spots: Array = host._map_bubble_spots()
+	for idx in range(spots.size()):
+		var spot: Dictionary = spots[idx]
 		var is_mystery: bool = bool(spot["mystery"])
 		var kind: String = "mystery" if is_mystery else str(host.SIDE_BUFF_KINDS[(idx - 1) % host.SIDE_BUFF_KINDS.size()])
 		host.bubbles.append({
@@ -40,7 +41,8 @@ static func update_bubbles(host: Node, delta: float) -> void:
 					chosen = str(host.MYSTERY_OUTCOMES[host.bubble_rng.randi_range(0, host.MYSTERY_OUTCOMES.size() - 1)])
 				apply_bubble_effect(host, id, chosen)
 				b["active"] = false
-				b["respawn"] = float(host.BUBBLE_SPOTS[int(b["spot"])]["respawn"])
+				var spots: Array = host._map_bubble_spots()
+				b["respawn"] = float(spots[int(b["spot"])]["respawn"])
 				host.combat_event.rpc(3, bpos, id)
 				host._announce_bubble(id, chosen)
 				host._send_lifecycle()
