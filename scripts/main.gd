@@ -82,6 +82,15 @@ const COLORS = [
 	Color("ffd166"), Color("67d9ff"), Color("ff738a"), Color("a9f18b"),
 	Color("b7a0f8"), Color("ffaa69"), Color("ff91d3"), Color("eeeeee")
 ]
+const QUICK_CHAT_COOLDOWN_MS: int = 1800
+const CHAT_BUBBLE_SECONDS: float = 2.6
+const QUICK_CHAT_MESSAGES: Array[Dictionary] = [
+	{"label": "GG!", "text": "GG!", "color": "ffd166"},
+	{"label": "NICE!", "text": "NICE SHOT!", "color": "74f2ce"},
+	{"label": "HELP!", "text": "NEED HELP!", "color": "ff8a7a"},
+	{"label": "ZONE!", "text": "PUSH ZONE!", "color": "67d9ff"},
+	{"label": "WATCH!", "text": "WATCH OUT!", "color": "ffaa69"},
+]
 const SPAWNS = [
 	Vector2(-22, -21), Vector2(22, 21), Vector2(22, -21), Vector2(-22, 21),
 	Vector2(0, -23), Vector2(0, 23), Vector2(-23, 0), Vector2(23, 0)
@@ -184,6 +193,16 @@ var class_toggle_btn: Button
 var lobby_class_btn: Button
 var streak_banner_label: Label
 var streak_banner_timer: float = 0.0
+var killer_banner: PanelContainer
+var killer_banner_label: Label
+var chat_button: Button
+var quick_chat_bar: PanelContainer
+var chat_bubble_timers: Dictionary = {}
+var last_local_chat_ms: int = 0
+var killer_cam_id: int = 0
+var killer_cam_name: String = ""
+var killer_cam_class: int = -1
+var killer_cam_focus: Vector3 = Vector3.ZERO
 var debug_label: Label
 var debug_panel: PanelContainer
 var debug_button: Button
@@ -896,20 +915,29 @@ func _damage_tank(target_id: int, shooter_id: int, point: Vector2, damage: int =
 	t["fx_t"] = 0.0
 	combat_event.rpc(2, t["p"], shooter_id)
 	var victim_name: String = str(t.get("name", "P%d" % (int(t["slot"]) + 1)))
+	var cam_killer_name: String = "EXPLOSIVE BARREL" if shooter_id == 0 else ("SELF" if shooter_id == target_id else "")
+	var cam_killer_class: int = -1
 	if players.has(shooter_id):
 		var killer: Dictionary = players[shooter_id]
+		var killer_name: String = str(killer.get("name", "P%d" % (int(killer["slot"]) + 1)))
+		if shooter_id != target_id:
+			cam_killer_name = killer_name
+			cam_killer_class = int(killer.get("class_idx", 0))
 		killer["kills"] = int(killer["kills"]) + 1
 		var new_streak: int = int(killer.get("streak", 0)) + 1
 		killer["streak"] = new_streak
 		killer["best_streak"] = maxi(int(killer.get("best_streak", 0)), new_streak)
-		var killer_name: String = str(killer.get("name", "P%d" % (int(killer["slot"]) + 1)))
 		print("KILL shooter=%d target=%d score=%d" % [shooter_id, target_id, int(killer["kills"])])
 		feed_event.rpc("%s destroyed %s" % [killer_name, victim_name], "ff9a62")
+		if target_id > 0 and target_id in multiplayer.get_peers():
+			killed_by_event.rpc_id(target_id, shooter_id, cam_killer_name, cam_killer_class)
 		if new_streak >= 2:
 			var streak_txt: String = "DOUBLE KILL!" if new_streak == 2 else ("TRIPLE KILL!" if new_streak == 3 else ("RAMPAGE!" if new_streak == 4 else "UNSTOPPABLE!"))
 			streak_event.rpc(shooter_id, killer_name, streak_txt, new_streak)
 		if ModeSystem.on_kill(self, shooter_id):
 			return
+	elif target_id > 0 and target_id in multiplayer.get_peers():
+		killed_by_event.rpc_id(target_id, shooter_id, cam_killer_name, cam_killer_class)
 	_send_lifecycle()
 
 func _respawn(id: int) -> void:
@@ -1156,6 +1184,17 @@ func _reset_connection(message: String) -> void:
 	streak_banner_timer = 0.0
 	if is_instance_valid(streak_banner_label):
 		streak_banner_label.visible = false
+	killer_cam_id = 0
+	killer_cam_name = ""
+	killer_cam_class = -1
+	killer_cam_focus = Vector3.ZERO
+	if is_instance_valid(killer_banner):
+		killer_banner.visible = false
+	chat_bubble_timers.clear()
+	if is_instance_valid(chat_button):
+		chat_button.button_pressed = false
+	if is_instance_valid(quick_chat_bar):
+		quick_chat_bar.visible = false
 	if is_instance_valid(engine_player) and engine_player.playing:
 		engine_player.stop()
 	last_tread_pos.clear()
@@ -1470,6 +1509,13 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.physical_keycode == KEY_SHIFT and event.pressed and not event.echo:
 		_trigger_dash()
 		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		var qc_ui_open: bool = (is_instance_valid(settings_panel) and settings_panel.visible) or (is_instance_valid(end_panel) and end_panel.visible) or (is_instance_valid(leaderboard_panel) and leaderboard_panel.visible) or (is_instance_valid(lobby_panel) and lobby_panel.visible)
+		if not qc_ui_open:
+			var kc: int = event.physical_keycode
+			if kc >= KEY_1 and kc < KEY_1 + QUICK_CHAT_MESSAGES.size():
+				_send_quick_chat(kc - KEY_1)
+				return
 	if OS.has_feature("mobile"):
 		return
 	if event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION and not free_look_rmb:
@@ -1609,6 +1655,22 @@ func _process(delta: float) -> void:
 		if v.has("barrel"):
 			var barrel: Node3D = v["barrel"]
 			barrel.position.z = lerpf(barrel.position.z, 0.0, minf(1.0, delta * 14.0))
+		if v.has("chat"):
+			var clbl: Label3D = v["chat"]
+			var cttl: float = float(chat_bubble_timers.get(id, 0.0))
+			if cttl > 0.0 and alive:
+				cttl = maxf(0.0, cttl - delta)
+				if cttl <= 0.0:
+					chat_bubble_timers.erase(id)
+					clbl.visible = false
+				else:
+					chat_bubble_timers[id] = cttl
+					clbl.visible = true
+					clbl.modulate.a = clampf(cttl / 0.45, 0.0, 1.0)
+			else:
+				if chat_bubble_timers.has(id):
+					chat_bubble_timers.erase(id)
+				clbl.visible = false
 		if alive:
 			_maybe_place_tread(id, target_pos, ground_y, root.rotation.y)
 	_update_damage_smoke(delta)
@@ -1646,43 +1708,66 @@ func _process(delta: float) -> void:
 	if camera_shake_enabled and camera_shake > 0.001:
 		shake_vec = Vector3(sin(bubble_anim_time * 55.0), cos(bubble_anim_time * 63.0), sin(bubble_anim_time * 47.0)) * camera_shake * 0.45
 	if connected and targets.has(my_id) and visual_tanks.has(my_id):
-		var rendered_tank: Node3D = visual_tanks[my_id]["root"]
-		var rendered_turret: Node3D = visual_tanks[my_id]["turret"]
-		var turret_world_yaw: float = wrapf(rendered_tank.rotation.y + rendered_turret.rotation.y, -PI, PI)
-		var cam_preset: Dictionary = CAMERA_PRESETS[camera_preset_index]
-		var cam_mode: String = str(cam_preset.get("mode", "fixed"))
-		if cam_mode == "turret":
-			var is_free_looking: bool = free_look_touch_id != -1 or free_look_rmb
-			if not is_free_looking:
-				free_look_offset = lerp_angle(free_look_offset, 0.0, 1.0 - exp(-7.5 * delta))
-			if is_free_looking or absf(free_look_offset) > 0.015:
-				var look_yaw: float = wrapf(turret_world_yaw + free_look_offset, -PI, PI)
-				var cam_rate: float = 18.0 if is_free_looking else 8.0
-				camera_yaw = lerp_angle(camera_yaw, look_yaw, 1.0 - exp(-cam_rate * delta))
-			else:
-				var diff: float = angle_difference(camera_yaw, turret_world_yaw)
-				if absf(diff) > TURRET_CAM_DEADZONE:
-					var edge_yaw: float = wrapf(turret_world_yaw - signf(diff) * TURRET_CAM_DEADZONE, -PI, PI)
-					camera_yaw = lerp_angle(camera_yaw, edge_yaw, 1.0 - exp(-7.5 * delta))
-			var forward := Vector3(-sin(camera_yaw), 0.0, -cos(camera_yaw))
-			camera_follow_target = rendered_tank.position + forward * float(cam_preset["look_ahead"]) + Vector3(0.0, 0.7, 0.0)
-			var desired_pos: Vector3 = rendered_tank.position - forward * float(cam_preset["back"]) + Vector3(0.0, float(cam_preset["height"]), 0.0)
-			camera.position = desired_pos + shake_vec
-			camera.look_at(camera_follow_target)
-		elif cam_mode == "top_down":
-			camera_yaw = 0.0
-			var aim_forward := Vector3(-sin(turret_world_yaw), 0.0, -cos(turret_world_yaw))
-			camera_look_offset = camera_look_offset.lerp(aim_forward * float(cam_preset["look_ahead"]), minf(1.0, delta * 5.0))
-			camera_follow_target = rendered_tank.position + camera_look_offset
-			camera.position = camera_follow_target + Vector3(cam_preset["offset"]) + shake_vec
-			camera.look_at(camera_follow_target)
+		var my_alive_cam: bool = int(targets[my_id][3]) > 0
+		if my_alive_cam and killer_cam_id != 0:
+			killer_cam_id = 0
+			killer_cam_name = ""
+			killer_cam_class = -1
+		var is_match_done: bool = bool(current_result.get("finished", false))
+		var use_killer_cam: bool = (
+			not my_alive_cam and not is_match_done
+			and killer_cam_id != 0 and killer_cam_id != my_id
+			and visual_tanks.has(killer_cam_id) and targets.has(killer_cam_id)
+			and int(targets[killer_cam_id][3]) > 0
+		)
+		if use_killer_cam:
+			var killer_root: Node3D = visual_tanks[killer_cam_id]["root"]
+			var desired_focus: Vector3 = killer_root.position + Vector3(0.0, 0.75, 0.0)
+			if killer_cam_focus == Vector3.ZERO:
+				killer_cam_focus = camera_follow_target
+			killer_cam_focus = killer_cam_focus.lerp(desired_focus, 1.0 - exp(-6.5 * delta))
+			var k_offset := Vector3(0.0, 12.0, 11.2)
+			camera.position = camera.position.lerp(killer_cam_focus + k_offset, 1.0 - exp(-5.5 * delta)) + shake_vec
+			camera.look_at(killer_cam_focus)
+			_update_camera_cutaway(delta, killer_root.position)
 		else:
-			camera_yaw = 0.0
-			camera_look_offset = Vector3.ZERO
-			camera_follow_target = rendered_tank.position
-			camera.position = camera_follow_target + Vector3(cam_preset["offset"]) + shake_vec
-			camera.look_at(camera_follow_target)
-		_update_camera_cutaway(delta, rendered_tank.position)
+			var rendered_tank: Node3D = visual_tanks[my_id]["root"]
+			var rendered_turret: Node3D = visual_tanks[my_id]["turret"]
+			var turret_world_yaw: float = wrapf(rendered_tank.rotation.y + rendered_turret.rotation.y, -PI, PI)
+			var cam_preset: Dictionary = CAMERA_PRESETS[camera_preset_index]
+			var cam_mode: String = str(cam_preset.get("mode", "fixed"))
+			if cam_mode == "turret":
+				var is_free_looking: bool = free_look_touch_id != -1 or free_look_rmb
+				if not is_free_looking:
+					free_look_offset = lerp_angle(free_look_offset, 0.0, 1.0 - exp(-7.5 * delta))
+				if is_free_looking or absf(free_look_offset) > 0.015:
+					var look_yaw: float = wrapf(turret_world_yaw + free_look_offset, -PI, PI)
+					var cam_rate: float = 18.0 if is_free_looking else 8.0
+					camera_yaw = lerp_angle(camera_yaw, look_yaw, 1.0 - exp(-cam_rate * delta))
+				else:
+					var diff: float = angle_difference(camera_yaw, turret_world_yaw)
+					if absf(diff) > TURRET_CAM_DEADZONE:
+						var edge_yaw: float = wrapf(turret_world_yaw - signf(diff) * TURRET_CAM_DEADZONE, -PI, PI)
+						camera_yaw = lerp_angle(camera_yaw, edge_yaw, 1.0 - exp(-7.5 * delta))
+				var forward := Vector3(-sin(camera_yaw), 0.0, -cos(camera_yaw))
+				camera_follow_target = rendered_tank.position + forward * float(cam_preset["look_ahead"]) + Vector3(0.0, 0.7, 0.0)
+				var desired_pos: Vector3 = rendered_tank.position - forward * float(cam_preset["back"]) + Vector3(0.0, float(cam_preset["height"]), 0.0)
+				camera.position = desired_pos + shake_vec
+				camera.look_at(camera_follow_target)
+			elif cam_mode == "top_down":
+				camera_yaw = 0.0
+				var aim_forward := Vector3(-sin(turret_world_yaw), 0.0, -cos(turret_world_yaw))
+				camera_look_offset = camera_look_offset.lerp(aim_forward * float(cam_preset["look_ahead"]), minf(1.0, delta * 5.0))
+				camera_follow_target = rendered_tank.position + camera_look_offset
+				camera.position = camera_follow_target + Vector3(cam_preset["offset"]) + shake_vec
+				camera.look_at(camera_follow_target)
+			else:
+				camera_yaw = 0.0
+				camera_look_offset = Vector3.ZERO
+				camera_follow_target = rendered_tank.position
+				camera.position = camera_follow_target + Vector3(cam_preset["offset"]) + shake_vec
+				camera.look_at(camera_follow_target)
+			_update_camera_cutaway(delta, rendered_tank.position)
 
 
 static func _seg_hits_rect2(a: Vector2, b: Vector2, rect: Rect2) -> bool:
@@ -1796,6 +1881,9 @@ func _release_tank(id: int) -> void:
 	view["root"].visible = false
 	view["shield"].visible = false
 	view["aim_guide"].visible = false
+	if view.has("chat") and is_instance_valid(view["chat"]):
+		view["chat"].visible = false
+	chat_bubble_timers.erase(id)
 	var spot: SpotLight3D = view.get("hl_spot")
 	if spot != null:
 		spot.visible = false
@@ -1944,6 +2032,65 @@ func feed_event(text: String, color_hex: String = "f0f4ec") -> void:
 	if is_dedicated:
 		return
 	_push_feed(text, Color(color_hex))
+
+@rpc("any_peer", "call_remote", "reliable", 4)
+func send_quick_chat(msg_idx: int) -> void:
+	if not is_dedicated or not multiplayer.is_server():
+		return
+	var id: int = multiplayer.get_remote_sender_id()
+	if not players.has(id):
+		return
+	if msg_idx < 0 or msg_idx >= QUICK_CHAT_MESSAGES.size():
+		return
+	var s: Dictionary = players[id]
+	var now_ms: int = Time.get_ticks_msec()
+	if int(s.get("last_chat_ms", 0)) > 0 and now_ms - int(s["last_chat_ms"]) < QUICK_CHAT_COOLDOWN_MS:
+		s["rate_drops"] = int(s.get("rate_drops", 0)) + 1
+		return
+	s["last_chat_ms"] = now_ms
+	quick_chat_event.rpc(id, msg_idx)
+
+@rpc("authority", "call_remote", "reliable", 4)
+func quick_chat_event(sender_id: int, msg_idx: int) -> void:
+	if is_dedicated:
+		return
+	if msg_idx < 0 or msg_idx >= QUICK_CHAT_MESSAGES.size():
+		return
+	var def: Dictionary = QUICK_CHAT_MESSAGES[msg_idx]
+	var msg_text: String = str(def["text"])
+	var col := Color(str(def["color"]))
+	var sender_name: String = "PLAYER"
+	if targets.has(sender_id) and targets[sender_id].size() > 14:
+		sender_name = str(targets[sender_id][14])
+	_push_feed("[%s]: %s" % [sender_name, msg_text], col)
+	if visual_tanks.has(sender_id) and visual_tanks[sender_id].has("chat"):
+		var clbl: Label3D = visual_tanks[sender_id]["chat"]
+		clbl.text = msg_text
+		clbl.modulate = col
+		clbl.visible = true
+		chat_bubble_timers[sender_id] = CHAT_BUBBLE_SECONDS
+	_play_sound("ui_click", 0.05)
+
+func _send_quick_chat(msg_idx: int) -> void:
+	if not connected or msg_idx < 0 or msg_idx >= QUICK_CHAT_MESSAGES.size():
+		return
+	var now_ms: int = Time.get_ticks_msec()
+	if last_local_chat_ms > 0 and now_ms - last_local_chat_ms < QUICK_CHAT_COOLDOWN_MS:
+		return
+	last_local_chat_ms = now_ms
+	send_quick_chat.rpc_id(1, msg_idx)
+	if is_instance_valid(chat_button):
+		chat_button.button_pressed = false
+
+@rpc("authority", "call_remote", "reliable", 5)
+func killed_by_event(killer_id: int, killer_name: String, killer_class: int) -> void:
+	if is_dedicated:
+		return
+	killer_cam_id = killer_id
+	killer_cam_name = killer_name
+	killer_cam_class = killer_class
+	killer_cam_focus = camera_follow_target
+	_update_hud()
 
 @rpc("any_peer", "call_remote", "reliable")
 func set_player_color(color_idx: int) -> void:

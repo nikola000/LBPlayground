@@ -1486,9 +1486,20 @@ static func build_tank_view(world_root: Node3D, slot: int, colors: Array) -> Dic
 	health.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	health.position.y = 1.29
 	root.add_child(health)
+	var chat_lbl := Label3D.new()
+	chat_lbl.text = ""
+	chat_lbl.font_size = 44
+	chat_lbl.pixel_size = 0.012
+	chat_lbl.outline_size = 10
+	chat_lbl.outline_modulate = Color(0.03, 0.06, 0.10, 0.95)
+	chat_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	chat_lbl.no_depth_test = true
+	chat_lbl.position.y = 2.38
+	chat_lbl.visible = false
+	root.add_child(chat_lbl)
 	return {
 		"root": root, "hull": hull, "turret": turret, "barrel": barrel, "health": health,
-		"tag": nametag, "shield": shield_ring, "aim_guide": aim_guide,
+		"tag": nametag, "chat": chat_lbl, "shield": shield_ring, "aim_guide": aim_guide,
 		"body_mat": body_mat, "trim_mat": trim_mat, "color": c, "class_idx": 0, "peer": 0,
 		"hl_beams": hl_beams, "hl_beam_mat": beam_mat, "hl_spot": hl_spot
 	}
@@ -1609,6 +1620,9 @@ static func set_tank_class(visual: Dictionary, class_idx: int) -> void:
 	var health: Node3D = visual.get("health")
 	if health != null:
 		health.position.y = 1.29 + (float(d["turret_y"]) - 0.50) * 1.4
+	var chat_lbl: Node3D = visual.get("chat")
+	if chat_lbl != null:
+		chat_lbl.position.y = 2.38 + (float(d["turret_y"]) - 0.50) * 1.4
 
 
 static func set_tank_color(visual: Dictionary, color: Color) -> void:

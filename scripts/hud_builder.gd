@@ -636,6 +636,28 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.streak_banner_label.visible = false
 	host.hud_safe.add_child(host.streak_banner_label)
 
+	host.killer_banner = PanelContainer.new()
+	host.killer_banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	host.killer_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	host.killer_banner.offset_left = -260
+	host.killer_banner.offset_right = 260
+	host.killer_banner.offset_top = 114
+	host.killer_banner.offset_bottom = 160
+	host.killer_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var kb_style := panel_style(Color(0.24, 0.05, 0.07, 0.88))
+	kb_style.border_color = Color("ff738a")
+	kb_style.content_margin_left = 18
+	kb_style.content_margin_right = 18
+	kb_style.content_margin_top = 8
+	kb_style.content_margin_bottom = 8
+	host.killer_banner.add_theme_stylebox_override("panel", kb_style)
+	host.killer_banner.visible = false
+	host.hud_safe.add_child(host.killer_banner)
+	host.killer_banner_label = make_label("", 17, Color("ffd6dc"))
+	host.killer_banner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	host.killer_banner_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	host.killer_banner.add_child(host.killer_banner_label)
+
 	var minimap_script: Script = preload("res://scripts/minimap_overlay.gd")
 	host.minimap = Control.new()
 	host.minimap.name = "Minimap"
@@ -746,6 +768,70 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.dash_button.add_theme_font_size_override("font_size", 15)
 	host.dash_button.pressed.connect(host._trigger_dash)
 	host.hud_safe.add_child(host.dash_button)
+
+	host.chat_button = Button.new()
+	host.chat_button.text = "CHAT"
+	host.chat_button.toggle_mode = true
+	host.chat_button.anchor_left = 0.0
+	host.chat_button.anchor_right = 0.0
+	host.chat_button.anchor_top = 1.0
+	host.chat_button.anchor_bottom = 1.0
+	host.chat_button.offset_left = 182.0
+	host.chat_button.offset_right = 264.0
+	host.chat_button.offset_top = -104.0
+	host.chat_button.offset_bottom = -28.0
+	host.chat_button.focus_mode = Control.FOCUS_NONE
+	var chat_st := StyleBoxFlat.new()
+	chat_st.bg_color = Color(0.10, 0.22, 0.34, 0.88)
+	chat_st.corner_radius_top_left = 16
+	chat_st.corner_radius_top_right = 16
+	chat_st.corner_radius_bottom_left = 16
+	chat_st.corner_radius_bottom_right = 16
+	chat_st.border_width_left = 2
+	chat_st.border_width_top = 2
+	chat_st.border_width_right = 2
+	chat_st.border_width_bottom = 2
+	chat_st.border_color = Color("ffd166")
+	host.chat_button.add_theme_stylebox_override("normal", chat_st)
+	host.chat_button.add_theme_font_size_override("font_size", 15)
+	host.hud_safe.add_child(host.chat_button)
+
+	host.quick_chat_bar = PanelContainer.new()
+	host.quick_chat_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	host.quick_chat_bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	host.quick_chat_bar.offset_left = -250.0
+	host.quick_chat_bar.offset_right = 250.0
+	host.quick_chat_bar.offset_top = -232.0
+	host.quick_chat_bar.offset_bottom = -180.0
+	host.quick_chat_bar.mouse_filter = Control.MOUSE_FILTER_STOP
+	var qcb_style := panel_style(Color(0.04, 0.09, 0.15, 0.94))
+	qcb_style.content_margin_left = 8
+	qcb_style.content_margin_right = 8
+	qcb_style.content_margin_top = 6
+	qcb_style.content_margin_bottom = 6
+	host.quick_chat_bar.add_theme_stylebox_override("panel", qcb_style)
+	host.quick_chat_bar.visible = false
+	host.hud_safe.add_child(host.quick_chat_bar)
+	var qc_row := HBoxContainer.new()
+	qc_row.add_theme_constant_override("separation", 6)
+	host.quick_chat_bar.add_child(qc_row)
+	for qidx in range(host.QUICK_CHAT_MESSAGES.size()):
+		var qdef: Dictionary = host.QUICK_CHAT_MESSAGES[qidx]
+		var qb := Button.new()
+		qb.text = "[%d] %s" % [qidx + 1, str(qdef["label"])]
+		qb.custom_minimum_size = Vector2(88, 36)
+		qb.focus_mode = Control.FOCUS_NONE
+		qb.add_theme_font_size_override("font_size", 13)
+		qb.add_theme_color_override("font_color", Color(str(qdef["color"])))
+		var captured_qidx: int = qidx
+		qb.pressed.connect(func() -> void:
+			host._send_quick_chat(captured_qidx)
+		)
+		qc_row.add_child(qb)
+	host.chat_button.toggled.connect(func(enabled: bool) -> void:
+		host.quick_chat_bar.visible = enabled
+		host.chat_button.text = "CLOSE" if enabled else "CHAT"
+	)
 
 	host.settings_panel = PanelContainer.new()
 	host.settings_panel.set_anchors_preset(Control.PRESET_CENTER)
@@ -1188,10 +1274,23 @@ static func update_hud(host: Node) -> void:
 			host.effect_label.visible = true
 		else:
 			host.effect_label.visible = false
+		if is_instance_valid(host.killer_banner) and is_instance_valid(host.killer_banner_label):
+			if int(mine[3]) <= 0 and not is_done:
+				var rem_s: float = maxf(float(mine[7]), 0.0)
+				if not host.killer_cam_name.is_empty():
+					var cls_part: String = (" (%s)" % host.TankClasses.class_short(host.killer_cam_class)) if host.killer_cam_class >= 0 else ""
+					host.killer_banner_label.text = "ELIMINATED BY %s%s  •  RESPAWN IN %.1fs" % [host.killer_cam_name, cls_part, rem_s]
+				else:
+					host.killer_banner_label.text = "ELIMINATED  •  RESPAWN IN %.1fs" % rem_s
+				host.killer_banner.visible = true
+			else:
+				host.killer_banner.visible = false
 	else:
 		host.health_label.text = "Joining the arena..."
 		host.health_bar.value = 0
 		host.effect_label.visible = false
+		if is_instance_valid(host.killer_banner):
+			host.killer_banner.visible = false
 	var sorted_ids: Array = players_data.keys()
 	sorted_ids.sort_custom(func(a, b) -> bool:
 		var ea: Array = players_data[a]
