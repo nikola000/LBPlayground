@@ -2,6 +2,10 @@ extends RefCounted
 ## Server-authoritative Buff & Mystery (?) Nerf bubble spawner, pickup and effect logic.
 
 const TankClasses = preload("res://scripts/tank_classes.gd")
+const ACTIVE_BUBBLE_COUNT: int = 8
+const MYSTERY_BUBBLE_COUNT: int = 2
+const BUFF_RESPAWN_SECONDS: float = 12.0
+const MYSTERY_RESPAWN_SECONDS: float = 14.0
 
 
 static func pick_random_bubble_pos(host: Node, exclude_bubble: Dictionary = {}) -> Vector2:
@@ -50,11 +54,9 @@ static func pick_random_bubble_pos(host: Node, exclude_bubble: Dictionary = {}) 
 
 static func reset_bubbles(host: Node) -> void:
 	host.bubbles.clear()
-	var spots: Array = host._map_bubble_spots()
-	for idx in range(spots.size()):
-		var spot: Dictionary = spots[idx]
-		var is_mystery: bool = bool(spot["mystery"])
-		var kind: String = "mystery" if is_mystery else str(host.SIDE_BUFF_KINDS[idx % host.SIDE_BUFF_KINDS.size()])
+	for idx in range(ACTIVE_BUBBLE_COUNT):
+		var is_mystery: bool = idx < MYSTERY_BUBBLE_COUNT
+		var kind: String = "mystery" if is_mystery else str(host.SIDE_BUFF_KINDS[host.bubble_rng.randi_range(0, host.SIDE_BUFF_KINDS.size() - 1)])
 		var pos: Vector2 = pick_random_bubble_pos(host)
 		host.bubbles.append({
 			"id": host.next_bubble_id, "spot": idx, "pos": pos,
@@ -90,8 +92,7 @@ static func update_bubbles(host: Node, delta: float) -> void:
 					chosen = str(host.MYSTERY_OUTCOMES[host.bubble_rng.randi_range(0, host.MYSTERY_OUTCOMES.size() - 1)])
 				apply_bubble_effect(host, id, chosen)
 				b["active"] = false
-				var spots: Array = host._map_bubble_spots()
-				b["respawn"] = float(spots[int(b["spot"])]["respawn"])
+				b["respawn"] = MYSTERY_RESPAWN_SECONDS if bool(b["mystery"]) else BUFF_RESPAWN_SECONDS
 				host.combat_event.rpc(3, bpos, id)
 				host._announce_bubble(id, chosen)
 				host._send_lifecycle()

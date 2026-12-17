@@ -101,30 +101,13 @@ func _reload_from_json() -> void:
 		bnode.call("rebuild_mesh")
 		idx += 1
 
-	# 3. Editable Spawn markers.
-	var spawn_folder: Node3D = _make_folder("Spawns", true)
-	var spawns: Array = md.get("spawns", [])
-	for i in range(spawns.size()):
-		var sp: Vector2 = spawns[i]
-		var marker := _make_marker("Spawn_%d" % i, sp, MapData.get_ground_height(md, sp), Color("4ad7ff"), "SPAWN %d" % i, 1.1)
-		spawn_folder.add_child(marker)
-		if own != null:
-			marker.owner = own
-
-	# 4. Editable Bubble markers.
-	var bubble_folder: Node3D = _make_folder("Bubbles", true)
-	var bspots: Array = md.get("bubble_spots", [])
-	for i in range(bspots.size()):
-		var bs: Dictionary = bspots[i]
-		var is_m: bool = bool(bs.get("mystery", false))
-		var mname: String = "Bubble_%d_Mystery" % i if is_m else "Bubble_%d_Buff" % i
-		var col: Color = Color("ffd859") if is_m else Color("4ce38a")
-		var marker := _make_marker(mname, bs["pos"], MapData.get_ground_height(md, bs["pos"]), col, "MYSTERY ?" if is_m else "BUFF %d" % i, 1.0)
-		marker.set_meta("mystery", is_m)
-		marker.set_meta("respawn", float(bs.get("respawn", 14.0 if is_m else 12.0)))
-		bubble_folder.add_child(marker)
-		if own != null:
-			marker.owner = own
+	# Spawns and buff bubbles are picked randomly at runtime from candidate_spots across the whole map.
+	# Remove legacy fixed marker folders if present from older editor scenes.
+	for legacy_name in ["Spawns", "Bubbles"]:
+		var legacy_node: Node = get_node_or_null(legacy_name)
+		if legacy_node != null:
+			remove_child(legacy_node)
+			legacy_node.queue_free()
 
 	# 5. Editable Plateau zones (move/rotate/scale in 3D, Y controls elevation for lower plateaus).
 	var pl_folder: Node3D = _make_folder("Plateaus", true)
@@ -198,7 +181,7 @@ func _reload_from_json() -> void:
 		if own != null:
 			rnode.owner = own
 
-	print("LB_MAP_EDITOR loaded %d buildings, %d plateaus, %d ramps, %d spawns, %d bubbles from %s" % [idx, plateaus.size(), ramps.size(), spawns.size(), bspots.size(), map_path])
+	print("LB_MAP_EDITOR loaded %d buildings, %d plateaus, %d ramps (%d dynamic candidate spots) from %s" % [idx, plateaus.size(), ramps.size(), md.get("candidate_spots", []).size(), map_path])
 
 
 func _make_marker(marker_name: String, pos: Vector2, ground_y: float, color: Color, caption: String, radius: float) -> Node3D:

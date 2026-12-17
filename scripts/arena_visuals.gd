@@ -791,11 +791,10 @@ static func _build_neighborhood_props(world_root: Node3D, map_data: Dictionary, 
 	# Deterministic stylized park trees placed safely off roads, plateaus, ramps, courts, and tank lanes
 	var roads: Array = map_data.get("roads", [])
 	var plateaus: Array = map_data.get("plateaus", [])
+	var buildings: Array = map_data.get("buildings", [])
 	var obstacles: Array = map_data.get("obstacles", [])
 	var areas: Array = map_data.get("areas", [])
 	var cspots: Array = map_data.get("candidate_spots", [])
-	var spawns: Array = map_data.get("spawns", [])
-	var bspots: Array = map_data.get("bubble_spots", [])
 	var road_boxes: Array[Dictionary] = []
 	for rd in roads:
 		var pts: PackedVector2Array = rd["pts"]
@@ -826,6 +825,13 @@ static func _build_neighborhood_props(world_root: Node3D, map_data: Dictionary, 
 				if Rect2(pl["aabb"]).grow(2.3).has_point(cand) and _poly_dist_sq(cand, pl["poly"]) < 4.84:
 					ok = false; break
 			if not ok: continue
+			for b in buildings:
+				var is_school: bool = str(b.get("group", "")) == "school"
+				var pad_m: float = 4.5 if is_school else 2.2
+				if Rect2(b["aabb"]).grow(pad_m).has_point(cand):
+					if is_school or _poly_dist_sq(cand, b["poly"]) < 11.56:
+						ok = false; break
+			if not ok: continue
 			for ob in obstacles:
 				if Rect2(ob["aabb"]).grow(3.1).has_point(cand) and _poly_dist_sq(cand, ob["poly"]) < 9.0:
 					ok = false; break
@@ -841,15 +847,8 @@ static func _build_neighborhood_props(world_root: Node3D, map_data: Dictionary, 
 				if not ok: break
 			if not ok: continue
 			for ar in areas:
-				if str(ar.get("kind", "")) == "pitch" and _poly_dist_sq(cand, ar["poly"]) < 6.25:
-					ok = false; break
-			if not ok: continue
-			for sp in spawns:
-				if cand.distance_squared_to(Vector2(sp)) < 16.0:
-					ok = false; break
-			if not ok: continue
-			for bs in bspots:
-				if cand.distance_squared_to(Vector2(bs["pos"])) < 16.0:
+				var akind: String = str(ar.get("kind", ""))
+				if (akind == "pitch" or akind == "schoolyard") and _poly_dist_sq(cand, ar["poly"]) < 6.25:
 					ok = false; break
 			if not ok: continue
 			for cs in cspots:

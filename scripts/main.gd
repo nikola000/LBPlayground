@@ -491,7 +491,7 @@ func _pick_smart_spawn(spawning_id: int) -> Dictionary:
 		return {"ok": false, "pos": Vector2.ZERO}
 	if not alive_others.is_empty():
 		chosen_pool.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["score"]) > float(b["score"]))
-	var top_count: int = chosen_pool.size() if alive_others.is_empty() else mini(16, chosen_pool.size())
+	var top_count: int = chosen_pool.size() if alive_others.is_empty() else mini(48, chosen_pool.size())
 	var idx: int = bubble_rng.randi_range(0, top_count - 1)
 	return {"ok": true, "pos": Vector2(chosen_pool[idx]["pos"])}
 
@@ -864,7 +864,8 @@ func _update_shells(delta: float) -> void:
 		var shell_y: float = float(shell.get("y", 0.72))
 		for j in range(step_count):
 			var point: Vector2 = old + d * sp * delta * float(j + 1) / float(step_count)
-			if MapData.circle_hits_map(map_data, point, SHELL_RADIUS) or MapData.projectile_hits_terrain(map_data, point, shell_y):
+			shell_y = MapData.get_ground_height(map_data, point) + 0.72
+			if MapData.circle_hits_map(map_data, point, SHELL_RADIUS):
 				combat_event.rpc(2 if splash > 0.0 else 1, point, 0)
 				hit = true
 				hit_point = point
@@ -902,6 +903,7 @@ func _update_shells(delta: float) -> void:
 			shells.remove_at(i)
 		else:
 			shell["p"] = old + d * sp * delta
+			shell["y"] = shell_y
 
 func _damage_tank(target_id: int, shooter_id: int, point: Vector2, damage: int = SHELL_DAMAGE) -> void:
 	var t: Dictionary = players[target_id]
@@ -1702,7 +1704,7 @@ func _process(delta: float) -> void:
 			continue
 		var shot: Node3D = visual_shells[shell_id]
 		var p: Vector2 = shell_targets[shell_id]
-		var shell_y: float = float(shot.get_meta("shell_y", MapData.get_ground_height(map_data, p) + 0.9))
+		var shell_y: float = MapData.get_ground_height(map_data, p) + 0.85
 		var destination := Vector3(p.x, shell_y, p.y)
 		var prev_pos: Vector3 = shot.position
 		if shell_launches.has(shell_id):
