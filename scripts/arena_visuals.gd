@@ -1222,11 +1222,11 @@ static func _build_horizon_backdrop(world_root: Node3D, map_data: Dictionary, hx
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rings: Array[Dictionary] = [
-		{"rx": hx + 1.4, "rz": hz + 1.4, "h": 0.0, "amp": 0.0},
-		{"rx": hx + 28.0, "rz": hz + 28.0, "h": -1.5, "amp": 2.2},
-		{"rx": hx + 82.0, "rz": hz + 82.0, "h": 4.5, "amp": 6.0},
-		{"rx": hx + 165.0, "rz": hz + 165.0, "h": 14.0, "amp": 9.5},
-		{"rx": hx + 240.0, "rz": hz + 240.0, "h": 4.0, "amp": 3.0}
+		{"pad": 0.0, "h": 0.0, "amp": 0.0, "ridge": 0.0},
+		{"pad": 26.0, "h": -1.2, "amp": 1.6, "ridge": 0.35},
+		{"pad": 78.0, "h": 3.5, "amp": 5.5, "ridge": 0.85},
+		{"pad": 160.0, "h": 13.0, "amp": 9.0, "ridge": 1.0},
+		{"pad": 235.0, "h": 3.5, "amp": 3.0, "ridge": 0.6}
 	]
 	var raw_angles: Array[float] = []
 	var segs: int = 48
@@ -1254,10 +1254,10 @@ static func _build_horizon_backdrop(world_root: Node3D, map_data: Dictionary, hx
 		for si in range(n_ang):
 			var a0: float = angles[si]
 			var a1: float = angles[(si + 1) % n_ang]
-			var p00: Vector3 = _horizon_pt(a0, r0, base_elev, ri == 0, hx, hz, map_data)
-			var p01: Vector3 = _horizon_pt(a1, r0, base_elev, ri == 0, hx, hz, map_data)
-			var p10: Vector3 = _horizon_pt(a0, r1, base_elev, false, hx, hz, map_data)
-			var p11: Vector3 = _horizon_pt(a1, r1, base_elev, false, hx, hz, map_data)
+			var p00: Vector3 = _horizon_pt(a0, r0, base_elev, hx, hz, map_data)
+			var p01: Vector3 = _horizon_pt(a1, r0, base_elev, hx, hz, map_data)
+			var p10: Vector3 = _horizon_pt(a0, r1, base_elev, hx, hz, map_data)
+			var p11: Vector3 = _horizon_pt(a1, r1, base_elev, hx, hz, map_data)
 			st.set_uv(Vector2(p00.x / 24.0, p00.z / 24.0))
 			st.add_vertex(p00)
 			st.set_uv(Vector2(p10.x / 24.0, p10.z / 24.0))
@@ -1278,25 +1278,29 @@ static func _build_horizon_backdrop(world_root: Node3D, map_data: Dictionary, hx
 	_commit_mesh(world_root, st, hmat, "HorizonHills")
 
 
-static func _horizon_pt(ang: float, ring: Dictionary, base_elev: float, clamp_rect: bool, hx: float, hz: float, map_data: Dictionary) -> Vector3:
+static func _horizon_pt(ang: float, ring: Dictionary, base_elev: float, hx: float, hz: float, map_data: Dictionary) -> Vector3:
 	var ca: float = cos(ang)
 	var sa: float = sin(ang)
-	var x: float = ca * float(ring["rx"])
-	var z: float = sa * float(ring["rz"])
-	if clamp_rect:
-		# Snap inner ring tightly onto the rectangular perimeter curb at real terrain elevation
-		var sx: float = (hx + 1.4) / maxf(0.001, absf(ca))
-		var sz: float = (hz + 1.4) / maxf(0.001, absf(sa))
-		var sc: float = minf(sx, sz)
-		var px: float = ca * sc
-		var pz: float = sa * sc
-		var gy: float = MapData.get_base_terrain_height(map_data, Vector2(px, pz))
-		return Vector3(px, gy - 0.12, pz)
-	# Real Labudovo Brdo surroundings: high ridge continues west (-X), deep Topciderska reka valley opens east (+X)
-	var east_valley: float = -clampf(ca, 0.0, 1.0) * 6.5 if float(ring["rx"]) < hx + 120.0 else 0.0
-	var west_ridge: float = clampf(-ca, 0.0, 1.0) * 3.5
+	# Always anchor on the exact rectangular perimeter, then expand strictly outward by `pad`
+	# so outer rings can NEVER fold back inside the 4 map corners.
+	var sx: float = (hx + 1.4) / maxf(0.001, absf(ca))
+	var sz: float = (hz + 1.4) / maxf(0.001, absf(sa))
+	var sc: float = minf(sx, sz)
+	var bx: float = ca * sc
+	var bz: float = sa * sc
+	var edge_y: float = MapData.get_base_terrain_height(map_data, Vector2(bx, bz))
+	var pad: float = float(ring["pad"])
+	if pad <= 0.01:
+		return Vector3(bx, edge_y - 0.12, bz)
+	var x: float = bx + ca * pad
+	var z: float = bz + sa * pad
+	# Real Labudovo Brdo surroundings: high ridge continues gently west (-X), Topciderska reka valley opens east (+X)
+	var r_scale: float = float(ring["ridge"])
+	var east_valley: float = -clampf(ca, 0.0, 1.0) * 6.0 * (1.0 - maxf(0.0, (pad - 90.0) / 145.0))
+	var west_ridge: float = clampf(-ca, 0.0, 1.0) * 2.4 * r_scale
 	var wave: float = sin(ang * 3.0 + 0.4) * 0.55 + cos(ang * 5.0 - 0.8) * 0.30 + sin(ang * 7.0 + 1.3) * 0.15
-	var y: float = base_elev + float(ring["h"]) + east_valley + west_ridge + wave * float(ring["amp"])
+	var anchor_y: float = lerpf(edge_y, base_elev, minf(1.0, pad / 100.0))
+	var y: float = anchor_y + float(ring["h"]) + east_valley + west_ridge + wave * float(ring["amp"])
 	return Vector3(x, y, z)
 
 
