@@ -317,6 +317,29 @@ def main() -> None:
     h = h * (1.0 - lower_bed) + (-1.80) * lower_bed
     h = h * (1.0 - upper_bed) + 0.00 * upper_bed
 
+    # 6b. Carve clean ramp beds under all 8 ramps so grass never pokes through ramp decks or curbs
+    for rm in data.get("ramps", []):
+        sx, sz = float(rm["start"][0]), float(rm["start"][1])
+        ex, ez = float(rm["end"][0]), float(rm["end"][1])
+        vx, vz = ex - sx, ez - sz
+        L = math.hypot(vx, vz)
+        if L < 0.1:
+            continue
+        fx, fz = vx / L, vz / L
+        rx, rz = -fz, fx
+        hw = float(rm.get("width", 7.6)) * 0.5
+        y0, y1 = float(rm["y0"]), float(rm["y1"])
+        rel_x = xs - sx
+        rel_z = zs - sz
+        along = rel_x * fx + rel_z * fz
+        across = np.abs(rel_x * rx + rel_z * rz)
+        t_rm = np.clip(along / L, 0.0, 1.0)
+        ramp_y = y0 + (y1 - y0) * t_rm
+        w_along = (1.0 - smoothstep(0.0, 2.2, np.maximum(0.0, -along))) * (1.0 - smoothstep(0.0, 2.5, np.maximum(0.0, along - L)))
+        w_across = 1.0 - smoothstep(hw + 0.25, hw + 2.4, across)
+        w_rm = w_along * w_across
+        h = h * (1.0 - w_rm) + (ramp_y - 0.06) * w_rm
+
     # 7. Bake Contact Ambient Occlusion + subtle terrain variation into B channel [0..255]
     ao = np.ones_like(h, dtype=np.float64)
     # Soft contact shadows around buildings (darkens ground right next to facades)

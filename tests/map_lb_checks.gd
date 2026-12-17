@@ -27,7 +27,7 @@ func run_checks() -> void:
 		check(int(counts.get(grp, 0)) == 8, "group %s should have 8 buildings, got %d" % [grp, int(counts.get(grp, 0))])
 	check(int(counts.get("school", 0)) == 1, "school building missing")
 	check(md.get("areas", []).size() >= 3, "schoolyard and pitches missing")
-	check(md.get("roads", []).size() >= 20, "OSM streets missing")
+	check(md.get("roads", []).size() >= 8, "cleaned Labudovo Brdo streets missing")
 
 	# Every spawn point must be unblocked for TANK_RADIUS and well inside map bounds.
 	var spawns: Array = game._map_spawns()

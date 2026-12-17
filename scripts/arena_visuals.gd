@@ -1228,13 +1228,32 @@ static func _build_horizon_backdrop(world_root: Node3D, map_data: Dictionary, hx
 		{"rx": hx + 165.0, "rz": hz + 165.0, "h": 14.0, "amp": 9.5},
 		{"rx": hx + 240.0, "rz": hz + 240.0, "h": 4.0, "amp": 3.0}
 	]
+	var raw_angles: Array[float] = []
 	var segs: int = 48
+	for si in range(segs):
+		raw_angles.append(float(si) / float(segs) * TAU)
+	# Include the 4 exact rectangular perimeter corner angles so the inner ring never cuts across corners.
+	var rx0: float = hx + 1.4
+	var rz0: float = hz + 1.4
+	for c_ang in [
+		fposmod(atan2(rz0, rx0), TAU),
+		fposmod(atan2(rz0, -rx0), TAU),
+		fposmod(atan2(-rz0, -rx0), TAU),
+		fposmod(atan2(-rz0, rx0), TAU)
+	]:
+		raw_angles.append(c_ang)
+	raw_angles.sort()
+	var angles: Array[float] = []
+	for a in raw_angles:
+		if angles.is_empty() or absf(a - angles[angles.size() - 1]) > 0.004:
+			angles.append(a)
+	var n_ang: int = angles.size()
 	for ri in range(rings.size() - 1):
 		var r0: Dictionary = rings[ri]
 		var r1: Dictionary = rings[ri + 1]
-		for si in range(segs):
-			var a0: float = float(si) / float(segs) * TAU
-			var a1: float = float(si + 1) / float(segs) * TAU
+		for si in range(n_ang):
+			var a0: float = angles[si]
+			var a1: float = angles[(si + 1) % n_ang]
 			var p00: Vector3 = _horizon_pt(a0, r0, base_elev, ri == 0, hx, hz, map_data)
 			var p01: Vector3 = _horizon_pt(a1, r0, base_elev, ri == 0, hx, hz, map_data)
 			var p10: Vector3 = _horizon_pt(a0, r1, base_elev, false, hx, hz, map_data)
