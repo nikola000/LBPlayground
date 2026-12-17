@@ -17,15 +17,20 @@ func run_checks() -> void:
 	await process_frame
 	var md: Dictionary = game.map_data
 	var buildings: Array = md.get("buildings", [])
-	check(buildings.size() == 34, "expected 34 OSM buildings, got %d" % buildings.size())
+	check(buildings.size() == 37, "expected 37 OSM buildings, got %d" % buildings.size())
 
 	var counts: Dictionary = {}
+	var school_heights: Dictionary = {}
 	for b in buildings:
 		var g: String = str(b.get("group", ""))
 		counts[g] = int(counts.get(g, 0)) + 1
+		if g == "school":
+			school_heights[str(b.get("id", ""))] = float(b.get("height", 0.0))
 	for grp in ["yellow", "blue", "red", "green"]:
 		check(int(counts.get(grp, 0)) == 8, "group %s should have 8 buildings, got %d" % [grp, int(counts.get(grp, 0))])
-	check(int(counts.get("school", 0)) == 1, "school building missing")
+	check(int(counts.get("school", 0)) == 4, "expected 4 school wings, got %d" % int(counts.get("school", 0)))
+	check(float(school_heights.get("394509275_main", 0.0)) > float(school_heights.get("394509275_music", 0.0)), "school main must be taller than music wing")
+	check(float(school_heights.get("394509275_music", 0.0)) > float(school_heights.get("394509275_gym", 0.0)), "school music wing must be taller than gym")
 	check(md.get("areas", []).size() >= 3, "schoolyard and pitches missing")
 	check(md.get("roads", []).size() >= 8, "cleaned Labudovo Brdo streets missing")
 
@@ -131,12 +136,12 @@ func run_checks() -> void:
 	for ob in obstacles:
 		check(game._position_blocked(ob["aabb"].get_center(), 0), "obstacle %s center was not blocked" % str(ob.get("id", "")))
 
-	# Visual meshes for terrain, ramps, schoolyard, pitches, streets, obstacles, and 34 cutaway-ready buildings exist on client.
+	# Visual meshes for terrain, ramps, schoolyard, pitches, streets, obstacles, and 37 cutaway-ready buildings exist on client.
 	if not game.is_dedicated:
 		for node_name in ["TerrainGrass", "LowerPlateaus", "UpperPlateaus", "RetainingWalls", "Ramps", "RampCurbs", "Buildings", "Obstacles", "SoccerPitch", "TennisCourt", "Streets"]:
 			check(game.world_root.get_node_or_null(node_name) != null, "missing 3D mesh node: %s" % node_name)
 		var bviews: Array = game.world_root.get_meta("building_views", [])
-		check(bviews.size() == 34, "expected 34 cutaway building_views, got %d" % bviews.size())
+		check(bviews.size() == 37, "expected 37 cutaway building_views, got %d" % bviews.size())
 
 	print("MAP_LB_CHECKS buildings=%d plateaus=%d ramps=%d spawns=%d bubbles=%d failures=%s" % [buildings.size(), plateaus.size(), ramps.size(), spawns.size(), bspots.size(), failures])
 	quit(0 if failures.is_empty() else 1)
