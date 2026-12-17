@@ -1338,6 +1338,74 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	upd_close.pressed.connect(host._close_update_modal)
 	upd_stack.add_child(upd_close)
 
+	# Fullscreen startup loading screen (seamless continuation of boot_splash)
+	host.loading_overlay = Control.new()
+	host.loading_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	host.loading_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	host.loading_overlay.visible = false
+	screen.add_child(host.loading_overlay)
+	var load_bg := ColorRect.new()
+	load_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	load_bg.color = Color(0.05, 0.09, 0.15, 1.0)
+	load_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	host.loading_overlay.add_child(load_bg)
+	var load_art := TextureRect.new()
+	load_art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	load_art.texture = load("res://assets/lb_splash.png") as Texture2D
+	load_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	load_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	load_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	host.loading_overlay.add_child(load_art)
+	var load_scrim := ColorRect.new()
+	load_scrim.anchor_left = 0.0
+	load_scrim.anchor_right = 1.0
+	load_scrim.anchor_top = 0.85
+	load_scrim.anchor_bottom = 1.0
+	load_scrim.color = Color(0.03, 0.05, 0.09, 0.72)
+	load_scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	host.loading_overlay.add_child(load_scrim)
+	var load_box := VBoxContainer.new()
+	load_box.anchor_left = 0.5
+	load_box.anchor_right = 0.5
+	load_box.anchor_top = 0.88
+	load_box.anchor_bottom = 0.98
+	load_box.offset_left = -240.0
+	load_box.offset_right = 240.0
+	load_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	load_box.add_theme_constant_override("separation", 8)
+	load_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	host.loading_overlay.add_child(load_box)
+	host.loading_status_label = make_label("LOADING LABUDOVO BRDO...", 15, Color("ffcf70"))
+	host.loading_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	load_box.add_child(host.loading_status_label)
+	host.loading_bar = ProgressBar.new()
+	host.loading_bar.min_value = 0.0
+	host.loading_bar.max_value = 100.0
+	host.loading_bar.value = 18.0
+	host.loading_bar.show_percentage = false
+	host.loading_bar.custom_minimum_size = Vector2(460, 14)
+	host.loading_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var load_bar_bg := StyleBoxFlat.new()
+	load_bar_bg.bg_color = Color(0.08, 0.12, 0.18, 0.92)
+	load_bar_bg.corner_radius_top_left = 7
+	load_bar_bg.corner_radius_top_right = 7
+	load_bar_bg.corner_radius_bottom_left = 7
+	load_bar_bg.corner_radius_bottom_right = 7
+	load_bar_bg.border_width_left = 1
+	load_bar_bg.border_width_top = 1
+	load_bar_bg.border_width_right = 1
+	load_bar_bg.border_width_bottom = 1
+	load_bar_bg.border_color = Color(1.0, 0.81, 0.44, 0.5)
+	var load_bar_fill := StyleBoxFlat.new()
+	load_bar_fill.bg_color = Color("ffbe42")
+	load_bar_fill.corner_radius_top_left = 6
+	load_bar_fill.corner_radius_top_right = 6
+	load_bar_fill.corner_radius_bottom_left = 6
+	load_bar_fill.corner_radius_bottom_right = 6
+	host.loading_bar.add_theme_stylebox_override("background", load_bar_bg)
+	host.loading_bar.add_theme_stylebox_override("fill", load_bar_fill)
+	load_box.add_child(host.loading_bar)
+
 
 static func update_hud(host: Node) -> void:
 	if not host.connected or host.current_result.is_empty():

@@ -235,6 +235,11 @@ var leaderboard_profile_label: Label
 var how_to_play_panel: PanelContainer
 var update_modal: PanelContainer
 var update_modal_body: Label
+var loading_overlay: Control
+var loading_bar: ProgressBar
+var loading_status_label: Label
+var loading_elapsed: float = 0.0
+var loading_active: bool = false
 var onboarding_seen: bool = false
 var effect_label: Label
 var feed_label: Label
@@ -333,6 +338,15 @@ func _ready() -> void:
 	add_child(engine_player)
 	if not onboarding_seen and DisplayServer.get_name() != "headless" and is_instance_valid(how_to_play_panel):
 		how_to_play_panel.visible = true
+	if DisplayServer.get_name() != "headless" and is_instance_valid(loading_overlay):
+		loading_overlay.visible = true
+		loading_overlay.modulate.a = 1.0
+		loading_elapsed = 0.0
+		loading_active = true
+		if is_instance_valid(loading_bar):
+			loading_bar.value = 18.0
+		if is_instance_valid(loading_status_label):
+			loading_status_label.text = "LOADING LABUDOVO BRDO..."
 
 func _exit_tree() -> void:
 	if is_instance_valid(engine_player):
@@ -1620,6 +1634,25 @@ func _update_local_aim(delta: float, my_id: int) -> void:
 func _process(delta: float) -> void:
 	if is_dedicated:
 		return
+	if loading_active and is_instance_valid(loading_overlay):
+		loading_elapsed += delta
+		var progress_t: float = clampf(loading_elapsed / 0.95, 0.0, 1.0)
+		var eased: float = 1.0 - pow(1.0 - progress_t, 3.0)
+		if is_instance_valid(loading_bar):
+			loading_bar.value = lerpf(18.0, 100.0, eased)
+		if is_instance_valid(loading_status_label):
+			if loading_elapsed < 0.35:
+				loading_status_label.text = "LOADING LABUDOVO BRDO..."
+			elif loading_elapsed < 0.78:
+				loading_status_label.text = "PREPARING ARENA..."
+			else:
+				loading_status_label.text = "READY!"
+		if loading_elapsed >= 1.0:
+			var fade_t: float = clampf((loading_elapsed - 1.0) / 0.35, 0.0, 1.0)
+			loading_overlay.modulate.a = 1.0 - fade_t
+			if fade_t >= 1.0:
+				loading_overlay.visible = false
+				loading_active = false
 	frame_ms = delta * 1000.0
 	if connected:
 		peak_frame_ms = maxf(peak_frame_ms, frame_ms)
