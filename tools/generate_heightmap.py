@@ -170,38 +170,41 @@ def dist_to_segments_grid(
 
 
 def eval_original_hills(xs: np.ndarray, zs: np.ndarray, data: dict) -> np.ndarray:
-    """Evaluate the macro hill profile from labudovo_brdo.json as our clean elevation baseline."""
-    add_h = np.full(xs.shape, float(data.get("base_elevation", -1.8)), dtype=np.float64)
+    """Evaluate real asymmetric Labudovo Brdo topography from the topo map:
+    - West ridge (Gocka ulica, x <= -20): stays high & level at ~0.0 m (flush with upper plateaus & inner ring).
+    - School & sports pitches: +0.8 m crown rising gently off the ridge.
+    - North / East / South semicircular falloff toward 11. krajiske divizije & Serdara Janka Vukotica:
+      smoothly descends from 0.0 m (inner ring / upper plateaus) down to -3.4 m at the outer boulevard.
+    """
+    base_e = float(data.get("base_elevation", -3.4))
+    # Asymmetric radial distance from the west-side ridge (x <= -18 stays at 0.0 m on the west,
+    # while N, E, and S descend smoothly in a semicircle matching the outer boulevard).
+    dx_east = np.maximum(0.0, xs - (-18.0)) / 78.0
+    dz_ns = (zs - (-1.0)) / 104.0
+    # Combine east + N/S into a smooth semicircular dome anchored to Gocka ulica on the west.
+    r_semi = np.hypot(dx_east, dz_ns)
+    # Flat high ridge out to r=0.56 (covers Gocka, school, ring street, upper plateaus),
+    # then smooth descent to base_e (-3.4 m) by r=0.96 (outer boulevard).
+    t_fall = np.clip((r_semi - 0.54) / (0.96 - 0.54), 0.0, 1.0)
+    u = 1.0 - t_fall
+    ridge_h = base_e + (-base_e) * (u * u * (3.0 - 2.0 * u))
+
+    # Add school crown (+0.8 m) from labudovo_brdo.json box hills
     max_h = np.zeros(xs.shape, dtype=np.float64)
     for hl in data.get("hills", []):
+        if str(hl.get("combine", "add")) != "max":
+            continue
         cx, cz = float(hl["center"][0]), float(hl["center"][1])
         hval = float(hl["height"])
-        shape = str(hl.get("shape", "ellipse"))
-        combine = str(hl.get("combine", "add"))
-        if shape == "box":
-            dx = np.maximum(0.0, np.abs(xs - cx) - float(hl["flat_rx"]))
-            dz = np.maximum(0.0, np.abs(zs - cz) - float(hl["flat_rz"]))
-            dist = np.hypot(dx, dz)
-            margin = float(hl.get("margin", 5.0))
-            u = np.clip(1.0 - dist / max(0.001, margin), 0.0, 1.0)
-            contrib = hval * (u * u * (3.0 - 2.0 * u))
-        else:
-            rx = max(1.0, float(hl["rx"]))
-            rz = max(1.0, float(hl["rz"]))
-            frx = max(0.5, float(hl["flat_rx"]))
-            frz = max(0.5, float(hl["flat_rz"]))
-            d_out = np.hypot((xs - cx) / rx, (zs - cz) / rz)
-            d_flat = np.hypot((xs - cx) / frx, (zs - cz) / frz)
-            ratio = d_flat / np.maximum(0.001, d_out)
-            t = np.clip((d_flat - 1.0) / np.maximum(0.001, ratio - 1.0), 0.0, 1.0)
-            u = 1.0 - t
-            smooth = u * u * (3.0 - 2.0 * u)
-            contrib = np.where(d_out >= 1.0, 0.0, np.where(d_flat <= 1.0, hval, hval * smooth))
-        if combine == "max":
-            max_h = np.maximum(max_h, contrib)
-        else:
-            add_h += contrib
-    return add_h + max_h
+        dx = np.maximum(0.0, np.abs(xs - cx) - float(hl["flat_rx"]))
+        dz = np.maximum(0.0, np.abs(zs - cz) - float(hl["flat_rz"]))
+        dist = np.hypot(dx, dz)
+        margin = float(hl.get("margin", 5.0))
+        us = np.clip(1.0 - dist / max(0.001, margin), 0.0, 1.0)
+        contrib = hval * (us * us * (3.0 - 2.0 * us))
+        max_h = np.maximum(max_h, contrib)
+
+    return ridge_h + max_h
 
 
 def main() -> None:

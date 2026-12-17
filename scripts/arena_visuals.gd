@@ -789,20 +789,38 @@ static func _build_neighborhood_props(world_root: Node3D, map_data: Dictionary, 
 	var span_z: float = hz * 2.0 + 4.0
 	var base_elev: float = float(map_data.get("base_elevation", 0.0))
 
-	# Architectural perimeter park curb + dark steel top rail + fence posts
+	# Architectural perimeter park curb + dark steel top rail + fence posts conforming to terrain elevation
 	var curb_mat: StandardMaterial3D = material(Color("8b9296"))
 	var rail_mat: StandardMaterial3D = material(Color("34434e"))
 	var wx: float = hx + 0.7
 	var wz: float = hz + 0.7
-	var curb_h: float = 2.3
-	var curb_y: float = base_elev - 0.5 + curb_h * 0.5
-	var rail_y: float = base_elev + 2.32
-	for x in [-wx, wx]:
-		make_cube(world_root, Vector3(1.15, curb_h, span_z), Vector3(x, curb_y, 0.0), curb_mat)
-		make_cube(world_root, Vector3(0.28, 0.18, span_z), Vector3(x, rail_y, 0.0), rail_mat)
-	for z in [-wz, wz]:
-		make_cube(world_root, Vector3(span_x, curb_h, 1.15), Vector3(0.0, curb_y, z), curb_mat)
-		make_cube(world_root, Vector3(span_x, 0.18, 0.28), Vector3(0.0, rail_y, z), rail_mat)
+	var perim_curb_st := SurfaceTool.new()
+	perim_curb_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var perim_rail_st := SurfaceTool.new()
+	perim_rail_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var perim_edges: Array = [
+		[Vector2(-wx, -wz), Vector2(wx, -wz), Vector2(0.0, 1.0)],
+		[Vector2(wx, -wz), Vector2(wx, wz), Vector2(-1.0, 0.0)],
+		[Vector2(wx, wz), Vector2(-wx, wz), Vector2(0.0, -1.0)],
+		[Vector2(-wx, wz), Vector2(-wx, -wz), Vector2(1.0, 0.0)]
+	]
+	for edge in perim_edges:
+		var ea: Vector2 = edge[0]
+		var eb: Vector2 = edge[1]
+		var perp: Vector2 = edge[2]
+		var elen: float = ea.distance_to(eb)
+		var segs_e: int = maxi(1, int(ceilf(elen / 6.5)))
+		for si in range(segs_e):
+			var p0: Vector2 = ea.lerp(eb, float(si) / float(segs_e))
+			var p1: Vector2 = ea.lerp(eb, float(si + 1) / float(segs_e))
+			var y0: float = MapData.get_base_terrain_height(map_data, p0)
+			var y1: float = MapData.get_base_terrain_height(map_data, p1)
+			_add_solid_strip(perim_curb_st, p0 - perp * 0.58, p0 + perp * 0.58, p1 + perp * 0.58, p1 - perp * 0.58, y0 - 1.2, y0 + 1.55, y1 - 1.2, y1 + 1.55, false)
+			_add_solid_strip(perim_rail_st, p0 - perp * 0.14, p0 + perp * 0.14, p1 + perp * 0.14, p1 - perp * 0.14, y0 + 2.02, y0 + 2.20, y1 + 2.02, y1 + 2.20, false)
+	perim_curb_st.generate_normals()
+	_commit_mesh(world_root, perim_curb_st, curb_mat, "PerimeterCurbs")
+	perim_rail_st.generate_normals()
+	_commit_mesh(world_root, perim_rail_st, rail_mat, "PerimeterRails")
 
 	var post_pts: Array[Vector2] = []
 	var z_pos: float = -wz
@@ -824,7 +842,8 @@ static func _build_neighborhood_props(world_root: Node3D, map_data: Dictionary, 
 		post_mm.instance_count = post_pts.size()
 		for i in range(post_pts.size()):
 			var pp: Vector2 = post_pts[i]
-			post_mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(pp.x, base_elev + 2.02, pp.y)))
+			var py: float = MapData.get_base_terrain_height(map_data, pp)
+			post_mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(pp.x, py + 1.85, pp.y)))
 		var post_inst := MultiMeshInstance3D.new()
 		post_inst.name = "PerimeterPosts"
 		post_inst.multimesh = post_mm
@@ -1216,10 +1235,10 @@ static func _build_horizon_backdrop(world_root: Node3D, map_data: Dictionary, hx
 		for si in range(segs):
 			var a0: float = float(si) / float(segs) * TAU
 			var a1: float = float(si + 1) / float(segs) * TAU
-			var p00: Vector3 = _horizon_pt(a0, r0, base_elev, ri == 0, hx, hz)
-			var p01: Vector3 = _horizon_pt(a1, r0, base_elev, ri == 0, hx, hz)
-			var p10: Vector3 = _horizon_pt(a0, r1, base_elev, false, hx, hz)
-			var p11: Vector3 = _horizon_pt(a1, r1, base_elev, false, hx, hz)
+			var p00: Vector3 = _horizon_pt(a0, r0, base_elev, ri == 0, hx, hz, map_data)
+			var p01: Vector3 = _horizon_pt(a1, r0, base_elev, ri == 0, hx, hz, map_data)
+			var p10: Vector3 = _horizon_pt(a0, r1, base_elev, false, hx, hz, map_data)
+			var p11: Vector3 = _horizon_pt(a1, r1, base_elev, false, hx, hz, map_data)
 			st.set_uv(Vector2(p00.x / 24.0, p00.z / 24.0))
 			st.add_vertex(p00)
 			st.set_uv(Vector2(p10.x / 24.0, p10.z / 24.0))
@@ -1240,19 +1259,25 @@ static func _build_horizon_backdrop(world_root: Node3D, map_data: Dictionary, hx
 	_commit_mesh(world_root, st, hmat, "HorizonHills")
 
 
-static func _horizon_pt(ang: float, ring: Dictionary, base_elev: float, clamp_rect: bool, hx: float, hz: float) -> Vector3:
+static func _horizon_pt(ang: float, ring: Dictionary, base_elev: float, clamp_rect: bool, hx: float, hz: float, map_data: Dictionary) -> Vector3:
 	var ca: float = cos(ang)
 	var sa: float = sin(ang)
 	var x: float = ca * float(ring["rx"])
 	var z: float = sa * float(ring["rz"])
 	if clamp_rect:
-		# Snap inner ring tightly onto the rectangular perimeter curb
+		# Snap inner ring tightly onto the rectangular perimeter curb at real terrain elevation
 		var sx: float = (hx + 1.4) / maxf(0.001, absf(ca))
 		var sz: float = (hz + 1.4) / maxf(0.001, absf(sa))
 		var sc: float = minf(sx, sz)
-		return Vector3(ca * sc, base_elev - 0.12, sa * sc)
+		var px: float = ca * sc
+		var pz: float = sa * sc
+		var gy: float = MapData.get_base_terrain_height(map_data, Vector2(px, pz))
+		return Vector3(px, gy - 0.12, pz)
+	# Real Labudovo Brdo surroundings: high ridge continues west (-X), deep Topciderska reka valley opens east (+X)
+	var east_valley: float = -clampf(ca, 0.0, 1.0) * 6.5 if float(ring["rx"]) < hx + 120.0 else 0.0
+	var west_ridge: float = clampf(-ca, 0.0, 1.0) * 3.5
 	var wave: float = sin(ang * 3.0 + 0.4) * 0.55 + cos(ang * 5.0 - 0.8) * 0.30 + sin(ang * 7.0 + 1.3) * 0.15
-	var y: float = base_elev + float(ring["h"]) + wave * float(ring["amp"])
+	var y: float = base_elev + float(ring["h"]) + east_valley + west_ridge + wave * float(ring["amp"])
 	return Vector3(x, y, z)
 
 
