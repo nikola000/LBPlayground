@@ -17,6 +17,7 @@ from PIL import Image, ImageDraw
 ROOT = Path(__file__).resolve().parents[1]
 MAP_JSON = ROOT / "maps" / "labudovo_brdo.json"
 OUT_PNG = ROOT / "maps" / "labudovo_brdo_height.png"
+OUT_HMAP = ROOT / "maps" / "labudovo_brdo_height.hmap"
 OUT_META = ROOT / "maps" / "labudovo_brdo_height.json"
 OUT_PREVIEW = ROOT / "docs" / "heightmap_preview.png"
 
@@ -364,9 +365,11 @@ def main() -> None:
 
     rgb = np.stack([r_ch, g_ch, b_ch], axis=-1)
     Image.fromarray(rgb).save(OUT_PNG, optimize=True)
+    # Also save an identical .hmap copy so Godot's texture importer never converts it to .ctex on export.
+    OUT_HMAP.write_bytes(OUT_PNG.read_bytes())
 
     meta = {
-        "image": "res://maps/labudovo_brdo_height.png",
+        "image": "res://maps/labudovo_brdo_height.hmap",
         "width": GRID_W,
         "height": GRID_H,
         "x_min": round(x_min, 3),
