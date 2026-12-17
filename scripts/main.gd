@@ -169,6 +169,7 @@ var server_local_btn: Button
 var connect_btn: Button
 var menu_status: Label
 var hud: Control
+var scores_panel: Control
 var scoreboard: Label
 var health_label: Label
 var timer_label: Label
@@ -1531,7 +1532,7 @@ func _input(event: InputEvent) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if is_dedicated or not connected or not input_focused:
 		return
-	var ui_open: bool = (is_instance_valid(settings_panel) and settings_panel.visible) or (is_instance_valid(end_panel) and end_panel.visible) or (is_instance_valid(minimap_overlay) and minimap_overlay.visible) or (is_instance_valid(how_to_play_panel) and how_to_play_panel.visible) or (is_instance_valid(update_modal) and update_modal.visible)
+	var ui_open: bool = (is_instance_valid(settings_panel) and settings_panel.visible) or (is_instance_valid(end_panel) and end_panel.visible) or (is_instance_valid(minimap_overlay) and minimap_overlay.visible) or (is_instance_valid(scoreboard_overlay) and scoreboard_overlay.visible) or (is_instance_valid(how_to_play_panel) and how_to_play_panel.visible) or (is_instance_valid(update_modal) and update_modal.visible)
 	if ui_open:
 		free_look_touch_id = -1
 		free_look_rmb = false
@@ -1540,13 +1541,20 @@ func _unhandled_input(event: InputEvent) -> void:
 		var drive_tid: int = int(local_drive.get("touch_index")) if is_instance_valid(local_drive) else -1
 		var aim_tid: int = int(local_aim.get("touch_index")) if is_instance_valid(local_aim) else -1
 		if event.pressed and free_look_touch_id == -1:
-			var on_stick_or_map: bool = (
+			var on_hud_control: bool = (
 				event.index == drive_tid or event.index == aim_tid
 				or (is_instance_valid(local_drive) and local_drive.get_global_rect().has_point(event.position))
 				or (is_instance_valid(local_aim) and local_aim.get_global_rect().has_point(event.position))
 				or (is_instance_valid(minimap) and minimap.get_global_rect().has_point(event.position))
+				or (is_instance_valid(scores_panel) and scores_panel.get_global_rect().has_point(event.position))
+				or (is_instance_valid(chat_button) and chat_button.visible and chat_button.get_global_rect().has_point(event.position))
+				or (is_instance_valid(quick_chat_bar) and quick_chat_bar.visible and quick_chat_bar.get_global_rect().has_point(event.position))
+				or (is_instance_valid(dash_button) and dash_button.visible and dash_button.get_global_rect().has_point(event.position))
+				or (is_instance_valid(settings_button) and settings_button.visible and settings_button.get_global_rect().has_point(event.position))
+				or (is_instance_valid(disconnect_btn) and disconnect_btn.visible and disconnect_btn.get_global_rect().has_point(event.position))
+				or (is_instance_valid(debug_button) and debug_button.visible and debug_button.get_global_rect().has_point(event.position))
 			)
-			if not on_stick_or_map:
+			if not on_hud_control:
 				free_look_touch_id = event.index
 		elif not event.pressed and event.index == free_look_touch_id:
 			free_look_touch_id = -1
@@ -1752,10 +1760,13 @@ func _process(delta: float) -> void:
 					var cam_rate: float = 18.0 if is_free_looking else 8.0
 					camera_yaw = lerp_angle(camera_yaw, look_yaw, 1.0 - exp(-cam_rate * delta))
 				else:
-					var diff: float = angle_difference(camera_yaw, turret_world_yaw)
-					if absf(diff) > TURRET_CAM_DEADZONE:
-						var edge_yaw: float = wrapf(turret_world_yaw - signf(diff) * TURRET_CAM_DEADZONE, -PI, PI)
-						camera_yaw = lerp_angle(camera_yaw, edge_yaw, 1.0 - exp(-7.5 * delta))
+					if OS.has_feature("mobile"):
+						camera_yaw = lerp_angle(camera_yaw, turret_world_yaw, 1.0 - exp(-10.0 * delta))
+					else:
+						var diff: float = angle_difference(camera_yaw, turret_world_yaw)
+						if absf(diff) > TURRET_CAM_DEADZONE:
+							var edge_yaw: float = wrapf(turret_world_yaw - signf(diff) * TURRET_CAM_DEADZONE, -PI, PI)
+							camera_yaw = lerp_angle(camera_yaw, edge_yaw, 1.0 - exp(-7.5 * delta))
 				var forward := Vector3(-sin(camera_yaw), 0.0, -cos(camera_yaw))
 				camera_follow_target = rendered_tank.position + forward * float(cam_preset["look_ahead"]) + Vector3(0.0, 0.7, 0.0)
 				var desired_pos: Vector3 = rendered_tank.position - forward * float(cam_preset["back"]) + Vector3(0.0, float(cam_preset["height"]), 0.0)
@@ -2574,7 +2585,9 @@ func _toggle_scoreboard_overlay(force_state: Variant = null) -> void:
 		return
 	var next_open: bool = (not scoreboard_overlay.visible) if force_state == null else bool(force_state)
 	scoreboard_overlay.visible = next_open
-	if not next_open:
+	if next_open:
+		_clear_controls()
+	else:
 		scoreboard_tab_held = false
 	_play_sound("ui_click", 0.02)
 

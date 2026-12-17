@@ -26,7 +26,7 @@ func _gui_input(event: InputEvent) -> void:
 	if host == null:
 		return
 	var clicked: bool = false
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+	if event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		clicked = true
 	elif event is InputEventScreenTouch and event.pressed:
 		clicked = true

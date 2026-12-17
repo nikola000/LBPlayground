@@ -363,6 +363,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	left_info.add_child(host.connection_label)
 
 	var scores := PanelContainer.new()
+	host.scores_panel = scores
 	scores.anchor_left = 0.5
 	scores.anchor_right = 0.5
 	scores.offset_left = -215.0
@@ -371,7 +372,8 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	scores.custom_minimum_size = Vector2(430, 0)
 	scores.mouse_filter = Control.MOUSE_FILTER_STOP
 	scores.gui_input.connect(func(ev: InputEvent) -> void:
-		if (ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and ev.pressed) or (ev is InputEventScreenTouch and ev.pressed):
+		if (ev is InputEventMouseButton and ev.device != InputEvent.DEVICE_ID_EMULATION and ev.button_index == MOUSE_BUTTON_LEFT and ev.pressed) or (ev is InputEventScreenTouch and ev.pressed):
+			scores.accept_event()
 			host._toggle_scoreboard_overlay()
 	)
 	var score_style := panel_style(Color(0.05, 0.10, 0.16, 0.80))
@@ -405,7 +407,8 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.scoreboard_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	host.scoreboard_overlay.visible = false
 	host.scoreboard_overlay.gui_input.connect(func(ev: InputEvent) -> void:
-		if (ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and ev.pressed) or (ev is InputEventScreenTouch and ev.pressed):
+		if (ev is InputEventMouseButton and ev.device != InputEvent.DEVICE_ID_EMULATION and ev.button_index == MOUSE_BUTTON_LEFT and ev.pressed) or (ev is InputEventScreenTouch and ev.pressed):
+			host.scoreboard_overlay.accept_event()
 			host._toggle_scoreboard_overlay(false)
 	)
 	host.hud_safe.add_child(host.scoreboard_overlay)
@@ -587,12 +590,12 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.debug_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	host.debug_button.offset_left = -190
 	host.debug_button.offset_right = -20
-	host.debug_button.offset_top = 148
-	host.debug_button.offset_bottom = 200
+	host.debug_button.offset_top = 218
+	host.debug_button.offset_bottom = 266
 	host.debug_button.focus_mode = Control.FOCUS_NONE
 	host.hud_safe.add_child(host.debug_button)
 	host.debug_panel = PanelContainer.new()
-	host.debug_panel.position = Vector2(18, 160)
+	host.debug_panel.position = Vector2(18, 224)
 	host.debug_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	host.debug_panel.add_theme_stylebox_override("panel", panel_style(Color(0.03, 0.08, 0.13, 0.93)))
 	host.debug_panel.visible = false
@@ -619,8 +622,8 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.feed_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	host.feed_label.offset_left = -410
 	host.feed_label.offset_right = -20
-	host.feed_label.offset_top = 210
-	host.feed_label.offset_bottom = 330
+	host.feed_label.offset_top = 222
+	host.feed_label.offset_bottom = 340
 	host.feed_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	host.feed_label.visible = false
 	host.hud_safe.add_child(host.feed_label)
@@ -691,7 +694,8 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.minimap_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	host.minimap_overlay.visible = false
 	host.minimap_overlay.gui_input.connect(func(ev: InputEvent) -> void:
-		if (ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and ev.pressed) or (ev is InputEventScreenTouch and ev.pressed):
+		if (ev is InputEventMouseButton and ev.device != InputEvent.DEVICE_ID_EMULATION and ev.button_index == MOUSE_BUTTON_LEFT and ev.pressed) or (ev is InputEventScreenTouch and ev.pressed):
+			host.minimap_overlay.accept_event()
 			host._toggle_minimap_expanded(false)
 	)
 	host.hud_safe.add_child(host.minimap_overlay)
@@ -757,12 +761,12 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.dash_button.text = "DASH"
 	host.dash_button.anchor_left = 1.0
 	host.dash_button.anchor_right = 1.0
-	host.dash_button.anchor_top = 1.0
-	host.dash_button.anchor_bottom = 1.0
-	host.dash_button.offset_left = -268.0
-	host.dash_button.offset_right = -182.0
-	host.dash_button.offset_top = -104.0
-	host.dash_button.offset_bottom = -28.0
+	host.dash_button.anchor_top = 0.0
+	host.dash_button.anchor_bottom = 0.0
+	host.dash_button.offset_left = -132.0
+	host.dash_button.offset_right = -20.0
+	host.dash_button.offset_top = 150.0
+	host.dash_button.offset_bottom = 208.0
 	host.dash_button.focus_mode = Control.FOCUS_NONE
 	var dash_st := StyleBoxFlat.new()
 	dash_st.bg_color = Color(0.08, 0.36, 0.48, 0.88)
@@ -785,12 +789,12 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.chat_button.toggle_mode = true
 	host.chat_button.anchor_left = 0.0
 	host.chat_button.anchor_right = 0.0
-	host.chat_button.anchor_top = 1.0
-	host.chat_button.anchor_bottom = 1.0
-	host.chat_button.offset_left = 182.0
-	host.chat_button.offset_right = 264.0
-	host.chat_button.offset_top = -104.0
-	host.chat_button.offset_bottom = -28.0
+	host.chat_button.anchor_top = 0.0
+	host.chat_button.anchor_bottom = 0.0
+	host.chat_button.offset_left = 18.0
+	host.chat_button.offset_right = 118.0
+	host.chat_button.offset_top = 154.0
+	host.chat_button.offset_bottom = 210.0
 	host.chat_button.focus_mode = Control.FOCUS_NONE
 	var chat_st := StyleBoxFlat.new()
 	chat_st.bg_color = Color(0.10, 0.22, 0.34, 0.88)
@@ -808,12 +812,14 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.hud_safe.add_child(host.chat_button)
 
 	host.quick_chat_bar = PanelContainer.new()
-	host.quick_chat_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	host.quick_chat_bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	host.quick_chat_bar.offset_left = -250.0
-	host.quick_chat_bar.offset_right = 250.0
-	host.quick_chat_bar.offset_top = -232.0
-	host.quick_chat_bar.offset_bottom = -180.0
+	host.quick_chat_bar.anchor_left = 0.0
+	host.quick_chat_bar.anchor_right = 0.0
+	host.quick_chat_bar.anchor_top = 0.0
+	host.quick_chat_bar.anchor_bottom = 0.0
+	host.quick_chat_bar.offset_left = 128.0
+	host.quick_chat_bar.offset_right = 630.0
+	host.quick_chat_bar.offset_top = 154.0
+	host.quick_chat_bar.offset_bottom = 210.0
 	host.quick_chat_bar.mouse_filter = Control.MOUSE_FILTER_STOP
 	var qcb_style := panel_style(Color(0.04, 0.09, 0.15, 0.94))
 	qcb_style.content_margin_left = 8
@@ -843,6 +849,10 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 		host.quick_chat_bar.visible = enabled
 		host.chat_button.text = "CLOSE" if enabled else "CHAT"
 	)
+
+	# Keep full-screen overlays above HUD buttons & joysticks so taps close them cleanly
+	host.hud_safe.move_child(host.scoreboard_overlay, host.hud_safe.get_child_count() - 1)
+	host.hud_safe.move_child(host.minimap_overlay, host.hud_safe.get_child_count() - 1)
 
 	host.settings_panel = PanelContainer.new()
 	host.settings_panel.set_anchors_preset(Control.PRESET_CENTER)

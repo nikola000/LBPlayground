@@ -80,6 +80,35 @@ func _run() -> void:
 	_check(host.killer_cam_id == 0 and host.killer_cam_name.is_empty(), "reset clears killer cam state")
 	_check(host.chat_bubble_timers.is_empty() and not host.quick_chat_bar.visible, "reset clears chat bubbles and bar")
 
+	# 7. Mobile HUD layout & single-tap touch emulation regression checks
+	host.hud.visible = true
+	await process_frame
+	var drive_rect: Rect2 = host.local_drive.get_global_rect()
+	var aim_rect: Rect2 = host.local_aim.get_global_rect()
+	var chat_rect: Rect2 = host.chat_button.get_global_rect()
+	var dash_rect: Rect2 = host.dash_button.get_global_rect()
+	_check(not chat_rect.intersects(drive_rect) and not chat_rect.intersects(aim_rect), "chat_button must not overlap joysticks")
+	_check(not dash_rect.intersects(drive_rect) and not dash_rect.intersects(aim_rect), "dash_button must not overlap joysticks")
+
+	var touch_ev := InputEventScreenTouch.new()
+	touch_ev.pressed = true
+	var emu_mouse := InputEventMouseButton.new()
+	emu_mouse.device = InputEvent.DEVICE_ID_EMULATION
+	emu_mouse.button_index = MOUSE_BUTTON_LEFT
+	emu_mouse.pressed = true
+
+	host.minimap.call("_gui_input", touch_ev)
+	host.minimap_overlay.gui_input.emit(emu_mouse)
+	_check(host.minimap_overlay.visible, "single touch + emulated mouse must keep minimap_overlay open")
+	host.minimap_overlay.gui_input.emit(touch_ev)
+	_check(not host.minimap_overlay.visible, "second touch closes minimap_overlay")
+
+	host.scores_panel.gui_input.emit(touch_ev)
+	host.scoreboard_overlay.gui_input.emit(emu_mouse)
+	_check(host.scoreboard_overlay.visible, "single touch + emulated mouse must keep scoreboard_overlay open")
+	host.scoreboard_overlay.gui_input.emit(touch_ev)
+	_check(not host.scoreboard_overlay.visible, "second touch closes scoreboard_overlay")
+
 	host.queue_free()
 	await process_frame
 
