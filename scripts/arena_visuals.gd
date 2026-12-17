@@ -351,33 +351,72 @@ static func _add_road_strip(st: SurfaceTool, pts: PackedVector2Array, width: flo
 static func _build_terrain_mesh(world_root: Node3D, map_data: Dictionary, hx: float, hz: float) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var cols: int = 88
-	var rows: int = 132
+	var cols: int = 112
+	var rows: int = 168
 	var x0: float = -hx - 2.0
 	var z0: float = -hz - 2.0
 	var dx: float = (hx * 2.0 + 4.0) / float(cols)
 	var dz: float = (hz * 2.0 + 4.0) / float(rows)
-	for ix in range(cols):
-		for iz in range(rows):
-			var px0: float = x0 + float(ix) * dx
-			var pz0: float = z0 + float(iz) * dz
-			var px1: float = px0 + dx
-			var pz1: float = pz0 + dz
-			var pts: Array[Vector2] = [Vector2(px0, pz0), Vector2(px1, pz0), Vector2(px1, pz1), Vector2(px0, pz1)]
-			var verts: Array[Vector3] = []
-			var uvs: Array[Vector2] = []
-			for pt in pts:
-				var y: float = MapData.get_base_terrain_height(map_data, pt) - 0.025
-				verts.append(Vector3(pt.x, y, pt.y))
-				uvs.append(Vector2(pt.x / 18.0, pt.y / 18.0))
-			st.set_uv(uvs[0]); st.add_vertex(verts[0])
-			st.set_uv(uvs[1]); st.add_vertex(verts[1])
-			st.set_uv(uvs[2]); st.add_vertex(verts[2])
-			st.set_uv(uvs[0]); st.add_vertex(verts[0])
-			st.set_uv(uvs[2]); st.add_vertex(verts[2])
-			st.set_uv(uvs[3]); st.add_vertex(verts[3])
+	var stride: int = cols + 1
+	var vcount: int = (cols + 1) * (rows + 1)
+	var verts := PackedVector3Array()
+	verts.resize(vcount)
+	var uvs := PackedVector2Array()
+	uvs.resize(vcount)
+	var colors := PackedColorArray()
+	colors.resize(vcount)
+	var low_tint := Color(0.84, 0.92, 0.84, 1.0)
+	var high_tint := Color(1.08, 1.06, 0.94, 1.0)
+	var slope_earth := Color(0.84, 0.75, 0.60, 1.0)
+	for iz in range(rows + 1):
+		var pz: float = z0 + float(iz) * dz
+		var row_off: int = iz * stride
+		for ix in range(cols + 1):
+			var px: float = x0 + float(ix) * dx
+			var pt := Vector2(px, pz)
+			var y: float = MapData.get_base_terrain_height(map_data, pt) - 0.025
+			var ao: float = MapData.get_terrain_ao(map_data, pt)
+			var idx: int = row_off + ix
+			verts[idx] = Vector3(px, y, pz)
+			uvs[idx] = Vector2(px / 18.0, pz / 18.0)
+			# Elevation + baked AO tint (slope earth tint applied in second pass from neighbors)
+			var t_elev: float = clampf((y + 1.8) / 2.6, 0.0, 1.0)
+			var col: Color = low_tint.lerp(high_tint, t_elev)
+			colors[idx] = Color(col.r * ao, col.g * ao, col.b * ao, 1.0)
+	# Blend slope-based earth/stone tone on steeper embankments so relief reads crisply
+	for iz in range(rows + 1):
+		var iz0: int = maxi(0, iz - 1)
+		var iz1: int = mini(rows, iz + 1)
+		var row_off: int = iz * stride
+		for ix in range(cols + 1):
+			var ix0: int = maxi(0, ix - 1)
+			var ix1: int = mini(cols, ix + 1)
+			var gx: float = (verts[row_off + ix1].y - verts[row_off + ix0].y) / (maxf(1.0, float(ix1 - ix0)) * dx)
+			var gz: float = (verts[iz1 * stride + ix].y - verts[iz0 * stride + ix].y) / (maxf(1.0, float(iz1 - iz0)) * dz)
+			var slope_mag: float = sqrt(gx * gx + gz * gz)
+			var earth_w: float = clampf((slope_mag - 0.14) / 0.32, 0.0, 0.65)
+			if earth_w > 0.01:
+				var idx: int = row_off + ix
+				var c: Color = colors[idx]
+				colors[idx] = c.lerp(Color(slope_earth.r * c.r / maxf(0.2, high_tint.r), slope_earth.g * c.g / maxf(0.2, high_tint.g), slope_earth.b * c.b / maxf(0.2, high_tint.b), 1.0), earth_w)
+	for iz in range(rows):
+		var r0: int = iz * stride
+		var r1: int = (iz + 1) * stride
+		for ix in range(cols):
+			var i0: int = r0 + ix
+			var i1: int = r0 + ix + 1
+			var i2: int = r1 + ix + 1
+			var i3: int = r1 + ix
+			st.set_color(colors[i0]); st.set_uv(uvs[i0]); st.add_vertex(verts[i0])
+			st.set_color(colors[i1]); st.set_uv(uvs[i1]); st.add_vertex(verts[i1])
+			st.set_color(colors[i2]); st.set_uv(uvs[i2]); st.add_vertex(verts[i2])
+			st.set_color(colors[i0]); st.set_uv(uvs[i0]); st.add_vertex(verts[i0])
+			st.set_color(colors[i2]); st.set_uv(uvs[i2]); st.add_vertex(verts[i2])
+			st.set_color(colors[i3]); st.set_uv(uvs[i3]); st.add_vertex(verts[i3])
 	st.generate_normals()
-	_commit_mesh(world_root, st, StylizedMaterials.grass_material(), "TerrainGrass")
+	var grass_mat: StandardMaterial3D = StylizedMaterials.grass_material()
+	grass_mat.vertex_color_use_as_albedo = true
+	_commit_mesh(world_root, st, grass_mat, "TerrainGrass")
 
 
 static func _add_wall_quad(st: SurfaceTool, a: Vector2, b: Vector2, y_bot_a: float, y_top_a: float, y_bot_b: float, y_top_b: float, u0: float = 0.0, u1: float = 1.0, v_top: float = 0.0, v_bot: float = 1.0) -> void:

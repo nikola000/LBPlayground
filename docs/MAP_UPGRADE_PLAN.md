@@ -83,7 +83,7 @@ Da ne pokvarimo multiplayer ni mobilne performanse, svako unapređenje mape mora
 
 ## 4. Otvorene odluke i beleške (popunjavamo zajedno)
 
-- **Izbor glavnog alata za Fazu 1:** *(čeka odluku: Python Heightmap generator vs Blender Sculpt `.glb` + baked heightmap)*
-- **Koliko strmo da bude brdo u igri:** *(npr. realan blagi nagib ili blago pojačan radi taktičkog high-ground osećaja)*
+- **Izbor glavnog alata za Fazu 1:** Probamo prvo **Metod A (Hibridni Python Heightmap + Godot)** na branch-u `feat/python-heightmap` (sačuvan backup tag/branch `backup/map-pre-heightmap` na `37c7d58`). Ako rezultat ne bude dovoljno ubedljiv, prelazimo na Blender Sculpt `.glb` + baked heightmap.
+- **Koliko strmo da bude brdo u igri:** *(trenutno blag, igriv reljef sa organskim parkovskim prevojima, ravnim platoima `0.0 / -1.8 m` i školskim brdom `+0.8 m` — fino štelujemo posle prvog testa)*
 - **Specifična mesta iz kraja koja OBAVEZNO moraju da se prepoznaju:**
   - *(ovde upisujemo konkretne zgrade, prolaze, stepenice, terene, kafiće/lokale ili orijentire koje želiš da istaknemo)*

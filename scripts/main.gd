@@ -1723,7 +1723,16 @@ func _process(delta: float) -> void:
 		var target_height: float = (ground_y - 1.3) if int(data[3]) <= 0 else (ground_y + 0.38)
 		var target_3d: Vector3 = Vector3(target_pos.x, target_height, target_pos.y)
 		root.position = root.position.lerp(target_3d, pos_weight)
-		root.rotation.y = lerp_angle(root.rotation.y, float(data[1]), hull_weight)
+		var cur_hull_yaw: float = lerp_angle(float(v.get("hull_yaw", root.rotation.y)), float(data[1]), hull_weight)
+		v["hull_yaw"] = cur_hull_yaw
+		var target_norm: Vector3 = MapData.get_ground_normal(map_data, target_pos)
+		var smooth_norm: Vector3 = v.get("ground_normal", Vector3.UP)
+		smooth_norm = smooth_norm.lerp(target_norm, minf(1.0, delta * 10.0)).normalized()
+		v["ground_normal"] = smooth_norm
+		var fwd_flat := Vector3(-sin(cur_hull_yaw), 0.0, -cos(cur_hull_yaw))
+		var hull_fwd: Vector3 = (fwd_flat - smooth_norm * fwd_flat.dot(smooth_norm)).normalized()
+		var hull_right: Vector3 = hull_fwd.cross(smooth_norm).normalized()
+		root.basis = Basis(hull_right, smooth_norm, -hull_fwd)
 		var cur_world_turret: float = float(turret_world_yaws.get(id, float(data[2])))
 		if id == my_id and local_turret_initialized and local_aim_active and int(data[3]) > 0:
 			cur_world_turret = local_turret_yaw
@@ -1732,7 +1741,7 @@ func _process(delta: float) -> void:
 			if id == my_id and local_turret_initialized and not local_aim_active:
 				local_turret_yaw = cur_world_turret
 		turret_world_yaws[id] = cur_world_turret
-		turret.rotation.y = wrapf(cur_world_turret - root.rotation.y, -PI, PI)
+		turret.rotation.y = wrapf(cur_world_turret - cur_hull_yaw, -PI, PI)
 		var bar: Label3D = v["health"]
 		var alive: bool = int(data[3]) > 0
 		var has_shield: bool = float(data[8]) > 0.0 and alive

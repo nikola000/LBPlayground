@@ -2,6 +2,86 @@ extends RefCounted
 ## Shared Labudovo Brdo map loader and fast 2D polygon collision checks (server + client).
 
 const DEFAULT_MAP_PATH: String = "res://maps/labudovo_brdo.json"
+const DEFAULT_HEIGHTMAP_META: String = "res://maps/labudovo_brdo_height.json"
+
+
+static func _load_heightmap(meta_path: String = DEFAULT_HEIGHTMAP_META) -> Dictionary:
+	if not FileAccess.file_exists(meta_path):
+		return {}
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(meta_path))
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return {}
+	var meta: Dictionary = parsed
+	var img_path: String = str(meta.get("image", ""))
+	if img_path.is_empty() or not FileAccess.file_exists(img_path):
+		return {}
+	var raw_bytes: PackedByteArray = FileAccess.get_file_as_bytes(img_path)
+	if raw_bytes.is_empty():
+		return {}
+	var img := Image.new()
+	if img.load_png_from_buffer(raw_bytes) != OK:
+		push_warning("Failed to decode heightmap PNG: %s" % img_path)
+		return {}
+	var w: int = img.get_width()
+	var h: int = img.get_height()
+	if w < 2 or h < 2:
+		return {}
+	if img.get_format() != Image.FORMAT_RGB8:
+		img.convert(Image.FORMAT_RGB8)
+	var data: PackedByteArray = img.get_data()
+	var total: int = w * h
+	if data.size() < total * 3:
+		return {}
+	var min_y: float = float(meta.get("min_y", -4.0))
+	var max_y: float = float(meta.get("max_y", 4.0))
+	var span_y: float = max_y - min_y
+	var inv_u16: float = span_y / 65535.0
+	var inv_u8: float = 1.0 / 255.0
+	var heights := PackedFloat32Array()
+	heights.resize(total)
+	var aos := PackedFloat32Array()
+	aos.resize(total)
+	for i in range(total):
+		var bi: int = i * 3
+		var u16: int = (int(data[bi]) << 8) | int(data[bi + 1])
+		heights[i] = min_y + float(u16) * inv_u16
+		aos[i] = float(data[bi + 2]) * inv_u8
+	return {
+		"w": w,
+		"h": h,
+		"x_min": float(meta.get("x_min", -69.0)),
+		"x_max": float(meta.get("x_max", 69.0)),
+		"z_min": float(meta.get("z_min", -106.5)),
+		"z_max": float(meta.get("z_max", 106.5)),
+		"heights": heights,
+		"ao": aos
+	}
+
+
+static func _sample_grid(hm: Dictionary, arr: PackedFloat32Array, p: Vector2) -> float:
+	var w: int = int(hm["w"])
+	var h: int = int(hm["h"])
+	var x_min: float = float(hm["x_min"])
+	var x_max: float = float(hm["x_max"])
+	var z_min: float = float(hm["z_min"])
+	var z_max: float = float(hm["z_max"])
+	var fx: float = clampf((p.x - x_min) / maxf(0.001, x_max - x_min), 0.0, 1.0) * float(w - 1)
+	var fz: float = clampf((p.y - z_min) / maxf(0.001, z_max - z_min), 0.0, 1.0) * float(h - 1)
+	var x0: int = int(floorf(fx))
+	var z0: int = int(floorf(fz))
+	var x1: int = mini(x0 + 1, w - 1)
+	var z1: int = mini(z0 + 1, h - 1)
+	var tx: float = fx - float(x0)
+	var tz: float = fz - float(z0)
+	var r0: int = z0 * w
+	var r1: int = z1 * w
+	var h00: float = arr[r0 + x0]
+	var h10: float = arr[r0 + x1]
+	var h01: float = arr[r1 + x0]
+	var h11: float = arr[r1 + x1]
+	var hx0: float = h00 + (h10 - h00) * tx
+	var hx1: float = h01 + (h11 - h01) * tx
+	return hx0 + (hx1 - hx0) * tz
 
 
 static func load_map(path: String = DEFAULT_MAP_PATH) -> Dictionary:
@@ -176,13 +256,24 @@ static func load_map(path: String = DEFAULT_MAP_PATH) -> Dictionary:
 		"ramps": ramps,
 		"hills": hills,
 		"spawns": spawns,
-		"bubble_spots": bubble_spots
+		"bubble_spots": bubble_spots,
+		"heightmap": _load_heightmap()
 	}
 	result["candidate_spots"] = build_candidate_spots(result)
 	return result
 
 
+static func get_terrain_ao(map_data: Dictionary, p: Vector2) -> float:
+	var hm: Dictionary = map_data.get("heightmap", {})
+	if hm.is_empty():
+		return 1.0
+	return _sample_grid(hm, hm["ao"], p)
+
+
 static func get_base_terrain_height(map_data: Dictionary, p: Vector2) -> float:
+	var hm: Dictionary = map_data.get("heightmap", {})
+	if not hm.is_empty():
+		return _sample_grid(hm, hm["heights"], p)
 	var add_h: float = float(map_data.get("base_elevation", 0.0))
 	var max_h: float = 0.0
 	for hl in map_data.get("hills", []):
@@ -269,6 +360,19 @@ static func get_ground_height(map_data: Dictionary, p: Vector2) -> float:
 				return float(pl["elevation"])
 	# 4. Smooth continuous base terrain + gradual hills.
 	return get_base_terrain_height(map_data, p)
+
+
+static func get_ground_normal(map_data: Dictionary, p: Vector2, eps: float = 0.65) -> Vector3:
+	var h_xp: float = get_ground_height(map_data, Vector2(p.x + eps, p.y))
+	var h_xm: float = get_ground_height(map_data, Vector2(p.x - eps, p.y))
+	var h_zp: float = get_ground_height(map_data, Vector2(p.x, p.y + eps))
+	var h_zm: float = get_ground_height(map_data, Vector2(p.x, p.y - eps))
+	var gx: float = 0.0 if absf(h_xp - h_xm) > 0.85 else (h_xp - h_xm) / (2.0 * eps)
+	var gz: float = 0.0 if absf(h_zp - h_zm) > 0.85 else (h_zp - h_zm) / (2.0 * eps)
+	var n := Vector3(-gx, 1.0, -gz).normalized()
+	if n.y < 0.90:
+		n = Vector3(n.x, 0.90, n.z).normalized()
+	return n
 
 
 static func build_candidate_spots(map_data: Dictionary, step: float = 6.5, wall_clearance: float = 3.0) -> Array[Vector2]:
