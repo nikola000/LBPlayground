@@ -62,13 +62,17 @@ func run_checks() -> void:
 	check(game._position_blocked(Vector2(hx + 2.0, 0.0), 0), "east boundary was not enforced")
 	check(game._position_blocked(Vector2(0.0, hz + 2.0), 0), "south boundary was not enforced")
 
-	# Phase 2 elevation: 8 plateaus (4 lower + 4 upper), 4 wide central ramps, 2 smooth hills (central + school).
+	# Phase 2 elevation: 8 plateaus (4 lower + 4 upper), 8 ramps (4 central + 4 outer entrance), 2+ smooth hills.
 	var plateaus: Array = md.get("plateaus", [])
 	var ramps: Array = md.get("ramps", [])
 	var hills: Array = md.get("hills", [])
 	check(plateaus.size() == 8, "expected 8 plateaus, got %d" % plateaus.size())
-	check(ramps.size() == 4, "expected 4 ramps, got %d" % ramps.size())
+	check(ramps.size() == 8, "expected 8 ramps (4 central + 4 outer), got %d" % ramps.size())
 	check(hills.size() >= 2, "expected >= 2 hills (central + school), got %d" % hills.size())
+	for b in buildings:
+		if str(b.get("group", "")) in ["yellow", "blue", "red", "green"]:
+			var bh: float = float(b.get("height", 0.0))
+			check(bh >= 11.0 and bh <= 20.0, "soliter %s height %.2f outside 8-13F range" % [str(b.get("id", "")), bh])
 
 	# Lower plateau height = -1.8 (outer 4 buildings), upper plateau = 0.0 (inner 4 closer to school), school hill = +0.8.
 	check(is_equal_approx(MapData.get_ground_height(md, Vector2(-35.0, -90.0)), -1.8), "yellow outer/lower plateau height wrong")
@@ -97,12 +101,13 @@ func run_checks() -> void:
 	check(MapData.step_blocked(md, outside_pt, inside_pt), "retaining wall did not block drop-off")
 	check(MapData.step_blocked(md, inside_pt, outside_pt), "retaining wall did not block climb-up")
 
-	# Every ramp midpoint is -0.9 and step-by-step traversal along every ramp is never blocked.
+	# Every ramp midpoint matches lerpf(y0, y1, 0.5) and step-by-step traversal along every ramp is never blocked.
 	for rm in ramps:
 		var s: Vector2 = rm["start"]
 		var e: Vector2 = rm["end"]
 		var mid: Vector2 = s.lerp(e, 0.5)
-		check(is_equal_approx(MapData.get_ground_height(md, mid), -0.9), "ramp %s midpoint height wrong" % rm["id"])
+		var expected_mid: float = lerpf(float(rm["y0"]), float(rm["y1"]), 0.5)
+		check(is_equal_approx(MapData.get_ground_height(md, mid), expected_mid), "ramp %s midpoint height wrong" % rm["id"])
 		var prev_rp: Vector2 = s
 		for step_i in range(1, 21):
 			var cur_rp: Vector2 = s.lerp(e, float(step_i) / 20.0)

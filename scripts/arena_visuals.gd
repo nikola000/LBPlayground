@@ -183,9 +183,9 @@ static func _add_terrain_polygon(st: SurfaceTool, poly: PackedVector2Array, map_
 static func _add_building_walls(st: SurfaceTool, poly_in: PackedVector2Array, base_y: float, h: float) -> void:
 	var poly: PackedVector2Array = _ensure_ccw_xz(poly_in)
 	var n: int = poly.size()
-	var bottom_y: float = base_y - 2.2
+	var bottom_y: float = base_y - 3.6
 	var top_y: float = base_y + h
-	var v_bot: float = (top_y - bottom_y) / 6.5
+	var v_bot: float = (top_y - bottom_y) / 5.8
 	var cum_u: float = 0.0
 	for i in range(n):
 		var a: Vector2 = poly[i]
@@ -380,7 +380,7 @@ static func _build_terrain_mesh(world_root: Node3D, map_data: Dictionary, hx: fl
 			verts[idx] = Vector3(px, y, pz)
 			uvs[idx] = Vector2(px / 18.0, pz / 18.0)
 			# Elevation + baked AO tint (slope earth tint applied in second pass from neighbors)
-			var t_elev: float = clampf((y + 1.8) / 2.6, 0.0, 1.0)
+			var t_elev: float = clampf((y + 3.4) / 4.2, 0.0, 1.0)
 			var col: Color = low_tint.lerp(high_tint, t_elev)
 			colors[idx] = Color(col.r * ao, col.g * ao, col.b * ao, 1.0)
 	# Blend slope-based earth/stone tone on steeper embankments so relief reads crisply
@@ -504,43 +504,47 @@ static func _build_plateaus_and_ramps(world_root: Node3D, map_data: Dictionary) 
 		else:
 			has_upper = true
 			_add_flat_polygon(upper_st, poly, elev + 0.015, 6.0)
-			var n: int = poly.size()
-			for i in range(n):
-				var a: Vector2 = poly[i]
-				var b: Vector2 = poly[(i + 1) % n]
-				var d: Vector2 = b - a
-				var edge_len: float = d.length()
-				if edge_len < 0.2:
+		# Retaining walls + coping caps along every drop-off edge (both upper and lower plateaus),
+		# automatically cut out where central or outer entrance ramps bridge the edge.
+		var n: int = poly.size()
+		for i in range(n):
+			var a: Vector2 = poly[i]
+			var b: Vector2 = poly[(i + 1) % n]
+			var d: Vector2 = b - a
+			var edge_len: float = d.length()
+			if edge_len < 0.2:
+				continue
+			var edge_dir: Vector2 = d / edge_len
+			var out: Vector2 = Vector2(edge_dir.y, -edge_dir.x)
+			var edge_mid: Vector2 = a.lerp(b, 0.5)
+			if Geometry2D.is_point_in_polygon(edge_mid + out * 0.25, poly):
+				out = -out
+			var cuts: Array = []
+			for rm in ramps:
+				var rm_mid: Vector2 = Vector2(rm["start"]).lerp(rm["end"], 0.5)
+				var rel: Vector2 = rm_mid - a
+				var perp_dist: float = absf(rel.dot(out))
+				var proj: float = rel.dot(edge_dir)
+				var hw: float = float(rm["width"]) * 0.5
+				if perp_dist < 6.5 and proj + hw + 0.15 > 0.0 and proj - hw - 0.15 < edge_len:
+					cuts.append([clampf((proj - hw - 0.15) / edge_len, 0.0, 1.0), clampf((proj + hw + 0.15) / edge_len, 0.0, 1.0)])
+			var kept: Array = _subtract_intervals(cuts)
+			for seg in kept:
+				var t0: float = float(seg[0])
+				var t1: float = float(seg[1])
+				var seg_len: float = (t1 - t0) * edge_len
+				if seg_len < 0.15:
 					continue
-				var edge_dir: Vector2 = d / edge_len
-				var out: Vector2 = Vector2(edge_dir.y, -edge_dir.x)
-				var edge_mid: Vector2 = a.lerp(b, 0.5)
-				if Geometry2D.is_point_in_polygon(edge_mid + out * 0.25, poly):
-					out = -out
-				var cuts: Array = []
-				for rm in ramps:
-					var rm_mid: Vector2 = Vector2(rm["start"]).lerp(rm["end"], 0.5)
-					var rel: Vector2 = rm_mid - a
-					var perp_dist: float = absf(rel.dot(out))
-					var proj: float = rel.dot(edge_dir)
-					var hw: float = float(rm["width"]) * 0.5
-					if perp_dist < 6.0 and proj + hw + 0.1 > 0.0 and proj - hw - 0.1 < edge_len:
-						cuts.append([clampf((proj - hw - 0.1) / edge_len, 0.0, 1.0), clampf((proj + hw + 0.1) / edge_len, 0.0, 1.0)])
-				var kept: Array = _subtract_intervals(cuts)
-				for seg in kept:
-					var t0: float = float(seg[0])
-					var t1: float = float(seg[1])
-					var seg_len: float = (t1 - t0) * edge_len
-					if seg_len < 0.15:
-						continue
-					var sa: Vector2 = a.lerp(b, t0)
-					var sb: Vector2 = a.lerp(b, t1)
+				var sa: Vector2 = a.lerp(b, t0)
+				var sb: Vector2 = a.lerp(b, t1)
+				var seg_mid: Vector2 = sa.lerp(sb, 0.5)
+				var outside_h: float = MapData.get_ground_height(map_data, seg_mid + out * 1.1)
+				if kind == "upper" or outside_h < elev - 0.35:
 					has_walls = true
-					_add_wall_quad(wall_st, sa, sb, -2.2, elev + 0.015, -2.2, elev + 0.015, 0.0, seg_len / 4.0, 0.0, 1.0)
-					var seg_mid: Vector2 = sa.lerp(sb, 0.5)
-					if MapData.get_base_terrain_height(map_data, seg_mid + out * 0.6) < elev - 0.35:
-						has_caps = true
-						_add_solid_strip(cap_st, sa - out * 0.15, sa + out * 0.15, sb + out * 0.15, sb - out * 0.15, elev + 0.015, elev + 0.115, elev + 0.015, elev + 0.115, false)
+					_add_wall_quad(wall_st, sa, sb, -4.2, elev + 0.015, -4.2, elev + 0.015, 0.0, seg_len / 4.0, 0.0, 1.0)
+				if outside_h < elev - 0.35:
+					has_caps = true
+					_add_solid_strip(cap_st, sa - out * 0.15, sa + out * 0.15, sb + out * 0.15, sb - out * 0.15, elev + 0.015, elev + 0.115, elev + 0.015, elev + 0.115, false)
 
 	if has_lower:
 		lower_st.generate_normals()
@@ -578,7 +582,7 @@ static func _build_plateaus_and_ramps(world_root: Node3D, map_data: Dictionary) 
 		var a1: Vector2 = s + right * hw
 		var b1: Vector2 = e + right * hw
 		var b0: Vector2 = e - right * hw
-		_add_solid_strip(ramp_st, a0, a1, b1, b0, -2.2, y0, -2.2, y1, true)
+		_add_solid_strip(ramp_st, a0, a1, b1, b0, -4.2, y0, -4.2, y1, true)
 		for side in [-1.0, 1.0]:
 			var inner: Vector2 = right * (hw * side)
 			var outer: Vector2 = right * ((hw + 0.34) * side)

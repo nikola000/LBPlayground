@@ -292,11 +292,20 @@ def main() -> None:
 
     # 5. Roadbed smoothing: keep drivable roads cleanly graded with gentle shoulders
     road_blend = 1.0 - smoothstep(0.0, 1.8, d_drive)
-    # Smooth target elevation for roads is the clean macro hill without organic bumps
-    road_target = np.clip(base_h, -1.8, 0.05)
+    # Smooth target elevation for roads follows the macro hillside cleanly from 0.0 down to -3.4
+    road_target = np.clip(base_h, -3.4, 0.05)
     h = h * (1.0 - road_blend * 0.88) + road_target * (road_blend * 0.88)
     # Re-lock school building & sports pitches strictly to +0.80 m after road smoothing
     h = np.where(d_crown <= 1.05, 0.80, h)
+
+    # 5b. Smooth landing aprons at the bottom of outer entrance ramps so they meet terrain seamlessly
+    for rm in data.get("ramps", []):
+        if str(rm.get("id", "")).endswith("_outer"):
+            ex, ez = float(rm["end"][0]), float(rm["end"][1])
+            y1 = float(rm.get("y1", -3.4))
+            d_end = np.hypot(xs - ex, zs - ez)
+            apron = 1.0 - smoothstep(2.5, 8.5, d_end)
+            h = h * (1.0 - apron) + y1 * apron
 
     # 6. Bed plateaus cleanly into the continuous terrain mesh (so no grass pokes through lower plateaus
     #    and upper plateau edges sit solidly on the terrain without gaps)
@@ -309,8 +318,9 @@ def main() -> None:
     ao = np.ones_like(h, dtype=np.float64)
     # Soft contact shadows around buildings (darkens ground right next to facades)
     ao *= 0.64 + 0.36 * smoothstep(0.0, 3.0, d_bld)
-    # Soft contact shadows around retaining walls / plateau perimeters
+    # Soft contact shadows around retaining walls / plateau perimeters (both upper and lower)
     ao *= 0.76 + 0.24 * smoothstep(0.0, 2.2, np.abs(d_upper - 0.3))
+    ao *= 0.80 + 0.20 * smoothstep(0.0, 2.2, np.abs(d_lower - 0.3))
     ao *= 0.84 + 0.16 * smoothstep(0.0, 1.8, d_obs)
     # Subtle darker soil shoulder right next to road curbs
     verge = (1.0 - smoothstep(0.0, 1.6, d_drive)) * smoothstep(-0.3, 0.3, d_drive_signed)
