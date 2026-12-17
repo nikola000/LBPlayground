@@ -244,15 +244,15 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	left_col.add_child(host.class_desc_label)
 	host._refresh_class_picker_ui()
 
-	# RIGHT COLUMN — MODE, BOTS & SERVER
+	# RIGHT COLUMN — MATCH SETUP (Mode & Bots)
 	var right_card := PanelContainer.new()
 	right_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_card.add_theme_stylebox_override("panel", card_style.duplicate())
 	cols.add_child(right_card)
 	var right_col := VBoxContainer.new()
-	right_col.add_theme_constant_override("separation", 8)
+	right_col.add_theme_constant_override("separation", 10)
 	right_card.add_child(right_col)
-	right_col.add_child(make_label("MATCH & SERVER", 13, Color("ffcf70")))
+	right_col.add_child(make_label("MATCH SETUP", 13, Color("ffcf70")))
 	right_col.add_child(make_label("Game mode", 13, Color("b9ced8")))
 	var mode_row := HBoxContainer.new()
 	mode_row.add_theme_constant_override("separation", 8)
@@ -263,10 +263,10 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 		var mid: String = host.ModeSystem.MODES[mi]
 		var mbtn := Button.new()
 		mbtn.text = mode_labels[mi] if mi < mode_labels.size() else mid.to_upper()
-		mbtn.custom_minimum_size = Vector2(0, 36)
+		mbtn.custom_minimum_size = Vector2(0, 42)
 		mbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		mbtn.focus_mode = Control.FOCUS_NONE
-		mbtn.add_theme_font_size_override("font_size", 13)
+		mbtn.add_theme_font_size_override("font_size", 14)
 		mbtn.pressed.connect(host._select_menu_mode.bind(mid))
 		mode_row.add_child(mbtn)
 		host.mode_picker_btns.append(mbtn)
@@ -283,48 +283,24 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	for bi in range(4):
 		var bbtn := Button.new()
 		bbtn.text = "OFF" if bi == 0 else "%d BOT%s" % [bi, "" if bi == 1 else "S"]
-		bbtn.custom_minimum_size = Vector2(0, 34)
+		bbtn.custom_minimum_size = Vector2(0, 40)
 		bbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		bbtn.focus_mode = Control.FOCUS_NONE
-		bbtn.add_theme_font_size_override("font_size", 12)
+		bbtn.add_theme_font_size_override("font_size", 13)
 		bbtn.pressed.connect(host._select_menu_bots.bind(bi))
 		bots_row.add_child(bbtn)
 		host.bot_picker_btns.append(bbtn)
 	host._refresh_menu_bots_ui()
 
-	right_col.add_child(make_label("Server", 13, Color("b9ced8")))
-	var server_choices := HBoxContainer.new()
-	server_choices.add_theme_constant_override("separation", 8)
-	right_col.add_child(server_choices)
-	host.server_online_btn = Button.new()
-	host.server_online_btn.text = "ONLINE (VPS)"
-	host.server_online_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host.server_online_btn.custom_minimum_size = Vector2(0, 34)
-	host.server_online_btn.focus_mode = Control.FOCUS_NONE
-	host.server_online_btn.add_theme_font_size_override("font_size", 12)
-	host.server_online_btn.pressed.connect(host._select_server.bind(host.DEFAULT_SERVER))
-	server_choices.add_child(host.server_online_btn)
-	host.server_local_btn = Button.new()
-	host.server_local_btn.text = "LOCAL / LAN"
-	host.server_local_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host.server_local_btn.custom_minimum_size = Vector2(0, 34)
-	host.server_local_btn.focus_mode = Control.FOCUS_NONE
-	host.server_local_btn.add_theme_font_size_override("font_size", 12)
-	var local_address: String = "192.168.137.1" if OS.has_feature("android") else "127.0.0.1"
-	host.server_local_btn.pressed.connect(host._select_server.bind(local_address))
-	server_choices.add_child(host.server_local_btn)
+	# Hidden server field populated from env.cfg / LBTANKS_SERVER (kept for local test harness compatibility)
 	host.server_field = LineEdit.new()
-	host.server_field.text = host.DEFAULT_SERVER
-	host.server_field.placeholder_text = "Server IP or hostname"
-	host.server_field.virtual_keyboard_enabled = true
-	host.server_field.select_all_on_focus = true
-	host.server_field.clear_button_enabled = true
-	host.server_field.custom_minimum_size = Vector2(0, 38)
-	right_col.add_child(host.server_field)
+	host.server_field.text = host._resolve_server_address()
+	host.server_field.visible = false
+	menu.add_child(host.server_field)
 
 	# Bottom Connect CTA + Status
 	host.connect_btn = Button.new()
-	host.connect_btn.text = "PLAY  —  CONNECT TO SERVER"
+	host.connect_btn.text = "PLAY"
 	host.connect_btn.custom_minimum_size.y = 50
 	var play_btn_style := StyleBoxFlat.new()
 	play_btn_style.bg_color = Color("246b52")

@@ -22,6 +22,7 @@ const MAX_CLIENTS: int = 8
 const MAX_INPUT_INTERVAL_MS: int = 25
 const NAME_MAX_LEN: int = 14
 const DEFAULT_SERVER: String = "87.106.165.69"
+const ENV_CONFIG_PATH: String = "res://env.cfg"
 const ARENA_HALF: float = 28.0
 const TANK_RADIUS: float = 1.03
 const MOVE_SPEED: float = 7.8
@@ -1155,25 +1156,51 @@ func _connection_failed() -> void:
 func _server_disconnected() -> void:
 	_reset_connection("Server disconnected. Reconnect to play.")
 
+func _resolve_server_address() -> String:
+	var env_host: String = OS.get_environment("LBTANKS_SERVER").strip_edges()
+	if not env_host.is_empty():
+		return env_host
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--server-host="):
+			var cli_host: String = arg.trim_prefix("--server-host=").strip_edges()
+			if not cli_host.is_empty():
+				return cli_host
+	var cfg := ConfigFile.new()
+	if cfg.load(ENV_CONFIG_PATH) == OK:
+		var cfg_host: String = str(cfg.get_value("server", "host", DEFAULT_SERVER)).strip_edges()
+		if not cfg_host.is_empty():
+			return cfg_host
+	return DEFAULT_SERVER
+
+func _resolve_server_port() -> int:
+	var env_port: String = OS.get_environment("LBTANKS_PORT").strip_edges()
+	if env_port.is_valid_int():
+		return clampi(int(env_port), 1, 65535)
+	var cfg := ConfigFile.new()
+	if cfg.load(ENV_CONFIG_PATH) == OK:
+		return clampi(int(cfg.get_value("server", "port", PORT)), 1, 65535)
+	return PORT
+
 func _select_server(address: String) -> void:
-	server_field.text = address
+	if is_instance_valid(server_field):
+		server_field.text = address
 	get_viewport().gui_release_focus()
 
 func _connect_or_disconnect() -> void:
 	if connected:
 		_reset_connection("Disconnected")
 		return
-	var address: String = server_field.text.strip_edges()
+	var address: String = server_field.text.strip_edges() if is_instance_valid(server_field) else _resolve_server_address()
 	if address.is_empty():
-		menu_status.text = "Enter a server IP or hostname"
-		return
+		address = _resolve_server_address()
+	var port: int = _resolve_server_port()
 	var enet := ENetMultiplayerPeer.new()
-	var err: Error = enet.create_client(address, PORT)
+	var err: Error = enet.create_client(address, port)
 	if err != OK:
 		menu_status.text = "ENet error: %s" % error_string(err)
 		return
 	multiplayer.multiplayer_peer = enet
-	menu_status.text = "Connecting to %s:%d ..." % [address, PORT]
+	menu_status.text = "Connecting to %s:%d ..." % [address, port]
 
 func _reset_connection(message: String) -> void:
 	connected = false
