@@ -192,6 +192,16 @@ var preferred_class_idx: int = 0
 var class_picker_btns: Array[Button] = []
 var class_desc_label: Label
 var class_toggle_btn: Button
+var preferred_mode: String = "ffa"
+var preferred_bots: int = 0
+var menu_mode_touched: bool = false
+var menu_bots_touched: bool = false
+var mode_picker_btns: Array[Button] = []
+var mode_desc_label: Label
+var bot_picker_btns: Array[Button] = []
+var settings_tab_btns: Array[Button] = []
+var settings_tab_panels: Array[VBoxContainer] = []
+var settings_active_tab: int = 0
 var lobby_class_btn: Button
 var streak_banner_label: Label
 var streak_banner_timer: float = 0.0
@@ -1116,6 +1126,10 @@ func _connected_to_server() -> void:
 	peak_snapshot_work_us = 0
 	get_viewport().gui_release_focus()
 	menu_panel.visible = false
+	if is_instance_valid(settings_panel):
+		settings_panel.visible = false
+	if is_instance_valid(settings_button):
+		settings_button.button_pressed = false
 	hud.visible = true
 	my_vote = false
 	if is_instance_valid(name_field):
@@ -1129,6 +1143,10 @@ func _connected_to_server() -> void:
 		set_player_color.rpc_id(1, preferred_color_idx)
 	if preferred_class_idx != 0:
 		set_player_class.rpc_id(1, preferred_class_idx)
+	if menu_mode_touched:
+		set_game_mode.rpc_id(1, preferred_mode)
+	if menu_bots_touched:
+		set_bot_count.rpc_id(1, preferred_bots)
 	print("CLIENT_CONNECTED peer=%d" % multiplayer.get_unique_id())
 
 func _connection_failed() -> void:
@@ -2309,6 +2327,111 @@ func _select_tank_class(idx: int) -> void:
 
 func _cycle_tank_class() -> void:
 	_select_tank_class((preferred_class_idx + 1) % TankClasses.CLASS_COUNT)
+
+func _select_menu_mode(mode_id: String) -> void:
+	preferred_mode = mode_id if mode_id in ModeSystem.MODES else "ffa"
+	menu_mode_touched = true
+	_refresh_menu_mode_ui()
+	if connected:
+		set_game_mode.rpc_id(1, preferred_mode)
+	_play_sound("ui_click", 0.02)
+
+func _refresh_menu_mode_ui() -> void:
+	var mode_descs: Dictionary = {
+		"ffa": "Free For All  •  Every tank for itself (First to 5 kills)",
+		"tdm": "Team Deathmatch  •  Blue vs Red (First to 10 kills)",
+		"capture": "Capture Zone  •  Hold the center hill to score points"
+	}
+	if is_instance_valid(mode_desc_label):
+		mode_desc_label.text = str(mode_descs.get(preferred_mode, ""))
+	for i in range(mode_picker_btns.size()):
+		var btn: Button = mode_picker_btns[i]
+		if not is_instance_valid(btn) or i >= ModeSystem.MODES.size():
+			continue
+		var selected: bool = (ModeSystem.MODES[i] == preferred_mode)
+		var st := StyleBoxFlat.new()
+		st.bg_color = Color(0.16, 0.27, 0.37, 0.98) if selected else Color(0.08, 0.13, 0.20, 0.92)
+		st.corner_radius_top_left = 8
+		st.corner_radius_top_right = 8
+		st.corner_radius_bottom_left = 8
+		st.corner_radius_bottom_right = 8
+		st.border_width_left = 2 if selected else 1
+		st.border_width_top = 2 if selected else 1
+		st.border_width_right = 2 if selected else 1
+		st.border_width_bottom = 2 if selected else 1
+		st.border_color = Color("ffcf70") if selected else Color(0.28, 0.38, 0.48, 0.7)
+		btn.add_theme_stylebox_override("normal", st)
+		btn.add_theme_stylebox_override("hover", st)
+		btn.add_theme_stylebox_override("pressed", st)
+
+func _select_menu_bots(cnt: int) -> void:
+	preferred_bots = clampi(cnt, 0, BotAI.MAX_BOTS)
+	menu_bots_touched = true
+	_refresh_menu_bots_ui()
+	if connected:
+		set_bot_count.rpc_id(1, preferred_bots)
+	_play_sound("ui_click", 0.02)
+
+func _refresh_menu_bots_ui() -> void:
+	for i in range(bot_picker_btns.size()):
+		var btn: Button = bot_picker_btns[i]
+		if not is_instance_valid(btn):
+			continue
+		var selected: bool = (preferred_bots == i)
+		var st := StyleBoxFlat.new()
+		st.bg_color = Color(0.14, 0.30, 0.26, 0.98) if selected else Color(0.08, 0.13, 0.20, 0.92)
+		st.corner_radius_top_left = 8
+		st.corner_radius_top_right = 8
+		st.corner_radius_bottom_left = 8
+		st.corner_radius_bottom_right = 8
+		st.border_width_left = 2 if selected else 1
+		st.border_width_top = 2 if selected else 1
+		st.border_width_right = 2 if selected else 1
+		st.border_width_bottom = 2 if selected else 1
+		st.border_color = Color("6ef0a8") if selected else Color(0.28, 0.38, 0.48, 0.7)
+		btn.add_theme_stylebox_override("normal", st)
+		btn.add_theme_stylebox_override("hover", st)
+		btn.add_theme_stylebox_override("pressed", st)
+
+func _select_settings_tab(tab_idx: int) -> void:
+	settings_active_tab = clampi(tab_idx, 0, maxi(0, settings_tab_panels.size() - 1))
+	for i in range(settings_tab_panels.size()):
+		if is_instance_valid(settings_tab_panels[i]):
+			settings_tab_panels[i].visible = (i == settings_active_tab)
+	for i in range(settings_tab_btns.size()):
+		var btn: Button = settings_tab_btns[i]
+		if not is_instance_valid(btn):
+			continue
+		var selected: bool = (i == settings_active_tab)
+		var st := StyleBoxFlat.new()
+		st.bg_color = Color(0.15, 0.26, 0.36, 0.98) if selected else Color(0.07, 0.12, 0.19, 0.92)
+		st.corner_radius_top_left = 8
+		st.corner_radius_top_right = 8
+		st.corner_radius_bottom_left = 8
+		st.corner_radius_bottom_right = 8
+		st.border_width_left = 2 if selected else 1
+		st.border_width_top = 2 if selected else 1
+		st.border_width_right = 2 if selected else 1
+		st.border_width_bottom = 2 if selected else 1
+		st.border_color = Color("ffcf70") if selected else Color(0.28, 0.38, 0.48, 0.65)
+		btn.add_theme_stylebox_override("normal", st)
+		btn.add_theme_stylebox_override("hover", st)
+		btn.add_theme_stylebox_override("pressed", st)
+	if is_instance_valid(lobby_open_btn):
+		lobby_open_btn.disabled = not connected
+
+func _open_menu_settings() -> void:
+	if is_instance_valid(settings_panel):
+		_select_settings_tab(1)
+		settings_panel.visible = true
+		_play_sound("ui_click", 0.02)
+
+func _close_settings_panel() -> void:
+	if is_instance_valid(settings_button) and settings_button.button_pressed:
+		settings_button.button_pressed = false
+	elif is_instance_valid(settings_panel):
+		settings_panel.visible = false
+	_play_sound("ui_click", 0.02)
 
 func _refresh_class_picker_ui() -> void:
 	var cname: String = TankClasses.class_name_str(preferred_class_idx)

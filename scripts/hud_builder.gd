@@ -69,11 +69,11 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.menu_panel.set_anchors_preset(Control.PRESET_CENTER)
 	host.menu_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	host.menu_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	host.menu_panel.offset_left = -245.0
-	host.menu_panel.offset_right = 245.0
+	host.menu_panel.offset_left = -435.0
+	host.menu_panel.offset_right = 435.0
 	host.menu_panel.offset_top = 0.0
 	host.menu_panel.offset_bottom = 0.0
-	host.menu_panel.custom_minimum_size = Vector2(490, 0)
+	host.menu_panel.custom_minimum_size = Vector2(870, 0)
 	var menu_style := panel_style(Color(0.05, 0.09, 0.15, 0.96))
 	menu_style.corner_radius_top_left = 18
 	menu_style.corner_radius_top_right = 18
@@ -84,28 +84,33 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	menu_style.border_width_right = 2
 	menu_style.border_width_bottom = 2
 	menu_style.border_color = Color(1.0, 0.81, 0.44, 0.65)
-	menu_style.content_margin_left = 26
-	menu_style.content_margin_right = 26
-	menu_style.content_margin_top = 22
-	menu_style.content_margin_bottom = 20
+	menu_style.content_margin_left = 24
+	menu_style.content_margin_right = 24
+	menu_style.content_margin_top = 18
+	menu_style.content_margin_bottom = 16
 	host.menu_panel.add_theme_stylebox_override("panel", menu_style)
 	screen.add_child(host.menu_panel)
 	var menu := VBoxContainer.new()
-	menu.add_theme_constant_override("separation", 10)
+	menu.add_theme_constant_override("separation", 12)
 	host.menu_panel.add_child(menu)
+
+	# Top Header Bar: Brand on left, Settings + How to Play on right
+	var header_row := HBoxContainer.new()
+	header_row.add_theme_constant_override("separation", 12)
+	menu.add_child(header_row)
 	var brand_row := HBoxContainer.new()
-	brand_row.add_theme_constant_override("separation", 14)
-	brand_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	menu.add_child(brand_row)
+	brand_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	brand_row.add_theme_constant_override("separation", 12)
+	header_row.add_child(brand_row)
 	var logo_frame := PanelContainer.new()
-	logo_frame.custom_minimum_size = Vector2(82, 82)
+	logo_frame.custom_minimum_size = Vector2(64, 64)
 	logo_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var logo_style := StyleBoxFlat.new()
 	logo_style.bg_color = Color(0.08, 0.14, 0.22, 1.0)
-	logo_style.corner_radius_top_left = 12
-	logo_style.corner_radius_top_right = 12
-	logo_style.corner_radius_bottom_left = 12
-	logo_style.corner_radius_bottom_right = 12
+	logo_style.corner_radius_top_left = 10
+	logo_style.corner_radius_top_right = 10
+	logo_style.corner_radius_bottom_left = 10
+	logo_style.corner_radius_bottom_right = 10
 	logo_style.border_width_left = 2
 	logo_style.border_width_top = 2
 	logo_style.border_width_right = 2
@@ -120,42 +125,73 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	logo_rect.texture = load("res://assets/lb_logo.png") as Texture2D
 	logo_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	logo_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	logo_rect.custom_minimum_size = Vector2(74, 74)
+	logo_rect.custom_minimum_size = Vector2(56, 56)
 	logo_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	logo_frame.add_child(logo_rect)
 	brand_row.add_child(logo_frame)
 	var brand_text := VBoxContainer.new()
 	brand_text.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	brand_text.add_theme_constant_override("separation", 3)
+	brand_text.add_theme_constant_override("separation", 2)
 	brand_row.add_child(brand_text)
-	var menu_title := make_label("LBPLAYGROUND", 26, Color("ffcf70"))
-	brand_text.add_child(menu_title)
-	var menu_game := make_label("LBTANKS  •  LABUDOVO BRDO", 15, Color("f0f5f8"))
-	brand_text.add_child(menu_game)
-	var menu_sub := make_label("ONLINE MULTIPLAYER ARENA  v0.6", 12, Color("9fc1d6"))
-	brand_text.add_child(menu_sub)
+	brand_text.add_child(make_label("LBPLAYGROUND", 24, Color("ffcf70")))
+	brand_text.add_child(make_label("LBTANKS  •  LABUDOVO BRDO  •  v%s" % host.APP_VERSION, 13, Color("b9d2e0")))
+
+	var header_actions := HBoxContainer.new()
+	header_actions.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	header_actions.add_theme_constant_override("separation", 8)
+	header_row.add_child(header_actions)
+	var menu_settings_btn := Button.new()
+	menu_settings_btn.text = "SETTINGS"
+	menu_settings_btn.custom_minimum_size = Vector2(118, 40)
+	menu_settings_btn.focus_mode = Control.FOCUS_NONE
+	menu_settings_btn.add_theme_font_size_override("font_size", 13)
+	menu_settings_btn.pressed.connect(host._open_menu_settings)
+	header_actions.add_child(menu_settings_btn)
+	var how_to_btn := Button.new()
+	how_to_btn.text = "HOW TO PLAY"
+	how_to_btn.custom_minimum_size = Vector2(130, 40)
+	how_to_btn.focus_mode = Control.FOCUS_NONE
+	how_to_btn.add_theme_font_size_override("font_size", 13)
+	how_to_btn.pressed.connect(host._open_how_to_play)
+	header_actions.add_child(how_to_btn)
+
 	var menu_div := ColorRect.new()
 	menu_div.custom_minimum_size = Vector2(0, 2)
 	menu_div.color = Color(1.0, 0.81, 0.44, 0.28)
 	menu_div.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	menu.add_child(menu_div)
-	var server_choices := HBoxContainer.new()
-	server_choices.add_theme_constant_override("separation", 10)
-	menu.add_child(server_choices)
-	host.server_online_btn = Button.new()
-	host.server_online_btn.text = "ONLINE (VPS)"
-	host.server_online_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host.server_online_btn.custom_minimum_size = Vector2(0, 42)
-	host.server_online_btn.pressed.connect(host._select_server.bind(host.DEFAULT_SERVER))
-	server_choices.add_child(host.server_online_btn)
-	host.server_local_btn = Button.new()
-	host.server_local_btn.text = "LOCAL / LAN"
-	host.server_local_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host.server_local_btn.custom_minimum_size = Vector2(0, 42)
-	var local_address: String = "192.168.137.1" if OS.has_feature("android") else "127.0.0.1"
-	host.server_local_btn.pressed.connect(host._select_server.bind(local_address))
-	server_choices.add_child(host.server_local_btn)
-	menu.add_child(make_label("Player name (optional)", 14, Color("b9ced8")))
+
+	# Two-Column Landscape Body: Left = Loadout, Right = Match & Server
+	var card_style := StyleBoxFlat.new()
+	card_style.bg_color = Color(0.07, 0.12, 0.19, 0.85)
+	card_style.corner_radius_top_left = 12
+	card_style.corner_radius_top_right = 12
+	card_style.corner_radius_bottom_left = 12
+	card_style.corner_radius_bottom_right = 12
+	card_style.border_width_left = 1
+	card_style.border_width_top = 1
+	card_style.border_width_right = 1
+	card_style.border_width_bottom = 1
+	card_style.border_color = Color(0.35, 0.50, 0.62, 0.35)
+	card_style.content_margin_left = 16
+	card_style.content_margin_right = 16
+	card_style.content_margin_top = 12
+	card_style.content_margin_bottom = 12
+
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 16)
+	menu.add_child(cols)
+
+	# LEFT COLUMN — PLAYER & TANK
+	var left_card := PanelContainer.new()
+	left_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_card.add_theme_stylebox_override("panel", card_style)
+	cols.add_child(left_card)
+	var left_col := VBoxContainer.new()
+	left_col.add_theme_constant_override("separation", 8)
+	left_card.add_child(left_col)
+	left_col.add_child(make_label("TANK LOADOUT", 13, Color("ffcf70")))
+	left_col.add_child(make_label("Player name (optional)", 13, Color("b9ced8")))
 	host.name_field = LineEdit.new()
 	host.name_field.text = host.player_name
 	host.name_field.placeholder_text = "Enter nickname (max 14)"
@@ -163,40 +199,40 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.name_field.virtual_keyboard_enabled = true
 	host.name_field.select_all_on_focus = true
 	host.name_field.clear_button_enabled = true
-	host.name_field.custom_minimum_size = Vector2(0, 44)
-	menu.add_child(host.name_field)
-	menu.add_child(make_label("Tank color", 14, Color("b9ced8")))
+	host.name_field.custom_minimum_size = Vector2(0, 40)
+	left_col.add_child(host.name_field)
+	left_col.add_child(make_label("Tank color", 13, Color("b9ced8")))
 	var color_row := HBoxContainer.new()
-	color_row.add_theme_constant_override("separation", 6)
-	menu.add_child(color_row)
+	color_row.add_theme_constant_override("separation", 5)
+	left_col.add_child(color_row)
 	host.color_picker_btns.clear()
 	var auto_btn := Button.new()
 	auto_btn.text = "AUTO"
-	auto_btn.custom_minimum_size = Vector2(54, 32)
+	auto_btn.custom_minimum_size = Vector2(52, 32)
 	auto_btn.focus_mode = Control.FOCUS_NONE
-	auto_btn.add_theme_font_size_override("font_size", 12)
+	auto_btn.add_theme_font_size_override("font_size", 11)
 	auto_btn.pressed.connect(host._select_tank_color.bind(-1))
 	color_row.add_child(auto_btn)
 	host.color_picker_btns.append(auto_btn)
 	for ci in range(host.COLORS.size()):
 		var cbtn := Button.new()
 		cbtn.text = ""
-		cbtn.custom_minimum_size = Vector2(36, 32)
+		cbtn.custom_minimum_size = Vector2(30, 32)
 		cbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cbtn.focus_mode = Control.FOCUS_NONE
 		cbtn.pressed.connect(host._select_tank_color.bind(ci))
 		color_row.add_child(cbtn)
 		host.color_picker_btns.append(cbtn)
 	host._refresh_color_picker_ui()
-	menu.add_child(make_label("Tank class", 14, Color("b9ced8")))
+	left_col.add_child(make_label("Tank class", 13, Color("b9ced8")))
 	var class_row := HBoxContainer.new()
 	class_row.add_theme_constant_override("separation", 8)
-	menu.add_child(class_row)
+	left_col.add_child(class_row)
 	host.class_picker_btns.clear()
 	for cls_i in range(host.TankClasses.CLASS_COUNT):
 		var cls_btn := Button.new()
 		cls_btn.text = host.TankClasses.class_name_str(cls_i)
-		cls_btn.custom_minimum_size = Vector2(0, 34)
+		cls_btn.custom_minimum_size = Vector2(0, 36)
 		cls_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cls_btn.focus_mode = Control.FOCUS_NONE
 		cls_btn.add_theme_font_size_override("font_size", 13)
@@ -205,20 +241,91 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 		host.class_picker_btns.append(cls_btn)
 	host.class_desc_label = make_label(host.TankClasses.class_desc(host.preferred_class_idx), 12, Color("9fc1d6"))
 	host.class_desc_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	menu.add_child(host.class_desc_label)
+	left_col.add_child(host.class_desc_label)
 	host._refresh_class_picker_ui()
-	menu.add_child(make_label("Server IP (editable)", 14, Color("b9ced8")))
+
+	# RIGHT COLUMN — MODE, BOTS & SERVER
+	var right_card := PanelContainer.new()
+	right_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_card.add_theme_stylebox_override("panel", card_style.duplicate())
+	cols.add_child(right_card)
+	var right_col := VBoxContainer.new()
+	right_col.add_theme_constant_override("separation", 8)
+	right_card.add_child(right_col)
+	right_col.add_child(make_label("MATCH & SERVER", 13, Color("ffcf70")))
+	right_col.add_child(make_label("Game mode", 13, Color("b9ced8")))
+	var mode_row := HBoxContainer.new()
+	mode_row.add_theme_constant_override("separation", 8)
+	right_col.add_child(mode_row)
+	host.mode_picker_btns.clear()
+	var mode_labels: Array[String] = ["FFA", "TDM", "CAPTURE"]
+	for mi in range(host.ModeSystem.MODES.size()):
+		var mid: String = host.ModeSystem.MODES[mi]
+		var mbtn := Button.new()
+		mbtn.text = mode_labels[mi] if mi < mode_labels.size() else mid.to_upper()
+		mbtn.custom_minimum_size = Vector2(0, 36)
+		mbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mbtn.focus_mode = Control.FOCUS_NONE
+		mbtn.add_theme_font_size_override("font_size", 13)
+		mbtn.pressed.connect(host._select_menu_mode.bind(mid))
+		mode_row.add_child(mbtn)
+		host.mode_picker_btns.append(mbtn)
+	host.mode_desc_label = make_label("", 12, Color("9fc1d6"))
+	host.mode_desc_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	right_col.add_child(host.mode_desc_label)
+	host._refresh_menu_mode_ui()
+
+	right_col.add_child(make_label("AI Bots (practice / fill)", 13, Color("b9ced8")))
+	var bots_row := HBoxContainer.new()
+	bots_row.add_theme_constant_override("separation", 8)
+	right_col.add_child(bots_row)
+	host.bot_picker_btns.clear()
+	for bi in range(4):
+		var bbtn := Button.new()
+		bbtn.text = "OFF" if bi == 0 else "%d BOT%s" % [bi, "" if bi == 1 else "S"]
+		bbtn.custom_minimum_size = Vector2(0, 34)
+		bbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bbtn.focus_mode = Control.FOCUS_NONE
+		bbtn.add_theme_font_size_override("font_size", 12)
+		bbtn.pressed.connect(host._select_menu_bots.bind(bi))
+		bots_row.add_child(bbtn)
+		host.bot_picker_btns.append(bbtn)
+	host._refresh_menu_bots_ui()
+
+	right_col.add_child(make_label("Server", 13, Color("b9ced8")))
+	var server_choices := HBoxContainer.new()
+	server_choices.add_theme_constant_override("separation", 8)
+	right_col.add_child(server_choices)
+	host.server_online_btn = Button.new()
+	host.server_online_btn.text = "ONLINE (VPS)"
+	host.server_online_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.server_online_btn.custom_minimum_size = Vector2(0, 34)
+	host.server_online_btn.focus_mode = Control.FOCUS_NONE
+	host.server_online_btn.add_theme_font_size_override("font_size", 12)
+	host.server_online_btn.pressed.connect(host._select_server.bind(host.DEFAULT_SERVER))
+	server_choices.add_child(host.server_online_btn)
+	host.server_local_btn = Button.new()
+	host.server_local_btn.text = "LOCAL / LAN"
+	host.server_local_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.server_local_btn.custom_minimum_size = Vector2(0, 34)
+	host.server_local_btn.focus_mode = Control.FOCUS_NONE
+	host.server_local_btn.add_theme_font_size_override("font_size", 12)
+	var local_address: String = "192.168.137.1" if OS.has_feature("android") else "127.0.0.1"
+	host.server_local_btn.pressed.connect(host._select_server.bind(local_address))
+	server_choices.add_child(host.server_local_btn)
 	host.server_field = LineEdit.new()
 	host.server_field.text = host.DEFAULT_SERVER
 	host.server_field.placeholder_text = "Server IP or hostname"
 	host.server_field.virtual_keyboard_enabled = true
 	host.server_field.select_all_on_focus = true
 	host.server_field.clear_button_enabled = true
-	host.server_field.custom_minimum_size = Vector2(0, 44)
-	menu.add_child(host.server_field)
+	host.server_field.custom_minimum_size = Vector2(0, 38)
+	right_col.add_child(host.server_field)
+
+	# Bottom Connect CTA + Status
 	host.connect_btn = Button.new()
-	host.connect_btn.text = "CONNECT TO SERVER"
-	host.connect_btn.custom_minimum_size.y = 54
+	host.connect_btn.text = "PLAY  —  CONNECT TO SERVER"
+	host.connect_btn.custom_minimum_size.y = 50
 	var play_btn_style := StyleBoxFlat.new()
 	play_btn_style.bg_color = Color("246b52")
 	play_btn_style.corner_radius_top_left = 10
@@ -237,23 +344,9 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.connect_btn.add_theme_font_size_override("font_size", 18)
 	host.connect_btn.pressed.connect(host._connect_or_disconnect)
 	menu.add_child(host.connect_btn)
-	host.menu_status = make_label("Solo practice is available; two players start a match.", 15, Color("c5d6df"))
+	host.menu_status = make_label("Pick mode, class & bots — solo practice or multiplayer ready.", 13, Color("c5d6df"))
 	host.menu_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	menu.add_child(host.menu_status)
-	var menu_footer_row := HBoxContainer.new()
-	menu_footer_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	menu_footer_row.add_theme_constant_override("separation", 14)
-	menu.add_child(menu_footer_row)
-	var how_to_btn := Button.new()
-	how_to_btn.text = "HOW TO PLAY"
-	how_to_btn.custom_minimum_size = Vector2(150, 34)
-	how_to_btn.focus_mode = Control.FOCUS_NONE
-	how_to_btn.add_theme_font_size_override("font_size", 13)
-	how_to_btn.pressed.connect(host._open_how_to_play)
-	menu_footer_row.add_child(how_to_btn)
-	var ver_lbl := make_label("LBTanks v%s  •  Protocol v%d" % [host.APP_VERSION, host.PROTOCOL_VERSION], 13, Color("7e9bab"))
-	ver_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	menu_footer_row.add_child(ver_lbl)
 
 	host.hud = Control.new()
 	host.hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -854,107 +947,191 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.hud_safe.move_child(host.scoreboard_overlay, host.hud_safe.get_child_count() - 1)
 	host.hud_safe.move_child(host.minimap_overlay, host.hud_safe.get_child_count() - 1)
 
+	# Clean 3-tab Settings Panel (works both from Main Menu and in-game HUD)
 	host.settings_panel = PanelContainer.new()
 	host.settings_panel.set_anchors_preset(Control.PRESET_CENTER)
 	host.settings_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	host.settings_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	host.settings_panel.offset_left = -210
+	host.settings_panel.offset_left = -280
 	host.settings_panel.offset_top = 0
-	host.settings_panel.offset_right = 210
+	host.settings_panel.offset_right = 280
 	host.settings_panel.offset_bottom = 0
-	host.settings_panel.custom_minimum_size = Vector2(420, 0)
+	host.settings_panel.custom_minimum_size = Vector2(560, 0)
 	host.settings_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	host.settings_panel.add_theme_stylebox_override("panel", panel_style(Color(0.05, 0.11, 0.17, 0.96)))
+	var set_style := panel_style(Color(0.05, 0.10, 0.16, 0.97))
+	set_style.corner_radius_top_left = 18
+	set_style.corner_radius_top_right = 18
+	set_style.corner_radius_bottom_left = 18
+	set_style.corner_radius_bottom_right = 18
+	set_style.border_width_left = 2
+	set_style.border_width_top = 2
+	set_style.border_width_right = 2
+	set_style.border_width_bottom = 2
+	set_style.border_color = Color(1.0, 0.81, 0.44, 0.65)
+	set_style.content_margin_left = 22
+	set_style.content_margin_right = 22
+	set_style.content_margin_top = 18
+	set_style.content_margin_bottom = 16
+	host.settings_panel.add_theme_stylebox_override("panel", set_style)
 	host.settings_panel.visible = false
-	host.hud_safe.add_child(host.settings_panel)
+	screen.add_child(host.settings_panel)
 	var settings_stack := VBoxContainer.new()
 	settings_stack.add_theme_constant_override("separation", 12)
 	host.settings_panel.add_child(settings_stack)
-	var settings_title := make_label("SETTINGS", 24, Color("ffcf70"))
+	var settings_title := make_label("SETTINGS", 22, Color("ffcf70"))
 	settings_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	settings_stack.add_child(settings_title)
-	host.camera_mode_btn = Button.new()
-	host.camera_mode_btn.custom_minimum_size.y = 44
-	host.camera_mode_btn.focus_mode = Control.FOCUS_NONE
-	host.camera_mode_btn.pressed.connect(host._cycle_camera_preset)
-	settings_stack.add_child(host.camera_mode_btn)
-	host.time_of_day_btn = Button.new()
-	host.time_of_day_btn.text = "TIME OF DAY: DAY"
-	host.time_of_day_btn.custom_minimum_size.y = 44
-	host.time_of_day_btn.focus_mode = Control.FOCUS_NONE
-	host.time_of_day_btn.pressed.connect(host._cycle_time_of_day)
-	settings_stack.add_child(host.time_of_day_btn)
-	host.sound_toggle_btn = Button.new()
-	host.sound_toggle_btn.custom_minimum_size.y = 48
-	host.sound_toggle_btn.focus_mode = Control.FOCUS_NONE
-	host.sound_toggle_btn.pressed.connect(host._toggle_sound)
-	settings_stack.add_child(host.sound_toggle_btn)
-	host.aim_guide_btn = Button.new()
-	host.aim_guide_btn.custom_minimum_size.y = 48
-	host.aim_guide_btn.focus_mode = Control.FOCUS_NONE
-	host.aim_guide_btn.pressed.connect(host._toggle_aim_guide)
-	settings_stack.add_child(host.aim_guide_btn)
-	host.deadzone_btn = Button.new()
-	host.deadzone_btn.custom_minimum_size.y = 48
-	host.deadzone_btn.focus_mode = Control.FOCUS_NONE
-	host.deadzone_btn.pressed.connect(host._cycle_deadzone)
-	settings_stack.add_child(host.deadzone_btn)
-	host.shake_toggle_btn = Button.new()
-	host.shake_toggle_btn.custom_minimum_size.y = 48
-	host.shake_toggle_btn.focus_mode = Control.FOCUS_NONE
-	host.shake_toggle_btn.pressed.connect(host._toggle_shake)
-	settings_stack.add_child(host.shake_toggle_btn)
-	host.dev_mode_btn = Button.new()
-	host.dev_mode_btn.custom_minimum_size.y = 48
-	host.dev_mode_btn.focus_mode = Control.FOCUS_NONE
-	host.dev_mode_btn.pressed.connect(host._toggle_dev_mode)
-	settings_stack.add_child(host.dev_mode_btn)
-	host.bots_toggle_btn = Button.new()
-	host.bots_toggle_btn.text = "AI BOTS: OFF"
-	host.bots_toggle_btn.custom_minimum_size.y = 44
-	host.bots_toggle_btn.focus_mode = Control.FOCUS_NONE
-	host.bots_toggle_btn.pressed.connect(host._cycle_bot_count)
-	settings_stack.add_child(host.bots_toggle_btn)
-	host.class_toggle_btn = Button.new()
-	host.class_toggle_btn.text = "TANK CLASS: MEDIUM"
-	host.class_toggle_btn.custom_minimum_size.y = 44
-	host.class_toggle_btn.focus_mode = Control.FOCUS_NONE
-	host.class_toggle_btn.pressed.connect(host._cycle_tank_class)
-	settings_stack.add_child(host.class_toggle_btn)
+
+	# Tab bar: MATCH | GAMEPLAY | DISPLAY
+	var tab_bar := HBoxContainer.new()
+	tab_bar.add_theme_constant_override("separation", 8)
+	settings_stack.add_child(tab_bar)
+	host.settings_tab_btns.clear()
+	host.settings_tab_panels.clear()
+	var tab_names: Array[String] = ["MATCH", "GAMEPLAY", "DISPLAY"]
+	for ti in range(tab_names.size()):
+		var tbtn := Button.new()
+		tbtn.text = tab_names[ti]
+		tbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tbtn.custom_minimum_size.y = 40
+		tbtn.focus_mode = Control.FOCUS_NONE
+		tbtn.add_theme_font_size_override("font_size", 14)
+		tbtn.pressed.connect(host._select_settings_tab.bind(ti))
+		tab_bar.add_child(tbtn)
+		host.settings_tab_btns.append(tbtn)
+
+	var set_div := ColorRect.new()
+	set_div.custom_minimum_size = Vector2(0, 2)
+	set_div.color = Color(1.0, 0.81, 0.44, 0.24)
+	set_div.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	settings_stack.add_child(set_div)
+
+	# TAB 0 — MATCH (Mode, Bots, Class, Lobby, Leaderboard, Help)
+	var tab_match := VBoxContainer.new()
+	tab_match.add_theme_constant_override("separation", 10)
+	settings_stack.add_child(tab_match)
+	host.settings_tab_panels.append(tab_match)
+	var match_row1 := HBoxContainer.new()
+	match_row1.add_theme_constant_override("separation", 10)
+	tab_match.add_child(match_row1)
 	host.mode_toggle_btn = Button.new()
 	host.mode_toggle_btn.text = "MODE: FREE FOR ALL"
-	host.mode_toggle_btn.custom_minimum_size.y = 44
+	host.mode_toggle_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.mode_toggle_btn.custom_minimum_size.y = 46
 	host.mode_toggle_btn.focus_mode = Control.FOCUS_NONE
 	host.mode_toggle_btn.pressed.connect(host._cycle_game_mode)
-	settings_stack.add_child(host.mode_toggle_btn)
+	match_row1.add_child(host.mode_toggle_btn)
+	host.bots_toggle_btn = Button.new()
+	host.bots_toggle_btn.text = "AI BOTS: OFF"
+	host.bots_toggle_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.bots_toggle_btn.custom_minimum_size.y = 46
+	host.bots_toggle_btn.focus_mode = Control.FOCUS_NONE
+	host.bots_toggle_btn.pressed.connect(host._cycle_bot_count)
+	match_row1.add_child(host.bots_toggle_btn)
+	host.class_toggle_btn = Button.new()
+	host.class_toggle_btn.text = "TANK CLASS: MEDIUM"
+	host.class_toggle_btn.custom_minimum_size.y = 46
+	host.class_toggle_btn.focus_mode = Control.FOCUS_NONE
+	host.class_toggle_btn.pressed.connect(host._cycle_tank_class)
+	tab_match.add_child(host.class_toggle_btn)
+	var match_row2 := HBoxContainer.new()
+	match_row2.add_theme_constant_override("separation", 10)
+	tab_match.add_child(match_row2)
 	host.lobby_open_btn = Button.new()
 	host.lobby_open_btn.text = "OPEN MATCH LOBBY"
-	host.lobby_open_btn.custom_minimum_size.y = 44
+	host.lobby_open_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.lobby_open_btn.custom_minimum_size.y = 46
 	host.lobby_open_btn.focus_mode = Control.FOCUS_NONE
 	host.lobby_open_btn.pressed.connect(host._request_open_lobby)
-	settings_stack.add_child(host.lobby_open_btn)
+	match_row2.add_child(host.lobby_open_btn)
 	var lb_settings_btn := Button.new()
-	lb_settings_btn.text = "LEADERBOARD (TOP 10)"
-	lb_settings_btn.custom_minimum_size.y = 44
+	lb_settings_btn.text = "LEADERBOARD"
+	lb_settings_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lb_settings_btn.custom_minimum_size.y = 46
 	lb_settings_btn.focus_mode = Control.FOCUS_NONE
 	lb_settings_btn.pressed.connect(host._open_leaderboard)
-	settings_stack.add_child(lb_settings_btn)
+	match_row2.add_child(lb_settings_btn)
 	var htp_settings_btn := Button.new()
 	htp_settings_btn.text = "HOW TO PLAY"
 	htp_settings_btn.custom_minimum_size.y = 44
 	htp_settings_btn.focus_mode = Control.FOCUS_NONE
 	htp_settings_btn.pressed.connect(host._open_how_to_play)
-	settings_stack.add_child(htp_settings_btn)
+	tab_match.add_child(htp_settings_btn)
+
+	# TAB 1 — GAMEPLAY (Camera, Aim Guide, Deadzone, Sound, Shake)
+	var tab_game := VBoxContainer.new()
+	tab_game.add_theme_constant_override("separation", 10)
+	settings_stack.add_child(tab_game)
+	host.settings_tab_panels.append(tab_game)
+	host.camera_mode_btn = Button.new()
+	host.camera_mode_btn.custom_minimum_size.y = 46
+	host.camera_mode_btn.focus_mode = Control.FOCUS_NONE
+	host.camera_mode_btn.pressed.connect(host._cycle_camera_preset)
+	tab_game.add_child(host.camera_mode_btn)
+	var game_row1 := HBoxContainer.new()
+	game_row1.add_theme_constant_override("separation", 10)
+	tab_game.add_child(game_row1)
+	host.aim_guide_btn = Button.new()
+	host.aim_guide_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.aim_guide_btn.custom_minimum_size.y = 46
+	host.aim_guide_btn.focus_mode = Control.FOCUS_NONE
+	host.aim_guide_btn.pressed.connect(host._toggle_aim_guide)
+	game_row1.add_child(host.aim_guide_btn)
+	host.deadzone_btn = Button.new()
+	host.deadzone_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.deadzone_btn.custom_minimum_size.y = 46
+	host.deadzone_btn.focus_mode = Control.FOCUS_NONE
+	host.deadzone_btn.pressed.connect(host._cycle_deadzone)
+	game_row1.add_child(host.deadzone_btn)
+	var game_row2 := HBoxContainer.new()
+	game_row2.add_theme_constant_override("separation", 10)
+	tab_game.add_child(game_row2)
+	host.sound_toggle_btn = Button.new()
+	host.sound_toggle_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.sound_toggle_btn.custom_minimum_size.y = 46
+	host.sound_toggle_btn.focus_mode = Control.FOCUS_NONE
+	host.sound_toggle_btn.pressed.connect(host._toggle_sound)
+	game_row2.add_child(host.sound_toggle_btn)
+	host.shake_toggle_btn = Button.new()
+	host.shake_toggle_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.shake_toggle_btn.custom_minimum_size.y = 46
+	host.shake_toggle_btn.focus_mode = Control.FOCUS_NONE
+	host.shake_toggle_btn.pressed.connect(host._toggle_shake)
+	game_row2.add_child(host.shake_toggle_btn)
+
+	# TAB 2 — DISPLAY & DEV (Time of Day, Dev Mode)
+	var tab_disp := VBoxContainer.new()
+	tab_disp.add_theme_constant_override("separation", 10)
+	settings_stack.add_child(tab_disp)
+	host.settings_tab_panels.append(tab_disp)
+	host.time_of_day_btn = Button.new()
+	host.time_of_day_btn.text = "TIME OF DAY: DAY"
+	host.time_of_day_btn.custom_minimum_size.y = 46
+	host.time_of_day_btn.focus_mode = Control.FOCUS_NONE
+	host.time_of_day_btn.pressed.connect(host._cycle_time_of_day)
+	tab_disp.add_child(host.time_of_day_btn)
+	host.dev_mode_btn = Button.new()
+	host.dev_mode_btn.custom_minimum_size.y = 46
+	host.dev_mode_btn.focus_mode = Control.FOCUS_NONE
+	host.dev_mode_btn.pressed.connect(host._toggle_dev_mode)
+	tab_disp.add_child(host.dev_mode_btn)
+	var disp_hint := make_label("Enable Dev Mode to show live FPS / ping / network debug panel.", 12, Color("8da8b8"))
+	disp_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tab_disp.add_child(disp_hint)
+
+	host._select_settings_tab(0)
+
 	var close_settings_btn := Button.new()
 	close_settings_btn.text = "CLOSE"
-	close_settings_btn.custom_minimum_size.y = 48
+	close_settings_btn.custom_minimum_size.y = 46
 	close_settings_btn.focus_mode = Control.FOCUS_NONE
-	close_settings_btn.pressed.connect(func() -> void: host.settings_button.button_pressed = false)
+	close_settings_btn.pressed.connect(host._close_settings_panel)
 	settings_stack.add_child(close_settings_btn)
 	host.settings_button.toggled.connect(func(enabled: bool) -> void:
 		host.settings_panel.visible = enabled
 		host.settings_button.text = "CLOSE SETTINGS" if enabled else "SETTINGS"
 		if enabled:
+			host._select_settings_tab(0)
 			host._clear_controls()
 	)
 
