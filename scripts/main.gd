@@ -301,6 +301,8 @@ var ping_ms: int = -1
 var ping_clock: float = 0.0
 var input_focused: bool = true
 var camera_follow_target: Vector3 = Vector3.ZERO
+var camera_anchor: Vector3 = Vector3.ZERO
+var camera_anchor_init: bool = false
 var camera_yaw: float = 0.0
 var camera_look_offset: Vector3 = Vector3.ZERO
 var turret_world_yaws: Dictionary = {}
@@ -1230,6 +1232,7 @@ func _reset_connection(message: String) -> void:
 	local_dash_cd = 0.0
 	targets.clear()
 	turret_world_yaws.clear()
+	camera_anchor_init = false
 	local_turret_initialized = false
 	local_aim_active = false
 	mouse_aim_used = false
@@ -1557,6 +1560,10 @@ func _mouse_aim() -> Vector2:
 	var ground_hit: Vector3 = origin + direction * t
 	return Vector2(ground_hit.x - mine.x, ground_hit.z - mine.y).normalized()
 
+func _is_touch_ui() -> bool:
+	return OS.has_feature("mobile") or DisplayServer.is_touchscreen_available()
+
+
 func _is_turret_camera() -> bool:
 	return str(CAMERA_PRESETS[camera_preset_index].get("mode", "fixed")) == "turret"
 
@@ -1604,8 +1611,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.pressed and free_look_touch_id == -1:
 			var on_hud_control: bool = (
 				event.index == drive_tid or event.index == aim_tid
-				or (is_instance_valid(local_drive) and local_drive.get_global_rect().has_point(event.position))
-				or (is_instance_valid(local_aim) and local_aim.get_global_rect().has_point(event.position))
+				or (is_instance_valid(local_drive) and local_drive.visible and local_drive.get_global_rect().has_point(event.position))
+				or (is_instance_valid(local_aim) and local_aim.visible and local_aim.get_global_rect().has_point(event.position))
 				or (is_instance_valid(minimap) and minimap.get_global_rect().has_point(event.position))
 				or (is_instance_valid(scores_panel) and scores_panel.get_global_rect().has_point(event.position))
 				or (is_instance_valid(chat_button) and chat_button.visible and chat_button.get_global_rect().has_point(event.position))
@@ -1621,7 +1628,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			free_look_touch_id = -1
 	elif event is InputEventScreenDrag:
 		if event.index == free_look_touch_id:
-			free_look_offset = wrapf(free_look_offset - event.relative.x * 0.0068, -PI, PI)
+			# Touch screen drag outside sticks aims turret + camera directly without firing (like moving PC mouse without LMB).
+			var my_id: int = multiplayer.get_unique_id() if connected else 0
+			if not local_turret_initialized and targets.has(my_id):
+				local_turret_yaw = float(targets[my_id][2])
+			local_turret_initialized = true
+			local_turret_yaw = wrapf(local_turret_yaw - event.relative.x * 0.0062, -PI, PI)
+			local_aim_active = true
+			last_aim = Vector2(-sin(local_turret_yaw), -cos(local_turret_yaw))
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
 		free_look_rmb = event.pressed
 	elif event is InputEventMouseMotion and free_look_rmb:
@@ -1776,7 +1790,7 @@ func _process(delta: float) -> void:
 					chat_bubble_timers.erase(id)
 				clbl.visible = false
 		if alive:
-			_maybe_place_tread(id, target_pos, ground_y, root.rotation.y)
+			_maybe_place_tread(id, target_pos, ground_y, cur_hull_yaw)
 	_update_damage_smoke(delta)
 	_update_engine_audio(delta, my_id)
 	bubble_anim_time += delta
@@ -1836,12 +1850,21 @@ func _process(delta: float) -> void:
 			_update_camera_cutaway(delta, killer_root.position)
 		else:
 			var rendered_tank: Node3D = visual_tanks[my_id]["root"]
-			var rendered_turret: Node3D = visual_tanks[my_id]["turret"]
-			var turret_world_yaw: float = wrapf(rendered_tank.rotation.y + rendered_turret.rotation.y, -PI, PI)
+			# Use the exact world turret yaw rather than Euler root.rotation.y, which jitters when hull tilts on terrain slopes.
+			var turret_world_yaw: float = float(turret_world_yaws.get(my_id, local_turret_yaw))
+			if not camera_anchor_init or camera_anchor.distance_squared_to(rendered_tank.position) > 36.0:
+				camera_anchor = rendered_tank.position
+				camera_anchor_init = true
+			else:
+				var cam_xz_w: float = 1.0 - exp(-16.0 * delta)
+				var cam_y_w: float = 1.0 - exp(-9.0 * delta)
+				camera_anchor.x = lerpf(camera_anchor.x, rendered_tank.position.x, cam_xz_w)
+				camera_anchor.z = lerpf(camera_anchor.z, rendered_tank.position.z, cam_xz_w)
+				camera_anchor.y = lerpf(camera_anchor.y, rendered_tank.position.y, cam_y_w)
 			var cam_preset: Dictionary = CAMERA_PRESETS[camera_preset_index]
 			var cam_mode: String = str(cam_preset.get("mode", "fixed"))
 			if cam_mode == "turret":
-				var is_free_looking: bool = free_look_touch_id != -1 or free_look_rmb
+				var is_free_looking: bool = free_look_rmb
 				if not is_free_looking:
 					free_look_offset = lerp_angle(free_look_offset, 0.0, 1.0 - exp(-7.5 * delta))
 				if is_free_looking or absf(free_look_offset) > 0.015:
@@ -1849,32 +1872,32 @@ func _process(delta: float) -> void:
 					var cam_rate: float = 18.0 if is_free_looking else 8.0
 					camera_yaw = lerp_angle(camera_yaw, look_yaw, 1.0 - exp(-cam_rate * delta))
 				else:
-					if OS.has_feature("mobile"):
-						camera_yaw = lerp_angle(camera_yaw, turret_world_yaw, 1.0 - exp(-10.0 * delta))
+					if OS.has_feature("mobile") or free_look_touch_id != -1:
+						camera_yaw = lerp_angle(camera_yaw, turret_world_yaw, 1.0 - exp(-12.0 * delta))
 					else:
 						var diff: float = angle_difference(camera_yaw, turret_world_yaw)
 						if absf(diff) > TURRET_CAM_DEADZONE:
 							var edge_yaw: float = wrapf(turret_world_yaw - signf(diff) * TURRET_CAM_DEADZONE, -PI, PI)
 							camera_yaw = lerp_angle(camera_yaw, edge_yaw, 1.0 - exp(-7.5 * delta))
 				var forward := Vector3(-sin(camera_yaw), 0.0, -cos(camera_yaw))
-				camera_follow_target = rendered_tank.position + forward * float(cam_preset["look_ahead"]) + Vector3(0.0, 0.7, 0.0)
-				var desired_pos: Vector3 = rendered_tank.position - forward * float(cam_preset["back"]) + Vector3(0.0, float(cam_preset["height"]), 0.0)
+				camera_follow_target = camera_anchor + forward * float(cam_preset["look_ahead"]) + Vector3(0.0, 0.7, 0.0)
+				var desired_pos: Vector3 = camera_anchor - forward * float(cam_preset["back"]) + Vector3(0.0, float(cam_preset["height"]), 0.0)
 				camera.position = desired_pos + shake_vec
 				camera.look_at(camera_follow_target)
 			elif cam_mode == "top_down":
 				camera_yaw = 0.0
 				var aim_forward := Vector3(-sin(turret_world_yaw), 0.0, -cos(turret_world_yaw))
 				camera_look_offset = camera_look_offset.lerp(aim_forward * float(cam_preset["look_ahead"]), minf(1.0, delta * 5.0))
-				camera_follow_target = rendered_tank.position + camera_look_offset
+				camera_follow_target = camera_anchor + camera_look_offset
 				camera.position = camera_follow_target + Vector3(cam_preset["offset"]) + shake_vec
 				camera.look_at(camera_follow_target)
 			else:
 				camera_yaw = 0.0
 				camera_look_offset = Vector3.ZERO
-				camera_follow_target = rendered_tank.position
+				camera_follow_target = camera_anchor
 				camera.position = camera_follow_target + Vector3(cam_preset["offset"]) + shake_vec
 				camera.look_at(camera_follow_target)
-			_update_camera_cutaway(delta, rendered_tank.position)
+			_update_camera_cutaway(delta, camera_anchor)
 
 
 static func _seg_hits_rect2(a: Vector2, b: Vector2, rect: Rect2) -> bool:

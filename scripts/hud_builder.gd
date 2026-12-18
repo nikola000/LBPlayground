@@ -780,6 +780,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.minimap_overlay.add_child(host.minimap_expanded)
 	host.minimap_expanded.call("setup", host, true)
 
+	var show_touch_sticks: bool = host._is_touch_ui()
 	host.local_drive = Control.new()
 	host.local_drive.set_script(joystick_script)
 	host.local_drive.set("align_right", false)
@@ -791,6 +792,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.local_drive.offset_right = 0.0
 	host.local_drive.offset_top = 0.0
 	host.local_drive.offset_bottom = -8.0
+	host.local_drive.visible = show_touch_sticks
 	host.hud_safe.add_child(host.local_drive)
 	var drive_hint := make_label("MOVE", 15, Color("d8e6df"))
 	drive_hint.anchor_top = 1.0
@@ -800,6 +802,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	drive_hint.offset_top = -220.0
 	drive_hint.offset_bottom = -196.0
 	drive_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	drive_hint.visible = show_touch_sticks
 	host.hud_safe.add_child(drive_hint)
 
 	host.local_aim = Control.new()
@@ -813,6 +816,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.local_aim.offset_right = -8.0
 	host.local_aim.offset_top = 0.0
 	host.local_aim.offset_bottom = -8.0
+	host.local_aim.visible = show_touch_sticks
 	host.hud_safe.add_child(host.local_aim)
 	var aim_hint := make_label("AIM + FIRE", 15, Color("d8e6df"))
 	aim_hint.anchor_left = 1.0
@@ -824,6 +828,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	aim_hint.offset_top = -220.0
 	aim_hint.offset_bottom = -196.0
 	aim_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	aim_hint.visible = show_touch_sticks
 	host.hud_safe.add_child(aim_hint)
 
 	host.dash_button = Button.new()

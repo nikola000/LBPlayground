@@ -145,7 +145,10 @@ func run_checks() -> void:
 	game._process(0.05)
 	check(not my_view["root"].visible and not my_view["shield"].visible and not my_view["aim_guide"].visible, "dead tank should hide root, shield and aim guide")
 
-	# 4. Settings overlay clears active sticks and updates deadzone/sound
+	# 4. Desktop hides touch sticks; settings overlay clears active sticks and updates deadzone/sound
+	if not game._is_touch_ui():
+		check(not game.local_drive.visible and not game.local_aim.visible, "desktop PC should hide virtual move/aim sticks")
+	game.local_aim.visible = true
 	var aim_touch := InputEventScreenTouch.new()
 	aim_touch.index = 1
 	aim_touch.position = game.local_aim.get_global_rect().get_center() + Vector2(60, 0)
@@ -156,6 +159,7 @@ func run_checks() -> void:
 	check(game.settings_panel.visible and not game._wants_fire() and game.local_aim.touch_index == -1, "opening settings should show panel and clear active sticks")
 	game.settings_button.button_pressed = false
 	check(not game.settings_panel.visible, "closing settings should hide panel")
+	game.local_aim.visible = game._is_touch_ui()
 
 	# Deadzone propagation (0.12 -> 0.20 -> 0.08)
 	game._cycle_deadzone()
@@ -173,7 +177,11 @@ func run_checks() -> void:
 	game._toggle_sound()
 	check(game.sound_enabled and game.sound_toggle_btn.text == "SOUND: ON", "sound toggle on failed")
 
-	# Free-look without firing (touch drag outside sticks & PC RMB drag)
+	# Touch screen drag outside sticks aims turret + camera without firing (like moving PC mouse without LMB)
+	game.targets[my_id][3] = 100
+	game.local_turret_yaw = 0.0
+	game.local_turret_initialized = true
+	game.local_aim_active = false
 	var look_down := InputEventScreenTouch.new()
 	look_down.index = 7
 	look_down.position = Vector2(500.0, 260.0)
@@ -183,9 +191,9 @@ func run_checks() -> void:
 	look_drag.index = 7
 	look_drag.relative = Vector2(80.0, 0.0)
 	game._unhandled_input(look_drag)
-	check(game.free_look_touch_id == 7 and absf(game.free_look_offset) > 0.2 and not game._wants_fire(), "touch free-look should pan camera without firing")
+	check(game.free_look_touch_id == 7 and absf(game.local_turret_yaw) > 0.2 and game.local_aim_active and not game._wants_fire(), "touch screen drag should aim turret/camera without firing")
 	game._clear_controls()
-	check(game.free_look_touch_id == -1 and absf(game.free_look_offset) < 0.001, "clear_controls should reset free-look state")
+	check(game.free_look_touch_id == -1 and absf(game.free_look_offset) < 0.001, "clear_controls should reset drag/free-look state")
 
 	# Tab scoreboard overlay (hold TAB / toggle + DMG / TAKEN / HEALED / MS columns + reload/combat/minimap pings + end screen)
 	game.current_result = {

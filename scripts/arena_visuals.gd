@@ -1419,9 +1419,13 @@ static func build_world(world_root: Node3D, map_data: Dictionary) -> Camera3D:
 	sun.light_color = Color("fff3dc")
 	sun.light_energy = 0.94
 	sun.shadow_enabled = true
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 170.0
-	sun.shadow_bias = 0.10
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance = 135.0
+	sun.directional_shadow_fade_start = 0.85
+	sun.directional_shadow_pancake_size = 48.0
+	sun.shadow_bias = 0.06
+	sun.shadow_normal_bias = 1.6
+	sun.shadow_blur = 1.2
 	world_root.add_child(sun)
 	var sky_mat := ProceduralSkyMaterial.new()
 	sky_mat.sky_top_color = Color("3a7bd5")
