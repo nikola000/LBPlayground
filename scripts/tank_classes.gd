@@ -25,6 +25,8 @@ const DEFINITIONS: Array[Dictionary] = [
 		"splash_radius": 0.0,
 		"dash_cd": 4.5,
 		"dash_mult": 2.55,
+		"hitbox_radius": 1.03,
+		"turret_turn_speed": 0.0,
 		"hull_scale": Vector3(1.0, 1.0, 1.0),
 		"turret_scale": Vector3(1.0, 1.0, 1.0),
 		"barrel_scale": Vector3(1.0, 1.0, 1.0),
@@ -36,19 +38,21 @@ const DEFINITIONS: Array[Dictionary] = [
 		"id": "scout",
 		"name": "SCOUT",
 		"short": "SCT",
-		"desc": "80 HP • Fast • Rapid fire • 3s Dash",
-		"max_hp": 80,
+		"desc": "85 HP • Fast • High DPS • Small hitbox",
+		"max_hp": 85,
 		"move_speed": 9.8,
 		"turn_speed": 3.45,
-		"fire_cd": 0.48,
-		"overdrive_cd": 0.32,
-		"overheat_cd": 0.85,
-		"shell_dmg": 25,
+		"fire_cd": 0.44,
+		"overdrive_cd": 0.29,
+		"overheat_cd": 0.78,
+		"shell_dmg": 26,
 		"power_dmg": 38,
-		"shell_speed": 28.0,
+		"shell_speed": 28.5,
 		"splash_radius": 0.0,
 		"dash_cd": 3.0,
 		"dash_mult": 2.75,
+		"hitbox_radius": 0.88,
+		"turret_turn_speed": 0.0,
 		"hull_scale": Vector3(0.84, 0.88, 0.90),
 		"turret_scale": Vector3(0.84, 0.86, 0.84),
 		"barrel_scale": Vector3(0.82, 0.82, 1.0),  # z stays 1.0 so the muzzle tip matches _rendered_muzzle VFX
@@ -60,19 +64,21 @@ const DEFINITIONS: Array[Dictionary] = [
 		"id": "heavy",
 		"name": "HEAVY",
 		"short": "HVY",
-		"desc": "140 HP • Heavy armor • Splash cannon",
-		"max_hp": 140,
-		"move_speed": 6.2,
-		"turn_speed": 2.15,
-		"fire_cd": 0.95,
-		"overdrive_cd": 0.62,
-		"overheat_cd": 1.55,
-		"shell_dmg": 48,
-		"power_dmg": 68,
-		"shell_speed": 21.5,
-		"splash_radius": 3.2,
-		"dash_cd": 6.0,
-		"dash_mult": 2.25,
+		"desc": "125 HP • Armored • Splash • Slow turret",
+		"max_hp": 125,
+		"move_speed": 5.6,
+		"turn_speed": 2.05,
+		"fire_cd": 1.25,
+		"overdrive_cd": 0.82,
+		"overheat_cd": 1.95,
+		"shell_dmg": 42,
+		"power_dmg": 58,
+		"shell_speed": 18.5,
+		"splash_radius": 2.1,
+		"dash_cd": 7.0,
+		"dash_mult": 1.95,
+		"hitbox_radius": 1.18,
+		"turret_turn_speed": 2.8,
 		"hull_scale": Vector3(1.16, 1.14, 1.12),
 		"turret_scale": Vector3(1.16, 1.14, 1.16),
 		"barrel_scale": Vector3(1.18, 1.18, 1.0),  # heavy muzzle brake part adds the bulk
@@ -119,3 +125,11 @@ static func class_short(idx: int) -> String:
 
 static func class_desc(idx: int) -> String:
 	return str(get_def(idx)["desc"])
+
+
+static func hitbox_radius(idx: int) -> float:
+	return float(get_def(idx).get("hitbox_radius", 1.03))
+
+
+static func turret_turn_speed(idx: int) -> float:
+	return float(get_def(idx).get("turret_turn_speed", 0.0))

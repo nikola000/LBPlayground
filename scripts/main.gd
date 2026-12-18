@@ -808,7 +808,14 @@ func _server_tick(delta: float) -> void:
 			s["p"] = p
 			var aim: Vector2 = s["aim"]
 			if aim.length_squared() > 0.03:
-				s["turret"] = atan2(-aim.x, -aim.y)
+				var desired_turret: float = atan2(-aim.x, -aim.y)
+				var slew: float = TankClasses.turret_turn_speed(int(s.get("class_idx", 0)))
+				if slew > 0.0:
+					var t_diff: float = angle_difference(float(s["turret"]), desired_turret)
+					var max_step: float = slew * delta
+					s["turret"] = wrapf(float(s["turret"]) + clampf(t_diff, -max_step, max_step), -PI, PI)
+				else:
+					s["turret"] = desired_turret
 			if bool(s["fire"]) and float(s["cd"]) <= 0.0:
 				_fire_shell(id)
 		_update_shells(delta)
@@ -823,18 +830,20 @@ func _server_tick(delta: float) -> void:
 		_send_snapshot()
 
 func _position_blocked(p: Vector2, moving_id: int, allow_escape: bool = false) -> bool:
-	if MapData.circle_hits_map(map_data, p, TANK_RADIUS):
+	var my_r: float = TankClasses.hitbox_radius(int(players[moving_id].get("class_idx", 0))) if players.has(moving_id) else TANK_RADIUS
+	if MapData.circle_hits_map(map_data, p, my_r):
 		return true
 	for other_id in players.keys():
 		if other_id == moving_id:
 			continue
 		var other: Dictionary = players[other_id]
-		if int(other["hp"]) > 0 and p.distance_squared_to(other["p"]) < pow(TANK_RADIUS * 2.0, 2.0):
+		var pair_r: float = my_r + TankClasses.hitbox_radius(int(other.get("class_idx", 0)))
+		if int(other["hp"]) > 0 and p.distance_squared_to(other["p"]) < pair_r * pair_r:
 			# A legacy overlap may move outward, but cannot get deeper or admit
 			# a tank that was outside collision range at the start of this tick.
 			if allow_escape and players.has(moving_id):
 				var old_distance: float = Vector2(players[moving_id]["p"]).distance_squared_to(other["p"])
-				if old_distance < pow(TANK_RADIUS * 2.0, 2.0) and p.distance_squared_to(other["p"]) > old_distance + 0.000001:
+				if old_distance < pair_r * pair_r and p.distance_squared_to(other["p"]) > old_distance + 0.000001:
 					continue
 			return true
 	return false
@@ -916,7 +925,8 @@ func _update_shells(delta: float) -> void:
 				var target: Dictionary = players[target_id]
 				if int(target["hp"]) <= 0 or float(target["shield"]) > 0.0:
 					continue
-				if point.distance_squared_to(target["p"]) <= pow(TANK_RADIUS + SHELL_RADIUS, 2.0):
+				var target_r: float = TankClasses.hitbox_radius(int(target.get("class_idx", 0)))
+				if point.distance_squared_to(target["p"]) <= pow(target_r + SHELL_RADIUS, 2.0):
 					var target_gy: float = MapData.get_ground_height(map_data, target["p"])
 					if absf(shell_y - (target_gy + 0.65)) > 1.05:
 						continue
@@ -1698,6 +1708,9 @@ func _update_local_aim(delta: float, my_id: int) -> void:
 	var ui_open: bool = (is_instance_valid(settings_panel) and settings_panel.visible) or (is_instance_valid(end_panel) and end_panel.visible) or (is_instance_valid(minimap_overlay) and minimap_overlay.visible) or (is_instance_valid(how_to_play_panel) and how_to_play_panel.visible) or (is_instance_valid(update_modal) and update_modal.visible)
 	var can_mouse_aim: bool = not OS.has_feature("mobile") and mouse_aim_used and not free_look_rmb and not ui_open and not local_drive.get("mouse_active") and not local_aim.get("mouse_active")
 	var active_aim: bool = false
+	var my_cls: int = int(my_data[24]) if my_data.size() > 24 else preferred_class_idx
+	var slew: float = TankClasses.turret_turn_speed(my_cls)
+	var prev_yaw: float = local_turret_yaw
 	if _is_turret_camera():
 		var turn_input: float = analog_aim.x if absf(analog_aim.x) > stick_deadzone else arrows.x
 		if absf(turn_input) > 0.01:
@@ -1719,6 +1732,11 @@ func _update_local_aim(delta: float, my_id: int) -> void:
 		if desired_aim.length_squared() > 0.01:
 			local_turret_yaw = lerp_angle(local_turret_yaw, atan2(-desired_aim.x, -desired_aim.y), 1.0 - exp(-18.0 * delta))
 			active_aim = true
+	if active_aim and slew > 0.0:
+		var d_yaw: float = angle_difference(prev_yaw, local_turret_yaw)
+		var max_yaw: float = slew * delta
+		if absf(d_yaw) > max_yaw:
+			local_turret_yaw = wrapf(prev_yaw + signf(d_yaw) * max_yaw, -PI, PI)
 	if active_aim:
 		local_aim_active = true
 		last_aim = Vector2(-sin(local_turret_yaw), -cos(local_turret_yaw))
