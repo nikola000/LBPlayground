@@ -741,6 +741,74 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.killer_banner_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	host.killer_banner.add_child(host.killer_banner_label)
 
+	# Quick one-tap class switcher while dead (respawn bar)
+	host.respawn_class_bar = PanelContainer.new()
+	host.respawn_class_bar.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	host.respawn_class_bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	host.respawn_class_bar.offset_left = -260
+	host.respawn_class_bar.offset_right = 260
+	host.respawn_class_bar.offset_top = 168
+	host.respawn_class_bar.offset_bottom = 224
+	host.respawn_class_bar.mouse_filter = Control.MOUSE_FILTER_STOP
+	var rcb_style := panel_style(Color(0.05, 0.10, 0.17, 0.92))
+	rcb_style.border_width_left = 1
+	rcb_style.border_width_top = 1
+	rcb_style.border_width_right = 1
+	rcb_style.border_width_bottom = 1
+	rcb_style.border_color = Color(1.0, 0.81, 0.44, 0.55)
+	rcb_style.content_margin_left = 12
+	rcb_style.content_margin_right = 12
+	rcb_style.content_margin_top = 8
+	rcb_style.content_margin_bottom = 8
+	host.respawn_class_bar.add_theme_stylebox_override("panel", rcb_style)
+	host.respawn_class_bar.visible = false
+	host.hud_safe.add_child(host.respawn_class_bar)
+	var rcb_row := HBoxContainer.new()
+	rcb_row.add_theme_constant_override("separation", 8)
+	host.respawn_class_bar.add_child(rcb_row)
+	var rcb_lbl := make_label("SWITCH:", 13, Color("ffcf70"))
+	rcb_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	rcb_row.add_child(rcb_lbl)
+	host.respawn_class_btns.clear()
+	var is_touch_rcb: bool = host._is_touch_ui()
+	for rcls_i in range(host.TankClasses.CLASS_COUNT):
+		var rbtn := Button.new()
+		rbtn.text = host.TankClasses.class_name_str(rcls_i) if is_touch_rcb else "[%d] %s" % [rcls_i + 1, host.TankClasses.class_name_str(rcls_i)]
+		rbtn.custom_minimum_size = Vector2(116, 38)
+		rbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rbtn.focus_mode = Control.FOCUS_NONE
+		rbtn.add_theme_font_size_override("font_size", 13)
+		rbtn.pressed.connect(host._select_respawn_class.bind(rcls_i))
+		rcb_row.add_child(rbtn)
+		host.respawn_class_btns.append(rbtn)
+
+	# One-tap "+ ADD AI BOT" button when alone in Solo Practice
+	host.solo_bot_btn = Button.new()
+	host.solo_bot_btn.text = "+ ADD AI BOT"
+	host.solo_bot_btn.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	host.solo_bot_btn.offset_left = -96
+	host.solo_bot_btn.offset_right = 96
+	host.solo_bot_btn.offset_top = 108
+	host.solo_bot_btn.offset_bottom = 148
+	host.solo_bot_btn.focus_mode = Control.FOCUS_NONE
+	var sbot_st := StyleBoxFlat.new()
+	sbot_st.bg_color = Color(0.08, 0.28, 0.40, 0.90)
+	sbot_st.corner_radius_top_left = 12
+	sbot_st.corner_radius_top_right = 12
+	sbot_st.corner_radius_bottom_left = 12
+	sbot_st.corner_radius_bottom_right = 12
+	sbot_st.border_width_left = 2
+	sbot_st.border_width_top = 2
+	sbot_st.border_width_right = 2
+	sbot_st.border_width_bottom = 2
+	sbot_st.border_color = Color("52e5ff")
+	host.solo_bot_btn.add_theme_stylebox_override("normal", sbot_st)
+	host.solo_bot_btn.add_theme_font_size_override("font_size", 14)
+	host.solo_bot_btn.add_theme_color_override("font_color", Color("e8fbff"))
+	host.solo_bot_btn.visible = false
+	host.solo_bot_btn.pressed.connect(host._quick_add_bot)
+	host.hud_safe.add_child(host.solo_bot_btn)
+
 	var minimap_script: Script = preload("res://scripts/minimap_overlay.gd")
 	host.minimap = Control.new()
 	host.minimap.name = "Minimap"
@@ -1617,7 +1685,7 @@ static func update_hud(host: Node) -> void:
 		else:
 			host.effect_label.visible = false
 		if is_instance_valid(host.killer_banner) and is_instance_valid(host.killer_banner_label):
-			if int(mine[3]) <= 0 and not is_done:
+			if int(mine[3]) <= 0 and not is_done and not in_lobby:
 				var rem_s: float = maxf(float(mine[7]), 0.0)
 				if not host.killer_cam_name.is_empty():
 					var cls_part: String = (" (%s)" % host.TankClasses.class_short(host.killer_cam_class)) if host.killer_cam_class >= 0 else ""
@@ -1627,12 +1695,21 @@ static func update_hud(host: Node) -> void:
 				host.killer_banner.visible = true
 			else:
 				host.killer_banner.visible = false
+		if is_instance_valid(host.respawn_class_bar):
+			var show_rcb: bool = int(mine[3]) <= 0 and not is_done and not in_lobby
+			host.respawn_class_bar.visible = show_rcb
+			if show_rcb:
+				host._refresh_respawn_class_ui()
 	else:
 		host.health_label.text = "Joining the arena..."
 		host.health_bar.value = 0
 		host.effect_label.visible = false
 		if is_instance_valid(host.killer_banner):
 			host.killer_banner.visible = false
+		if is_instance_valid(host.respawn_class_bar):
+			host.respawn_class_bar.visible = false
+	if is_instance_valid(host.solo_bot_btn):
+		host.solo_bot_btn.visible = not is_active and not is_done and not in_lobby and players_data.size() == 1
 	var sorted_ids: Array = players_data.keys()
 	sorted_ids.sort_custom(func(a, b) -> bool:
 		var ea: Array = players_data[a]
@@ -1829,7 +1906,11 @@ static func update_hud(host: Node) -> void:
 			eready_lbl.add_theme_color_override("font_color", Color("6ef0a8") if is_ready else Color("8fa8ba"))
 		if is_instance_valid(host.end_ready_label):
 			var human_total: int = int(host.current_result.get("humans", players_data.size()))
-			host.end_ready_label.text = "Ready for rematch: %d / %d" % [int(host.current_result.get("votes", 0)), maxi(1, human_total)]
+			var rematch_t: float = float(host.current_result.get("rematch_t", 0.0))
+			if rematch_t > 0.05:
+				host.end_ready_label.text = "Ready: %d / %d  •  Next match in %ds" % [int(host.current_result.get("votes", 0)), maxi(1, human_total), int(ceilf(rematch_t))]
+			else:
+				host.end_ready_label.text = "Ready for rematch: %d / %d" % [int(host.current_result.get("votes", 0)), maxi(1, human_total)]
 		host.rematch_btn.disabled = host.my_vote
 		host.rematch_btn.text = "READY SENT" if host.my_vote else "READY FOR REMATCH"
 	elif is_active:

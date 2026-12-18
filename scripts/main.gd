@@ -39,6 +39,7 @@ const FIRE_COOLDOWN: float = 0.65
 const OVERDRIVE_COOLDOWN: float = 0.40
 const OVERHEAT_COOLDOWN: float = 1.15
 const RESPAWN_SECONDS: float = 2.5
+const AUTO_REMATCH_SECONDS: float = 12.0
 const SPAWN_PROTECTION: float = 1.5
 const ROUND_LENGTH: float = 300.0
 const SCORE_TO_WIN: int = 5
@@ -126,6 +127,7 @@ var finished_match: bool = false
 var winner_id: int = 0
 var time_left: float = ROUND_LENGTH
 var rematch_votes: Dictionary = {}
+var rematch_countdown: float = 0.0
 var snapshot_clock: float = 0.0
 var state_serial: int = 0
 var round_id: int = 0
@@ -210,8 +212,13 @@ var settings_active_tab: int = 0
 var lobby_class_btn: Button
 var streak_banner_label: Label
 var streak_banner_timer: float = 0.0
+var streak_banner_age: float = 0.0
+var last_announced_round: int = 0
 var killer_banner: PanelContainer
 var killer_banner_label: Label
+var respawn_class_bar: PanelContainer
+var respawn_class_btns: Array[Button] = []
+var solo_bot_btn: Button
 var chat_button: Button
 var quick_chat_bar: PanelContainer
 var chat_bubble_timers: Dictionary = {}
@@ -278,11 +285,14 @@ var dash_button: Button
 var local_dash_cd: float = 0.0
 var combat_overlay: Control
 var damage_flash: float = 0.0
+var low_hp_pulse: float = 0.0
+var low_hp_phase: float = 0.0
 var hit_indicators: Array[Dictionary] = []
 var minimap_pings: Array[Dictionary] = []
 var hit_marker_label: Label
 var feed_entries: Array[Dictionary] = []
 var hit_marker_timer: float = 0.0
+var hit_marker_kill: bool = false
 var player_name: String = ""
 var camera_preset_index: int = 0
 var time_of_day_idx: int = 0
@@ -561,8 +571,8 @@ func _start_round(keep_positions: bool = false) -> void:
 	_reset_bubbles()
 	BarrelSystem.reset_barrels(self)
 	rematch_votes.clear()
+	rematch_countdown = 0.0
 	in_lobby = false
-	lobby_ready.clear()
 	team_scores = {1: 0.0, 2: 0.0}
 	capture_owner = 0
 	active_match = true
@@ -824,6 +834,11 @@ func _server_tick(delta: float) -> void:
 		ModeSystem.update_capture_zone(self, delta)
 		if active_match and time_left <= 0.0:
 			_finish_time_limit()
+	elif finished_match and not in_lobby and players.size() >= 2:
+		if rematch_countdown > 0.0:
+			rematch_countdown = maxf(0.0, rematch_countdown - delta)
+			if rematch_countdown <= 0.0:
+				_start_round(false)
 	snapshot_clock += delta
 	if snapshot_clock >= 1.0 / SNAPSHOT_HZ:
 		snapshot_clock = 0.0
@@ -982,7 +997,9 @@ func _damage_tank(target_id: int, shooter_id: int, point: Vector2, damage: int =
 		killer["streak"] = new_streak
 		killer["best_streak"] = maxi(int(killer.get("best_streak", 0)), new_streak)
 		print("KILL shooter=%d target=%d score=%d" % [shooter_id, target_id, int(killer["kills"])])
-		feed_event.rpc("%s destroyed %s" % [killer_name, victim_name], "ff9a62")
+		var k_tag: String = TankClasses.class_short(int(killer.get("class_idx", 0)))
+		var v_tag: String = TankClasses.class_short(int(t.get("class_idx", 0)))
+		feed_event.rpc("[%s] %s destroyed [%s] %s" % [k_tag, killer_name, v_tag, victim_name], "ff9a62")
 		if target_id > 0 and target_id in multiplayer.get_peers():
 			killed_by_event.rpc_id(target_id, shooter_id, cam_killer_name, cam_killer_class)
 		if new_streak >= 2:
@@ -1028,6 +1045,7 @@ func _finish_match(id: int) -> void:
 	finished_match = true
 	winner_id = id
 	rematch_votes.clear()
+	rematch_countdown = AUTO_REMATCH_SECONDS
 	shells.clear()
 	LeaderboardStore.record_match(self)
 	print("ROUND_OVER winner=%d" % winner_id)
@@ -1113,6 +1131,7 @@ func _make_snapshot(include_static: bool = true) -> Dictionary:
 		"p": player_data, "s": shell_data, "active": active_match,
 		"finished": finished_match, "winner": winner_id,
 		"time": time_left, "votes": rematch_votes.size(),
+		"rematch_t": snappedf(rematch_countdown, 0.1) if finished_match else 0.0,
 		"bots": bot_target_count, "humans": BotAI.human_count(self),
 		"mode": game_mode, "lobby": in_lobby
 	}
@@ -1260,26 +1279,36 @@ func _reset_connection(message: String) -> void:
 	reload_timer = 0.0
 	reload_duration = FIRE_COOLDOWN
 	damage_flash = 0.0
+	low_hp_pulse = 0.0
+	low_hp_phase = 0.0
 	hit_indicators.clear()
 	minimap_pings.clear()
 	if is_instance_valid(combat_overlay):
 		combat_overlay.queue_redraw()
 	feed_entries.clear()
 	hit_marker_timer = 0.0
+	hit_marker_kill = false
 	if is_instance_valid(feed_label):
 		feed_label.text = ""
 		feed_label.visible = false
 	if is_instance_valid(hit_marker_label):
 		hit_marker_label.visible = false
 	streak_banner_timer = 0.0
+	streak_banner_age = 0.0
+	last_announced_round = 0
 	if is_instance_valid(streak_banner_label):
 		streak_banner_label.visible = false
+		streak_banner_label.scale = Vector2.ONE
 	killer_cam_id = 0
 	killer_cam_name = ""
 	killer_cam_class = -1
 	killer_cam_focus = Vector3.ZERO
 	if is_instance_valid(killer_banner):
 		killer_banner.visible = false
+	if is_instance_valid(respawn_class_bar):
+		respawn_class_bar.visible = false
+	if is_instance_valid(solo_bot_btn):
+		solo_bot_btn.visible = false
 	chat_bubble_timers.clear()
 	if is_instance_valid(chat_button):
 		chat_button.button_pressed = false
@@ -1349,6 +1378,16 @@ func _apply_state(snapshot: Dictionary) -> void:
 		return
 	last_state_serial = serial
 	current_result = snapshot
+	var snap_round: int = int(snapshot.get("round", 0))
+	var snap_active: bool = bool(snapshot.get("active", false))
+	var snap_done: bool = bool(snapshot.get("finished", false))
+	if snap_active and not snap_done and snap_round > 0 and snap_round != last_announced_round:
+		last_announced_round = snap_round
+		var smode: String = str(snapshot.get("mode", "ffa"))
+		var mode_tag: String = "FREE FOR ALL" if smode == "ffa" else ("TEAM DEATHMATCH" if smode == "tdm" else "CAPTURE ZONE")
+		_show_center_banner("ROUND %d  •  FIGHT!" % snap_round, Color("6ef0a8"), 1.55)
+		_push_feed("Round %d started (%s)" % [snap_round, mode_tag], Color("6ef0a8"))
+		_play_sound("buff", 0.02)
 	var raw_players: Dictionary = snapshot.get("p", {})
 	var visible_now: Dictionary = {}
 	var my_id: int = multiplayer.get_unique_id() if connected else 0
@@ -1498,7 +1537,7 @@ func combat_event(kind: int, pos: Vector2, owner: int = 0) -> void:
 		_play_sound_at("boom", pos, 0.05, 1.0, false)
 		if owner == my_id and my_id != 0:
 			_play_sound("hit", 0.02, -4.5)
-			_show_hit_marker("ELIMINATED!", Color("ff8057"))
+			_show_hit_marker("ELIMINATED!", Color("ff8057"), true)
 		elif owner != 0 and owner != my_id and targets.has(my_id) and Vector2(targets[my_id][0]).distance_to(pos) < 3.2:
 			var src_pos2: Vector2 = Vector2(targets[owner][0]) if targets.has(owner) else pos
 			_add_hit_indicator(src_pos2)
@@ -1634,6 +1673,9 @@ func _input(event: InputEvent) -> void:
 		var qc_ui_open: bool = (is_instance_valid(settings_panel) and settings_panel.visible) or (is_instance_valid(end_panel) and end_panel.visible) or (is_instance_valid(leaderboard_panel) and leaderboard_panel.visible) or (is_instance_valid(lobby_panel) and lobby_panel.visible) or (is_instance_valid(how_to_play_panel) and how_to_play_panel.visible) or (is_instance_valid(update_modal) and update_modal.visible)
 		if not qc_ui_open:
 			var kc: int = event.physical_keycode
+			if is_instance_valid(respawn_class_bar) and respawn_class_bar.visible and kc >= KEY_1 and kc < KEY_1 + TankClasses.CLASS_COUNT:
+				_select_respawn_class(kc - KEY_1)
+				return
 			if kc >= KEY_1 and kc < KEY_1 + QUICK_CHAT_MESSAGES.size():
 				_send_quick_chat(kc - KEY_1)
 				return
@@ -1666,6 +1708,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				or (is_instance_valid(settings_button) and settings_button.visible and settings_button.get_global_rect().has_point(event.position))
 				or (is_instance_valid(disconnect_btn) and disconnect_btn.visible and disconnect_btn.get_global_rect().has_point(event.position))
 				or (is_instance_valid(debug_button) and debug_button.visible and debug_button.get_global_rect().has_point(event.position))
+				or (is_instance_valid(respawn_class_bar) and respawn_class_bar.visible and respawn_class_bar.get_global_rect().has_point(event.position))
+				or (is_instance_valid(solo_bot_btn) and solo_bot_btn.visible and solo_bot_btn.get_global_rect().has_point(event.position))
 			)
 			if not on_hud_control:
 				free_look_touch_id = event.index
@@ -2415,11 +2459,7 @@ func streak_event(killer_id: int, killer_name: String, label: String, count: int
 	var banner_col: Color = Color("ffcf54") if count == 2 else (Color("ff8c42") if count == 3 else Color("ff5c77"))
 	_push_feed("%s — %s (%dx)" % [killer_name, label, count], banner_col)
 	if is_instance_valid(streak_banner_label):
-		streak_banner_label.text = "%s  •  %s" % [label, "YOU" if is_me else killer_name]
-		streak_banner_label.add_theme_color_override("font_color", banner_col)
-		streak_banner_label.modulate = Color(1.0, 1.0, 1.0, 1.0)
-		streak_banner_label.visible = true
-		streak_banner_timer = 2.1
+		_show_center_banner("%s  •  %s" % [label, "YOU" if is_me else killer_name], banner_col, 2.1)
 	if is_me:
 		_play_sound("streak", 0.0)
 
@@ -2470,9 +2510,41 @@ func _refresh_color_picker_ui() -> void:
 func _select_tank_class(idx: int) -> void:
 	preferred_class_idx = TankClasses.clamp_class(idx)
 	_refresh_class_picker_ui()
+	_refresh_respawn_class_ui()
 	_save_settings()
 	if connected:
 		set_player_class.rpc_id(1, preferred_class_idx)
+	_play_sound("ui_click", 0.02)
+
+func _select_respawn_class(idx: int) -> void:
+	_select_tank_class(idx)
+
+func _refresh_respawn_class_ui() -> void:
+	for i in range(respawn_class_btns.size()):
+		var btn: Button = respawn_class_btns[i]
+		if not is_instance_valid(btn):
+			continue
+		var selected: bool = (i == preferred_class_idx)
+		var st := StyleBoxFlat.new()
+		st.bg_color = Color(0.18, 0.30, 0.42, 0.98) if selected else Color(0.08, 0.14, 0.21, 0.92)
+		st.corner_radius_top_left = 8
+		st.corner_radius_top_right = 8
+		st.corner_radius_bottom_left = 8
+		st.corner_radius_bottom_right = 8
+		st.border_width_left = 2 if selected else 1
+		st.border_width_top = 2 if selected else 1
+		st.border_width_right = 2 if selected else 1
+		st.border_width_bottom = 2 if selected else 1
+		st.border_color = Color("ffcf70") if selected else Color(0.32, 0.48, 0.60, 0.55)
+		btn.add_theme_stylebox_override("normal", st)
+		btn.add_theme_stylebox_override("hover", st)
+		btn.add_theme_stylebox_override("pressed", st)
+		btn.add_theme_color_override("font_color", Color("fff0b8") if selected else Color("d6e6f0"))
+
+func _quick_add_bot() -> void:
+	if not connected:
+		return
+	set_bot_count.rpc_id(1, 1)
 	_play_sound("ui_click", 0.02)
 
 func _cycle_tank_class() -> void:
@@ -2689,13 +2761,28 @@ func _refresh_feed_label() -> void:
 	feed_label.add_theme_color_override("font_color", feed_entries[feed_entries.size() - 1]["color"])
 	feed_label.visible = true
 
-func _show_hit_marker(text: String, color: Color) -> void:
+func _show_center_banner(text: String, color: Color, dur: float = 2.0) -> void:
+	if not is_instance_valid(streak_banner_label):
+		return
+	streak_banner_label.text = text
+	streak_banner_label.add_theme_color_override("font_color", color)
+	streak_banner_label.modulate = Color(1.0, 1.0, 1.0, 1.0)
+	streak_banner_label.pivot_offset = streak_banner_label.size * 0.5
+	streak_banner_label.scale = Vector2(1.32, 1.32)
+	streak_banner_label.visible = true
+	streak_banner_timer = dur
+	streak_banner_age = 0.0
+
+func _show_hit_marker(text: String, color: Color, is_kill: bool = false) -> void:
+	hit_marker_kill = is_kill
+	hit_marker_timer = 0.36 if is_kill else 0.26
+	if is_instance_valid(combat_overlay):
+		combat_overlay.queue_redraw()
 	if not is_instance_valid(hit_marker_label):
 		return
 	hit_marker_label.text = text
 	hit_marker_label.add_theme_color_override("font_color", color)
 	hit_marker_label.visible = true
-	hit_marker_timer = 0.28
 
 func _add_hit_indicator(source_world: Vector2) -> void:
 	damage_flash = maxf(damage_flash, 0.55)
@@ -2738,14 +2825,30 @@ func _update_feed_and_markers(delta: float) -> void:
 	if damage_flash > 0.0:
 		damage_flash = maxf(0.0, damage_flash - delta * 1.45)
 		redraw_combat = true
+	var want_low_hp: float = 0.0
+	if connected:
+		var my_id_hp: int = multiplayer.get_unique_id()
+		if targets.has(my_id_hp) and not bool(current_result.get("finished", false)):
+			var hp_now: int = int(targets[my_id_hp][3])
+			var cls_now: int = int(targets[my_id_hp][24]) if targets[my_id_hp].size() > 24 else preferred_class_idx
+			var max_hp_now: int = maxi(1, TankClasses.max_hp(cls_now))
+			if hp_now > 0 and float(hp_now) / float(max_hp_now) <= 0.30:
+				low_hp_phase += delta
+				want_low_hp = 0.45 + 0.55 * (0.5 + 0.5 * sin(low_hp_phase * 5.6))
+			else:
+				low_hp_phase = 0.0
+	var prev_low_hp: float = low_hp_pulse
+	low_hp_pulse = lerpf(low_hp_pulse, want_low_hp, minf(1.0, delta * 8.0))
+	if low_hp_pulse < 0.004 and want_low_hp == 0.0:
+		low_hp_pulse = 0.0
+	if absf(low_hp_pulse - prev_low_hp) > 0.002 or low_hp_pulse > 0.005:
+		redraw_combat = true
 	if not hit_indicators.is_empty():
 		for i in range(hit_indicators.size() - 1, -1, -1):
 			hit_indicators[i]["ttl"] = float(hit_indicators[i]["ttl"]) - delta
 			if float(hit_indicators[i]["ttl"]) <= 0.0:
 				hit_indicators.remove_at(i)
 		redraw_combat = true
-	if redraw_combat and is_instance_valid(combat_overlay):
-		combat_overlay.queue_redraw()
 	if not minimap_pings.is_empty():
 		for i in range(minimap_pings.size() - 1, -1, -1):
 			minimap_pings[i]["ttl"] = float(minimap_pings[i]["ttl"]) - delta
@@ -2753,15 +2856,27 @@ func _update_feed_and_markers(delta: float) -> void:
 				minimap_pings.remove_at(i)
 	if hit_marker_timer > 0.0:
 		hit_marker_timer = maxf(0.0, hit_marker_timer - delta)
-		if hit_marker_timer <= 0.0 and is_instance_valid(hit_marker_label):
-			hit_marker_label.visible = false
+		redraw_combat = true
+		if hit_marker_timer <= 0.0:
+			hit_marker_kill = false
+			if is_instance_valid(hit_marker_label):
+				hit_marker_label.visible = false
+	if redraw_combat and is_instance_valid(combat_overlay):
+		combat_overlay.queue_redraw()
 	if streak_banner_timer > 0.0:
 		streak_banner_timer = maxf(0.0, streak_banner_timer - delta)
+		streak_banner_age += delta
 		if is_instance_valid(streak_banner_label):
 			if streak_banner_timer <= 0.0:
 				streak_banner_label.visible = false
-			elif streak_banner_timer < 0.5:
-				streak_banner_label.modulate = Color(1.0, 1.0, 1.0, streak_banner_timer / 0.5)
+				streak_banner_label.scale = Vector2.ONE
+			else:
+				var pop_w: float = clampf(streak_banner_age / 0.18, 0.0, 1.0)
+				var sc: float = lerpf(1.32, 1.0, 1.0 - pow(1.0 - pop_w, 3.0))
+				streak_banner_label.pivot_offset = streak_banner_label.size * 0.5
+				streak_banner_label.scale = Vector2(sc, sc)
+				if streak_banner_timer < 0.5:
+					streak_banner_label.modulate = Color(1.0, 1.0, 1.0, streak_banner_timer / 0.5)
 	if not feed_entries.is_empty():
 		var changed: bool = false
 		for i in range(feed_entries.size() - 1, -1, -1):
