@@ -277,6 +277,7 @@ var browse_rooms_btn: Button
 var rooms_panel: PanelContainer
 var rooms_list_box: VBoxContainer
 var rooms_empty_label: Label
+var menu_tank_preview: Control
 var leaderboard_panel: PanelContainer
 var leaderboard_rows: Array[Dictionary] = []
 var leaderboard_empty_label: Label
@@ -804,6 +805,8 @@ func room_joined(code: String, is_private: bool, host_id: int) -> void:
 	get_viewport().gui_release_focus()
 	if is_instance_valid(menu_panel):
 		menu_panel.visible = false
+	if is_instance_valid(menu_tank_preview):
+		menu_tank_preview.call("set_active", false)
 	if is_instance_valid(rooms_panel):
 		rooms_panel.visible = false
 	if is_instance_valid(settings_panel):
@@ -1845,6 +1848,8 @@ func _reset_connection(message: String) -> void:
 	current_result.clear()
 	my_vote = false
 	menu_panel.visible = true
+	if is_instance_valid(menu_tank_preview):
+		menu_tank_preview.call("set_active", true)
 	hud.visible = false
 	end_panel.visible = false
 	if is_instance_valid(settings_panel):
@@ -3085,6 +3090,9 @@ func _refresh_color_picker_ui() -> void:
 		btn.add_theme_stylebox_override("normal", st)
 		btn.add_theme_stylebox_override("hover", st)
 		btn.add_theme_stylebox_override("pressed", st)
+	if is_instance_valid(menu_tank_preview):
+		var preview_col: Color = COLORS[preferred_color_idx] if (preferred_color_idx >= 0 and preferred_color_idx < COLORS.size()) else COLORS[0]
+		menu_tank_preview.call("set_tank_color", preview_col)
 
 func _select_tank_class(idx: int) -> void:
 	preferred_class_idx = TankClasses.clamp_class(idx)
@@ -3249,21 +3257,24 @@ func _refresh_class_picker_ui() -> void:
 		var selected: bool = (preferred_class_idx == i)
 		var def: Dictionary = TankClasses.get_def(i)
 		var acc: Color = def["accent"]
+		btn.text = "%s\nSELECTED" % TankClasses.class_name_str(i) if selected else "%s\n%d HP" % [TankClasses.class_name_str(i), int(def["max_hp"])]
 		var st := StyleBoxFlat.new()
-		st.bg_color = Color(0.15, 0.25, 0.34, 0.98) if selected else Color(0.08, 0.13, 0.20, 0.92)
-		st.corner_radius_top_left = 8
-		st.corner_radius_top_right = 8
-		st.corner_radius_bottom_left = 8
-		st.corner_radius_bottom_right = 8
+		st.bg_color = Color(0.24, 0.20, 0.08, 0.96) if selected else Color(0.08, 0.14, 0.22, 0.92)
+		st.corner_radius_top_left = 10
+		st.corner_radius_top_right = 10
+		st.corner_radius_bottom_left = 10
+		st.corner_radius_bottom_right = 10
 		st.border_width_left = 2 if selected else 1
 		st.border_width_top = 2 if selected else 1
 		st.border_width_right = 2 if selected else 1
 		st.border_width_bottom = 2 if selected else 1
-		st.border_color = acc if selected else Color(0.28, 0.38, 0.48, 0.7)
+		st.border_color = Color("ffcf54") if selected else Color(0.32, 0.48, 0.62, 0.65)
 		btn.add_theme_stylebox_override("normal", st)
 		btn.add_theme_stylebox_override("hover", st)
 		btn.add_theme_stylebox_override("pressed", st)
-		btn.add_theme_color_override("font_color", acc if selected else Color("c9d8e2"))
+		btn.add_theme_color_override("font_color", Color("ffe694") if selected else acc.lightened(0.25))
+	if is_instance_valid(menu_tank_preview):
+		menu_tank_preview.call("set_tank_class", preferred_class_idx)
 
 func _maybe_place_tread(id: int, pos: Vector2, ground_y: float, hull_yaw: float) -> void:
 	if tread_pool.is_empty():
