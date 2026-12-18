@@ -4,13 +4,25 @@ extends RefCounted
 const SAMPLE_RATE: int = 22050
 
 
+static func _load_wav_asset(res_path: String, fallback: AudioStream) -> AudioStream:
+	if ResourceLoader.exists(res_path):
+		var stream: Resource = ResourceLoader.load(res_path)
+		if stream is AudioStream:
+			return stream as AudioStream
+	return fallback
+
+
 static func build_all() -> Dictionary:
+	var shoot_fb: AudioStreamWAV = _make_cannon(0.24, 165.0, 46.0, 0.78)
+	var impact_fb: AudioStreamWAV = _make_impact(0.18)
 	return {
-		"shoot": _make_cannon(0.24, 165.0, 46.0, 0.78),
-		"power_shoot": _make_cannon(0.32, 130.0, 34.0, 0.95),
-		"impact": _make_impact(0.18),
-		"hit": _make_hit_confirm(0.12),
-		"boom": _make_explosion(0.62),
+		"shoot": _load_wav_asset("res://assets/audio/shoot.wav", shoot_fb),
+		"shoot_2": _load_wav_asset("res://assets/audio/shoot_2.wav", shoot_fb),
+		"power_shoot": _load_wav_asset("res://assets/audio/power_shoot.wav", _make_cannon(0.32, 130.0, 34.0, 0.95)),
+		"impact": _load_wav_asset("res://assets/audio/impact.wav", impact_fb),
+		"impact_2": _load_wav_asset("res://assets/audio/impact_2.wav", impact_fb),
+		"hit": _load_wav_asset("res://assets/audio/hit.wav", _make_hit_confirm(0.12)),
+		"boom": _load_wav_asset("res://assets/audio/boom.wav", _make_explosion(0.62)),
 		"buff": _make_chime(true),
 		"nerf": _make_chime(false),
 		"ui_click": _make_click(),
@@ -81,11 +93,14 @@ static func _make_hit_confirm(dur: float) -> AudioStreamWAV:
 	var n: int = int(dur * SAMPLE_RATE)
 	var out := PackedFloat32Array()
 	out.resize(n)
+	var lp: float = 0.0
 	for i in range(n):
 		var t: float = float(i) / float(SAMPLE_RATE)
-		var env: float = exp(-t * 36.0)
-		var tone: float = (sin(TAU * 1040.0 * t) * 0.5 + sin(TAU * 1560.0 * t) * 0.45) * env
-		out[i] = clampf(tone * 0.55, -0.9, 0.9)
+		var raw_n: float = _noise(i + 517)
+		lp = lp * 0.78 + raw_n * 0.22
+		var tick: float = raw_n * exp(-t * 135.0) * 0.65
+		var thump: float = lp * exp(-t * 42.0) * 0.95
+		out[i] = clampf((tick + thump) * 0.8, -0.9, 0.9)
 	return _to_wav(out)
 
 

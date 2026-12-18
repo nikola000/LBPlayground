@@ -341,9 +341,9 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_update_safe_area)
 	_warm_tank_pool()
 	sound_cache = SoundSynth.build_all()
-	for _i in range(8):
+	for _i in range(12):
 		var ap := AudioStreamPlayer.new()
-		ap.volume_db = -5.0
+		ap.volume_db = -3.0
 		add_child(ap)
 		sfx_pool.append(ap)
 	engine_player = AudioStreamPlayer.new()
@@ -1455,13 +1455,15 @@ func combat_event(kind: int, pos: Vector2, owner: int = 0) -> void:
 		elif owner != 0:
 			_add_minimap_ping(pos, Color("ff8c5a"), 1.2)
 		ArenaVisuals.spawn_muzzle_vfx(self, world_root, mp, muzzle.y, powered)
-		_play_sound("power_shoot" if powered else "shoot", 0.07)
+		var shoot_key: String = "power_shoot" if powered else ("shoot_2" if randf() < 0.5 else "shoot")
+		_play_sound_at(shoot_key, pos, 0.045, 0.5 if powered else 0.0, owner == my_id and my_id != 0)
 	elif kind == 1:
 		var is_my_hit: bool = owner == my_id and my_id != 0
 		ArenaVisuals.spawn_impact_vfx(self, world_root, pos, ground_y + 0.84, is_my_hit)
-		_play_sound("impact", 0.09)
+		var imp_key: String = "impact_2" if randf() < 0.5 else "impact"
+		_play_sound_at(imp_key, pos, 0.06, -0.5, false)
 		if is_my_hit:
-			_play_sound("hit", 0.04)
+			_play_sound("hit", 0.03, -1.5)
 			_show_hit_marker("HIT", Color("fff0a6"))
 		elif owner != 0 and owner != my_id and targets.has(my_id) and Vector2(targets[my_id][0]).distance_to(pos) < 3.2:
 			var src_pos: Vector2 = Vector2(targets[owner][0]) if targets.has(owner) else pos
@@ -1469,9 +1471,9 @@ func combat_event(kind: int, pos: Vector2, owner: int = 0) -> void:
 	elif kind == 2:
 		ArenaVisuals.spawn_explosion_vfx(self, world_root, pos, ground_y + 0.90)
 		_add_camera_shake(0.36)
-		_play_sound("boom", 0.06)
+		_play_sound_at("boom", pos, 0.05, 1.0, false)
 		if owner == my_id and my_id != 0:
-			_play_sound("hit", 0.02)
+			_play_sound("hit", 0.02, -1.0)
 			_show_hit_marker("ELIMINATED!", Color("ff8057"))
 		elif owner != 0 and owner != my_id and targets.has(my_id) and Vector2(targets[my_id][0]).distance_to(pos) < 3.2:
 			var src_pos2: Vector2 = Vector2(targets[owner][0]) if targets.has(owner) else pos
@@ -2092,14 +2094,31 @@ func _add_camera_shake(amount: float) -> void:
 func _spawn_flash(p: Vector2, color: Color, final_size: float, height: float = 0.84) -> void:
 	ArenaVisuals.spawn_flash(self, world_root, p, color, final_size, height + MapData.get_ground_height(map_data, p))
 
-func _play_sound(sound_name: String, pitch_jitter: float = 0.05) -> void:
+func _play_sound(sound_name: String, pitch_jitter: float = 0.05, volume_db_override: float = -4.0) -> void:
 	if not sound_enabled or not sound_cache.has(sound_name) or sound_cache[sound_name] == null or sfx_pool.is_empty():
 		return
 	var player: AudioStreamPlayer = sfx_pool[sfx_pool_idx]
 	sfx_pool_idx = (sfx_pool_idx + 1) % sfx_pool.size()
 	player.stream = sound_cache[sound_name]
+	player.volume_db = volume_db_override
 	player.pitch_scale = randf_range(1.0 - pitch_jitter, 1.0 + pitch_jitter) if pitch_jitter > 0.0 else 1.0
 	player.play()
+
+func _play_sound_at(sound_name: String, world_pos: Vector2, pitch_jitter: float = 0.05, volume_offset_db: float = 0.0, force_close: bool = false) -> void:
+	if not sound_enabled:
+		return
+	var vol_db: float = -2.0 + volume_offset_db
+	if not force_close:
+		var listener_pos := Vector2(camera_anchor.x, camera_anchor.z)
+		var my_id: int = multiplayer.get_unique_id()
+		if targets.has(my_id):
+			listener_pos = Vector2(targets[my_id][0])
+		var dist: float = listener_pos.distance_to(world_pos)
+		if dist > 115.0:
+			return
+		var atten: float = clampf((dist - 8.0) / 88.0, 0.0, 1.0)
+		vol_db = lerpf(-2.0, -21.0, atten * atten) + volume_offset_db
+	_play_sound(sound_name, pitch_jitter, vol_db)
 
 # ----------------------------- INTERFACE ------------------------------
 
