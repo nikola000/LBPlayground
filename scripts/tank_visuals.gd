@@ -377,7 +377,7 @@ static func _inst(parent: Node3D, key: String, mats: Array, shadow: bool = true,
 ## Node contract: root -> Hull (rocks, class-scaled), root -> TurretMount (rocks) -> Turret (yaw, class-scaled) -> Barrel (recoil z).
 static func build_model(root: Node3D, c: Color) -> Dictionary:
 	var body_mat: StandardMaterial3D = StylizedMaterials.tank_armor_material(c)
-	var trim_mat: StandardMaterial3D = StylizedMaterials.tank_armor_material(c.darkened(0.24))
+	var trim_mat: StandardMaterial3D = StylizedMaterials.tank_armor_material(c.darkened(0.32))
 	var track_l: StandardMaterial3D = StylizedMaterials.tank_track_material()
 	var track_r: StandardMaterial3D = StylizedMaterials.tank_track_material()
 	var gun: StandardMaterial3D = StylizedMaterials.tank_gunmetal_material()

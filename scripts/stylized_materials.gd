@@ -324,12 +324,12 @@ static func _tank_armor_tex() -> ImageTexture:
 		for x in range(s):
 			var shift: int = 16 if row % 2 == 1 else 0
 			var lx: int = (x + shift) % 64
-			var val: float = 0.90 + (_hash2(int((x + shift) / 64), row, 211) - 0.5) * 0.05
+			var val: float = 0.84 + (_hash2(int((x + shift) / 64), row, 211) - 0.5) * 0.05
 			# Panel seams (dark groove + bright bevel on the lower/right side)
 			if ly == 0 or lx == 0:
-				val = 0.58
+				val = 0.52
 			elif ly == 1 or lx == 1:
-				val = 1.0
+				val = 0.98
 			elif ly == 31 or lx == 63:
 				val -= 0.08
 			# Rivets along the panel border
@@ -348,9 +348,9 @@ static func tank_armor_material(tint: Color) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_texture = _tank_armor_tex()
 	mat.albedo_color = tint
-	mat.metallic = 0.24
-	mat.metallic_specular = 0.55
-	mat.roughness = 0.56
+	mat.metallic = 0.10
+	mat.metallic_specular = 0.45
+	mat.roughness = 0.46
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	# Emission is always enabled (black) so the hit flash never compiles a new shader mid-match.
 	mat.emission_enabled = true

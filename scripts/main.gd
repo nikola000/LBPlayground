@@ -82,8 +82,8 @@ const DEADZONE_PRESETS = [
 const SETTINGS_PATH: String = "user://settings.cfg"
 
 const COLORS = [
-	Color("ffd166"), Color("67d9ff"), Color("ff738a"), Color("a9f18b"),
-	Color("b7a0f8"), Color("ffaa69"), Color("ff91d3"), Color("eeeeee")
+	Color("ffae00"), Color("008cff"), Color("ff2442"), Color("22c55e"),
+	Color("8b3dff"), Color("ff5e00"), Color("ff1fa8"), Color("e2e8f0")
 ]
 const QUICK_CHAT_COOLDOWN_MS: int = 1800
 const CHAT_BUBBLE_SECONDS: float = 2.6
@@ -2408,9 +2408,9 @@ func streak_event(killer_id: int, killer_name: String, label: String, count: int
 func _tank_color_for(entry: Array) -> Color:
 	var tm: int = int(entry[22]) if entry.size() > 22 else 0
 	if tm == 1:
-		return Color("4da6ff")
+		return Color("0084ff")
 	if tm == 2:
-		return Color("ff6b6b")
+		return Color("ff2438")
 	var slot: int = int(entry[6]) if entry.size() > 6 else 0
 	var cidx: int = int(entry[20]) if entry.size() > 20 else -1
 	if cidx >= 0 and cidx < COLORS.size():

@@ -1704,7 +1704,7 @@ static func set_tank_color(visual: Dictionary, color: Color) -> void:
 	if body_mat != null:
 		body_mat.albedo_color = color
 	if trim_mat != null:
-		trim_mat.albedo_color = color.darkened(0.24)
+		trim_mat.albedo_color = color.darkened(0.32)
 
 
 static func create_tread_pool(world_root: Node3D, count: int = 96) -> Array[MeshInstance3D]:

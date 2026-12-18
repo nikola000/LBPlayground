@@ -55,7 +55,7 @@ func _initialize() -> void:
 	gm.albedo_color = Color("5d7a55")
 	ground.material_override = gm
 	world.add_child(ground)
-	var colors: Array = [Color("4f8cff"), Color("ff5d5d"), Color("ffd166")]
+	var colors: Array = [Color("008cff"), Color("ff2442"), Color("ffae00")]
 	for i in range(3):
 		var v: Dictionary = ArenaVisuals.build_tank_view(world, i, colors)
 		v["root"].position = Vector3(-3.4 + float(i) * 3.4, 0.38, 0.0)
