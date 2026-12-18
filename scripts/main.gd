@@ -344,15 +344,17 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_update_safe_area)
 	_warm_tank_pool()
 	sound_cache = SoundSynth.build_all()
-	for _i in range(12):
+	var master_idx: int = AudioServer.get_bus_index("Master")
+	if master_idx >= 0 and AudioServer.get_bus_effect_count(master_idx) == 0:
+		var limiter := AudioEffectLimiter.new()
+		limiter.ceiling_db = -1.5
+		limiter.threshold_db = -4.0
+		AudioServer.add_bus_effect(master_idx, limiter)
+	for _i in range(16):
 		var ap := AudioStreamPlayer.new()
-		ap.volume_db = -3.0
+		ap.volume_db = -6.0
 		add_child(ap)
 		sfx_pool.append(ap)
-	engine_player = AudioStreamPlayer.new()
-	engine_player.stream = sound_cache.get("engine")
-	engine_player.volume_db = -26.0
-	add_child(engine_player)
 	if not onboarding_seen and DisplayServer.get_name() != "headless" and is_instance_valid(how_to_play_panel):
 		how_to_play_panel.visible = true
 	if DisplayServer.get_name() != "headless" and is_instance_valid(loading_overlay):
@@ -1472,7 +1474,7 @@ func combat_event(kind: int, pos: Vector2, owner: int = 0) -> void:
 		var imp_key: String = "impact_2" if randf() < 0.5 else "impact"
 		_play_sound_at(imp_key, pos, 0.06, -0.5, false)
 		if is_my_hit:
-			_play_sound("hit", 0.03, -1.5)
+			_play_sound("hit", 0.03, -5.0)
 			_show_hit_marker("HIT", Color("fff0a6"))
 		elif owner != 0 and owner != my_id and targets.has(my_id) and Vector2(targets[my_id][0]).distance_to(pos) < 3.2:
 			var src_pos: Vector2 = Vector2(targets[owner][0]) if targets.has(owner) else pos
@@ -1483,7 +1485,7 @@ func combat_event(kind: int, pos: Vector2, owner: int = 0) -> void:
 		_add_camera_shake(0.36)
 		_play_sound_at("boom", pos, 0.05, 1.0, false)
 		if owner == my_id and my_id != 0:
-			_play_sound("hit", 0.02, -1.0)
+			_play_sound("hit", 0.02, -4.5)
 			_show_hit_marker("ELIMINATED!", Color("ff8057"))
 		elif owner != 0 and owner != my_id and targets.has(my_id) and Vector2(targets[my_id][0]).distance_to(pos) < 3.2:
 			var src_pos2: Vector2 = Vector2(targets[owner][0]) if targets.has(owner) else pos
@@ -2104,11 +2106,19 @@ func _add_camera_shake(amount: float) -> void:
 func _spawn_flash(p: Vector2, color: Color, final_size: float, height: float = 0.84) -> void:
 	ArenaVisuals.spawn_flash(self, world_root, p, color, final_size, height + MapData.get_ground_height(map_data, p))
 
-func _play_sound(sound_name: String, pitch_jitter: float = 0.05, volume_db_override: float = -4.0) -> void:
+func _play_sound(sound_name: String, pitch_jitter: float = 0.05, volume_db_override: float = -7.0) -> void:
 	if not sound_enabled or not sound_cache.has(sound_name) or sound_cache[sound_name] == null or sfx_pool.is_empty():
 		return
-	var player: AudioStreamPlayer = sfx_pool[sfx_pool_idx]
-	sfx_pool_idx = (sfx_pool_idx + 1) % sfx_pool.size()
+	var player: AudioStreamPlayer = null
+	for i in range(sfx_pool.size()):
+		var cand: AudioStreamPlayer = sfx_pool[(sfx_pool_idx + i) % sfx_pool.size()]
+		if not cand.playing:
+			player = cand
+			sfx_pool_idx = (sfx_pool_idx + i + 1) % sfx_pool.size()
+			break
+	if player == null:
+		player = sfx_pool[sfx_pool_idx]
+		sfx_pool_idx = (sfx_pool_idx + 1) % sfx_pool.size()
 	player.stream = sound_cache[sound_name]
 	player.volume_db = volume_db_override
 	player.pitch_scale = randf_range(1.0 - pitch_jitter, 1.0 + pitch_jitter) if pitch_jitter > 0.0 else 1.0
@@ -2117,7 +2127,7 @@ func _play_sound(sound_name: String, pitch_jitter: float = 0.05, volume_db_overr
 func _play_sound_at(sound_name: String, world_pos: Vector2, pitch_jitter: float = 0.05, volume_offset_db: float = 0.0, force_close: bool = false) -> void:
 	if not sound_enabled:
 		return
-	var vol_db: float = -2.0 + volume_offset_db
+	var vol_db: float = -6.0 + volume_offset_db
 	if not force_close:
 		var listener_pos := Vector2(camera_anchor.x, camera_anchor.z)
 		var my_id: int = multiplayer.get_unique_id()
@@ -2127,7 +2137,7 @@ func _play_sound_at(sound_name: String, world_pos: Vector2, pitch_jitter: float 
 		if dist > 115.0:
 			return
 		var atten: float = clampf((dist - 8.0) / 88.0, 0.0, 1.0)
-		vol_db = lerpf(-2.0, -21.0, atten * atten) + volume_offset_db
+		vol_db = lerpf(-6.0, -24.0, atten * atten) + volume_offset_db
 	_play_sound(sound_name, pitch_jitter, vol_db)
 
 # ----------------------------- INTERFACE ------------------------------
@@ -2632,24 +2642,10 @@ func _update_damage_smoke(delta: float) -> void:
 		if randf() < 0.35:
 			ArenaVisuals.spawn_sparks(self, world_root, p, Color("ff9e42"), 2, gy + 0.82)
 
-func _update_engine_audio(delta: float, my_id: int) -> void:
-	if not is_instance_valid(engine_player) or DisplayServer.get_name() == "headless":
-		return
-	var should_play: bool = connected and sound_enabled and targets.has(my_id) and int(targets[my_id][3]) > 0
-	if not should_play:
-		if engine_player.playing:
-			engine_player.stop()
-		return
-	if not engine_player.playing:
-		engine_player.play()
-	var mine: Array = targets[my_id]
-	var load_amt: float = clampf(absf(float(mine[10])) + absf(float(mine[11])) * 0.45, 0.0, 1.0)
-	var fx: String = str(mine[12]) if mine.size() > 12 else ""
-	var boost: float = 0.22 if fx == "overdrive" else 0.0
-	var target_pitch: float = 0.78 + load_amt * 0.48 + boost
-	var target_vol: float = lerpf(-25.0, -15.0, load_amt)
-	engine_player.pitch_scale = lerpf(engine_player.pitch_scale, target_pitch, minf(1.0, delta * 8.0))
-	engine_player.volume_db = lerpf(engine_player.volume_db, target_vol, minf(1.0, delta * 8.0))
+func _update_engine_audio(_delta: float, _my_id: int) -> void:
+	# Disabled synthetic buzzing engine loop per user feedback.
+	if is_instance_valid(engine_player) and engine_player.playing:
+		engine_player.stop()
 
 func _push_feed(text: String, color: Color) -> void:
 	feed_entries.append({"text": text, "color": color, "ttl": 5.0})

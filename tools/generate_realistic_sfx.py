@@ -121,16 +121,19 @@ def add_urban_echo(dry: np.ndarray, rng: np.random.Generator, tail_gain: float =
     return out
 
 
-def soft_limit(x: np.ndarray, drive: float = 1.6, ceiling: float = 0.94) -> np.ndarray:
-    """Warm analog-style saturation and peak normalization."""
+def soft_limit(x: np.ndarray, drive: float = 1.45, ceiling: float = 0.84) -> np.ndarray:
+    """Warm analog-style saturation, click-free fade-in/out, and clean peak headroom."""
     # Remove any DC offset
     x = x - np.mean(x)
     y = np.tanh(x * drive) / math.tanh(drive)
     peak = float(np.max(np.abs(y)))
     if peak > 1e-9:
         y = y * (ceiling / peak)
-    # Clean fade-out on last 25 ms to guarantee zero click
-    fade_n = min(len(y), int(0.025 * SR))
+    # Click-free 2 ms attack ramp and 28 ms release fade-out
+    fade_in = min(len(y), int(0.002 * SR))
+    if fade_in > 0:
+        y[:fade_in] *= np.linspace(0.0, 1.0, fade_in)
+    fade_n = min(len(y), int(0.028 * SR))
     if fade_n > 0:
         y[-fade_n:] *= np.linspace(1.0, 0.0, fade_n) ** 1.5
     return y
@@ -192,8 +195,8 @@ def make_tank_cannon(seed: int, powered: bool = False) -> np.ndarray:
         breech[b_start : b_start + b_len] = bn * np.exp(-bt * 65.0) * 0.16
 
     dry = crack + sub + roar + mid_punch + breech
-    wet = add_urban_echo(dry, rng, tail_gain=0.44 if powered else 0.36, long_tail=powered)
-    return soft_limit(wet, drive=1.95 if powered else 1.75, ceiling=0.95)
+    wet = add_urban_echo(dry, rng, tail_gain=0.40 if powered else 0.34, long_tail=powered)
+    return soft_limit(wet, drive=1.55 if powered else 1.40, ceiling=0.84)
 
 
 def make_armor_impact(seed: int) -> np.ndarray:
@@ -217,28 +220,29 @@ def make_armor_impact(seed: int) -> np.ndarray:
     thud_p = np.sin(phase) * (1.0 - np.exp(-t * 1800.0)) * np.exp(-t * 24.0)
     thud = np.tanh((thud_p * 0.72 + thud_n * 3.1 * np.exp(-t * 17.0)) * 1.9) * 0.95
 
-    # 3. Concrete / shrapnel debris scatter (14 randomized micro-impulses)
+    # 3. Subtle low-mid concrete/dirt rumble scatter (softened to avoid speaker crackle)
     debris = np.zeros(n, dtype=np.float64)
-    for _ in range(14):
-        d_s = rng.uniform(0.015, 0.28)
+    for _ in range(8):
+        d_s = rng.uniform(0.025, 0.24)
         d_idx = int(d_s * SR)
-        d_len = int(rng.uniform(0.012, 0.042) * SR)
+        d_len = int(rng.uniform(0.022, 0.055) * SR)
         if d_idx + d_len >= n:
             continue
         dt = np.arange(d_len, dtype=np.float64) / SR
-        fc = rng.uniform(950.0, 5400.0)
-        grain = biquad_filter(rng.standard_normal(d_len), "bandpass", fc, q=rng.uniform(0.9, 2.2))
-        amp = rng.uniform(0.08, 0.24) * math.exp(-d_s * 5.0)
-        debris[d_idx : d_idx + d_len] += grain * np.exp(-dt * rng.uniform(60.0, 140.0)) * amp
+        fc = rng.uniform(380.0, 1450.0)
+        grain = biquad_filter(rng.standard_normal(d_len), "bandpass", fc, q=0.8)
+        env = (1.0 - np.exp(-dt * 450.0)) * np.exp(-dt * rng.uniform(45.0, 85.0))
+        amp = rng.uniform(0.04, 0.11) * math.exp(-d_s * 5.5)
+        debris[d_idx : d_idx + d_len] += grain * env * amp
 
     # 4. Mid-band dirt/masonry blast body
-    body = dynamic_lowpass_sweep(rng.standard_normal(n), 3200.0, 280.0, 18.0)
+    body = dynamic_lowpass_sweep(rng.standard_normal(n), 2800.0, 260.0, 18.0)
     body = biquad_filter(body, "highpass", 90.0, q=0.7)
     body *= (1.0 - np.exp(-t * 1400.0)) * np.exp(-t * 14.5) * 1.1
 
     dry = crunch + thud + body + debris
-    wet = add_urban_echo(dry, rng, tail_gain=0.25, long_tail=False)
-    return soft_limit(wet, drive=1.7, ceiling=0.92)
+    wet = add_urban_echo(dry, rng, tail_gain=0.22, long_tail=False)
+    return soft_limit(wet, drive=1.45, ceiling=0.82)
 
 
 def make_hit_confirm(seed: int) -> np.ndarray:
@@ -268,7 +272,7 @@ def make_hit_confirm(seed: int) -> np.ndarray:
     sec[s0:] = sec_n * (1.0 - np.exp(-st * 2400.0)) * np.exp(-st * 78.0) * 0.9
 
     mix = tick + armor + sec
-    return soft_limit(mix, drive=1.5, ceiling=0.82)
+    return soft_limit(mix, drive=1.35, ceiling=0.76)
 
 
 def make_explosion(seed: int) -> np.ndarray:
@@ -301,23 +305,24 @@ def make_explosion(seed: int) -> np.ndarray:
     turb = 0.72 + 0.28 * biquad_filter(rng.standard_normal(fb_len), "lowpass", 24.0, q=0.7) * 2.5
     fb[fb0:] = fb_raw * turb * (1.0 - np.exp(-fbt * 35.0)) * np.exp(-fbt * 3.2) * 1.45
 
-    # 4. Flying metal & concrete debris scatter (0.08..0.95 s)
+    # 4. Heavy metal/concrete debris rumble (softened attack, no speaker crackle)
     debris = np.zeros(n, dtype=np.float64)
-    for _ in range(24):
-        d_s = rng.uniform(0.07, 0.92)
+    for _ in range(12):
+        d_s = rng.uniform(0.09, 0.78)
         d_idx = int(d_s * SR)
-        d_len = int(rng.uniform(0.015, 0.055) * SR)
+        d_len = int(rng.uniform(0.028, 0.065) * SR)
         if d_idx + d_len >= n:
             continue
         dt = np.arange(d_len, dtype=np.float64) / SR
-        fc = rng.uniform(750.0, 4600.0)
-        grain = biquad_filter(rng.standard_normal(d_len), "bandpass", fc, q=rng.uniform(0.8, 1.8))
-        amp = rng.uniform(0.06, 0.22) * math.exp(-d_s * 2.2)
-        debris[d_idx : d_idx + d_len] += grain * np.exp(-dt * rng.uniform(45.0, 110.0)) * amp
+        fc = rng.uniform(340.0, 1400.0)
+        grain = biquad_filter(rng.standard_normal(d_len), "bandpass", fc, q=0.8)
+        env = (1.0 - np.exp(-dt * 400.0)) * np.exp(-dt * rng.uniform(38.0, 75.0))
+        amp = rng.uniform(0.04, 0.11) * math.exp(-d_s * 2.4)
+        debris[d_idx : d_idx + d_len] += grain * env * amp
 
     dry = crack + sub + fb + debris
-    wet = add_urban_echo(dry, rng, tail_gain=0.46, long_tail=True)
-    return soft_limit(wet, drive=2.0, ceiling=0.96)
+    wet = add_urban_echo(dry, rng, tail_gain=0.42, long_tail=True)
+    return soft_limit(wet, drive=1.60, ceiling=0.85)
 
 
 def main() -> None:
