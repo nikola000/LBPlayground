@@ -214,6 +214,7 @@ var color_picker_btns: Array[Button] = []
 var preferred_class_idx: int = 0
 var class_picker_btns: Array[Button] = []
 var class_desc_label: Label
+var class_stats_row: HBoxContainer
 var class_toggle_btn: Button
 var preferred_mode: String = "ffa"
 var preferred_bots: int = 0
@@ -3158,20 +3159,21 @@ func _refresh_menu_mode_ui() -> void:
 		if not is_instance_valid(btn) or i >= ModeSystem.MODES.size():
 			continue
 		var selected: bool = (ModeSystem.MODES[i] == preferred_mode)
-		var st := StyleBoxFlat.new()
-		st.bg_color = Color(0.16, 0.27, 0.37, 0.98) if selected else Color(0.08, 0.13, 0.20, 0.92)
-		st.corner_radius_top_left = 8
-		st.corner_radius_top_right = 8
-		st.corner_radius_bottom_left = 8
-		st.corner_radius_bottom_right = 8
-		st.border_width_left = 2 if selected else 1
-		st.border_width_top = 2 if selected else 1
-		st.border_width_right = 2 if selected else 1
-		st.border_width_bottom = 2 if selected else 1
-		st.border_color = Color("ffcf70") if selected else Color(0.28, 0.38, 0.48, 0.7)
+		var st := HudBuilder._make_glow_box(
+			Color(0.28, 0.21, 0.08, 0.94) if selected else Color(0.08, 0.16, 0.26, 0.88),
+			Color("ffd25e") if selected else Color(0.32, 0.56, 0.76, 0.72),
+			Color(1.0, 0.72, 0.16, 0.42) if selected else Color(0.0, 0.0, 0.0, 0.35),
+			11, 2 if selected else 2, 10 if selected else 4
+		)
+		var hv := st.duplicate() as StyleBoxFlat
+		hv.border_color = Color("ffe694") if selected else Color("74d8ff")
 		btn.add_theme_stylebox_override("normal", st)
-		btn.add_theme_stylebox_override("hover", st)
+		btn.add_theme_stylebox_override("hover", hv)
 		btn.add_theme_stylebox_override("pressed", st)
+		if btn.has_meta("card_label"):
+			var clbl: Label = btn.get_meta("card_label")
+			if is_instance_valid(clbl):
+				clbl.add_theme_color_override("font_color", Color("ffe89a") if selected else Color("eef6ff"))
 
 func _select_menu_bots(cnt: int) -> void:
 	preferred_bots = clampi(cnt, 0, BotAI.MAX_BOTS)
@@ -3187,20 +3189,18 @@ func _refresh_menu_bots_ui() -> void:
 		if not is_instance_valid(btn):
 			continue
 		var selected: bool = (preferred_bots == i)
-		var st := StyleBoxFlat.new()
-		st.bg_color = Color(0.14, 0.30, 0.26, 0.98) if selected else Color(0.08, 0.13, 0.20, 0.92)
-		st.corner_radius_top_left = 8
-		st.corner_radius_top_right = 8
-		st.corner_radius_bottom_left = 8
-		st.corner_radius_bottom_right = 8
-		st.border_width_left = 2 if selected else 1
-		st.border_width_top = 2 if selected else 1
-		st.border_width_right = 2 if selected else 1
-		st.border_width_bottom = 2 if selected else 1
-		st.border_color = Color("6ef0a8") if selected else Color(0.28, 0.38, 0.48, 0.7)
+		var st := HudBuilder._make_glow_box(
+			Color(0.10, 0.34, 0.24, 0.96) if selected else Color(0.08, 0.16, 0.26, 0.88),
+			Color("6ef5a8") if selected else Color(0.32, 0.56, 0.76, 0.72),
+			Color(0.20, 0.92, 0.52, 0.38) if selected else Color(0.0, 0.0, 0.0, 0.28),
+			9, 2, 8 if selected else 3
+		)
+		var hv := st.duplicate() as StyleBoxFlat
+		hv.border_color = Color("a4ffd0") if selected else Color("74d8ff")
 		btn.add_theme_stylebox_override("normal", st)
-		btn.add_theme_stylebox_override("hover", st)
+		btn.add_theme_stylebox_override("hover", hv)
 		btn.add_theme_stylebox_override("pressed", st)
+		btn.add_theme_color_override("font_color", Color("e4fff0") if selected else Color("d8eaf7"))
 
 func _select_settings_tab(tab_idx: int) -> void:
 	settings_active_tab = clampi(tab_idx, 0, maxi(0, settings_tab_panels.size() - 1))
@@ -3255,24 +3255,69 @@ func _refresh_class_picker_ui() -> void:
 		if not is_instance_valid(btn):
 			continue
 		var selected: bool = (preferred_class_idx == i)
-		var def: Dictionary = TankClasses.get_def(i)
-		var acc: Color = def["accent"]
-		btn.text = "%s\nSELECTED" % TankClasses.class_name_str(i) if selected else "%s\n%d HP" % [TankClasses.class_name_str(i), int(def["max_hp"])]
-		var st := StyleBoxFlat.new()
-		st.bg_color = Color(0.24, 0.20, 0.08, 0.96) if selected else Color(0.08, 0.14, 0.22, 0.92)
-		st.corner_radius_top_left = 10
-		st.corner_radius_top_right = 10
-		st.corner_radius_bottom_left = 10
-		st.corner_radius_bottom_right = 10
-		st.border_width_left = 2 if selected else 1
-		st.border_width_top = 2 if selected else 1
-		st.border_width_right = 2 if selected else 1
-		st.border_width_bottom = 2 if selected else 1
-		st.border_color = Color("ffcf54") if selected else Color(0.32, 0.48, 0.62, 0.65)
+		var st := HudBuilder._make_glow_box(
+			Color(0.28, 0.21, 0.08, 0.94) if selected else Color(0.08, 0.16, 0.26, 0.88),
+			Color("ffd25e") if selected else Color(0.32, 0.56, 0.76, 0.72),
+			Color(1.0, 0.72, 0.16, 0.42) if selected else Color(0.0, 0.0, 0.0, 0.35),
+			11, 2, 10 if selected else 4
+		)
+		var hv := st.duplicate() as StyleBoxFlat
+		hv.border_color = Color("ffe694") if selected else Color("74d8ff")
 		btn.add_theme_stylebox_override("normal", st)
-		btn.add_theme_stylebox_override("hover", st)
+		btn.add_theme_stylebox_override("hover", hv)
 		btn.add_theme_stylebox_override("pressed", st)
-		btn.add_theme_color_override("font_color", Color("ffe694") if selected else acc.lightened(0.25))
+		if btn.has_meta("card_label"):
+			var clbl: Label = btn.get_meta("card_label")
+			if is_instance_valid(clbl):
+				clbl.add_theme_color_override("font_color", Color("ffe89a") if selected else Color("eef6ff"))
+		if btn.has_meta("selected_badge"):
+			var badge: Control = btn.get_meta("selected_badge")
+			if is_instance_valid(badge):
+				badge.visible = selected
+	if is_instance_valid(class_stats_row):
+		for child in class_stats_row.get_children():
+			child.queue_free()
+		var stat_specs: Array = []
+		if preferred_class_idx == 1:
+			stat_specs = [
+				["res://assets/ui/icon_heart.svg", "85 HP"],
+				["res://assets/ui/icon_speed.svg", "FAST"],
+				["res://assets/ui/icon_flame.svg", "RAPID FIRE"],
+				["res://assets/ui/icon_turret.svg", "AGILE"],
+			]
+		elif preferred_class_idx == 2:
+			stat_specs = [
+				["res://assets/ui/icon_heart.svg", "125 HP"],
+				["res://assets/ui/icon_shield.svg", "ARMORED"],
+				["res://assets/ui/icon_flame.svg", "SPLASH"],
+				["res://assets/ui/icon_turret.svg", "SLOW TURRET"],
+			]
+		else:
+			stat_specs = [
+				["res://assets/ui/icon_heart.svg", "100 HP"],
+				["res://assets/ui/icon_shield.svg", "BALANCED"],
+				["res://assets/ui/icon_flame.svg", "RELIABLE"],
+				["res://assets/ui/icon_turret.svg", "VERSATILE"],
+			]
+		for si in range(stat_specs.size()):
+			if si > 0:
+				var dot := HudBuilder.make_label("•", 12, Color(0.65, 0.78, 0.88, 0.65))
+				class_stats_row.add_child(dot)
+			var chip := HBoxContainer.new()
+			chip.add_theme_constant_override("separation", 4)
+			var ico := TextureRect.new()
+			ico.texture = load(str(stat_specs[si][0])) as Texture2D
+			ico.custom_minimum_size = Vector2(15, 15)
+			ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			ico.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			chip.add_child(ico)
+			var slbl := HudBuilder.make_label(str(stat_specs[si][1]), 12, Color("e6f2fa"))
+			slbl.add_theme_constant_override("outline_size", 2)
+			slbl.add_theme_color_override("font_outline_color", Color(0.02, 0.05, 0.09, 0.92))
+			chip.add_child(slbl)
+			class_stats_row.add_child(chip)
 	if is_instance_valid(menu_tank_preview):
 		menu_tank_preview.call("set_tank_class", preferred_class_idx)
 

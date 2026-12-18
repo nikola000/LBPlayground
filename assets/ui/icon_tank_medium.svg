@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 72" width="96" height="72">
+  <defs>
+    <linearGradient id="bm" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#5cc8ff"/>
+      <stop offset="100%" stop-color="#1966a8"/>
+    </linearGradient>
+    <linearGradient id="bm2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#8be0ff"/>
+      <stop offset="100%" stop-color="#2280cc"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="48" cy="58" rx="34" ry="8" fill="#060c14" opacity="0.6"/>
+  <!-- Tracks -->
+  <rect x="16" y="42" width="58" height="16" rx="7" fill="#23303d" stroke="#0b131d" stroke-width="3"/>
+  <circle cx="25" cy="50" r="4.5" fill="#4f6478" stroke="#0b131d" stroke-width="2"/>
+  <circle cx="37" cy="50" r="4.5" fill="#4f6478" stroke="#0b131d" stroke-width="2"/>
+  <circle cx="49" cy="50" r="4.5" fill="#4f6478" stroke="#0b131d" stroke-width="2"/>
+  <circle cx="61" cy="50" r="4.5" fill="#4f6478" stroke="#0b131d" stroke-width="2"/>
+  <!-- Hull -->
+  <polygon points="14,43 24,31 68,31 78,43 72,48 18,48" fill="url(#bm)" stroke="#0b131d" stroke-width="3" stroke-linejoin="round"/>
+  <polygon points="24,31 68,31 74,37 19,37" fill="#8be0ff" opacity="0.45"/>
+  <!-- Turret -->
+  <path d="M29 32 L34 19 L56 19 L62 32 Z" fill="url(#bm2)" stroke="#0b131d" stroke-width="3" stroke-linejoin="round"/>
+  <rect x="37" y="14" width="12" height="5" rx="2" fill="#3a9ae0" stroke="#0b131d" stroke-width="2.5"/>
+  <!-- Barrel -->
+  <rect x="57" y="21" width="29" height="6" rx="2" fill="#45a8ee" stroke="#0b131d" stroke-width="2.8"/>
+  <rect x="81" y="19.5" width="7" height="9" rx="1.5" fill="#253545" stroke="#0b131d" stroke-width="2.5"/>
+</svg>

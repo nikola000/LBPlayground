@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="steel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e3f2fd"/>
+      <stop offset="50%" stop-color="#7fa2bd"/>
+      <stop offset="100%" stop-color="#385269"/>
+    </linearGradient>
+    <linearGradient id="hilt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffe57f"/>
+      <stop offset="100%" stop-color="#c97b10"/>
+    </linearGradient>
+  </defs>
+  <!-- Crossed swords / cannons emblem -->
+  <g stroke="#0e1824" stroke-width="2.8" stroke-linejoin="round">
+    <polygon points="10,12 18,10 52,44 46,50" fill="url(#steel)"/>
+    <polygon points="54,12 46,10 12,44 18,50" fill="url(#steel)"/>
+    <rect x="40" y="42" width="16" height="7" rx="2" transform="rotate(-45 48 45.5)" fill="url(#hilt)"/>
+    <rect x="8" y="42" width="16" height="7" rx="2" transform="rotate(45 16 45.5)" fill="url(#hilt)"/>
+    <circle cx="54" cy="54" r="4" fill="url(#hilt)"/>
+    <circle cx="10" cy="54" r="4" fill="url(#hilt)"/>
+    <circle cx="32" cy="30" r="6" fill="url(#hilt)"/>
+  </g>
+</svg>

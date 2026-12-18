@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80" width="80" height="80">
+  <!-- Blue Left Tank -->
+  <g stroke="#0d1520" stroke-width="2.4" stroke-linejoin="round">
+    <rect x="5" y="51" width="27" height="10" rx="4" fill="#23303d"/>
+    <polygon points="4,52 10,43 29,43 33,52" fill="#35a7ff"/>
+    <path d="M11 43 L14 36 L25 36 L28 43 Z" fill="#70c8ff"/>
+    <rect x="25" y="38" width="13" height="4" rx="1.5" fill="#52b8ff"/>
+  </g>
+  <!-- Red Right Tank -->
+  <g stroke="#0d1520" stroke-width="2.4" stroke-linejoin="round">
+    <rect x="48" y="51" width="27" height="10" rx="4" fill="#23303d"/>
+    <polygon points="47,52 51,43 70,43 76,52" fill="#ff4757"/>
+    <path d="M52 43 L55 36 L66 36 L69 43 Z" fill="#ff7a85"/>
+    <rect x="42" y="38" width="13" height="4" rx="1.5" fill="#ff5e6c"/>
+  </g>
+  <!-- VS Burst -->
+  <polygon points="40,5 46,17 59,12 52,25 64,31 49,34 47,46 39,36 28,44 31,32 18,27 30,22 26,10 37,17"
+    fill="#ffae24" stroke="#14100a" stroke-width="2.2" stroke-linejoin="round"/>
+  <!-- Pure vector V and S (no SVG text element) -->
+  <path d="M26 19 L31.5 19 L35 30 L38.5 19 L44 19 L37.5 36 L32.5 36 Z"
+    fill="#ffffff" stroke="#14100a" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M55 21.5 C53 19.5 49 19 46.5 20.5 C44.5 21.8 44.8 24.5 47.2 25.5 L51.8 27.2 C55.2 28.5 55.8 32.8 53 34.8 C50.2 36.8 45.8 36.5 43.2 34.2 L45.8 31 C47.5 32.4 49.8 32.6 50.8 31.6 C51.6 30.8 51.2 29.8 49.6 29.2 L45.8 27.8 C42.4 26.5 41.8 22.5 44.2 20.2 C46.8 17.8 52.2 17.8 56.2 20.2 Z"
+    fill="#ffffff" stroke="#14100a" stroke-width="2.0" stroke-linejoin="round"/>
+</svg>

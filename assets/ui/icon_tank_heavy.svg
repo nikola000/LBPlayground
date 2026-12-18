@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 72" width="96" height="72">
+  <defs>
+    <linearGradient id="hv" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffd95e"/>
+      <stop offset="100%" stop-color="#c97a08"/>
+    </linearGradient>
+    <linearGradient id="hv2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffeb8a"/>
+      <stop offset="100%" stop-color="#e39414"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="48" cy="59" rx="38" ry="8.5" fill="#060c14" opacity="0.65"/>
+  <!-- Heavy Wide Tracks -->
+  <rect x="11" y="40" width="68" height="19" rx="8" fill="#232c36" stroke="#0b131d" stroke-width="3"/>
+  <circle cx="21" cy="49.5" r="5" fill="#526273" stroke="#0b131d" stroke-width="2"/>
+  <circle cx="33" cy="49.5" r="5" fill="#526273" stroke="#0b131d" stroke-width="2"/>
+  <circle cx="45" cy="49.5" r="5" fill="#526273" stroke="#0b131d" stroke-width="2"/>
+  <circle cx="57" cy="49.5" r="5" fill="#526273" stroke="#0b131d" stroke-width="2"/>
+  <circle cx="69" cy="49.5" r="5" fill="#526273" stroke="#0b131d" stroke-width="2"/>
+  <!-- Heavy Armored Hull + Side Skirts -->
+  <polygon points="10,41 20,28 71,28 82,41 76,47 14,47" fill="url(#hv)" stroke="#0b131d" stroke-width="3" stroke-linejoin="round"/>
+  <rect x="17" y="38" width="12" height="7" rx="1.5" fill="#f0a820" stroke="#0b131d" stroke-width="2"/>
+  <rect x="33" y="38" width="12" height="7" rx="1.5" fill="#f0a820" stroke="#0b131d" stroke-width="2"/>
+  <rect x="49" y="38" width="12" height="7" rx="1.5" fill="#f0a820" stroke="#0b131d" stroke-width="2"/>
+  <!-- Beefy Turret -->
+  <path d="M25 29 L31 15 L59 15 L65 29 Z" fill="url(#hv2)" stroke="#0b131d" stroke-width="3" stroke-linejoin="round"/>
+  <rect x="36" y="10" width="14" height="5" rx="2" fill="#f5b82e" stroke="#0b131d" stroke-width="2.5"/>
+  <!-- Heavy Thick Cannon -->
+  <rect x="60" y="17.5" width="24" height="8.5" rx="2" fill="#32404f" stroke="#0b131d" stroke-width="2.8"/>
+  <rect x="69" y="17.5" width="5" height="8.5" fill="#ffcf54" stroke="#0b131d" stroke-width="1.8"/>
+  <rect x="81" y="16" width="8" height="11.5" rx="1.5" fill="#232c36" stroke="#0b131d" stroke-width="2.6"/>
+</svg>

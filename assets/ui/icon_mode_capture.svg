@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80" width="80" height="80">
+  <defs>
+    <linearGradient id="fl" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ff5e6c"/>
+      <stop offset="100%" stop-color="#c9182b"/>
+    </linearGradient>
+  </defs>
+  <!-- Capture Zone Ring Base -->
+  <ellipse cx="38" cy="61" rx="24" ry="8" fill="#162b40" stroke="#52e5ff" stroke-width="3"/>
+  <ellipse cx="38" cy="61" rx="13" ry="4.5" fill="#244766"/>
+  <!-- Flagpole -->
+  <rect x="27" y="13" width="5" height="48" rx="2.5" fill="#d9ecff" stroke="#0d1824" stroke-width="2.6"/>
+  <circle cx="29.5" cy="12" r="4.5" fill="#ffcf54" stroke="#0d1824" stroke-width="2.4"/>
+  <!-- Waving Red Flag -->
+  <path d="M32 16 C42 12 52 21 65 16 L62 39 C51 44 41 35 32 39 Z"
+    fill="url(#fl)" stroke="#0d1824" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M35 20 C43 17 51 23 60 20" fill="none" stroke="#ff9aa3" stroke-width="2.2" stroke-linecap="round" opacity="0.7"/>
+</svg>

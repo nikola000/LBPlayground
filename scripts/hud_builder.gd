@@ -57,6 +57,108 @@ static func _make_scoreboard_row_style(bg: Color, accent: Color, border_all: Col
 	return st
 
 
+static func _make_glow_box(bg: Color, border: Color, glow: Color, radius: int = 10, border_w: int = 2, shadow_sz: int = 8) -> StyleBoxFlat:
+	var st := StyleBoxFlat.new()
+	st.bg_color = bg
+	st.corner_radius_top_left = radius
+	st.corner_radius_top_right = radius
+	st.corner_radius_bottom_left = radius
+	st.corner_radius_bottom_right = radius
+	st.border_width_left = border_w
+	st.border_width_top = border_w
+	st.border_width_right = border_w
+	st.border_width_bottom = border_w
+	st.border_color = border
+	if shadow_sz > 0 and glow.a > 0.0:
+		st.shadow_color = glow
+		st.shadow_size = shadow_sz
+		st.shadow_offset = Vector2(0, 2)
+	st.content_margin_left = 10
+	st.content_margin_right = 10
+	st.content_margin_top = 6
+	st.content_margin_bottom = 6
+	return st
+
+
+static func _make_input_style() -> StyleBoxFlat:
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color(0.055, 0.105, 0.175, 0.88)
+	st.corner_radius_top_left = 8
+	st.corner_radius_top_right = 8
+	st.corner_radius_bottom_left = 8
+	st.corner_radius_bottom_right = 8
+	st.border_width_left = 1
+	st.border_width_top = 1
+	st.border_width_right = 1
+	st.border_width_bottom = 1
+	st.border_color = Color(0.32, 0.52, 0.70, 0.65)
+	st.content_margin_left = 12
+	st.content_margin_right = 12
+	st.content_margin_top = 7
+	st.content_margin_bottom = 7
+	return st
+
+
+static func _make_section_banner(title_text: String, icon_path: String, accent_col: Color) -> Control:
+	var wrap := HBoxContainer.new()
+	wrap.add_theme_constant_override("separation", 8)
+	var badge := TextureRect.new()
+	badge.texture = load(icon_path) as Texture2D
+	badge.custom_minimum_size = Vector2(40, 40)
+	badge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	badge.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wrap.add_child(badge)
+
+	var bar := PanelContainer.new()
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color(0.07, 0.16, 0.27, 0.84)
+	st.corner_radius_top_left = 4
+	st.corner_radius_top_right = 10
+	st.corner_radius_bottom_left = 4
+	st.corner_radius_bottom_right = 2
+	st.border_width_top = 1
+	st.border_width_bottom = 2
+	st.border_width_right = 3
+	st.border_color = accent_col
+	st.shadow_color = Color(accent_col.r, accent_col.g, accent_col.b, 0.25)
+	st.shadow_size = 6
+	st.content_margin_left = 12
+	st.content_margin_right = 14
+	st.content_margin_top = 5
+	st.content_margin_bottom = 5
+	bar.add_theme_stylebox_override("panel", st)
+	var lbl := make_label(title_text, 17, Color("f6fbff"))
+	lbl.add_theme_constant_override("outline_size", 3)
+	lbl.add_theme_color_override("font_outline_color", Color(0.03, 0.07, 0.12, 0.95))
+	bar.add_child(lbl)
+	wrap.add_child(bar)
+	return wrap
+
+
+static func _make_circle_logo_shader() -> ShaderMaterial:
+	var sh := Shader.new()
+	sh.code = """shader_type canvas_item;
+void fragment() {
+	vec2 uv = UV - vec2(0.5);
+	float d = length(uv);
+	vec2 sample_uv = (UV - vec2(0.5)) * 1.12 + vec2(0.5);
+	vec4 tex = texture(TEXTURE, clamp(sample_uv, vec2(0.0), vec2(1.0)));
+	float inner_mask = 1.0 - smoothstep(0.405, 0.422, d);
+	float ring = smoothstep(0.398, 0.415, d) * (1.0 - smoothstep(0.452, 0.468, d));
+	float glow = exp(-pow((d - 0.435) / 0.042, 2.0)) * 0.78 * (1.0 - smoothstep(0.465, 0.50, d));
+	vec3 ring_col = mix(vec3(1.0, 0.88, 0.42), vec3(1.0, 0.48, 0.10), clamp(UV.y, 0.0, 1.0));
+	vec3 col = tex.rgb * inner_mask + ring_col * ring + vec3(1.0, 0.62, 0.16) * glow * (1.0 - inner_mask);
+	float alpha = clamp(inner_mask + ring + glow, 0.0, 1.0);
+	COLOR = vec4(col, alpha);
+}"""
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	return mat
+
+
 static func build_ui(host: Node, joystick_script: Script) -> void:
 	var layer := CanvasLayer.new()
 	host.add_child(layer)
@@ -67,165 +169,145 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 
 	host.menu_panel = PanelContainer.new()
 	host.menu_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var menu_style := StyleBoxFlat.new()
-	menu_style.bg_color = Color(0.035, 0.065, 0.11, 0.88)
-	menu_style.content_margin_left = 26
-	menu_style.content_margin_right = 26
-	menu_style.content_margin_top = 16
-	menu_style.content_margin_bottom = 14
-	host.menu_panel.add_theme_stylebox_override("panel", menu_style)
+	var menu_bg_style := StyleBoxFlat.new()
+	menu_bg_style.bg_color = Color(0.03, 0.06, 0.10, 1.0)
+	menu_bg_style.content_margin_left = 0
+	menu_bg_style.content_margin_right = 0
+	menu_bg_style.content_margin_top = 0
+	menu_bg_style.content_margin_bottom = 0
+	host.menu_panel.add_theme_stylebox_override("panel", menu_bg_style)
 	screen.add_child(host.menu_panel)
+
+	# Full-bleed stylized 3D hangar background artwork
+	var hangar_bg := TextureRect.new()
+	hangar_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hangar_bg.texture = load("res://assets/hangar_bg.jpg") as Texture2D
+	hangar_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	hangar_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	hangar_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	host.menu_panel.add_child(hangar_bg)
+
+	# Subtle dark gradient scrim over hangar so UI controls stay crisp and high-contrast
+	var hangar_scrim := ColorRect.new()
+	hangar_scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hangar_scrim.color = Color(0.02, 0.05, 0.09, 0.24)
+	hangar_scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	host.menu_panel.add_child(hangar_scrim)
+
+	var menu_margin := MarginContainer.new()
+	menu_margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	menu_margin.add_theme_constant_override("margin_left", 28)
+	menu_margin.add_theme_constant_override("margin_right", 28)
+	menu_margin.add_theme_constant_override("margin_top", 12)
+	menu_margin.add_theme_constant_override("margin_bottom", 12)
+	host.menu_panel.add_child(menu_margin)
+
 	var menu := VBoxContainer.new()
 	menu.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	menu.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	menu.add_theme_constant_override("separation", 10)
-	host.menu_panel.add_child(menu)
+	menu.add_theme_constant_override("separation", 8)
+	menu_margin.add_child(menu)
 
-	# Top Header Bar: Brand on left, Settings + How to Play on right
+	# Top Header Bar: Circular glowing goose logo + golden LBPLAYGROUND title on left, metallic icon buttons on right
 	var header_row := HBoxContainer.new()
 	header_row.add_theme_constant_override("separation", 12)
 	menu.add_child(header_row)
 	var brand_row := HBoxContainer.new()
 	brand_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	brand_row.add_theme_constant_override("separation", 12)
+	brand_row.add_theme_constant_override("separation", 14)
 	header_row.add_child(brand_row)
-	var logo_frame := PanelContainer.new()
-	logo_frame.custom_minimum_size = Vector2(64, 64)
-	logo_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var logo_style := StyleBoxFlat.new()
-	logo_style.bg_color = Color(0.08, 0.14, 0.22, 1.0)
-	logo_style.corner_radius_top_left = 32
-	logo_style.corner_radius_top_right = 32
-	logo_style.corner_radius_bottom_left = 32
-	logo_style.corner_radius_bottom_right = 32
-	logo_style.border_width_left = 2
-	logo_style.border_width_top = 2
-	logo_style.border_width_right = 2
-	logo_style.border_width_bottom = 2
-	logo_style.border_color = Color("ffbe3b")
-	logo_style.content_margin_left = 3
-	logo_style.content_margin_right = 3
-	logo_style.content_margin_top = 3
-	logo_style.content_margin_bottom = 3
-	logo_frame.add_theme_stylebox_override("panel", logo_style)
+
 	var logo_rect := TextureRect.new()
 	logo_rect.texture = load("res://assets/lb_logo.png") as Texture2D
 	logo_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	logo_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	logo_rect.custom_minimum_size = Vector2(56, 56)
+	logo_rect.stretch_mode = TextureRect.STRETCH_SCALE
+	logo_rect.custom_minimum_size = Vector2(74, 74)
+	logo_rect.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	logo_rect.material = _make_circle_logo_shader()
 	logo_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	logo_frame.add_child(logo_rect)
-	brand_row.add_child(logo_frame)
+	brand_row.add_child(logo_rect)
+
 	var brand_text := VBoxContainer.new()
 	brand_text.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	brand_text.add_theme_constant_override("separation", 1)
+	brand_text.add_theme_constant_override("separation", 0)
 	brand_row.add_child(brand_text)
-	var brand_title := make_label("LBPLAYGROUND", 30, Color("ffcf54"))
-	brand_title.add_theme_constant_override("outline_size", 4)
-	brand_title.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.01, 0.92))
+	var brand_title := make_label("LBPLAYGROUND", 36, Color("ffd44d"))
+	brand_title.add_theme_constant_override("outline_size", 7)
+	brand_title.add_theme_color_override("font_outline_color", Color("241003"))
+	brand_title.add_theme_constant_override("shadow_offset_x", 0)
+	brand_title.add_theme_constant_override("shadow_offset_y", 3)
+	brand_title.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.72))
 	brand_text.add_child(brand_title)
-	brand_text.add_child(make_label("LBTANKS  •  LABUDOVO BRDO  •  v%s" % host.APP_VERSION, 13, Color("b9d6e8")))
+	var brand_sub := make_label("LBTANKS  •  LABUDOVO BRDO  •  v%s" % host.APP_VERSION, 13, Color("d4e9f7"))
+	brand_sub.add_theme_constant_override("outline_size", 2)
+	brand_sub.add_theme_color_override("font_outline_color", Color(0.02, 0.05, 0.09, 0.85))
+	brand_text.add_child(brand_sub)
 
-	var top_btn_style := StyleBoxFlat.new()
-	top_btn_style.bg_color = Color(0.10, 0.19, 0.29, 0.94)
-	top_btn_style.corner_radius_top_left = 10
-	top_btn_style.corner_radius_top_right = 10
-	top_btn_style.corner_radius_bottom_left = 10
-	top_btn_style.corner_radius_bottom_right = 10
-	top_btn_style.border_width_left = 2
-	top_btn_style.border_width_top = 2
-	top_btn_style.border_width_right = 2
-	top_btn_style.border_width_bottom = 2
-	top_btn_style.border_color = Color(0.42, 0.68, 0.85, 0.72)
-	var top_btn_hover := top_btn_style.duplicate() as StyleBoxFlat
-	top_btn_hover.bg_color = Color(0.14, 0.26, 0.39, 0.98)
-	top_btn_hover.border_color = Color("74d8ff")
+	var top_btn_style := _make_glow_box(Color(0.09, 0.20, 0.32, 0.92), Color(0.45, 0.76, 0.95, 0.85), Color(0.24, 0.72, 1.0, 0.28), 10, 2, 8)
+	var top_btn_hover := _make_glow_box(Color(0.14, 0.29, 0.45, 0.96), Color("8ae2ff"), Color(0.32, 0.82, 1.0, 0.42), 10, 2, 10)
 
 	var header_actions := HBoxContainer.new()
 	header_actions.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	header_actions.add_theme_constant_override("separation", 10)
+	header_actions.add_theme_constant_override("separation", 12)
 	header_row.add_child(header_actions)
 	var menu_settings_btn := Button.new()
-	menu_settings_btn.text = "SETTINGS"
-	menu_settings_btn.custom_minimum_size = Vector2(126, 42)
+	menu_settings_btn.text = " SETTINGS"
+	menu_settings_btn.icon = load("res://assets/ui/icon_settings.svg") as Texture2D
+	menu_settings_btn.expand_icon = true
+	menu_settings_btn.custom_minimum_size = Vector2(146, 44)
 	menu_settings_btn.focus_mode = Control.FOCUS_NONE
 	menu_settings_btn.add_theme_font_size_override("font_size", 14)
+	menu_settings_btn.add_theme_color_override("font_color", Color("f2f8ff"))
+	menu_settings_btn.add_theme_constant_override("outline_size", 2)
+	menu_settings_btn.add_theme_color_override("font_outline_color", Color(0.04, 0.09, 0.15, 0.9))
 	menu_settings_btn.add_theme_stylebox_override("normal", top_btn_style)
 	menu_settings_btn.add_theme_stylebox_override("hover", top_btn_hover)
 	menu_settings_btn.pressed.connect(host._open_menu_settings)
 	header_actions.add_child(menu_settings_btn)
+
 	var how_to_btn := Button.new()
-	how_to_btn.text = "HOW TO PLAY"
-	how_to_btn.custom_minimum_size = Vector2(142, 42)
+	how_to_btn.text = " HOW TO PLAY"
+	how_to_btn.icon = load("res://assets/ui/icon_gamepad.svg") as Texture2D
+	how_to_btn.expand_icon = true
+	how_to_btn.custom_minimum_size = Vector2(168, 44)
 	how_to_btn.focus_mode = Control.FOCUS_NONE
 	how_to_btn.add_theme_font_size_override("font_size", 14)
+	how_to_btn.add_theme_color_override("font_color", Color("f2f8ff"))
+	how_to_btn.add_theme_constant_override("outline_size", 2)
+	how_to_btn.add_theme_color_override("font_outline_color", Color(0.04, 0.09, 0.15, 0.9))
 	how_to_btn.add_theme_stylebox_override("normal", top_btn_style.duplicate())
 	how_to_btn.add_theme_stylebox_override("hover", top_btn_hover.duplicate())
 	how_to_btn.pressed.connect(host._open_how_to_play)
 	header_actions.add_child(how_to_btn)
 
+	# Thin glowing cyan divider line across the hangar header
 	var menu_div := ColorRect.new()
 	menu_div.custom_minimum_size = Vector2(0, 2)
-	menu_div.color = Color(0.32, 0.68, 0.88, 0.36)
+	menu_div.color = Color(0.36, 0.78, 0.98, 0.45)
 	menu_div.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	menu.add_child(menu_div)
 
-	# Helper style for section headers ("TANK LOADOUT", "MATCH SETUP")
-	var sec_hdr_style := StyleBoxFlat.new()
-	sec_hdr_style.bg_color = Color(0.08, 0.16, 0.26, 0.94)
-	sec_hdr_style.corner_radius_top_left = 8
-	sec_hdr_style.corner_radius_top_right = 8
-	sec_hdr_style.corner_radius_bottom_left = 8
-	sec_hdr_style.corner_radius_bottom_right = 8
-	sec_hdr_style.border_width_left = 4
-	sec_hdr_style.border_width_top = 1
-	sec_hdr_style.border_width_right = 1
-	sec_hdr_style.border_width_bottom = 1
-	sec_hdr_style.border_color = Color("ffbe3b")
-	sec_hdr_style.content_margin_left = 12
-	sec_hdr_style.content_margin_right = 12
-	sec_hdr_style.content_margin_top = 6
-	sec_hdr_style.content_margin_bottom = 6
-
-	var card_style := StyleBoxFlat.new()
-	card_style.bg_color = Color(0.055, 0.105, 0.175, 0.78)
-	card_style.corner_radius_top_left = 14
-	card_style.corner_radius_top_right = 14
-	card_style.corner_radius_bottom_left = 14
-	card_style.corner_radius_bottom_right = 14
-	card_style.border_width_left = 1
-	card_style.border_width_top = 1
-	card_style.border_width_right = 1
-	card_style.border_width_bottom = 1
-	card_style.border_color = Color(0.32, 0.54, 0.72, 0.36)
-	card_style.content_margin_left = 16
-	card_style.content_margin_right = 16
-	card_style.content_margin_top = 12
-	card_style.content_margin_bottom = 12
-
-	# 3-Column Hangar Body: Left = Tank Loadout, Center = 3D 360 Turntable, Right = Match Setup
+	# 3-Column Open Hangar Body: Left = Tank Loadout (floating), Center = Live 3D Turntable, Right = Match Setup (floating)
 	var cols := HBoxContainer.new()
 	cols.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	cols.add_theme_constant_override("separation", 16)
+	cols.add_theme_constant_override("separation", 18)
 	menu.add_child(cols)
 
-	# LEFT COLUMN — TANK LOADOUT
-	var left_card := PanelContainer.new()
-	left_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left_card.size_flags_stretch_ratio = 1.0
-	left_card.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	left_card.custom_minimum_size = Vector2(310, 0)
-	left_card.add_theme_stylebox_override("panel", card_style)
-	cols.add_child(left_card)
+	# LEFT COLUMN — TANK LOADOUT (open over hangar backdrop, no clunky outer box)
 	var left_col := VBoxContainer.new()
+	left_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_col.size_flags_stretch_ratio = 1.0
+	left_col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	left_col.custom_minimum_size = Vector2(318, 0)
 	left_col.add_theme_constant_override("separation", 9)
-	left_card.add_child(left_col)
-	var left_hdr := PanelContainer.new()
-	left_hdr.add_theme_stylebox_override("panel", sec_hdr_style)
-	left_hdr.add_child(make_label("TANK LOADOUT", 15, Color("f4f8fc")))
-	left_col.add_child(left_hdr)
-	left_col.add_child(make_label("PLAYER NAME (OPTIONAL)", 12, Color("b9d0e0")))
+	cols.add_child(left_col)
+	left_col.add_child(_make_section_banner("TANK LOADOUT", "res://assets/ui/icon_badge_loadout.svg", Color("58b8e8")))
+
+	var name_hdr := make_label("PLAYER NAME (OPTIONAL)", 12, Color("d4e6f5"))
+	name_hdr.add_theme_constant_override("outline_size", 2)
+	name_hdr.add_theme_color_override("font_outline_color", Color(0.02, 0.05, 0.09, 0.9))
+	left_col.add_child(name_hdr)
 	host.name_field = LineEdit.new()
 	host.name_field.text = host.player_name
 	host.name_field.placeholder_text = "Enter nickname (max 14)"
@@ -234,30 +316,86 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.name_field.select_all_on_focus = true
 	host.name_field.clear_button_enabled = true
 	host.name_field.custom_minimum_size = Vector2(0, 40)
+	var inp_st := _make_input_style()
+	var inp_focus := inp_st.duplicate() as StyleBoxFlat
+	inp_focus.border_color = Color("58d8ff")
+	host.name_field.add_theme_stylebox_override("normal", inp_st)
+	host.name_field.add_theme_stylebox_override("focus", inp_focus)
 	left_col.add_child(host.name_field)
-	left_col.add_child(make_label("TANK CLASS", 12, Color("b9d0e0")))
+
+	var cls_hdr := make_label("TANK CLASS", 12, Color("d4e6f5"))
+	cls_hdr.add_theme_constant_override("outline_size", 2)
+	cls_hdr.add_theme_color_override("font_outline_color", Color(0.02, 0.05, 0.09, 0.9))
+	left_col.add_child(cls_hdr)
 	var class_row := HBoxContainer.new()
-	class_row.add_theme_constant_override("separation", 8)
+	class_row.add_theme_constant_override("separation", 9)
 	left_col.add_child(class_row)
 	host.class_picker_btns.clear()
+	var tank_icon_paths: Array[String] = [
+		"res://assets/ui/icon_tank_medium.svg",
+		"res://assets/ui/icon_tank_scout.svg",
+		"res://assets/ui/icon_tank_heavy.svg",
+	]
 	for cls_i in range(host.TankClasses.CLASS_COUNT):
 		var cls_btn := Button.new()
-		cls_btn.text = host.TankClasses.class_name_str(cls_i)
-		cls_btn.custom_minimum_size = Vector2(0, 74)
+		cls_btn.text = ""
+		cls_btn.custom_minimum_size = Vector2(96, 110)
 		cls_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cls_btn.focus_mode = Control.FOCUS_NONE
-		cls_btn.add_theme_font_size_override("font_size", 13)
 		cls_btn.pressed.connect(host._select_tank_class.bind(cls_i))
+		var card_vb := VBoxContainer.new()
+		card_vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		card_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+		card_vb.add_theme_constant_override("separation", 3)
+		card_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cls_btn.add_child(card_vb)
+		var t_ico := TextureRect.new()
+		t_ico.texture = load(tank_icon_paths[cls_i]) as Texture2D
+		t_ico.custom_minimum_size = Vector2(74, 54)
+		t_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		t_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		t_ico.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		t_ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card_vb.add_child(t_ico)
+		var t_lbl := make_label(host.TankClasses.class_name_str(cls_i), 13, Color("eef6ff"))
+		t_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		t_lbl.add_theme_constant_override("outline_size", 3)
+		t_lbl.add_theme_color_override("font_outline_color", Color(0.04, 0.08, 0.13, 0.95))
+		card_vb.add_child(t_lbl)
+		var sel_pill := PanelContainer.new()
+		sel_pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		sel_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var pill_st := StyleBoxFlat.new()
+		pill_st.bg_color = Color("f5b82e")
+		pill_st.corner_radius_top_left = 5
+		pill_st.corner_radius_top_right = 5
+		pill_st.corner_radius_bottom_left = 5
+		pill_st.corner_radius_bottom_right = 5
+		pill_st.content_margin_left = 8
+		pill_st.content_margin_right = 8
+		pill_st.content_margin_top = 1
+		pill_st.content_margin_bottom = 1
+		sel_pill.add_theme_stylebox_override("panel", pill_st)
+		var pill_lbl := make_label("SELECTED", 10, Color("1d1103"))
+		pill_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		sel_pill.add_child(pill_lbl)
+		card_vb.add_child(sel_pill)
+		cls_btn.set_meta("card_label", t_lbl)
+		cls_btn.set_meta("selected_badge", sel_pill)
 		class_row.add_child(cls_btn)
 		host.class_picker_btns.append(cls_btn)
-	left_col.add_child(make_label("TANK COLOR", 12, Color("b9d0e0")))
+
+	var col_hdr := make_label("TANK COLOR", 12, Color("d4e6f5"))
+	col_hdr.add_theme_constant_override("outline_size", 2)
+	col_hdr.add_theme_color_override("font_outline_color", Color(0.02, 0.05, 0.09, 0.9))
+	left_col.add_child(col_hdr)
 	var color_row := HBoxContainer.new()
 	color_row.add_theme_constant_override("separation", 5)
 	left_col.add_child(color_row)
 	host.color_picker_btns.clear()
 	var auto_btn := Button.new()
 	auto_btn.text = "AUTO"
-	auto_btn.custom_minimum_size = Vector2(52, 34)
+	auto_btn.custom_minimum_size = Vector2(54, 32)
 	auto_btn.focus_mode = Control.FOCUS_NONE
 	auto_btn.add_theme_font_size_override("font_size", 11)
 	auto_btn.pressed.connect(host._select_tank_color.bind(-1))
@@ -266,19 +404,19 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	for ci in range(host.COLORS.size()):
 		var cbtn := Button.new()
 		cbtn.text = ""
-		cbtn.custom_minimum_size = Vector2(26, 34)
+		cbtn.custom_minimum_size = Vector2(26, 32)
 		cbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cbtn.focus_mode = Control.FOCUS_NONE
 		cbtn.pressed.connect(host._select_tank_color.bind(ci))
 		color_row.add_child(cbtn)
 		host.color_picker_btns.append(cbtn)
 
-	# CENTER COLUMN — LIVE 3D 360° TANK HANGAR TURNTABLE
+	# CENTER COLUMN — LIVE 3D 360° TANK HANGAR TURNTABLE + ICONIC STAT STRIP
 	var center_col := VBoxContainer.new()
 	center_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	center_col.size_flags_stretch_ratio = 1.45
+	center_col.size_flags_stretch_ratio = 1.50
 	center_col.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	center_col.add_theme_constant_override("separation", 4)
+	center_col.add_theme_constant_override("separation", 2)
 	cols.add_child(center_col)
 	var preview_script: Script = preload("res://scripts/menu_tank_preview.gd")
 	host.menu_tank_preview = Control.new()
@@ -286,54 +424,86 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.menu_tank_preview.set_script(preview_script)
 	host.menu_tank_preview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	host.menu_tank_preview.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	host.menu_tank_preview.custom_minimum_size = Vector2(280, 220)
+	host.menu_tank_preview.custom_minimum_size = Vector2(300, 230)
 	center_col.add_child(host.menu_tank_preview)
-	var rotate_hint := make_label("DRAG TO ROTATE 360°", 11, Color(0.68, 0.84, 0.94, 0.72))
-	rotate_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	center_col.add_child(rotate_hint)
-	host.class_desc_label = make_label(host.TankClasses.class_desc(host.preferred_class_idx), 13, Color("ffe08a"))
-	host.class_desc_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+	var stats_center := CenterContainer.new()
+	stats_center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center_col.add_child(stats_center)
+	host.class_stats_row = HBoxContainer.new()
+	host.class_stats_row.add_theme_constant_override("separation", 10)
+	stats_center.add_child(host.class_stats_row)
+
+	# Hidden plain-text mirror kept for test compatibility
+	host.class_desc_label = make_label(host.TankClasses.class_desc(host.preferred_class_idx), 12, Color("ffe08a"))
+	host.class_desc_label.visible = false
 	center_col.add_child(host.class_desc_label)
 
-	# RIGHT COLUMN — MATCH SETUP (Mode & Bots)
-	var right_card := PanelContainer.new()
-	right_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right_card.size_flags_stretch_ratio = 1.0
-	right_card.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	right_card.custom_minimum_size = Vector2(310, 0)
-	right_card.add_theme_stylebox_override("panel", card_style.duplicate())
-	cols.add_child(right_card)
+	# RIGHT COLUMN — MATCH SETUP (open over hangar backdrop)
 	var right_col := VBoxContainer.new()
+	right_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_col.size_flags_stretch_ratio = 1.0
+	right_col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	right_col.custom_minimum_size = Vector2(318, 0)
 	right_col.add_theme_constant_override("separation", 10)
-	right_card.add_child(right_col)
-	var right_hdr := PanelContainer.new()
-	var right_hdr_st := sec_hdr_style.duplicate() as StyleBoxFlat
-	right_hdr_st.border_color = Color("52e5ff")
-	right_hdr.add_theme_stylebox_override("panel", right_hdr_st)
-	right_hdr.add_child(make_label("MATCH SETUP", 15, Color("f4f8fc")))
-	right_col.add_child(right_hdr)
-	right_col.add_child(make_label("GAME MODE", 12, Color("b9d0e0")))
+	cols.add_child(right_col)
+	right_col.add_child(_make_section_banner("MATCH SETUP", "res://assets/ui/icon_badge_match.svg", Color("58b8e8")))
+
+	var gm_hdr := make_label("GAME MODE", 12, Color("d4e6f5"))
+	gm_hdr.add_theme_constant_override("outline_size", 2)
+	gm_hdr.add_theme_color_override("font_outline_color", Color(0.02, 0.05, 0.09, 0.9))
+	right_col.add_child(gm_hdr)
 	var mode_row := HBoxContainer.new()
-	mode_row.add_theme_constant_override("separation", 8)
+	mode_row.add_theme_constant_override("separation", 9)
 	right_col.add_child(mode_row)
 	host.mode_picker_btns.clear()
-	var mode_labels: Array[String] = ["FFA\nSOLO", "TDM\nTEAMS", "CAPTURE\nHILL"]
+	var mode_names: Array[String] = ["FFA", "TDM", "CAPTURE"]
+	var mode_icon_paths: Array[String] = [
+		"res://assets/ui/icon_mode_ffa.svg",
+		"res://assets/ui/icon_mode_tdm.svg",
+		"res://assets/ui/icon_mode_capture.svg",
+	]
 	for mi in range(host.ModeSystem.MODES.size()):
 		var mid: String = host.ModeSystem.MODES[mi]
 		var mbtn := Button.new()
-		mbtn.text = mode_labels[mi] if mi < mode_labels.size() else mid.to_upper()
-		mbtn.custom_minimum_size = Vector2(0, 74)
+		mbtn.text = ""
+		mbtn.custom_minimum_size = Vector2(96, 110)
 		mbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		mbtn.focus_mode = Control.FOCUS_NONE
-		mbtn.add_theme_font_size_override("font_size", 14)
 		mbtn.pressed.connect(host._select_menu_mode.bind(mid))
+		var m_vb := VBoxContainer.new()
+		m_vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		m_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+		m_vb.add_theme_constant_override("separation", 5)
+		m_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		mbtn.add_child(m_vb)
+		var m_ico := TextureRect.new()
+		m_ico.texture = load(mode_icon_paths[mi]) as Texture2D
+		m_ico.custom_minimum_size = Vector2(58, 58)
+		m_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		m_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		m_ico.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		m_ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		m_vb.add_child(m_ico)
+		var m_lbl := make_label(mode_names[mi] if mi < mode_names.size() else mid.to_upper(), 13, Color("eef6ff"))
+		m_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		m_lbl.add_theme_constant_override("outline_size", 3)
+		m_lbl.add_theme_color_override("font_outline_color", Color(0.04, 0.08, 0.13, 0.95))
+		m_vb.add_child(m_lbl)
+		mbtn.set_meta("card_label", m_lbl)
 		mode_row.add_child(mbtn)
 		host.mode_picker_btns.append(mbtn)
-	host.mode_desc_label = make_label("", 12, Color("a5c7dc"))
+
+	host.mode_desc_label = make_label("", 12, Color("cbe2f2"))
 	host.mode_desc_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	host.mode_desc_label.add_theme_constant_override("outline_size", 2)
+	host.mode_desc_label.add_theme_color_override("font_outline_color", Color(0.02, 0.05, 0.09, 0.88))
 	right_col.add_child(host.mode_desc_label)
 
-	right_col.add_child(make_label("AI BOTS (PRACTICE / FILL)", 12, Color("b9d0e0")))
+	var bots_hdr := make_label("AI BOTS (PRACTICE / FILL)", 12, Color("d4e6f5"))
+	bots_hdr.add_theme_constant_override("outline_size", 2)
+	bots_hdr.add_theme_color_override("font_outline_color", Color(0.02, 0.05, 0.09, 0.9))
+	right_col.add_child(bots_hdr)
 	var bots_row := HBoxContainer.new()
 	bots_row.add_theme_constant_override("separation", 6)
 	right_col.add_child(bots_row)
@@ -345,6 +515,8 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 		bbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		bbtn.focus_mode = Control.FOCUS_NONE
 		bbtn.add_theme_font_size_override("font_size", 13)
+		bbtn.add_theme_constant_override("outline_size", 2)
+		bbtn.add_theme_color_override("font_outline_color", Color(0.03, 0.07, 0.12, 0.9))
 		bbtn.pressed.connect(host._select_menu_bots.bind(bi))
 		bots_row.add_child(bbtn)
 		host.bot_picker_btns.append(bbtn)
@@ -371,68 +543,87 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	dock_center.add_child(dock)
 
 	var action_row := HBoxContainer.new()
-	action_row.add_theme_constant_override("separation", 10)
+	action_row.add_theme_constant_override("separation", 12)
 	dock.add_child(action_row)
+
 	host.connect_btn = Button.new()
 	host.connect_btn.text = "PLAY"
+	host.connect_btn.icon = load("res://assets/ui/icon_play.svg") as Texture2D
+	host.connect_btn.add_theme_constant_override("icon_max_width", 24)
+	host.connect_btn.add_theme_constant_override("h_separation", 10)
 	host.connect_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	host.connect_btn.size_flags_stretch_ratio = 1.65
-	host.connect_btn.custom_minimum_size.y = 50
-	var play_btn_style := StyleBoxFlat.new()
-	play_btn_style.bg_color = Color("1f7a53")
-	play_btn_style.corner_radius_top_left = 10
-	play_btn_style.corner_radius_top_right = 10
-	play_btn_style.corner_radius_bottom_left = 10
-	play_btn_style.corner_radius_bottom_right = 10
-	play_btn_style.border_width_left = 2
-	play_btn_style.border_width_top = 2
-	play_btn_style.border_width_right = 2
-	play_btn_style.border_width_bottom = 2
-	play_btn_style.border_color = Color("6ef0a8")
+	host.connect_btn.custom_minimum_size.y = 54
+	var play_btn_style := _make_glow_box(Color("1f8d53"), Color("78ffb2"), Color(0.22, 0.96, 0.54, 0.45), 11, 2, 14)
+	play_btn_style.content_margin_left = 20
+	play_btn_style.content_margin_right = 20
+	var play_hover := _make_glow_box(Color("28ab66"), Color("a4ffd0"), Color(0.28, 1.0, 0.62, 0.62), 11, 2, 16)
+	play_hover.content_margin_left = 20
+	play_hover.content_margin_right = 20
 	host.connect_btn.add_theme_stylebox_override("normal", play_btn_style)
-	var play_hover := play_btn_style.duplicate() as StyleBoxFlat
-	play_hover.bg_color = Color("289465")
 	host.connect_btn.add_theme_stylebox_override("hover", play_hover)
-	host.connect_btn.add_theme_font_size_override("font_size", 20)
+	host.connect_btn.add_theme_stylebox_override("pressed", play_btn_style)
+	host.connect_btn.add_theme_font_size_override("font_size", 22)
+	host.connect_btn.add_theme_color_override("font_color", Color("ffffff"))
+	host.connect_btn.add_theme_constant_override("outline_size", 3)
+	host.connect_btn.add_theme_color_override("font_outline_color", Color("09301b"))
 	host.connect_btn.pressed.connect(host._connect_or_disconnect)
 	action_row.add_child(host.connect_btn)
 
 	host.private_room_btn = Button.new()
 	host.private_room_btn.text = "PRIVATE ROOM"
+	host.private_room_btn.icon = load("res://assets/ui/icon_lock.svg") as Texture2D
+	host.private_room_btn.add_theme_constant_override("icon_max_width", 22)
+	host.private_room_btn.add_theme_constant_override("h_separation", 8)
 	host.private_room_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host.private_room_btn.custom_minimum_size.y = 50
+	host.private_room_btn.custom_minimum_size.y = 54
 	host.private_room_btn.focus_mode = Control.FOCUS_NONE
-	var priv_btn_style := play_btn_style.duplicate() as StyleBoxFlat
-	priv_btn_style.bg_color = Color("5c3d14")
-	priv_btn_style.border_color = Color("ffbe3b")
+	var priv_btn_style := _make_glow_box(Color("6b4211"), Color("ffca52"), Color(1.0, 0.68, 0.16, 0.40), 11, 2, 12)
+	priv_btn_style.content_margin_left = 16
+	priv_btn_style.content_margin_right = 16
+	var priv_hover := _make_glow_box(Color("875417"), Color("ffe084"), Color(1.0, 0.76, 0.24, 0.55), 11, 2, 14)
+	priv_hover.content_margin_left = 16
+	priv_hover.content_margin_right = 16
 	host.private_room_btn.add_theme_stylebox_override("normal", priv_btn_style)
-	var priv_hover := priv_btn_style.duplicate() as StyleBoxFlat
-	priv_hover.bg_color = Color("754e1a")
 	host.private_room_btn.add_theme_stylebox_override("hover", priv_hover)
-	host.private_room_btn.add_theme_font_size_override("font_size", 15)
+	host.private_room_btn.add_theme_stylebox_override("pressed", priv_btn_style)
+	host.private_room_btn.add_theme_font_size_override("font_size", 16)
+	host.private_room_btn.add_theme_color_override("font_color", Color("fff6de"))
+	host.private_room_btn.add_theme_constant_override("outline_size", 3)
+	host.private_room_btn.add_theme_color_override("font_outline_color", Color("2b1704"))
 	host.private_room_btn.pressed.connect(host._start_private_room)
 	action_row.add_child(host.private_room_btn)
 
 	host.browse_rooms_btn = Button.new()
 	host.browse_rooms_btn.text = "ROOMS"
-	host.browse_rooms_btn.custom_minimum_size = Vector2(132, 50)
+	host.browse_rooms_btn.icon = load("res://assets/ui/icon_rooms.svg") as Texture2D
+	host.browse_rooms_btn.add_theme_constant_override("icon_max_width", 22)
+	host.browse_rooms_btn.add_theme_constant_override("h_separation", 8)
+	host.browse_rooms_btn.custom_minimum_size = Vector2(148, 54)
 	host.browse_rooms_btn.focus_mode = Control.FOCUS_NONE
-	var browse_style := play_btn_style.duplicate() as StyleBoxFlat
-	browse_style.bg_color = Color("164059")
-	browse_style.border_color = Color("52e5ff")
+	var browse_style := _make_glow_box(Color("144c6e"), Color("5ee8ff"), Color(0.24, 0.84, 1.0, 0.40), 11, 2, 12)
+	browse_style.content_margin_left = 16
+	browse_style.content_margin_right = 16
+	var browse_hover := _make_glow_box(Color("1c648f"), Color("94f2ff"), Color(0.32, 0.90, 1.0, 0.55), 11, 2, 14)
+	browse_hover.content_margin_left = 16
+	browse_hover.content_margin_right = 16
 	host.browse_rooms_btn.add_theme_stylebox_override("normal", browse_style)
-	var browse_hover := browse_style.duplicate() as StyleBoxFlat
-	browse_hover.bg_color = Color("1f5675")
 	host.browse_rooms_btn.add_theme_stylebox_override("hover", browse_hover)
-	host.browse_rooms_btn.add_theme_font_size_override("font_size", 15)
+	host.browse_rooms_btn.add_theme_stylebox_override("pressed", browse_style)
+	host.browse_rooms_btn.add_theme_font_size_override("font_size", 16)
+	host.browse_rooms_btn.add_theme_color_override("font_color", Color("effbff"))
+	host.browse_rooms_btn.add_theme_constant_override("outline_size", 3)
+	host.browse_rooms_btn.add_theme_color_override("font_outline_color", Color("071e2e"))
 	host.browse_rooms_btn.pressed.connect(host._open_rooms_browser)
 	action_row.add_child(host.browse_rooms_btn)
 
 	var code_row := HBoxContainer.new()
-	code_row.add_theme_constant_override("separation", 8)
+	code_row.add_theme_constant_override("separation", 10)
 	dock.add_child(code_row)
-	var code_lbl := make_label("JOIN BY CODE:", 13, Color("b9ced8"))
+	var code_lbl := make_label("JOIN BY CODE:", 13, Color("d4e6f5"))
 	code_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	code_lbl.add_theme_constant_override("outline_size", 2)
+	code_lbl.add_theme_color_override("font_outline_color", Color(0.02, 0.05, 0.09, 0.9))
 	code_row.add_child(code_lbl)
 	host.room_code_field = LineEdit.new()
 	host.room_code_field.placeholder_text = "4-digit code (e.g. 4829)"
@@ -442,20 +633,27 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.room_code_field.select_all_on_focus = true
 	host.room_code_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	host.room_code_field.custom_minimum_size = Vector2(0, 38)
+	host.room_code_field.add_theme_stylebox_override("normal", inp_st.duplicate())
+	host.room_code_field.add_theme_stylebox_override("focus", inp_focus.duplicate())
 	host.room_code_field.text_submitted.connect(func(_t: String) -> void: host._join_room_by_code())
 	code_row.add_child(host.room_code_field)
 	host.join_code_btn = Button.new()
 	host.join_code_btn.text = "JOIN CODE"
-	host.join_code_btn.custom_minimum_size = Vector2(132, 38)
+	host.join_code_btn.custom_minimum_size = Vector2(138, 38)
 	host.join_code_btn.focus_mode = Control.FOCUS_NONE
 	host.join_code_btn.add_theme_font_size_override("font_size", 14)
+	host.join_code_btn.add_theme_color_override("font_color", Color("eef7ff"))
+	host.join_code_btn.add_theme_constant_override("outline_size", 2)
+	host.join_code_btn.add_theme_color_override("font_outline_color", Color(0.04, 0.08, 0.14, 0.9))
 	host.join_code_btn.add_theme_stylebox_override("normal", top_btn_style.duplicate())
 	host.join_code_btn.add_theme_stylebox_override("hover", top_btn_hover.duplicate())
 	host.join_code_btn.pressed.connect(host._join_room_by_code)
 	code_row.add_child(host.join_code_btn)
 
-	host.menu_status = make_label("PLAY joins an open public room or starts one. Use PRIVATE ROOM for friends.", 13, Color("b9d0e0"))
+	host.menu_status = make_label("PLAY joins an open public room or starts one. Use PRIVATE ROOM for friends.", 13, Color("b9d2e6"))
 	host.menu_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	host.menu_status.add_theme_constant_override("outline_size", 2)
+	host.menu_status.add_theme_color_override("font_outline_color", Color(0.02, 0.05, 0.09, 0.85))
 	dock.add_child(host.menu_status)
 
 	# Public Rooms Browser Modal (visible over Main Menu)
