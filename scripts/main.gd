@@ -12,6 +12,7 @@ const BotAI = preload("res://scripts/bot_ai.gd")
 const BarrelSystem = preload("res://scripts/barrel_system.gd")
 const ModeSystem = preload("res://scripts/mode_system.gd")
 const TankClasses = preload("res://scripts/tank_classes.gd")
+const TankVisuals = preload("res://scripts/tank_visuals.gd")
 const LeaderboardStore = preload("res://scripts/leaderboard_store.gd")
 const JOYSTICK_SCRIPT: Script = preload("res://scripts/virtual_stick.gd")
 
@@ -1454,6 +1455,7 @@ func combat_event(kind: int, pos: Vector2, owner: int = 0) -> void:
 		var powered: bool = targets.has(owner) and targets[owner].size() > 12 and str(targets[owner][12]) == "power"
 		if visual_tanks.has(owner) and visual_tanks[owner].has("barrel"):
 			visual_tanks[owner]["barrel"].position.z = 0.34 if powered else 0.28
+			TankVisuals.kick_recoil(visual_tanks[owner], powered)
 		if owner == my_id:
 			_add_camera_shake(0.16 if powered else 0.11)
 			var my_fx: String = str(targets[my_id][12]) if targets.has(my_id) and targets[my_id].size() > 12 else ""
@@ -1805,6 +1807,7 @@ func _process(delta: float) -> void:
 		bar.text = "%d HP" % int(data[3]) if alive else "RESPAWNING"
 		bar.modulate = Color("a2f3bd") if int(data[3]) > 35 else Color("ff8b79")
 		root.visible = alive
+		TankVisuals.animate(v, delta, cur_hull_yaw, alive, int(data[3]))
 		if has_shield:
 			bar.text += " SHIELD"
 		var shield_ring: MeshInstance3D = v["shield"]
@@ -2061,6 +2064,7 @@ func _release_tank(id: int) -> void:
 	if spot != null:
 		spot.visible = false
 	view["peer"] = 0
+	TankVisuals.reset_anim(view)
 	visual_tanks.erase(id)
 	targets.erase(id)
 	tank_motion.erase(id)

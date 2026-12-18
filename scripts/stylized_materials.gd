@@ -309,3 +309,133 @@ static func _tennis_tex() -> ImageTexture:
 
 static func tennis_material() -> StandardMaterial3D:
 	return _std_mat(_tennis_tex(), Color.WHITE, 0.90)
+
+
+# ----------------------------- TANK MATERIALS ------------------------------
+
+static func _tank_armor_tex() -> ImageTexture:
+	if _tex_cache.has("tank_armor"):
+		return _tex_cache["tank_armor"]
+	var s: int = 128
+	var img := Image.create_empty(s, s, false, Image.FORMAT_RGBA8)
+	for y in range(s):
+		var row: int = int(y / 32)
+		var ly: int = y % 32
+		for x in range(s):
+			var shift: int = 16 if row % 2 == 1 else 0
+			var lx: int = (x + shift) % 64
+			var val: float = 0.90 + (_hash2(int((x + shift) / 64), row, 211) - 0.5) * 0.05
+			# Panel seams (dark groove + bright bevel on the lower/right side)
+			if ly == 0 or lx == 0:
+				val = 0.58
+			elif ly == 1 or lx == 1:
+				val = 1.0
+			elif ly == 31 or lx == 63:
+				val -= 0.08
+			# Rivets along the panel border
+			var rx: int = lx % 8
+			if (ly == 4 and rx == 4) or (lx == 4 and ly % 8 == 4):
+				val = 1.0
+			elif (ly == 5 and rx == 4) or (lx == 4 and ly % 8 == 5):
+				val = 0.66
+			val += (_hash2(x, y, 223) - 0.5) * 0.035
+			val = clampf(val, 0.0, 1.0)
+			img.set_pixel(x, y, Color(val, val, val, 1.0))
+	return _make_tex("tank_armor", img)
+
+
+static func tank_armor_material(tint: Color) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = _tank_armor_tex()
+	mat.albedo_color = tint
+	mat.metallic = 0.24
+	mat.metallic_specular = 0.55
+	mat.roughness = 0.56
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	# Emission is always enabled (black) so the hit flash never compiles a new shader mid-match.
+	mat.emission_enabled = true
+	mat.emission = Color(0.0, 0.0, 0.0)
+	mat.emission_energy_multiplier = 1.0
+	return mat
+
+
+static func _tank_track_tex() -> ImageTexture:
+	if _tex_cache.has("tank_track"):
+		return _tex_cache["tank_track"]
+	var w: int = 64
+	var h: int = 128
+	var img := Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
+	for y in range(h):
+		var ly: int = y % 16
+		for x in range(w):
+			var val: float = 0.27
+			if ly < 2:
+				val = 0.12  # gap between links
+			elif ly < 6:
+				val = 0.50  # raised grouser bar
+			elif ly < 8:
+				val = 0.38
+			if x < 3 or x > w - 4:
+				val *= 0.7  # link ends / pins
+			elif x > 28 and x < 36 and ly >= 6 and ly < 13:
+				val = 0.56  # center guide horn
+			val += (_hash2(x, y, 241) - 0.5) * 0.03
+			val = clampf(val, 0.0, 1.0)
+			img.set_pixel(x, y, Color(val, val * 0.98, val * 0.95, 1.0))
+	return _make_tex("tank_track", img)
+
+
+static func tank_track_material() -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = _tank_track_tex()
+	mat.albedo_color = Color(1.0, 1.0, 1.0)
+	mat.metallic = 0.35
+	mat.roughness = 0.78
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	return mat
+
+
+static func tank_gunmetal_material() -> StandardMaterial3D:
+	if _tex_cache.has("mat_gunmetal"):
+		return _tex_cache["mat_gunmetal"]
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color("3a4148")
+	mat.metallic = 0.62
+	mat.roughness = 0.40
+	_tex_cache["mat_gunmetal"] = mat
+	return mat
+
+
+static func tank_rubber_material() -> StandardMaterial3D:
+	if _tex_cache.has("mat_rubber"):
+		return _tex_cache["mat_rubber"]
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color("1c2125")
+	mat.metallic = 0.0
+	mat.roughness = 0.92
+	_tex_cache["mat_rubber"] = mat
+	return mat
+
+
+static func tank_glass_material() -> StandardMaterial3D:
+	if _tex_cache.has("mat_glass"):
+		return _tex_cache["mat_glass"]
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color("16324a")
+	mat.metallic = 0.85
+	mat.roughness = 0.08
+	mat.emission_enabled = true
+	mat.emission = Color("1d5e86")
+	mat.emission_energy_multiplier = 0.35
+	_tex_cache["mat_glass"] = mat
+	return mat
+
+
+static func tank_light_material(c: Color, key: String) -> StandardMaterial3D:
+	if _tex_cache.has(key):
+		return _tex_cache[key]
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = c
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_tex_cache[key] = mat
+	return mat

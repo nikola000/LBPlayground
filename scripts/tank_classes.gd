@@ -51,7 +51,7 @@ const DEFINITIONS: Array[Dictionary] = [
 		"dash_mult": 2.75,
 		"hull_scale": Vector3(0.84, 0.88, 0.90),
 		"turret_scale": Vector3(0.84, 0.86, 0.84),
-		"barrel_scale": Vector3(0.78, 0.78, 1.04),
+		"barrel_scale": Vector3(0.82, 0.82, 1.0),  # z stays 1.0 so the muzzle tip matches _rendered_muzzle VFX
 		"turret_y": 0.44,
 		"shield_scale": 0.90,
 		"accent": Color("52e5ff")
@@ -75,7 +75,7 @@ const DEFINITIONS: Array[Dictionary] = [
 		"dash_mult": 2.25,
 		"hull_scale": Vector3(1.16, 1.14, 1.12),
 		"turret_scale": Vector3(1.16, 1.14, 1.16),
-		"barrel_scale": Vector3(1.34, 1.34, 1.14),
+		"barrel_scale": Vector3(1.18, 1.18, 1.0),  # heavy muzzle brake part adds the bulk
 		"turret_y": 0.57,
 		"shield_scale": 1.14,
 		"accent": Color("ff8c5a")

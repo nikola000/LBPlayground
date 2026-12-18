@@ -4,6 +4,7 @@ extends RefCounted
 const MapData = preload("res://scripts/map_data.gd")
 const StylizedMaterials = preload("res://scripts/stylized_materials.gd")
 const TankClasses = preload("res://scripts/tank_classes.gd")
+const TankVisuals = preload("res://scripts/tank_visuals.gd")
 
 static var _vfx_box_mesh: BoxMesh = null
 static var _vfx_sphere_mesh: SphereMesh = null
@@ -1509,75 +1510,11 @@ static func build_tank_view(world_root: Node3D, slot: int, colors: Array) -> Dic
 	root.position = Vector3(initial.x, 0.38, initial.y)
 	world_root.add_child(root)
 	var c: Color = colors[slot % colors.size()]
-	var body_mat: StandardMaterial3D = material(c)
-	var trim_mat: StandardMaterial3D = material(c.darkened(0.24))
-	var track_mat: StandardMaterial3D = material(Color("1b2831"))
-	var metal_mat: StandardMaterial3D = material(Color("63747c"))
-	var hull := Node3D.new()
-	hull.name = "Hull"
-	root.add_child(hull)
-	make_cube(hull, Vector3(1.65, 0.56, 2.24), Vector3(0, -0.02, 0), body_mat)
-	var glacis: MeshInstance3D = make_cube(hull, Vector3(1.48, 0.24, 0.62), Vector3(0, 0.22, -0.82), trim_mat)
-	glacis.rotation_degrees.x = 18.0
-	make_cube(hull, Vector3(0.45, 0.54, 2.52), Vector3(-0.96, -0.08, 0.0), track_mat)
-	make_cube(hull, Vector3(0.45, 0.54, 2.52), Vector3(0.96, -0.08, 0.0), track_mat)
-	make_cube(hull, Vector3(0.48, 0.10, 2.40), Vector3(-0.96, 0.23, 0.0), trim_mat)
-	make_cube(hull, Vector3(0.48, 0.10, 2.40), Vector3(0.96, 0.23, 0.0), trim_mat)
-	make_cube(hull, Vector3(1.10, 0.14, 0.42), Vector3(0, 0.24, 0.80), track_mat)
-	make_cube(hull, Vector3(0.18, 0.18, 0.26), Vector3(-0.42, 0.08, 1.15), metal_mat)
-	make_cube(hull, Vector3(0.18, 0.18, 0.26), Vector3(0.42, 0.08, 1.15), metal_mat)
-	make_cube(hull, Vector3(0.05, 0.85, 0.05), Vector3(0.68, 0.65, 0.92), metal_mat)
-	# Front headlights + translucent volumetric beams (visible at Sunset/Night)
-	var hl_lens_mat := material(Color("fff3c4"))
-	hl_lens_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	make_cube(hull, Vector3(0.24, 0.14, 0.08), Vector3(-0.56, 0.14, -1.14), hl_lens_mat)
-	make_cube(hull, Vector3(0.24, 0.14, 0.08), Vector3(0.56, 0.14, -1.14), hl_lens_mat)
-	var hl_beams := Node3D.new()
-	hl_beams.name = "HeadlightBeams"
-	hl_beams.visible = false
-	hull.add_child(hl_beams)
-	var beam_mesh: CylinderMesh = _get_hl_beam_mesh()
-	var beam_mat := StandardMaterial3D.new()
-	beam_mat.albedo_color = Color(1.0, 0.95, 0.72, 0.14)
-	beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	beam_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	beam_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-	for bx in [-0.56, 0.56]:
-		var bm := MeshInstance3D.new()
-		bm.mesh = beam_mesh
-		bm.material_override = beam_mat
-		bm.position = Vector3(bx, 0.08, -5.9)
-		bm.rotation_degrees = Vector3(88.0, 0.0, 0.0)
-		hl_beams.add_child(bm)
-	var hl_spot := SpotLight3D.new()
-	hl_spot.name = "HeadlightSpot"
-	hl_spot.position = Vector3(0.0, 0.55, -1.25)
-	hl_spot.light_color = Color("fff0c4")
-	hl_spot.light_energy = 3.2
-	hl_spot.spot_range = 28.0
-	hl_spot.spot_angle = 38.0
-	hl_spot.shadow_enabled = false
-	hl_spot.visible = false
-	hull.add_child(hl_spot)
-	var turret := Node3D.new()
-	turret.position.y = 0.50
-	root.add_child(turret)
-	var turret_mesh := CylinderMesh.new()
-	turret_mesh.top_radius = 0.52
-	turret_mesh.bottom_radius = 0.74
-	turret_mesh.height = 0.42
-	var dome := MeshInstance3D.new()
-	dome.mesh = turret_mesh
-	dome.material_override = body_mat
-	turret.add_child(dome)
-	make_cube(turret, Vector3(0.44, 0.14, 0.44), Vector3(-0.14, 0.24, 0.14), trim_mat)
-	var barrel := Node3D.new()
-	barrel.name = "Barrel"
-	turret.add_child(barrel)
-	make_cube(barrel, Vector3(0.32, 0.30, 0.42), Vector3(0, 0.0, -0.58), trim_mat)
-	make_cube(barrel, Vector3(0.22, 0.22, 1.56), Vector3(0, 0.0, -1.04), metal_mat)
-	make_cube(barrel, Vector3(0.32, 0.32, 0.36), Vector3(0, 0.0, -1.78), track_mat)
+	# Stylized arcade model (hull, tracks, wheels, turret mount, turret, barrel, headlights) lives in tank_visuals.gd.
+	var model: Dictionary = TankVisuals.build_model(root, c)
+	var turret: Node3D = model["turret"]
+	var hull: Node3D = model["hull"]
+	var barrel: Node3D = model["barrel"]
 	var aim_guide := Node3D.new()
 	aim_guide.name = "AimGuide"
 	turret.add_child(aim_guide)
@@ -1628,12 +1565,13 @@ static func build_tank_view(world_root: Node3D, slot: int, colors: Array) -> Dic
 	chat_lbl.position.y = 2.38
 	chat_lbl.visible = false
 	root.add_child(chat_lbl)
-	return {
+	var view: Dictionary = {
 		"root": root, "hull": hull, "turret": turret, "barrel": barrel, "health": health,
 		"tag": nametag, "chat": chat_lbl, "shield": shield_ring, "aim_guide": aim_guide,
-		"body_mat": body_mat, "trim_mat": trim_mat, "color": c, "class_idx": 0, "peer": 0,
-		"hl_beams": hl_beams, "hl_beam_mat": beam_mat, "hl_spot": hl_spot
+		"color": c, "class_idx": 0, "peer": 0
 	}
+	view.merge(model, false)
+	return view
 
 
 const TIME_OF_DAY_NAMES: Array[String] = ["DAY", "SUNSET", "NIGHT"]
@@ -1741,6 +1679,7 @@ static func set_tank_class(visual: Dictionary, class_idx: int) -> void:
 	var barrel: Node3D = visual.get("barrel")
 	if barrel != null:
 		barrel.scale = d["barrel_scale"]
+	TankVisuals.apply_class(visual, c)
 	var shield: Node3D = visual.get("shield")
 	if shield != null:
 		var sc: float = float(d["shield_scale"])
