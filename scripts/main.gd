@@ -149,6 +149,7 @@ var visual_bubbles: Dictionary = {} # bubble_id -> {root,orb,ring,label,base_y}
 var visual_barrels: Dictionary = {} # barrel_id -> Node3D
 var capture_zone_view: Dictionary = {}
 var targets: Dictionary = {}       # peer -> [Vector2,hull_angle,turret_angle,hp,...]
+var tank_motion: Dictionary = {}   # peer -> {pos, yaw, vel, yaw_vel, recv_ms}
 var shell_targets: Dictionary = {}
 var shell_launches: Dictionary = {} # Short cosmetic bridge; never used for hits.
 var current_result: Dictionary = {}
@@ -1231,6 +1232,7 @@ func _reset_connection(message: String) -> void:
 	visual_barrels.clear()
 	local_dash_cd = 0.0
 	targets.clear()
+	tank_motion.clear()
 	turret_world_yaws.clear()
 	camera_anchor_init = false
 	local_turret_initialized = false
@@ -1339,6 +1341,23 @@ func _apply_state(snapshot: Dictionary) -> void:
 		var had_prev: bool = targets.has(id)
 		var prev_hp: int = int(targets[id][3]) if had_prev else int(data[3])
 		visible_now[id] = true
+		var now_snap_ms: int = Time.get_ticks_msec()
+		var new_p: Vector2 = data[0]
+		var new_yaw: float = float(data[1])
+		if tank_motion.has(id) and had_prev and prev_hp > 0 and int(data[3]) > 0:
+			var prev_m: Dictionary = tank_motion[id]
+			var dt_s: float = float(now_snap_ms - int(prev_m["recv_ms"])) / 1000.0
+			var dp: Vector2 = new_p - Vector2(prev_m["pos"])
+			if dt_s > 0.015 and dt_s < 0.25 and dp.length_squared() < 25.0:
+				var raw_vel: Vector2 = dp / dt_s
+				var raw_yvel: float = angle_difference(float(prev_m["yaw"]), new_yaw) / dt_s
+				var sm_vel: Vector2 = Vector2(prev_m["vel"]).lerp(raw_vel, 0.55)
+				var sm_yvel: float = lerpf(float(prev_m["yaw_vel"]), raw_yvel, 0.55)
+				tank_motion[id] = {"pos": new_p, "yaw": new_yaw, "vel": sm_vel, "yaw_vel": sm_yvel, "recv_ms": now_snap_ms}
+			else:
+				tank_motion[id] = {"pos": new_p, "yaw": new_yaw, "vel": Vector2.ZERO, "yaw_vel": 0.0, "recv_ms": now_snap_ms}
+		else:
+			tank_motion[id] = {"pos": new_p, "yaw": new_yaw, "vel": Vector2.ZERO, "yaw_vel": 0.0, "recv_ms": now_snap_ms}
 		targets[id] = data
 		if not visual_tanks.has(id):
 			_create_tank(id, int(data[6]), data[0])
@@ -1722,9 +1741,10 @@ func _process(delta: float) -> void:
 		minimap_expanded.queue_redraw()
 	var my_id: int = multiplayer.get_unique_id() if connected else 0
 	_update_local_aim(delta, my_id)
-	var pos_weight: float = 1.0 - exp(-13.0 * delta)
-	var hull_weight: float = 1.0 - exp(-16.0 * delta)
-	var remote_turret_weight: float = 1.0 - exp(-12.0 * delta)
+	var pos_weight: float = 1.0 - exp(-18.0 * delta)
+	var hull_weight: float = 1.0 - exp(-18.0 * delta)
+	var remote_turret_weight: float = 1.0 - exp(-14.0 * delta)
+	var now_frame_ms: int = Time.get_ticks_msec()
 	for id in visual_tanks.keys():
 		if not targets.has(id):
 			continue
@@ -1733,11 +1753,20 @@ func _process(delta: float) -> void:
 		var root: Node3D = v["root"]
 		var turret: Node3D = v["turret"]
 		var target_pos: Vector2 = data[0]
+		var target_yaw: float = float(data[1])
+		if int(data[3]) > 0 and tank_motion.has(id):
+			var tm: Dictionary = tank_motion[id]
+			var lead_t: float = clampf(float(now_frame_ms - int(tm["recv_ms"])) / 1000.0, 0.0, 0.11)
+			target_pos = Vector2(tm["pos"]) + Vector2(tm["vel"]) * lead_t
+			target_yaw = wrapf(float(tm["yaw"]) + float(tm["yaw_vel"]) * lead_t, -PI, PI)
 		var ground_y: float = MapData.get_ground_height(map_data, target_pos)
 		var target_height: float = (ground_y - 1.3) if int(data[3]) <= 0 else (ground_y + 0.38)
 		var target_3d: Vector3 = Vector3(target_pos.x, target_height, target_pos.y)
-		root.position = root.position.lerp(target_3d, pos_weight)
-		var cur_hull_yaw: float = lerp_angle(float(v.get("hull_yaw", root.rotation.y)), float(data[1]), hull_weight)
+		if root.position.distance_squared_to(target_3d) > 36.0:
+			root.position = target_3d
+		else:
+			root.position = root.position.lerp(target_3d, pos_weight)
+		var cur_hull_yaw: float = lerp_angle(float(v.get("hull_yaw", root.rotation.y)), target_yaw, hull_weight)
 		v["hull_yaw"] = cur_hull_yaw
 		var target_norm: Vector3 = MapData.get_ground_normal(map_data, target_pos)
 		var smooth_norm: Vector3 = v.get("ground_normal", Vector3.UP)
@@ -1856,8 +1885,8 @@ func _process(delta: float) -> void:
 				camera_anchor = rendered_tank.position
 				camera_anchor_init = true
 			else:
-				var cam_xz_w: float = 1.0 - exp(-16.0 * delta)
-				var cam_y_w: float = 1.0 - exp(-9.0 * delta)
+				var cam_xz_w: float = 1.0 - exp(-22.0 * delta)
+				var cam_y_w: float = 1.0 - exp(-10.0 * delta)
 				camera_anchor.x = lerpf(camera_anchor.x, rendered_tank.position.x, cam_xz_w)
 				camera_anchor.z = lerpf(camera_anchor.z, rendered_tank.position.z, cam_xz_w)
 				camera_anchor.y = lerpf(camera_anchor.y, rendered_tank.position.y, cam_y_w)
@@ -2020,6 +2049,7 @@ func _release_tank(id: int) -> void:
 	view["peer"] = 0
 	visual_tanks.erase(id)
 	targets.erase(id)
+	tank_motion.erase(id)
 	turret_world_yaws.erase(id)
 
 func _build_tank_view(slot: int) -> Dictionary:
