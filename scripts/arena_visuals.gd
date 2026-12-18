@@ -8,6 +8,8 @@ const TankClasses = preload("res://scripts/tank_classes.gd")
 static var _vfx_box_mesh: BoxMesh = null
 static var _vfx_sphere_mesh: SphereMesh = null
 static var _vfx_torus_mesh: TorusMesh = null
+static var _vfx_cone_mesh: CylinderMesh = null
+static var _vfx_scorch_tex: ImageTexture = null
 static var _hl_beam_mesh: CylinderMesh = null
 
 
@@ -19,6 +21,34 @@ static func _get_hl_beam_mesh() -> CylinderMesh:
 		_hl_beam_mesh.height = 9.5
 		_hl_beam_mesh.radial_segments = 8
 	return _hl_beam_mesh
+
+
+static func _get_vfx_cone() -> CylinderMesh:
+	if _vfx_cone_mesh == null:
+		_vfx_cone_mesh = CylinderMesh.new()
+		_vfx_cone_mesh.top_radius = 0.03
+		_vfx_cone_mesh.bottom_radius = 0.28
+		_vfx_cone_mesh.height = 1.15
+		_vfx_cone_mesh.radial_segments = 8
+	return _vfx_cone_mesh
+
+
+static func _get_scorch_texture() -> ImageTexture:
+	if _vfx_scorch_tex == null:
+		var img := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+		for y in range(32):
+			for x in range(32):
+				var dx: float = (float(x) + 0.5) / 16.0 - 1.0
+				var dy: float = (float(y) + 0.5) / 16.0 - 1.0
+				var r: float = sqrt(dx * dx + dy * dy)
+				var ang: float = atan2(dy, dx)
+				var edge_jitter: float = 0.88 + 0.12 * sin(ang * 5.0 + 0.7) * cos(ang * 3.0)
+				var a: float = clampf(1.0 - (r / edge_jitter), 0.0, 1.0)
+				a = a * a * 0.78
+				var shade: float = lerpf(0.04, 0.14, clampf(r, 0.0, 1.0))
+				img.set_pixel(x, y, Color(shade, shade * 0.95, shade * 0.9, a))
+		_vfx_scorch_tex = ImageTexture.create_from_image(img)
+	return _vfx_scorch_tex
 
 
 static func _get_vfx_box() -> BoxMesh:
@@ -73,7 +103,9 @@ static func prewarm_vfx(world_root: Node3D) -> Node3D:
 		[_get_vfx_sphere(), unshaded_alpha],
 		[_get_vfx_box(), unshaded_alpha],
 		[_get_vfx_torus(), unshaded_alpha],
+		[_get_vfx_cone(), unshaded_alpha],
 		[_get_vfx_sphere(), shaded_alpha],
+		[_get_vfx_box(), shaded_alpha],
 		[_get_vfx_box(), bld_alpha],
 		[_get_vfx_box(), roof_alpha]
 	]
@@ -84,6 +116,11 @@ static func prewarm_vfx(world_root: Node3D) -> Node3D:
 		mi.position = Vector3(float(i) * 0.25, 0.0, 0.0)
 		mi.scale = Vector3.ONE * 0.05
 		holder.add_child(mi)
+	var pre_light := OmniLight3D.new()
+	pre_light.light_energy = 0.05
+	pre_light.omni_range = 1.0
+	pre_light.shadow_enabled = false
+	holder.add_child(pre_light)
 	return holder
 
 
@@ -1751,22 +1788,59 @@ static func create_tread_pool(world_root: Node3D, count: int = 96) -> Array[Mesh
 	return pool
 
 
+static func create_scorch_pool(world_root: Node3D, count: int = 32) -> Array[MeshInstance3D]:
+	var pool: Array[MeshInstance3D] = []
+	var qmesh := QuadMesh.new()
+	qmesh.size = Vector2(1.0, 1.0)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = _get_scorch_texture()
+	mat.albedo_color = Color(1.0, 1.0, 1.0, 0.85)
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	for _i in range(count):
+		var mi := MeshInstance3D.new()
+		mi.mesh = qmesh
+		mi.material_override = mat
+		mi.rotation_degrees.x = -90.0
+		mi.visible = false
+		world_root.add_child(mi)
+		pool.append(mi)
+	return pool
+
+
 static func create_shell_view(world_root: Node3D, p: Vector2, powered: bool) -> Node3D:
 	var shot := Node3D.new()
-	var core_mesh := SphereMesh.new()
-	core_mesh.radius = 0.25 if powered else 0.20
-	core_mesh.height = 0.50 if powered else 0.40
+	var core_color: Color = Color("ff7a29") if powered else Color("fff4c2")
+	var glow_color: Color = Color(1.0, 0.45, 0.14, 0.58) if powered else Color(1.0, 0.78, 0.32, 0.52)
+	var tail_color: Color = Color(1.0, 0.55, 0.20, 0.34) if powered else Color(1.0, 0.86, 0.52, 0.28)
+	# White-hot elongated projectile tip
 	var core := MeshInstance3D.new()
-	core.mesh = core_mesh
-	var core_color: Color = Color("ff8a3d") if powered else Color("fff2ad")
-	var m: StandardMaterial3D = material(core_color)
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	core.material_override = m
+	core.mesh = _get_vfx_sphere()
+	var m_core: StandardMaterial3D = material(Color("fffdf2"))
+	m_core.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	core.material_override = m_core
+	core.scale = Vector3(0.42, 0.42, 1.15) if powered else Vector3(0.32, 0.32, 0.92)
 	shot.add_child(core)
-	var tail_mat: StandardMaterial3D = material(Color(core_color.r, core_color.g, core_color.b, 0.55))
-	tail_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	tail_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	make_cube(shot, Vector3(0.14 if powered else 0.10, 0.14 if powered else 0.10, 1.25 if powered else 0.90), Vector3(0, 0, 0.55), tail_mat)
+	# Outer glowing plasma/tracer jacket
+	var aura := MeshInstance3D.new()
+	aura.mesh = _get_vfx_sphere()
+	var m_aura: StandardMaterial3D = material(glow_color)
+	m_aura.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m_aura.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	aura.material_override = m_aura
+	aura.scale = Vector3(0.75, 0.75, 1.65) if powered else Vector3(0.56, 0.56, 1.35)
+	shot.add_child(aura)
+	# Inner hot tracer streak
+	var inner_tail_mat: StandardMaterial3D = material(Color(core_color.r, core_color.g, core_color.b, 0.78))
+	inner_tail_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	inner_tail_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	make_cube(shot, Vector3(0.11 if powered else 0.08, 0.11 if powered else 0.08, 1.55 if powered else 1.15), Vector3(0.0, 0.0, 0.78 if powered else 0.58), inner_tail_mat)
+	# Outer smoky heat trail
+	var outer_tail_mat: StandardMaterial3D = material(tail_color)
+	outer_tail_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	outer_tail_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	make_cube(shot, Vector3(0.22 if powered else 0.16, 0.22 if powered else 0.16, 2.35 if powered else 1.75), Vector3(0.0, 0.0, 1.18 if powered else 0.88), outer_tail_mat)
 	shot.position = Vector3(p.x, 0.9, p.y)
 	world_root.add_child(shot)
 	return shot
@@ -1812,30 +1886,91 @@ static func create_bubble_view(world_root: Node3D, id: int, p: Vector2, kind: St
 	return {"root": root, "orb": orb, "ring": ring, "label": lbl, "base_y": 1.05, "phase": float(id) * 1.1}
 
 
-static func spawn_sparks(host: Node, world_root: Node3D, p: Vector2, color: Color, count: int, height: float = 0.84) -> void:
+static func spawn_vfx_light(host: Node, world_root: Node3D, at: Vector3, color: Color, energy: float, light_range: float, dur: float) -> void:
+	var l := OmniLight3D.new()
+	l.position = at
+	l.light_color = color
+	l.light_energy = energy
+	l.omni_range = light_range
+	l.omni_attenuation = 1.6
+	l.shadow_enabled = false
+	world_root.add_child(l)
+	var tween := host.create_tween()
+	tween.tween_property(l, "light_energy", 0.0, dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.finished.connect(l.queue_free)
+
+
+static func spawn_sparks(host: Node, world_root: Node3D, p: Vector2, color: Color, count: int, height: float = 0.84, spread: float = 2.6, dir_bias: Vector2 = Vector2.ZERO) -> void:
 	var mesh: BoxMesh = _get_vfx_box()
+	var origin := Vector3(p.x, height, p.y)
 	for i in range(count):
-		var angle: float = TAU * float(i) / float(maxi(1, count)) + float(i) * 0.37
+		var angle: float = TAU * float(i) / float(maxi(1, count)) + randf_range(-0.35, 0.35)
+		var spd: float = spread * randf_range(0.65, 1.35)
+		var vx: float = cos(angle) * spd + dir_bias.x * randf_range(1.4, 2.8)
+		var vz: float = sin(angle) * spd + dir_bias.y * randf_range(1.4, 2.8)
+		var vy: float = randf_range(1.3, 3.2)
 		var spark := MeshInstance3D.new()
 		spark.mesh = mesh
-		var m: StandardMaterial3D = material(color)
+		var start_col: Color = color.lightened(0.35)
+		var m: StandardMaterial3D = material(start_col)
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		spark.material_override = m
-		spark.position = Vector3(p.x, height, p.y)
+		spark.position = origin
+		spark.scale = Vector3(0.22, 0.22, randf_range(1.35, 2.15))
+		spark.rotation.y = atan2(-vx, -vz)
+		spark.rotation.x = randf_range(-0.35, 0.35)
 		world_root.add_child(spark)
-		var dest := Vector3(p.x + cos(angle) * 1.9, height + 0.7, p.y + sin(angle) * 1.9)
+		var dur: float = randf_range(0.22, 0.36)
+		var apex := origin + Vector3(vx * 0.45, vy * 0.48, vz * 0.45)
+		var dest := origin + Vector3(vx, maxf(-0.45, vy * 0.12 - 0.85), vz)
 		var tween := host.create_tween()
-		tween.set_parallel(true)
-		tween.tween_property(spark, "position", dest, 0.24)
-		tween.tween_property(spark, "scale", Vector3.ONE * 0.1, 0.24)
-		var clear_color: Color = color
+		tween.tween_property(spark, "position", apex, dur * 0.42).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tween.tween_property(spark, "position", dest, dur * 0.58).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		var fade_tw := host.create_tween()
+		fade_tw.set_parallel(true)
+		fade_tw.tween_property(spark, "scale", Vector3(0.06, 0.06, 0.35), dur)
+		var clear_color: Color = color.darkened(0.25)
 		clear_color.a = 0.0
-		tween.tween_property(m, "albedo_color", clear_color, 0.24)
+		fade_tw.tween_property(m, "albedo_color", clear_color, dur)
 		tween.finished.connect(spark.queue_free)
 
 
-static func spawn_flash(host: Node, world_root: Node3D, p: Vector2, color: Color, final_size: float, height: float = 0.84) -> void:
+static func spawn_debris(host: Node, world_root: Node3D, p: Vector2, color: Color, count: int, height: float, spread: float = 3.0) -> void:
+	var mesh: BoxMesh = _get_vfx_box()
+	var origin := Vector3(p.x, height, p.y)
+	for i in range(count):
+		var ang: float = TAU * float(i) / float(maxi(1, count)) + randf_range(-0.4, 0.4)
+		var dist: float = spread * randf_range(0.55, 1.35)
+		var chunk := MeshInstance3D.new()
+		chunk.mesh = mesh
+		var m := StandardMaterial3D.new()
+		m.albedo_color = color.darkened(randf_range(0.0, 0.25))
+		m.roughness = 0.92
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		chunk.material_override = m
+		chunk.position = origin
+		chunk.scale = Vector3(randf_range(0.55, 1.25), randf_range(0.32, 0.75), randf_range(0.55, 1.35))
+		chunk.rotation = Vector3(randf_range(0.0, TAU), randf_range(0.0, TAU), randf_range(0.0, TAU))
+		world_root.add_child(chunk)
+		var dur: float = randf_range(0.42, 0.68)
+		var peak_y: float = height + randf_range(1.2, 2.8)
+		var apex := Vector3(p.x + cos(ang) * dist * 0.5, peak_y, p.y + sin(ang) * dist * 0.5)
+		var land := Vector3(p.x + cos(ang) * dist, maxf(height - 0.65, 0.12), p.y + sin(ang) * dist)
+		var spin_end := chunk.rotation + Vector3(randf_range(-7.0, 7.0), randf_range(-7.0, 7.0), randf_range(-7.0, 7.0))
+		var tw := host.create_tween()
+		tw.tween_property(chunk, "position", apex, dur * 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(chunk, "position", land, dur * 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		var spin_tw := host.create_tween()
+		spin_tw.set_parallel(true)
+		spin_tw.tween_property(chunk, "rotation", spin_end, dur)
+		var clear_c: Color = m.albedo_color
+		clear_c.a = 0.0
+		spin_tw.tween_property(m, "albedo_color", clear_c, dur * 0.35).set_delay(dur * 0.65)
+		tw.finished.connect(chunk.queue_free)
+
+
+static func spawn_flash(host: Node, world_root: Node3D, p: Vector2, color: Color, final_size: float, height: float = 0.84, dur: float = 0.20) -> void:
 	var effect := MeshInstance3D.new()
 	effect.mesh = _get_vfx_sphere()
 	var m: StandardMaterial3D = material(color)
@@ -1843,39 +1978,45 @@ static func spawn_flash(host: Node, world_root: Node3D, p: Vector2, color: Color
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	effect.material_override = m
 	effect.position = Vector3(p.x, height, p.y)
-	effect.scale = Vector3.ONE * 0.3
+	effect.scale = Vector3.ONE * 0.32
 	world_root.add_child(effect)
 	var tween := host.create_tween()
 	tween.set_parallel(true)
-	tween.tween_property(effect, "scale", Vector3.ONE * final_size, 0.24)
+	tween.tween_property(effect, "scale", Vector3.ONE * final_size, dur).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	var clear_color: Color = color
 	clear_color.a = 0.0
-	tween.tween_property(m, "albedo_color", clear_color, 0.24)
+	tween.tween_property(m, "albedo_color", clear_color, dur)
 	tween.finished.connect(effect.queue_free)
 
 
-static func spawn_smoke_puffs(host: Node, world_root: Node3D, p: Vector2, color: Color, count: int, height: float, spread: float, rise: float, dur: float, start_scale: float = 0.35, end_scale: float = 1.45) -> void:
+static func spawn_smoke_puffs(host: Node, world_root: Node3D, p: Vector2, color: Color, count: int, height: float, spread: float, rise: float, dur: float, start_scale: float = 0.35, end_scale: float = 1.45, dir_bias: Vector2 = Vector2.ZERO) -> void:
 	var mesh: SphereMesh = _get_vfx_sphere()
 	for i in range(count):
-		var ang: float = TAU * float(i) / float(maxi(1, count)) + float(i) * 0.61
+		var ang: float = TAU * float(i) / float(maxi(1, count)) + randf_range(-0.35, 0.35)
 		var puff := MeshInstance3D.new()
 		puff.mesh = mesh
 		var m := StandardMaterial3D.new()
 		m.albedo_color = color
-		m.roughness = 0.95
+		m.roughness = 0.96
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		puff.material_override = m
-		puff.position = Vector3(p.x + cos(ang) * spread * 0.25, height, p.y + sin(ang) * spread * 0.25)
-		puff.scale = Vector3.ONE * start_scale
+		var s_off: float = spread * randf_range(0.18, 0.36)
+		puff.position = Vector3(p.x + cos(ang) * s_off + dir_bias.x * 0.25, height + randf_range(-0.08, 0.14), p.y + sin(ang) * s_off + dir_bias.y * 0.25)
+		puff.scale = Vector3.ONE * (start_scale * randf_range(0.85, 1.15))
 		world_root.add_child(puff)
-		var dest := Vector3(p.x + cos(ang) * spread, height + rise + float(i % 2) * 0.35, p.y + sin(ang) * spread)
+		var p_dur: float = dur * randf_range(0.85, 1.2)
+		var dest := Vector3(
+			p.x + cos(ang) * spread * randf_range(0.75, 1.25) + dir_bias.x * randf_range(1.1, 2.2),
+			height + rise * randf_range(0.75, 1.25),
+			p.y + sin(ang) * spread * randf_range(0.75, 1.25) + dir_bias.y * randf_range(1.1, 2.2)
+		)
 		var tween := host.create_tween()
 		tween.set_parallel(true)
-		tween.tween_property(puff, "position", dest, dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tween.tween_property(puff, "scale", Vector3.ONE * end_scale, dur)
-		var clear_c: Color = color
+		tween.tween_property(puff, "position", dest, p_dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tween.tween_property(puff, "scale", Vector3.ONE * (end_scale * randf_range(0.85, 1.25)), p_dur)
+		var clear_c: Color = color.darkened(0.22)
 		clear_c.a = 0.0
-		tween.tween_property(m, "albedo_color", clear_c, dur)
+		tween.tween_property(m, "albedo_color", clear_c, p_dur)
 		tween.finished.connect(puff.queue_free)
 
 
@@ -1891,31 +2032,81 @@ static func spawn_shockwave_ring(host: Node, world_root: Node3D, p: Vector2, col
 	world_root.add_child(ring)
 	var tween := host.create_tween()
 	tween.set_parallel(true)
-	tween.tween_property(ring, "scale", Vector3(end_scale, 0.15, end_scale), dur).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.tween_property(ring, "scale", Vector3(end_scale, 0.12, end_scale), dur).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	var clear_c: Color = color
 	clear_c.a = 0.0
 	tween.tween_property(m, "albedo_color", clear_c, dur)
 	tween.finished.connect(ring.queue_free)
 
 
-static func spawn_muzzle_vfx(host: Node, world_root: Node3D, p: Vector2, height: float, powered: bool = false) -> void:
-	var flash_col: Color = Color("ffb74d") if powered else Color("ffe8a3")
-	spawn_flash(host, world_root, p, flash_col, 1.05 if powered else 0.72, height)
-	spawn_smoke_puffs(host, world_root, p, Color(0.84, 0.86, 0.88, 0.58), 3, height + 0.05, 0.75, 0.85, 0.36, 0.28, 1.05)
+static func spawn_muzzle_vfx(host: Node, world_root: Node3D, p: Vector2, height: float, powered: bool = false, dir_xz: Vector2 = Vector2.ZERO) -> void:
+	var flash_col: Color = Color("ff9e3d") if powered else Color("ffe38a")
+	var fwd: Vector2 = dir_xz.normalized() if dir_xz.length_squared() > 0.001 else Vector2(0.0, -1.0)
+	var yaw: float = atan2(-fwd.x, -fwd.y)
+	# Core white-hot flash + brief OmniLight3D illuminating hull & surroundings
+	spawn_flash(host, world_root, p, Color("fffbe0"), 0.85 if powered else 0.58, height, 0.09)
+	spawn_vfx_light(host, world_root, Vector3(p.x, height + 0.15, p.y), flash_col, 3.8 if powered else 2.6, 8.5 if powered else 6.2, 0.095)
+	# Directional forward flame cone + dual muzzle-brake side vents
+	var cone_root := Node3D.new()
+	cone_root.position = Vector3(p.x, height, p.y)
+	cone_root.rotation.y = yaw
+	world_root.add_child(cone_root)
+	var m_flame: StandardMaterial3D = material(flash_col)
+	m_flame.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m_flame.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var fwd_cone := MeshInstance3D.new()
+	fwd_cone.mesh = _get_vfx_cone()
+	fwd_cone.material_override = m_flame
+	fwd_cone.rotation_degrees.x = -90.0
+	fwd_cone.position = Vector3(0.0, 0.0, -0.55 if not powered else -0.72)
+	fwd_cone.scale = Vector3(1.15, 1.35, 1.15) if powered else Vector3(0.85, 1.0, 0.85)
+	cone_root.add_child(fwd_cone)
+	for side in [-1.0, 1.0]:
+		var vent := MeshInstance3D.new()
+		vent.mesh = _get_vfx_cone()
+		vent.material_override = m_flame
+		vent.rotation_degrees.z = -90.0 * side
+		vent.position = Vector3(side * 0.34, 0.0, -0.05)
+		vent.scale = Vector3(0.52, 0.62, 0.52) if powered else Vector3(0.40, 0.48, 0.40)
+		cone_root.add_child(vent)
+	var tw := host.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(cone_root, "scale", Vector3(1.35, 1.35, 1.55), 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	var clear_f: Color = flash_col
+	clear_f.a = 0.0
+	tw.tween_property(m_flame, "albedo_color", clear_f, 0.10)
+	tw.finished.connect(cone_root.queue_free)
+	# Directional gunsmoke plume + hot forward muzzle sparks
+	spawn_smoke_puffs(host, world_root, p, Color(0.76, 0.78, 0.80, 0.62), 4 if powered else 3, height + 0.04, 0.65, 0.85, 0.48, 0.28, 1.25, fwd * 0.9)
+	spawn_sparks(host, world_root, p, flash_col, 6 if powered else 4, height, 1.4, fwd * 1.1)
 
 
 static func spawn_impact_vfx(host: Node, world_root: Node3D, p: Vector2, height: float, is_hit: bool = false) -> void:
-	spawn_flash(host, world_root, p, Color("fff0b8") if is_hit else Color("ffd99e"), 1.15 if is_hit else 0.90, height)
-	spawn_sparks(host, world_root, p, Color("ffae42") if is_hit else Color("ffd27d"), 7 if is_hit else 5, height)
-	spawn_smoke_puffs(host, world_root, p, Color(0.62, 0.62, 0.60, 0.55), 3, height, 0.95, 0.9, 0.40, 0.32, 1.15)
+	var core_col: Color = Color("fff6c7") if is_hit else Color("ffdf9e")
+	var spark_col: Color = Color("ff9f2e") if is_hit else Color("ffc86b")
+	spawn_flash(host, world_root, p, core_col, 1.35 if is_hit else 0.98, height, 0.14)
+	spawn_vfx_light(host, world_root, Vector3(p.x, height + 0.2, p.y), spark_col, 3.2 if is_hit else 2.0, 7.5 if is_hit else 5.5, 0.12)
+	if is_hit:
+		spawn_shockwave_ring(host, world_root, p, Color(1.0, 0.82, 0.36, 0.85), height - 0.1, 2.2, 0.22)
+	spawn_sparks(host, world_root, p, spark_col, 10 if is_hit else 6, height, 3.1 if is_hit else 2.2)
+	spawn_debris(host, world_root, p, Color(0.28, 0.27, 0.25) if not is_hit else Color(0.22, 0.24, 0.26), 4 if is_hit else 3, height, 2.6)
+	spawn_smoke_puffs(host, world_root, p, Color(0.48, 0.47, 0.45, 0.62), 4, height, 1.15, 1.25, 0.52, 0.34, 1.35)
 
 
 static func spawn_explosion_vfx(host: Node, world_root: Node3D, p: Vector2, height: float) -> void:
-	spawn_flash(host, world_root, p, Color("fff7cf"), 2.1, height + 0.15)
-	spawn_flash(host, world_root, p, Color("ff6b35"), 3.3, height + 0.05)
-	spawn_shockwave_ring(host, world_root, p, Color(1.0, 0.68, 0.28, 0.85), maxf(0.15, height - 0.55), 4.2, 0.38)
-	spawn_sparks(host, world_root, p, Color("ff934f"), 10, height + 0.1)
-	spawn_smoke_puffs(host, world_root, p, Color(0.24, 0.25, 0.27, 0.72), 5, height + 0.15, 2.2, 2.5, 0.72, 0.55, 2.2)
+	# Multi-stage fireball + intense dynamic OmniLight3D
+	spawn_flash(host, world_root, p, Color("fffbe0"), 2.4, height + 0.20, 0.16)
+	spawn_flash(host, world_root, p, Color("ff6e24"), 3.8, height + 0.10, 0.32)
+	for off in [Vector2(0.65, 0.45), Vector2(-0.6, 0.5), Vector2(0.1, -0.7)]:
+		spawn_flash(host, world_root, p + off, Color("e8481c"), 2.4, height + randf_range(0.25, 0.75), 0.36)
+	spawn_vfx_light(host, world_root, Vector3(p.x, height + 0.65, p.y), Color("ff8c38"), 6.5, 15.0, 0.38)
+	# Dual ground shockwave (bright blast ring + dusty outer wave)
+	spawn_shockwave_ring(host, world_root, p, Color(1.0, 0.74, 0.30, 0.90), maxf(0.15, height - 0.55), 4.6, 0.36)
+	spawn_shockwave_ring(host, world_root, p, Color(0.72, 0.68, 0.62, 0.55), maxf(0.12, height - 0.62), 6.2, 0.52)
+	# Heavy ballistic spark shower + tumbling tank armor debris + tall black smoke plume
+	spawn_sparks(host, world_root, p, Color("ff9d3b"), 14, height + 0.15, 4.4)
+	spawn_debris(host, world_root, p, Color(0.16, 0.18, 0.20), 6, height + 0.15, 4.2)
+	spawn_smoke_puffs(host, world_root, p, Color(0.16, 0.17, 0.19, 0.78), 7, height + 0.25, 2.5, 3.6, 1.05, 0.62, 2.65)
 
 
 static func spawn_bubble_vfx(host: Node, world_root: Node3D, p: Vector2, color: Color, height: float) -> void:

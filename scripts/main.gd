@@ -187,6 +187,8 @@ var engine_player: AudioStreamPlayer
 var tread_pool: Array[MeshInstance3D] = []
 var tread_idx: int = 0
 var last_tread_pos: Dictionary = {}
+var scorch_pool: Array[MeshInstance3D] = []
+var scorch_idx: int = 0
 var damage_smoke_clock: float = 0.0
 var preferred_color_idx: int = -1
 var color_picker_btns: Array[Button] = []
@@ -333,6 +335,7 @@ func _ready() -> void:
 	_load_settings()
 	_build_world()
 	tread_pool = ArenaVisuals.create_tread_pool(world_root, 96)
+	scorch_pool = ArenaVisuals.create_scorch_pool(world_root, 32)
 	capture_zone_view = ArenaVisuals.create_capture_zone_view(world_root, capture_zone_pos, MapData.get_ground_height(map_data, capture_zone_pos), ModeSystem.CAPTURE_RADIUS)
 	_prepare_tank_pool()
 	_build_ui()
@@ -1275,6 +1278,9 @@ func _reset_connection(message: String) -> void:
 	for tr in tread_pool:
 		if is_instance_valid(tr):
 			tr.visible = false
+	for sc in scorch_pool:
+		if is_instance_valid(sc):
+			sc.visible = false
 	current_result.clear()
 	my_vote = false
 	menu_panel.visible = true
@@ -1454,12 +1460,15 @@ func combat_event(kind: int, pos: Vector2, owner: int = 0) -> void:
 			reload_timer = reload_duration
 		elif owner != 0:
 			_add_minimap_ping(pos, Color("ff8c5a"), 1.2)
-		ArenaVisuals.spawn_muzzle_vfx(self, world_root, mp, muzzle.y, powered)
+		var muzzle_yaw: float = float(turret_world_yaws.get(owner, float(targets[owner][2]) if targets.has(owner) else 0.0))
+		var muzzle_dir := Vector2(-sin(muzzle_yaw), -cos(muzzle_yaw))
+		ArenaVisuals.spawn_muzzle_vfx(self, world_root, mp, muzzle.y, powered, muzzle_dir)
 		var shoot_key: String = "power_shoot" if powered else ("shoot_2" if randf() < 0.5 else "shoot")
 		_play_sound_at(shoot_key, pos, 0.045, 0.5 if powered else 0.0, owner == my_id and my_id != 0)
 	elif kind == 1:
 		var is_my_hit: bool = owner == my_id and my_id != 0
 		ArenaVisuals.spawn_impact_vfx(self, world_root, pos, ground_y + 0.84, is_my_hit)
+		_place_scorch(pos, 1.55 if is_my_hit else 1.25)
 		var imp_key: String = "impact_2" if randf() < 0.5 else "impact"
 		_play_sound_at(imp_key, pos, 0.06, -0.5, false)
 		if is_my_hit:
@@ -1470,6 +1479,7 @@ func combat_event(kind: int, pos: Vector2, owner: int = 0) -> void:
 			_add_hit_indicator(src_pos)
 	elif kind == 2:
 		ArenaVisuals.spawn_explosion_vfx(self, world_root, pos, ground_y + 0.90)
+		_place_scorch(pos, 3.4)
 		_add_camera_shake(0.36)
 		_play_sound_at("boom", pos, 0.05, 1.0, false)
 		if owner == my_id and my_id != 0:
@@ -2589,6 +2599,21 @@ func _maybe_place_tread(id: int, pos: Vector2, ground_y: float, hull_yaw: float)
 		mi.position = Vector3(tp.x, ty, tp.y)
 		mi.rotation = Vector3(-PI * 0.5, hull_yaw, 0.0)
 		mi.visible = true
+	if randf() < 0.28:
+		var back := Vector2(sin(hull_yaw), cos(hull_yaw))
+		var dp: Vector2 = pos + back * 1.15
+		ArenaVisuals.spawn_smoke_puffs(self, world_root, dp, Color(0.66, 0.63, 0.56, 0.34), 1, ground_y + 0.20, 0.35, 0.45, 0.38, 0.20, 0.62, back * 0.35)
+
+func _place_scorch(pos: Vector2, size_xz: float) -> void:
+	if scorch_pool.is_empty():
+		return
+	var mi: MeshInstance3D = scorch_pool[scorch_idx]
+	scorch_idx = (scorch_idx + 1) % scorch_pool.size()
+	var gy: float = MapData.get_ground_height(map_data, pos) + 0.055
+	mi.position = Vector3(pos.x, gy, pos.y)
+	mi.rotation = Vector3(-PI * 0.5, randf_range(0.0, TAU), 0.0)
+	mi.scale = Vector3(size_xz, size_xz, 1.0)
+	mi.visible = true
 
 func _update_damage_smoke(delta: float) -> void:
 	damage_smoke_clock += delta
