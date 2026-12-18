@@ -121,6 +121,8 @@ def main() -> None:
         ("chip_hover", "#1d3249", "#101e2e", "#5cc8ff", 9, 2, 242, 0.14),
         ("chip_selected", "#17593a", "#0d3622", "#6ef5a8", 9, 2, 246, 0.16),
         ("chip_selected_hover", "#1e6e48", "#11452c", "#a4ffd0", 9, 2, 250, 0.20),
+        # Translucent hangar glass panel container for left/right columns
+        ("panel_glass", "#0f1c2b", "#08101a", "#2b4a68", 14, 1, 204, 0.08),
     ]
     for name, top_hex, bot_hex, border_hex, radius, bw, alpha, bevel in specs:
         make_slice(

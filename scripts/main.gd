@@ -3169,6 +3169,10 @@ func _refresh_menu_mode_ui() -> void:
 			var clbl: Label = btn.get_meta("card_label")
 			if is_instance_valid(clbl):
 				clbl.add_theme_color_override("font_color", Color("ffd86b") if selected else Color("eef6ff"))
+		if btn.has_meta("selected_badge"):
+			var badge: Control = btn.get_meta("selected_badge")
+			if is_instance_valid(badge):
+				badge.modulate.a = 1.0 if selected else 0.0
 
 func _select_menu_bots(cnt: int) -> void:
 	preferred_bots = clampi(cnt, 0, BotAI.MAX_BOTS)
@@ -3258,7 +3262,11 @@ func _refresh_class_picker_ui() -> void:
 		if btn.has_meta("selected_badge"):
 			var badge: Control = btn.get_meta("selected_badge")
 			if is_instance_valid(badge):
-				badge.visible = selected
+				badge.modulate.a = 1.0 if selected else 0.0
+		if btn.has_meta("selected_badge"):
+			var badge: Control = btn.get_meta("selected_badge")
+			if is_instance_valid(badge):
+				badge.modulate.a = 1.0 if selected else 0.0
 	if is_instance_valid(class_stats_row):
 		for child in class_stats_row.get_children():
 			child.queue_free()

@@ -97,6 +97,57 @@ static func _apply_slice_btn_styles(btn: Button, base_name: String, hover_name: 
 	btn.add_theme_stylebox_override("disabled", _make_slice_box(base_name, margin, pad_h, pad_v, Color(0.55, 0.58, 0.62, 0.72)))
 
 
+static func _wire_btn_feel(btn: Button, hover_scale: float = 1.024) -> void:
+	btn.resized.connect(func() -> void:
+		btn.pivot_offset = btn.size * 0.5
+	)
+	btn.mouse_entered.connect(func() -> void:
+		if btn.disabled:
+			return
+		btn.pivot_offset = btn.size * 0.5
+		var tw := btn.create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(btn, "scale", Vector2(hover_scale, hover_scale), 0.10)
+	)
+	btn.mouse_exited.connect(func() -> void:
+		var tw := btn.create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(btn, "scale", Vector2.ONE, 0.12)
+	)
+	btn.button_down.connect(func() -> void:
+		if btn.disabled:
+			return
+		btn.pivot_offset = btn.size * 0.5
+		var tw := btn.create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(btn, "scale", Vector2(0.97, 0.97), 0.06)
+	)
+	btn.button_up.connect(func() -> void:
+		var target := Vector2(hover_scale, hover_scale) if btn.is_hovered() and not btn.disabled else Vector2.ONE
+		var tw := btn.create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(btn, "scale", target, 0.10)
+	)
+
+
+static func _make_selected_pill(bold_font: Font) -> PanelContainer:
+	var sel_pill := PanelContainer.new()
+	sel_pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	sel_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pill_st := StyleBoxFlat.new()
+	pill_st.bg_color = Color("ffbe3b")
+	pill_st.corner_radius_top_left = 5
+	pill_st.corner_radius_top_right = 5
+	pill_st.corner_radius_bottom_left = 5
+	pill_st.corner_radius_bottom_right = 5
+	pill_st.content_margin_left = 8
+	pill_st.content_margin_right = 8
+	pill_st.content_margin_top = 1
+	pill_st.content_margin_bottom = 1
+	sel_pill.add_theme_stylebox_override("panel", pill_st)
+	var pill_lbl := make_label("SELECTED", 10, Color("1d1103"))
+	pill_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pill_lbl.add_theme_font_override("font", bold_font)
+	sel_pill.add_child(pill_lbl)
+	return sel_pill
+
+
 static func _make_vignette_shader() -> ShaderMaterial:
 	var sh := Shader.new()
 	sh.code = """shader_type canvas_item;
@@ -317,6 +368,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	menu_settings_btn.focus_mode = Control.FOCUS_NONE
 	_apply_slice_btn_styles(menu_settings_btn, "btn_steel", "btn_steel_hover", 14.0, 12.0, 6.0)
 	_populate_centered_icon_btn(menu_settings_btn, "res://assets/ui/icon_settings.svg", "SETTINGS", 16, 20, Color("f4faff"), Color(0.04, 0.09, 0.15, 0.92), bold_font)
+	_wire_btn_feel(menu_settings_btn, 1.02)
 	menu_settings_btn.pressed.connect(host._open_menu_settings)
 	header_actions.add_child(menu_settings_btn)
 
@@ -325,6 +377,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	how_to_btn.focus_mode = Control.FOCUS_NONE
 	_apply_slice_btn_styles(how_to_btn, "btn_steel", "btn_steel_hover", 14.0, 12.0, 6.0)
 	_populate_centered_icon_btn(how_to_btn, "res://assets/ui/icon_gamepad.svg", "HOW TO PLAY", 16, 22, Color("f4faff"), Color(0.04, 0.09, 0.15, 0.92), bold_font)
+	_wire_btn_feel(how_to_btn, 1.02)
 	how_to_btn.pressed.connect(host._open_how_to_play)
 	header_actions.add_child(how_to_btn)
 
@@ -342,18 +395,22 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	cols.add_theme_constant_override("separation", 18)
 	menu.add_child(cols)
 
-	# LEFT COLUMN — TANK LOADOUT (wrapped with top margin so left & right headers share exact Y baseline)
+	# LEFT COLUMN — TANK LOADOUT (framed in translucent hangar glass panel, equal top baseline with right column)
 	var left_wrap := MarginContainer.new()
 	left_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left_wrap.size_flags_stretch_ratio = 1.0
 	left_wrap.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	left_wrap.add_theme_constant_override("margin_top", 22)
+	left_wrap.add_theme_constant_override("margin_top", 12)
 	cols.add_child(left_wrap)
+	var left_glass := PanelContainer.new()
+	left_glass.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_glass.add_theme_stylebox_override("panel", _make_slice_box("panel_glass", 18.0, 16.0, 14.0, Color.WHITE))
+	left_wrap.add_child(left_glass)
 	var left_col := VBoxContainer.new()
 	left_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left_col.custom_minimum_size = Vector2(322, 0)
-	left_col.add_theme_constant_override("separation", 10)
-	left_wrap.add_child(left_col)
+	left_col.custom_minimum_size = Vector2(316, 0)
+	left_col.add_theme_constant_override("separation", 9)
+	left_glass.add_child(left_col)
 	left_col.add_child(_make_section_banner("TANK LOADOUT", "res://assets/ui/icon_badge_loadout.svg", Color("5cc8ff"), bold_font))
 
 	var name_hdr := make_label("PLAYER NAME (OPTIONAL)", 13, Color("cde2f2"))
@@ -398,6 +455,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 		cls_btn.custom_minimum_size = Vector2(98, 114)
 		cls_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cls_btn.focus_mode = Control.FOCUS_NONE
+		_wire_btn_feel(cls_btn, 1.022)
 		cls_btn.pressed.connect(host._select_tank_class.bind(cls_i))
 		var card_vb := VBoxContainer.new()
 		card_vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -407,7 +465,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 		cls_btn.add_child(card_vb)
 		var t_ico := TextureRect.new()
 		t_ico.texture = load(tank_icon_paths[cls_i]) as Texture2D
-		t_ico.custom_minimum_size = Vector2(84, 62)
+		t_ico.custom_minimum_size = Vector2(82, 58)
 		t_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		t_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		t_ico.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -419,24 +477,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 		t_lbl.add_theme_constant_override("outline_size", 2)
 		t_lbl.add_theme_color_override("font_outline_color", Color(0.04, 0.08, 0.13, 0.95))
 		card_vb.add_child(t_lbl)
-		var sel_pill := PanelContainer.new()
-		sel_pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		sel_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var pill_st := StyleBoxFlat.new()
-		pill_st.bg_color = Color("ffbe3b")
-		pill_st.corner_radius_top_left = 5
-		pill_st.corner_radius_top_right = 5
-		pill_st.corner_radius_bottom_left = 5
-		pill_st.corner_radius_bottom_right = 5
-		pill_st.content_margin_left = 8
-		pill_st.content_margin_right = 8
-		pill_st.content_margin_top = 1
-		pill_st.content_margin_bottom = 1
-		sel_pill.add_theme_stylebox_override("panel", pill_st)
-		var pill_lbl := make_label("SELECTED", 11, Color("1d1103"))
-		pill_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		pill_lbl.add_theme_font_override("font", bold_font)
-		sel_pill.add_child(pill_lbl)
+		var sel_pill := _make_selected_pill(bold_font)
 		card_vb.add_child(sel_pill)
 		cls_btn.set_meta("card_label", t_lbl)
 		cls_btn.set_meta("selected_badge", sel_pill)
@@ -490,27 +531,50 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	var stats_center := CenterContainer.new()
 	stats_center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	center_col.add_child(stats_center)
+	var stats_pill := PanelContainer.new()
+	stats_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var stats_pill_st := StyleBoxFlat.new()
+	stats_pill_st.bg_color = Color(0.045, 0.085, 0.14, 0.84)
+	stats_pill_st.border_width_left = 1
+	stats_pill_st.border_width_top = 1
+	stats_pill_st.border_width_right = 1
+	stats_pill_st.border_width_bottom = 1
+	stats_pill_st.border_color = Color(0.24, 0.42, 0.58, 0.65)
+	stats_pill_st.corner_radius_top_left = 14
+	stats_pill_st.corner_radius_top_right = 14
+	stats_pill_st.corner_radius_bottom_left = 14
+	stats_pill_st.corner_radius_bottom_right = 14
+	stats_pill_st.content_margin_left = 16
+	stats_pill_st.content_margin_right = 16
+	stats_pill_st.content_margin_top = 5
+	stats_pill_st.content_margin_bottom = 5
+	stats_pill.add_theme_stylebox_override("panel", stats_pill_st)
+	stats_center.add_child(stats_pill)
 	host.class_stats_row = HBoxContainer.new()
 	host.class_stats_row.add_theme_constant_override("separation", 10)
-	stats_center.add_child(host.class_stats_row)
+	stats_pill.add_child(host.class_stats_row)
 
 	# Hidden plain-text mirror kept for test compatibility
 	host.class_desc_label = make_label(host.TankClasses.class_desc(host.preferred_class_idx), 12, Color("ffe08a"))
 	host.class_desc_label.visible = false
 	center_col.add_child(host.class_desc_label)
 
-	# RIGHT COLUMN — MATCH SETUP (same top margin as left column for exact Y header alignment)
+	# RIGHT COLUMN — MATCH SETUP (framed in matching translucent glass panel, exact top Y alignment)
 	var right_wrap := MarginContainer.new()
 	right_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_wrap.size_flags_stretch_ratio = 1.0
 	right_wrap.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	right_wrap.add_theme_constant_override("margin_top", 22)
+	right_wrap.add_theme_constant_override("margin_top", 12)
 	cols.add_child(right_wrap)
+	var right_glass := PanelContainer.new()
+	right_glass.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_glass.add_theme_stylebox_override("panel", _make_slice_box("panel_glass", 18.0, 16.0, 14.0, Color.WHITE))
+	right_wrap.add_child(right_glass)
 	var right_col := VBoxContainer.new()
 	right_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right_col.custom_minimum_size = Vector2(322, 0)
-	right_col.add_theme_constant_override("separation", 10)
-	right_wrap.add_child(right_col)
+	right_col.custom_minimum_size = Vector2(316, 0)
+	right_col.add_theme_constant_override("separation", 9)
+	right_glass.add_child(right_col)
 	right_col.add_child(_make_section_banner("MATCH SETUP", "res://assets/ui/icon_badge_match.svg", Color("5cc8ff"), bold_font))
 
 	var gm_hdr := make_label("GAME MODE", 13, Color("cde2f2"))
@@ -535,16 +599,17 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 		mbtn.custom_minimum_size = Vector2(98, 114)
 		mbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		mbtn.focus_mode = Control.FOCUS_NONE
+		_wire_btn_feel(mbtn, 1.022)
 		mbtn.pressed.connect(host._select_menu_mode.bind(mid))
 		var m_vb := VBoxContainer.new()
 		m_vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		m_vb.alignment = BoxContainer.ALIGNMENT_CENTER
-		m_vb.add_theme_constant_override("separation", 5)
+		m_vb.add_theme_constant_override("separation", 2)
 		m_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		mbtn.add_child(m_vb)
 		var m_ico := TextureRect.new()
 		m_ico.texture = load(mode_icon_paths[mi]) as Texture2D
-		m_ico.custom_minimum_size = Vector2(56, 56)
+		m_ico.custom_minimum_size = Vector2(54, 54)
 		m_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		m_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		m_ico.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -556,7 +621,10 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 		m_lbl.add_theme_constant_override("outline_size", 2)
 		m_lbl.add_theme_color_override("font_outline_color", Color(0.04, 0.08, 0.13, 0.95))
 		m_vb.add_child(m_lbl)
+		var m_pill := _make_selected_pill(bold_font)
+		m_vb.add_child(m_pill)
 		mbtn.set_meta("card_label", m_lbl)
+		mbtn.set_meta("selected_badge", m_pill)
 		mode_row.add_child(mbtn)
 		host.mode_picker_btns.append(mbtn)
 
@@ -618,27 +686,30 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.connect_btn = Button.new()
 	host.connect_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	host.connect_btn.size_flags_stretch_ratio = 1.65
-	host.connect_btn.custom_minimum_size.y = 54
+	host.connect_btn.custom_minimum_size.y = 56
 	host.connect_btn.focus_mode = Control.FOCUS_NONE
 	_apply_slice_btn_styles(host.connect_btn, "btn_green", "btn_green_hover", 16.0, 14.0, 6.0)
-	_populate_centered_icon_btn(host.connect_btn, "res://assets/ui/icon_play.svg", "PLAY", 26, 24, Color("ffffff"), Color("082e18"), bold_font)
+	_populate_centered_icon_btn(host.connect_btn, "res://assets/ui/icon_play.svg", "PLAY", 27, 24, Color("ffffff"), Color("082e18"), bold_font)
+	_wire_btn_feel(host.connect_btn, 1.024)
 	host.connect_btn.pressed.connect(host._connect_or_disconnect)
 	action_row.add_child(host.connect_btn)
 
 	host.private_room_btn = Button.new()
 	host.private_room_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host.private_room_btn.custom_minimum_size.y = 54
+	host.private_room_btn.custom_minimum_size.y = 56
 	host.private_room_btn.focus_mode = Control.FOCUS_NONE
 	_apply_slice_btn_styles(host.private_room_btn, "btn_amber", "btn_amber_hover", 16.0, 14.0, 6.0)
 	_populate_centered_icon_btn(host.private_room_btn, "res://assets/ui/icon_lock.svg", "PRIVATE ROOM", 18, 20, Color("fff7e0"), Color("2b1704"), bold_font)
+	_wire_btn_feel(host.private_room_btn, 1.024)
 	host.private_room_btn.pressed.connect(host._start_private_room)
 	action_row.add_child(host.private_room_btn)
 
 	host.browse_rooms_btn = Button.new()
-	host.browse_rooms_btn.custom_minimum_size = Vector2(154, 54)
+	host.browse_rooms_btn.custom_minimum_size = Vector2(154, 56)
 	host.browse_rooms_btn.focus_mode = Control.FOCUS_NONE
 	_apply_slice_btn_styles(host.browse_rooms_btn, "btn_cyan", "btn_cyan_hover", 16.0, 14.0, 6.0)
 	_populate_centered_icon_btn(host.browse_rooms_btn, "res://assets/ui/icon_rooms.svg", "ROOMS", 18, 20, Color("f0fcff"), Color("071e2e"), bold_font)
+	_wire_btn_feel(host.browse_rooms_btn, 1.024)
 	host.browse_rooms_btn.pressed.connect(host._open_rooms_browser)
 	action_row.add_child(host.browse_rooms_btn)
 
@@ -670,6 +741,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.join_code_btn.focus_mode = Control.FOCUS_NONE
 	_apply_slice_btn_styles(host.join_code_btn, "btn_steel", "btn_steel_hover", 14.0, 12.0, 4.0)
 	_populate_centered_icon_btn(host.join_code_btn, "", "JOIN CODE", 15, 0, Color("eef7ff"), Color(0.04, 0.08, 0.14, 0.92), bold_font)
+	_wire_btn_feel(host.join_code_btn, 1.02)
 	host.join_code_btn.pressed.connect(host._join_room_by_code)
 	code_row.add_child(host.join_code_btn)
 
@@ -703,17 +775,20 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	var rooms_stack := VBoxContainer.new()
 	rooms_stack.add_theme_constant_override("separation", 10)
 	host.rooms_panel.add_child(rooms_stack)
-	var rooms_title := make_label("PUBLIC ROOMS", 24, Color("52e5ff"))
+	var rooms_title := make_label("PUBLIC ROOMS", 26, Color("5ee8ff"))
 	rooms_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rooms_title.add_theme_font_override("font", bold_font)
 	rooms_stack.add_child(rooms_title)
 	var rooms_sub := make_label("Join an active arena or click PLAY to auto-match", 13, Color("9fc1d6"))
 	rooms_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rooms_sub.add_theme_font_override("font", body_font)
 	rooms_stack.add_child(rooms_sub)
 	host.rooms_list_box = VBoxContainer.new()
 	host.rooms_list_box.add_theme_constant_override("separation", 6)
 	rooms_stack.add_child(host.rooms_list_box)
 	host.rooms_empty_label = make_label("No open public rooms yet — press PLAY to start one!", 14, Color("b9ced8"))
 	host.rooms_empty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	host.rooms_empty_label.add_theme_font_override("font", body_font)
 	rooms_stack.add_child(host.rooms_empty_label)
 	var rooms_btns := HBoxContainer.new()
 	rooms_btns.add_theme_constant_override("separation", 10)
@@ -723,6 +798,9 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	rooms_refresh_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rooms_refresh_btn.custom_minimum_size.y = 42
 	rooms_refresh_btn.focus_mode = Control.FOCUS_NONE
+	_apply_slice_btn_styles(rooms_refresh_btn, "btn_cyan", "btn_cyan_hover", 14.0, 12.0, 6.0)
+	rooms_refresh_btn.add_theme_font_override("font", bold_font)
+	rooms_refresh_btn.add_theme_font_size_override("font_size", 16)
 	rooms_refresh_btn.pressed.connect(host._refresh_rooms_browser)
 	rooms_btns.add_child(rooms_refresh_btn)
 	var rooms_close_btn := Button.new()
@@ -730,6 +808,9 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	rooms_close_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rooms_close_btn.custom_minimum_size.y = 42
 	rooms_close_btn.focus_mode = Control.FOCUS_NONE
+	_apply_slice_btn_styles(rooms_close_btn, "btn_steel", "btn_steel_hover", 14.0, 12.0, 6.0)
+	rooms_close_btn.add_theme_font_override("font", bold_font)
+	rooms_close_btn.add_theme_font_size_override("font_size", 16)
 	rooms_close_btn.pressed.connect(host._close_rooms_browser)
 	rooms_btns.add_child(rooms_close_btn)
 

@@ -3,6 +3,7 @@ extends Control
 
 const TankVisuals = preload("res://scripts/tank_visuals.gd")
 const ArenaVisuals = preload("res://scripts/arena_visuals.gd")
+const FONT_BODY: FontFile = preload("res://assets/fonts/Barlow-SemiBold.ttf")
 
 var viewport_container: SubViewportContainer
 var sub_viewport: SubViewport
@@ -12,6 +13,8 @@ var tank_root: Node3D
 var tank_visual: Dictionary = {}
 var glow_ring_mat: StandardMaterial3D
 var side_glow_mat: StandardMaterial3D
+var drag_hint_lbl: Label
+var has_user_dragged: bool = false
 
 var orbit_yaw: float = 0.62
 var orbit_pitch: float = -0.36
@@ -47,38 +50,39 @@ func _ready() -> void:
 	stage.name = "HangarStage"
 	sub_viewport.add_child(stage)
 
-	# Studio hangar environment
+	# Studio hangar environment (cooler deep-slate ambient for strong 3D form contrast)
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.03, 0.06, 0.10, 0.0)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("7aa8cc")
-	env.ambient_light_energy = 0.78
+	env.ambient_light_color = Color("6694ba")
+	env.ambient_light_energy = 0.50
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 0.96
 	var world_env := WorldEnvironment.new()
 	world_env.environment = env
 	stage.add_child(world_env)
 
-	# 3-point arcade hangar lighting (warm overhead key + cool cyan rim + warm pedestal underglow)
+	# 3-point arcade studio lighting (warm overhead key + crisp cyan rim + gentle pedestal bounce)
 	var key_light := DirectionalLight3D.new()
-	key_light.light_color = Color("fff0d4")
-	key_light.light_energy = 1.55
+	key_light.light_color = Color("fff2db")
+	key_light.light_energy = 1.48
 	key_light.shadow_enabled = not is_headless
-	key_light.rotation_degrees = Vector3(-46.0, 28.0, 0.0)
+	key_light.rotation_degrees = Vector3(-44.0, 34.0, 0.0)
 	stage.add_child(key_light)
 
 	var rim_light := DirectionalLight3D.new()
-	rim_light.light_color = Color("4fd2ff")
-	rim_light.light_energy = 0.95
+	rim_light.light_color = Color("4cd4ff")
+	rim_light.light_energy = 1.15
 	rim_light.shadow_enabled = false
-	rim_light.rotation_degrees = Vector3(-22.0, -142.0, 0.0)
+	rim_light.rotation_degrees = Vector3(-18.0, -148.0, 0.0)
 	stage.add_child(rim_light)
 
 	var pad_glow := OmniLight3D.new()
-	pad_glow.position = Vector3(0.0, 0.55, 0.0)
-	pad_glow.light_color = Color("ffaa2b")
-	pad_glow.light_energy = 1.1
-	pad_glow.omni_range = 6.0
+	pad_glow.position = Vector3(0.0, 0.28, 0.0)
+	pad_glow.light_color = Color("ff9e22")
+	pad_glow.light_energy = 0.52
+	pad_glow.omni_range = 5.2
 	stage.add_child(pad_glow)
 
 	_build_pedestal(stage)
@@ -103,6 +107,20 @@ func _ready() -> void:
 	cam_pivot.add_child(camera)
 	_apply_orbit()
 
+	# Subtle interactive discoverability hint (fades out once the player drags)
+	drag_hint_lbl = Label.new()
+	drag_hint_lbl.text = "◀  DRAG TO ROTATE 360°  ▶"
+	drag_hint_lbl.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	drag_hint_lbl.offset_top = 8.0
+	drag_hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	drag_hint_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	drag_hint_lbl.add_theme_font_override("font", FONT_BODY)
+	drag_hint_lbl.add_theme_font_size_override("font_size", 11)
+	drag_hint_lbl.add_theme_color_override("font_color", Color(0.68, 0.82, 0.94, 0.56))
+	drag_hint_lbl.add_theme_constant_override("outline_size", 2)
+	drag_hint_lbl.add_theme_color_override("font_outline_color", Color(0.02, 0.05, 0.09, 0.72))
+	add_child(drag_hint_lbl)
+
 func _build_pedestal(parent: Node3D) -> void:
 	var ped := Node3D.new()
 	ped.name = "Pedestal"
@@ -115,9 +133,9 @@ func _build_pedestal(parent: Node3D) -> void:
 	outer_mesh.height = 0.19
 	outer_mesh.radial_segments = 8
 	var outer_mat := StandardMaterial3D.new()
-	outer_mat.albedo_color = Color("24313f")
-	outer_mat.metallic = 0.58
-	outer_mat.roughness = 0.40
+	outer_mat.albedo_color = Color("1e2a38")
+	outer_mat.metallic = 0.65
+	outer_mat.roughness = 0.36
 	var outer := MeshInstance3D.new()
 	outer.mesh = outer_mesh
 	outer.material_override = outer_mat
@@ -125,18 +143,19 @@ func _build_pedestal(parent: Node3D) -> void:
 	outer.rotation_degrees = Vector3(0.0, 22.5, 0.0)
 	ped.add_child(outer)
 
-	# Warm amber-gold glowing octagonal trim strip (rich amber, no white blowout)
+	# Refined warm amber-gold octagonal rim trim (controlled glow, zero neon blowout)
 	var ring_mesh := CylinderMesh.new()
-	ring_mesh.top_radius = 2.40
-	ring_mesh.bottom_radius = 2.43
-	ring_mesh.height = 0.045
+	ring_mesh.top_radius = 2.38
+	ring_mesh.bottom_radius = 2.41
+	ring_mesh.height = 0.032
 	ring_mesh.radial_segments = 8
 	glow_ring_mat = StandardMaterial3D.new()
-	glow_ring_mat.albedo_color = Color("ffa626")
+	glow_ring_mat.albedo_color = Color("d98a1e")
+	glow_ring_mat.metallic = 0.35
 	glow_ring_mat.emission_enabled = true
-	glow_ring_mat.emission = Color("ff8e12")
-	glow_ring_mat.emission_energy_multiplier = 1.05
-	glow_ring_mat.roughness = 0.28
+	glow_ring_mat.emission = Color("e07b10")
+	glow_ring_mat.emission_energy_multiplier = 0.58
+	glow_ring_mat.roughness = 0.30
 	var ring := MeshInstance3D.new()
 	ring.mesh = ring_mesh
 	ring.material_override = glow_ring_mat
@@ -146,14 +165,14 @@ func _build_pedestal(parent: Node3D) -> void:
 
 	# Inner dark steel turntable deck
 	var deck_mesh := CylinderMesh.new()
-	deck_mesh.top_radius = 2.26
-	deck_mesh.bottom_radius = 2.29
-	deck_mesh.height = 0.065
+	deck_mesh.top_radius = 2.28
+	deck_mesh.bottom_radius = 2.31
+	deck_mesh.height = 0.060
 	deck_mesh.radial_segments = 8
 	var deck_mat := StandardMaterial3D.new()
-	deck_mat.albedo_color = Color("19232f")
-	deck_mat.metallic = 0.42
-	deck_mat.roughness = 0.50
+	deck_mat.albedo_color = Color("151f2b")
+	deck_mat.metallic = 0.50
+	deck_mat.roughness = 0.44
 	var deck := MeshInstance3D.new()
 	deck.mesh = deck_mesh
 	deck.material_override = deck_mat
@@ -163,10 +182,10 @@ func _build_pedestal(parent: Node3D) -> void:
 
 	# Side LED accent bars around the pedestal bevel
 	side_glow_mat = StandardMaterial3D.new()
-	side_glow_mat.albedo_color = Color("ff9e1c")
+	side_glow_mat.albedo_color = Color("d98a1e")
 	side_glow_mat.emission_enabled = true
-	side_glow_mat.emission = Color("ff8008")
-	side_glow_mat.emission_energy_multiplier = 1.05
+	side_glow_mat.emission = Color("e07b10")
+	side_glow_mat.emission_energy_multiplier = 0.62
 	var bar_mesh := BoxMesh.new()
 	bar_mesh.size = Vector3(0.86, 0.04, 0.08)
 	for i in range(4):
@@ -208,6 +227,7 @@ func _gui_input(event: InputEvent) -> void:
 			idle_pause = 2.0
 		accept_event()
 	elif event is InputEventMouseMotion and dragging:
+		_mark_user_dragged()
 		orbit_yaw = wrapf(orbit_yaw - event.relative.x * 0.011, -PI, PI)
 		orbit_pitch = clampf(orbit_pitch - event.relative.y * 0.006, -0.72, -0.14)
 		orbit_vel_x = -event.relative.x * 0.14
@@ -226,6 +246,7 @@ func _gui_input(event: InputEvent) -> void:
 			dragging = false
 			accept_event()
 	elif event is InputEventScreenDrag and event.index == drag_touch_id:
+		_mark_user_dragged()
 		orbit_yaw = wrapf(orbit_yaw - event.relative.x * 0.012, -PI, PI)
 		orbit_pitch = clampf(orbit_pitch - event.relative.y * 0.006, -0.72, -0.14)
 		orbit_vel_x = -event.relative.x * 0.14
@@ -248,6 +269,14 @@ func _process(delta: float) -> void:
 		_apply_orbit()
 	if tank_visual.has("turret") and is_instance_valid(tank_visual["turret"]):
 		tank_visual["turret"].rotation.y = sin(anim_time * 0.65) * 0.14
+
+func _mark_user_dragged() -> void:
+	if has_user_dragged:
+		return
+	has_user_dragged = true
+	if is_instance_valid(drag_hint_lbl):
+		var tw := create_tween()
+		tw.tween_property(drag_hint_lbl, "modulate:a", 0.0, 0.35)
 
 func _apply_orbit() -> void:
 	if not is_instance_valid(cam_pivot) or not is_instance_valid(camera):
