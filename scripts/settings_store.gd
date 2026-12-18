@@ -6,7 +6,7 @@ const SETTINGS_SCHEMA_VERSION: int = 2
 
 
 static func load_settings(host: Node) -> void:
-	if host.is_dedicated:
+	if host.is_dedicated or DisplayServer.get_name() == "headless":
 		return
 	var cfg := ConfigFile.new()
 	if cfg.load(host.SETTINGS_PATH) != OK:
@@ -32,7 +32,7 @@ static func load_settings(host: Node) -> void:
 
 
 static func save_settings(host: Node) -> void:
-	if host.is_dedicated:
+	if host.is_dedicated or DisplayServer.get_name() == "headless":
 		return
 	var cfg := ConfigFile.new()
 	cfg.set_value("meta", "version", SETTINGS_SCHEMA_VERSION)

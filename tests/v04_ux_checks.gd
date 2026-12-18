@@ -8,8 +8,6 @@ func check(ok: bool, message: String) -> void:
 		failures.append(message)
 
 func _initialize() -> void:
-	if FileAccess.file_exists("user://settings.cfg"):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://settings.cfg"))
 	game = load("res://scenes/main.tscn").instantiate()
 	root.add_child(game)
 	call_deferred("run_checks")
@@ -262,10 +260,6 @@ func run_checks() -> void:
 	game.connected = true
 	game._apply_state({"proto": game.PROTOCOL_VERSION - 1, "serial": 999, "p": {}, "s": []})
 	check(not game.connected and "Version mismatch" in game.menu_status.text, "protocol mismatch did not reset connection with message")
-
-	# Clean up test settings file
-	if FileAccess.file_exists("user://settings.cfg"):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://settings.cfg"))
 
 	print("V04_UX_TEST failures=", failures)
 	quit(0 if failures.is_empty() else 1)
