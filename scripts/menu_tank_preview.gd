@@ -178,30 +178,6 @@ func _build_pedestal(parent: Node3D) -> void:
 		bar.rotation.y = ang
 		ped.add_child(bar)
 
-func _draw() -> void:
-	# Subtle hangar HUD callout lines framing the 3D turntable
-	var w: float = size.x
-	var h: float = size.y
-	if w < 120.0 or h < 120.0:
-		return
-	var amber := Color(1.0, 0.76, 0.30, 0.48)
-	var cyan := Color(0.45, 0.86, 1.0, 0.42)
-	# Upper-left amber diagnostic callout
-	var lx: float = w * 0.14
-	var ly: float = h * 0.22
-	draw_line(Vector2(lx, ly), Vector2(lx + 42.0, ly), amber, 1.5, true)
-	draw_line(Vector2(lx + 42.0, ly), Vector2(lx + 62.0, ly + 22.0), amber, 1.5, true)
-	draw_circle(Vector2(lx + 62.0, ly + 22.0), 2.5, amber)
-	for i in range(4):
-		draw_line(Vector2(lx + float(i) * 7.0, ly - 5.0), Vector2(lx + float(i) * 7.0 + 3.0, ly - 9.0), amber, 1.4, true)
-	# Upper-right cyan diagnostic callout
-	var rx: float = w * 0.86
-	var ry: float = h * 0.19
-	draw_line(Vector2(rx, ry), Vector2(rx - 44.0, ry), cyan, 1.5, true)
-	draw_line(Vector2(rx - 44.0, ry), Vector2(rx - 66.0, ry + 24.0), cyan, 1.5, true)
-	draw_circle(Vector2(rx - 66.0, ry + 24.0), 2.5, cyan)
-	draw_line(Vector2(rx - 32.0, ry - 6.0), Vector2(rx - 4.0, ry - 6.0), Color(0.45, 0.86, 1.0, 0.28), 1.2, true)
-
 func set_tank_class(class_idx: int) -> void:
 	if tank_visual.is_empty():
 		return

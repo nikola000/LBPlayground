@@ -3159,28 +3159,16 @@ func _refresh_menu_mode_ui() -> void:
 		if not is_instance_valid(btn) or i >= ModeSystem.MODES.size():
 			continue
 		var selected: bool = (ModeSystem.MODES[i] == preferred_mode)
-		var st := HudBuilder._make_glow_box(
-			Color(0.28, 0.21, 0.08, 0.94) if selected else Color(0.08, 0.16, 0.26, 0.88),
-			Color("ffd25e") if selected else Color(0.32, 0.56, 0.76, 0.72),
-			Color(1.0, 0.72, 0.16, 0.42) if selected else Color(0.0, 0.0, 0.0, 0.35),
-			11, 2 if selected else 2, 10 if selected else 4
+		HudBuilder._apply_slice_btn_styles(
+			btn,
+			"card_selected" if selected else "card_default",
+			"card_selected_hover" if selected else "card_hover",
+			16.0, 8.0, 6.0
 		)
-		var hv := st.duplicate() as StyleBoxFlat
-		hv.border_color = Color("ffe694") if selected else Color("74d8ff")
-		btn.add_theme_stylebox_override("normal", st)
-		btn.add_theme_stylebox_override("hover", hv)
-		btn.add_theme_stylebox_override("pressed", st)
-		if btn.has_meta("gloss_fill"):
-			var gf: ColorRect = btn.get_meta("gloss_fill")
-			if is_instance_valid(gf) and gf.material is ShaderMaterial:
-				var sm: ShaderMaterial = gf.material
-				sm.set_shader_parameter("top_color", Color(0.56, 0.38, 0.10, 0.94) if selected else Color(0.14, 0.25, 0.39, 0.90))
-				sm.set_shader_parameter("bot_color", Color(0.24, 0.14, 0.03, 0.96) if selected else Color(0.05, 0.11, 0.19, 0.95))
-				sm.set_shader_parameter("shine_strength", 0.28 if selected else 0.20)
 		if btn.has_meta("card_label"):
 			var clbl: Label = btn.get_meta("card_label")
 			if is_instance_valid(clbl):
-				clbl.add_theme_color_override("font_color", Color("ffe89a") if selected else Color("eef6ff"))
+				clbl.add_theme_color_override("font_color", Color("ffd86b") if selected else Color("eef6ff"))
 
 func _select_menu_bots(cnt: int) -> void:
 	preferred_bots = clampi(cnt, 0, BotAI.MAX_BOTS)
@@ -3196,17 +3184,12 @@ func _refresh_menu_bots_ui() -> void:
 		if not is_instance_valid(btn):
 			continue
 		var selected: bool = (preferred_bots == i)
-		var st := HudBuilder._make_glow_box(
-			Color(0.10, 0.34, 0.24, 0.96) if selected else Color(0.08, 0.16, 0.26, 0.88),
-			Color("6ef5a8") if selected else Color(0.32, 0.56, 0.76, 0.72),
-			Color(0.20, 0.92, 0.52, 0.38) if selected else Color(0.0, 0.0, 0.0, 0.28),
-			9, 2, 8 if selected else 3
+		HudBuilder._apply_slice_btn_styles(
+			btn,
+			"chip_selected" if selected else "chip_default",
+			"chip_selected_hover" if selected else "chip_hover",
+			12.0, 8.0, 4.0
 		)
-		var hv := st.duplicate() as StyleBoxFlat
-		hv.border_color = Color("a4ffd0") if selected else Color("74d8ff")
-		btn.add_theme_stylebox_override("normal", st)
-		btn.add_theme_stylebox_override("hover", hv)
-		btn.add_theme_stylebox_override("pressed", st)
 		btn.add_theme_color_override("font_color", Color("e4fff0") if selected else Color("d8eaf7"))
 
 func _select_settings_tab(tab_idx: int) -> void:
@@ -3262,28 +3245,16 @@ func _refresh_class_picker_ui() -> void:
 		if not is_instance_valid(btn):
 			continue
 		var selected: bool = (preferred_class_idx == i)
-		var st := HudBuilder._make_glow_box(
-			Color(0.28, 0.21, 0.08, 0.94) if selected else Color(0.08, 0.16, 0.26, 0.88),
-			Color("ffd25e") if selected else Color(0.32, 0.56, 0.76, 0.72),
-			Color(1.0, 0.72, 0.16, 0.42) if selected else Color(0.0, 0.0, 0.0, 0.35),
-			11, 2, 10 if selected else 4
+		HudBuilder._apply_slice_btn_styles(
+			btn,
+			"card_selected" if selected else "card_default",
+			"card_selected_hover" if selected else "card_hover",
+			16.0, 8.0, 6.0
 		)
-		var hv := st.duplicate() as StyleBoxFlat
-		hv.border_color = Color("ffe694") if selected else Color("74d8ff")
-		btn.add_theme_stylebox_override("normal", st)
-		btn.add_theme_stylebox_override("hover", hv)
-		btn.add_theme_stylebox_override("pressed", st)
-		if btn.has_meta("gloss_fill"):
-			var gf: ColorRect = btn.get_meta("gloss_fill")
-			if is_instance_valid(gf) and gf.material is ShaderMaterial:
-				var sm: ShaderMaterial = gf.material
-				sm.set_shader_parameter("top_color", Color(0.56, 0.38, 0.10, 0.94) if selected else Color(0.14, 0.25, 0.39, 0.90))
-				sm.set_shader_parameter("bot_color", Color(0.24, 0.14, 0.03, 0.96) if selected else Color(0.05, 0.11, 0.19, 0.95))
-				sm.set_shader_parameter("shine_strength", 0.28 if selected else 0.20)
 		if btn.has_meta("card_label"):
 			var clbl: Label = btn.get_meta("card_label")
 			if is_instance_valid(clbl):
-				clbl.add_theme_color_override("font_color", Color("ffe89a") if selected else Color("eef6ff"))
+				clbl.add_theme_color_override("font_color", Color("ffd86b") if selected else Color("eef6ff"))
 		if btn.has_meta("selected_badge"):
 			var badge: Control = btn.get_meta("selected_badge")
 			if is_instance_valid(badge):
@@ -3291,7 +3262,7 @@ func _refresh_class_picker_ui() -> void:
 	if is_instance_valid(class_stats_row):
 		for child in class_stats_row.get_children():
 			child.queue_free()
-		var stat_bold: FontVariation = HudBuilder._make_bold_font(0.62, 1)
+		var stat_bold: Font = HudBuilder._make_body_font()
 		var stat_specs: Array = []
 		if preferred_class_idx == 1:
 			stat_specs = [
