@@ -24,7 +24,7 @@ func _run() -> void:
 
 	# 1. Version metadata
 	_check(host.APP_VERSION == "1.0.0", "APP_VERSION should be 1.0.0")
-	_check(host.PROTOCOL_VERSION == 7, "PROTOCOL_VERSION should be 7")
+	_check(host.PROTOCOL_VERSION == 8, "PROTOCOL_VERSION should be 8")
 	_check(is_instance_valid(host.how_to_play_panel), "how_to_play_panel should be built")
 	_check(is_instance_valid(host.update_modal), "update_modal should be built")
 	_check(not host.update_modal.visible, "update_modal starts hidden")

@@ -14,12 +14,15 @@ const ModeSystem = preload("res://scripts/mode_system.gd")
 const TankClasses = preload("res://scripts/tank_classes.gd")
 const TankVisuals = preload("res://scripts/tank_visuals.gd")
 const LeaderboardStore = preload("res://scripts/leaderboard_store.gd")
+const RoomState = preload("res://scripts/room_state.gd")
 const JOYSTICK_SCRIPT: Script = preload("res://scripts/virtual_stick.gd")
 
 const PORT: int = 2456
 const APP_VERSION: String = "1.0.0"
-const PROTOCOL_VERSION: int = 7
+const PROTOCOL_VERSION: int = 8
 const MAX_CLIENTS: int = 8
+const MAX_ROOMS: int = 8
+const MAX_TOTAL_PEERS: int = 32
 const MAX_INPUT_INTERVAL_MS: int = 25
 const NAME_MAX_LEN: int = 14
 const DEFAULT_SERVER: String = "87.106.165.69"
@@ -141,10 +144,23 @@ var capture_zone_pos: Vector2 = Vector2(-2.3, 4.5)
 var capture_owner: int = 0
 var leaderboard: Dictionary = {}
 var leaderboard_path: String = LeaderboardStore.DEFAULT_PATH
+var rooms: Dictionary = {}          # code -> RoomState
+var peer_room: Dictionary = {}      # peer_id -> code
+var active_room_code: String = ""
+var active_room_private: bool = false
+var active_room_host_id: int = 0
+var server_default_bots: int = 0
 
 # Client visuals only.
 var is_dedicated: bool = false
 var connected: bool = false
+var in_room: bool = false
+var pending_room_action: String = "quick_play"
+var pending_room_code: String = ""
+var current_room_code: String = ""
+var current_room_private: bool = false
+var current_room_host_id: int = 0
+var public_rooms_cache: Array = []
 var tank_pool: Array[Dictionary] = []
 var visual_tanks: Dictionary = {}   # peer -> {root,turret,barrel,health,tag,shield,aim_guide,peer}
 var visual_shells: Dictionary = {}  # shell_id -> Node3D
@@ -250,6 +266,17 @@ var lobby_bots_btn: Button
 var lobby_swap_btn: Button
 var lobby_players_label: Label
 var lobby_ready_btn: Button
+var lobby_room_label: Label
+var lobby_privacy_btn: Button
+var lobby_copy_btn: Button
+var room_badge_btn: Button
+var room_code_field: LineEdit
+var private_room_btn: Button
+var join_code_btn: Button
+var browse_rooms_btn: Button
+var rooms_panel: PanelContainer
+var rooms_list_box: VBoxContainer
+var rooms_empty_label: Label
 var leaderboard_panel: PanelContainer
 var leaderboard_rows: Array[Dictionary] = []
 var leaderboard_empty_label: Label
@@ -392,7 +419,7 @@ func _exit_tree() -> void:
 
 func _launch_server() -> void:
 	var enet := ENetMultiplayerPeer.new()
-	var err: Error = enet.create_server(PORT, MAX_CLIENTS)
+	var err: Error = enet.create_server(PORT, MAX_TOTAL_PEERS)
 	if err != OK:
 		push_error("Cannot bind UDP %d: %s" % [PORT, error_string(err)])
 		get_tree().quit(1)
@@ -400,46 +427,244 @@ func _launch_server() -> void:
 	multiplayer.multiplayer_peer = enet
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--bots="):
-			bot_target_count = clampi(int(arg.trim_prefix("--bots=")), 0, BotAI.MAX_BOTS)
+			server_default_bots = clampi(int(arg.trim_prefix("--bots=")), 0, BotAI.MAX_BOTS)
+			bot_target_count = server_default_bots
 		elif arg.begins_with("--leaderboard="):
 			leaderboard_path = arg.trim_prefix("--leaderboard=")
 	leaderboard = LeaderboardStore.load_store(leaderboard_path)
 	bubble_rng.randomize()
 	_reset_bubbles()
 	BarrelSystem.reset_barrels(self)
-	print("LBPLAYGROUND_READY udp=%d max_clients=%d physics_fps=%d bots=%d" % [PORT, MAX_CLIENTS, Engine.physics_ticks_per_second, bot_target_count])
+	print("LBPLAYGROUND_READY udp=%d max_clients=%d max_rooms=%d physics_fps=%d bots=%d" % [PORT, MAX_CLIENTS, MAX_ROOMS, Engine.physics_ticks_per_second, server_default_bots])
 
-func _peer_connected(id: int) -> void:
-	if not is_dedicated:
-		return
+func _bind_room(room: RoomState) -> void:
+	active_room_code = room.code
+	active_room_private = room.is_private
+	active_room_host_id = room.host_id
+	players = room.players
+	shells = room.shells
+	bubbles = room.bubbles
+	barrels = room.barrels
+	bot_brains = room.bot_brains
+	bot_target_count = room.bot_target_count
+	next_shell_id = room.next_shell_id
+	next_bubble_id = room.next_bubble_id
+	active_match = room.active_match
+	finished_match = room.finished_match
+	winner_id = room.winner_id
+	time_left = room.time_left
+	rematch_votes = room.rematch_votes
+	rematch_countdown = room.rematch_countdown
+	snapshot_clock = room.snapshot_clock
+	state_serial = room.state_serial
+	round_id = room.round_id
+	game_mode = room.game_mode
+	in_lobby = room.in_lobby
+	lobby_ready = room.lobby_ready
+	team_scores = room.team_scores
+	capture_owner = room.capture_owner
+
+func _unbind_room(room: RoomState) -> void:
+	room.is_private = active_room_private
+	room.host_id = active_room_host_id
+	room.players = players
+	room.shells = shells
+	room.bubbles = bubbles
+	room.barrels = barrels
+	room.bot_brains = bot_brains
+	room.bot_target_count = bot_target_count
+	room.next_shell_id = next_shell_id
+	room.next_bubble_id = next_bubble_id
+	room.active_match = active_match
+	room.finished_match = finished_match
+	room.winner_id = winner_id
+	room.time_left = time_left
+	room.rematch_votes = rematch_votes
+	room.rematch_countdown = rematch_countdown
+	room.snapshot_clock = snapshot_clock
+	room.state_serial = state_serial
+	room.round_id = round_id
+	room.game_mode = game_mode
+	room.in_lobby = in_lobby
+	room.lobby_ready = lobby_ready
+	room.team_scores = team_scores
+	room.capture_owner = capture_owner
+	active_room_code = ""
+	active_room_private = false
+	active_room_host_id = 0
+
+func _get_peer_room(peer_id: int) -> RoomState:
+	if not peer_room.has(peer_id):
+		return null
+	var code: String = str(peer_room[peer_id])
+	return rooms.get(code, null)
+
+func _generate_room_code() -> String:
+	for _attempt in range(64):
+		var code: String = "%04d" % bubble_rng.randi_range(1000, 9999)
+		if not rooms.has(code):
+			return code
+	for n in range(1000, 10000):
+		var code: String = "%04d" % n
+		if not rooms.has(code):
+			return code
+	return "9999"
+
+func _sanitize_room_code(raw: String) -> String:
+	var out: String = ""
+	for i in range(raw.length()):
+		var ch: String = raw.substr(i, 1)
+		var c: int = ch.unicode_at(0)
+		if c >= 48 and c <= 57:
+			out += ch
+			if out.length() >= 4:
+				break
+	return out
+
+func _create_room_internal(creator_id: int, is_private: bool, mode_name: String, bots: int) -> RoomState:
+	if rooms.size() >= MAX_ROOMS:
+		return null
+	var valid_mode: String = mode_name if ModeSystem.MODES.has(mode_name) else "ffa"
+	var clamped_bots: int = clampi(bots, 0, BotAI.MAX_BOTS)
+	var code: String = _generate_room_code()
+	var room := RoomState.new(code, is_private, creator_id, valid_mode, clamped_bots, ROUND_LENGTH)
+	rooms[code] = room
+	_bind_room(room)
+	_reset_bubbles()
+	BarrelSystem.reset_barrels(self)
+	_unbind_room(room)
+	print("ROOM_CREATED code=%s priv=%s mode=%s bots=%d host=%d rooms=%d" % [code, str(is_private), valid_mode, clamped_bots, creator_id, rooms.size()])
+	return room
+
+func _find_quick_play_room(preferred_mode_name: String) -> RoomState:
+	var best_match: RoomState = null
+	var best_match_humans: int = -1
+	var best_any: RoomState = null
+	var best_any_humans: int = -1
+	for code in rooms.keys():
+		var r: RoomState = rooms[code]
+		if r.is_private:
+			continue
+		var h: int = r.human_count()
+		if h >= MAX_CLIENTS:
+			continue
+		if r.game_mode == preferred_mode_name and h > best_match_humans:
+			best_match = r
+			best_match_humans = h
+		if h > best_any_humans:
+			best_any = r
+			best_any_humans = h
+	return best_match if best_match != null else best_any
+
+func _build_public_room_list() -> Array:
+	var out: Array = []
+	for code in rooms.keys():
+		var r: RoomState = rooms[code]
+		if r.is_private:
+			continue
+		out.append({
+			"code": r.code,
+			"mode": r.game_mode,
+			"humans": r.human_count(),
+			"bots": r.bot_count(),
+			"max": MAX_CLIENTS,
+			"active": r.active_match,
+			"host": r.host_name()
+		})
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["humans"]) > int(b["humans"]))
+	return out
+
+func _is_connected_enet_peer(pid: int) -> bool:
+	if pid <= 0 or multiplayer.multiplayer_peer == null:
+		return false
+	var enet: ENetMultiplayerPeer = multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if enet == null:
+		return false
+	if not (pid in multiplayer.get_peers()):
+		return false
+	var peer_obj: ENetPacketPeer = enet.get_peer(pid)
+	return peer_obj != null and peer_obj.get_state() == ENetPacketPeer.STATE_CONNECTED
+
+func _room_human_peers() -> Array[int]:
+	var out: Array[int] = []
+	if not is_dedicated or multiplayer.multiplayer_peer == null:
+		return out
+	var enet: ENetMultiplayerPeer = multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if enet == null:
+		return out
+	var connected_peers: PackedInt32Array = multiplayer.get_peers()
+	for id in players.keys():
+		var pid: int = int(id)
+		if pid > 0 and pid in connected_peers:
+			var peer_obj: ENetPacketPeer = enet.get_peer(pid)
+			if peer_obj != null and peer_obj.get_state() == ENetPacketPeer.STATE_CONNECTED:
+				out.append(pid)
+	return out
+
+func _room_combat_event(kind: int, pos: Vector2, owner: int = 0) -> void:
+	for pid in _room_human_peers():
+		combat_event.rpc_id(pid, kind, pos, owner)
+
+func _room_feed_event(text: String, color_hex: String = "f0f4ec") -> void:
+	for pid in _room_human_peers():
+		feed_event.rpc_id(pid, text, color_hex)
+
+func _room_streak_event(killer_id: int, killer_name: String, label: String, count: int) -> void:
+	for pid in _room_human_peers():
+		streak_event.rpc_id(pid, killer_id, killer_name, label, count)
+
+func _room_quick_chat_event(sender_id: int, msg_idx: int) -> void:
+	for pid in _room_human_peers():
+		quick_chat_event.rpc_id(pid, sender_id, msg_idx)
+
+func _admit_peer_to_room(id: int, room: RoomState, req_name: String = "", req_color: int = -1, req_class: int = 0) -> bool:
+	if peer_room.has(id):
+		_remove_peer_from_room(id)
+	_bind_room(room)
 	var slot: int = _available_slot()
 	if slot == -1:
-		# Free a bot slot if arena is full of bots so a human can join.
 		for oid in players.keys():
 			if int(oid) < 0:
 				BotAI._remove_bot(self, int(oid))
 				slot = _available_slot()
 				break
 	if slot == -1:
-		return
-	var fresh: Dictionary = _initial_player(slot)
+		_unbind_room(room)
+		return false
+	var cidx: int = TankClasses.clamp_class(req_class)
+	var fresh: Dictionary = _initial_player(slot, cidx)
+	var clean_name: String = _sanitize_name(req_name, slot)
+	if not clean_name.is_empty():
+		fresh["name"] = clean_name
+	if req_color >= 0 and req_color < COLORS.size():
+		fresh["color_idx"] = req_color
 	if ModeSystem.is_team_mode(game_mode):
 		fresh["team"] = ModeSystem.assign_team(self, id)
 	if not _place_player_at_free_spawn(fresh, id):
-		multiplayer.multiplayer_peer.disconnect_peer(id)
-		return
+		_unbind_room(room)
+		return false
 	players[id] = fresh
+	peer_room[id] = room.code
+	if active_room_host_id == 0:
+		active_room_host_id = id
 	rematch_votes.clear()
-	print("JOIN peer=%d slot=%d clients=%d" % [id, slot, players.size()])
+	print("JOIN peer=%d room=%s slot=%d clients=%d" % [id, room.code, slot, players.size()])
+	if _is_connected_enet_peer(id):
+		room_joined.rpc_id(id, room.code, active_room_private, active_room_host_id)
 	if not BotAI.sync_bots(self):
 		if players.size() >= 2 and not active_match and not finished_match and not in_lobby:
 			_start_round(true)
 		else:
 			_send_lifecycle()
+	_unbind_room(room)
+	return true
 
-func _peer_disconnected(id: int) -> void:
-	if not is_dedicated:
+func _remove_peer_from_room(id: int) -> void:
+	var room: RoomState = _get_peer_room(id)
+	if room == null:
 		return
+	peer_room.erase(id)
+	_bind_room(room)
 	players.erase(id)
 	rematch_votes.erase(id)
 	lobby_ready.erase(id)
@@ -450,6 +675,19 @@ func _peer_disconnected(id: int) -> void:
 		BotAI.clear_bots(self)
 		in_lobby = false
 		lobby_ready.clear()
+		var closed_code: String = room.code
+		_unbind_room(room)
+		rooms.erase(closed_code)
+		print("ROOM_CLOSED code=%s remaining=%d" % [closed_code, rooms.size()])
+		return
+	if active_room_host_id == id:
+		var next_host: int = 0
+		for pid in players.keys():
+			if int(pid) > 0 and (next_host == 0 or int(pid) < next_host):
+				next_host = int(pid)
+		active_room_host_id = next_host
+		if players.has(next_host):
+			_room_feed_event("%s is now the Room Host" % str(players[next_host].get("name", "Player")), "ffd166")
 	if players.size() < 2:
 		active_match = false
 		finished_match = false
@@ -460,8 +698,135 @@ func _peer_disconnected(id: int) -> void:
 		_start_round()
 	elif in_lobby and _all_humans_ready_lobby():
 		_start_round()
-	print("LEFT peer=%d clients=%d" % [id, players.size()])
+	print("LEFT peer=%d room=%s clients=%d" % [id, room.code, players.size()])
 	_send_lifecycle()
+	_unbind_room(room)
+
+func _peer_connected(id: int) -> void:
+	if not is_dedicated:
+		return
+	print("PEER_CONNECTED peer=%d (awaiting room request)" % id)
+
+func _peer_disconnected(id: int) -> void:
+	if not is_dedicated:
+		return
+	_remove_peer_from_room(id)
+
+@rpc("any_peer", "call_remote", "reliable", 4)
+func request_quick_play(mode_name: String = "ffa", bots: int = 0, req_name: String = "", req_color: int = -1, req_class: int = 0) -> void:
+	if not is_dedicated or not multiplayer.is_server():
+		return
+	var id: int = multiplayer.get_remote_sender_id()
+	var valid_mode: String = mode_name if ModeSystem.MODES.has(mode_name) else "ffa"
+	var room: RoomState = _find_quick_play_room(valid_mode)
+	if room == null:
+		var use_bots: int = bots if bots > 0 else server_default_bots
+		room = _create_room_internal(id, false, valid_mode, use_bots)
+		if room == null:
+			if _is_connected_enet_peer(id):
+				room_join_error.rpc_id(id, "Server is full (max %d rooms)." % MAX_ROOMS)
+			return
+	if not _admit_peer_to_room(id, room, req_name, req_color, req_class):
+		if _is_connected_enet_peer(id):
+			room_join_error.rpc_id(id, "Room #%s is full." % room.code)
+
+@rpc("any_peer", "call_remote", "reliable", 4)
+func request_create_room(is_private: bool = true, mode_name: String = "ffa", bots: int = 0, req_name: String = "", req_color: int = -1, req_class: int = 0) -> void:
+	if not is_dedicated or not multiplayer.is_server():
+		return
+	var id: int = multiplayer.get_remote_sender_id()
+	var room: RoomState = _create_room_internal(id, is_private, mode_name, bots)
+	if room == null:
+		if _is_connected_enet_peer(id):
+			room_join_error.rpc_id(id, "Server is full (max %d rooms)." % MAX_ROOMS)
+		return
+	if not _admit_peer_to_room(id, room, req_name, req_color, req_class):
+		rooms.erase(room.code)
+		if _is_connected_enet_peer(id):
+			room_join_error.rpc_id(id, "Could not join created room.")
+
+@rpc("any_peer", "call_remote", "reliable", 4)
+func request_join_room(raw_code: String, req_name: String = "", req_color: int = -1, req_class: int = 0) -> void:
+	if not is_dedicated or not multiplayer.is_server():
+		return
+	var id: int = multiplayer.get_remote_sender_id()
+	var code: String = _sanitize_room_code(raw_code)
+	if code.length() != 4 or not rooms.has(code):
+		if _is_connected_enet_peer(id):
+			room_join_error.rpc_id(id, "Room #%s not found." % (code if not code.is_empty() else "????"))
+		return
+	var room: RoomState = rooms[code]
+	if room.human_count() >= MAX_CLIENTS:
+		if _is_connected_enet_peer(id):
+			room_join_error.rpc_id(id, "Room #%s is full (%d/%d)." % [code, room.human_count(), MAX_CLIENTS])
+		return
+	if not _admit_peer_to_room(id, room, req_name, req_color, req_class):
+		if _is_connected_enet_peer(id):
+			room_join_error.rpc_id(id, "Could not join room #%s." % code)
+
+@rpc("any_peer", "call_remote", "reliable", 4)
+func request_room_list() -> void:
+	if not is_dedicated or not multiplayer.is_server():
+		return
+	var id: int = multiplayer.get_remote_sender_id()
+	if _is_connected_enet_peer(id):
+		receive_room_list.rpc_id(id, _build_public_room_list())
+
+@rpc("any_peer", "call_remote", "reliable", 4)
+func request_set_room_privacy(is_private: bool) -> void:
+	if not is_dedicated or not multiplayer.is_server():
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var room: RoomState = _get_peer_room(sender_id)
+	if room == null:
+		return
+	_bind_room(room)
+	if active_room_host_id != 0 and sender_id != active_room_host_id:
+		if _is_connected_enet_peer(sender_id):
+			feed_event.rpc_id(sender_id, "Only the Room Host can change room privacy.", "ffcf70")
+		_unbind_room(room)
+		return
+	if active_room_private != is_private:
+		active_room_private = is_private
+		var pname: String = str(players[sender_id].get("name", "Host")) if players.has(sender_id) else "Host"
+		_room_feed_event("%s set room #%s to %s" % [pname, active_room_code, "PRIVATE" if is_private else "PUBLIC"], "ffd166")
+		_send_lifecycle()
+	_unbind_room(room)
+
+@rpc("authority", "call_remote", "reliable", 4)
+func room_joined(code: String, is_private: bool, host_id: int) -> void:
+	if is_dedicated:
+		return
+	in_room = true
+	current_room_code = code
+	current_room_private = is_private
+	current_room_host_id = host_id
+	get_viewport().gui_release_focus()
+	if is_instance_valid(menu_panel):
+		menu_panel.visible = false
+	if is_instance_valid(rooms_panel):
+		rooms_panel.visible = false
+	if is_instance_valid(settings_panel):
+		settings_panel.visible = false
+	if is_instance_valid(settings_button):
+		settings_button.button_pressed = false
+	if is_instance_valid(hud):
+		hud.visible = true
+	my_vote = false
+	print("CLIENT_JOINED_ROOM code=%s priv=%s host=%d" % [code, str(is_private), host_id])
+
+@rpc("authority", "call_remote", "reliable", 4)
+func room_join_error(reason: String) -> void:
+	if is_dedicated:
+		return
+	_reset_connection(reason)
+
+@rpc("authority", "call_remote", "reliable", 4)
+func receive_room_list(room_list: Array) -> void:
+	if is_dedicated:
+		return
+	public_rooms_cache = room_list
+	HudBuilder.populate_rooms_list(self, room_list)
 
 func _available_slot() -> int:
 	for slot in range(MAX_CLIENTS):
@@ -612,16 +977,24 @@ func submit_input(throttle: float, steer: float, aim: Vector2, firing: bool, seq
 	if not is_dedicated or not multiplayer.is_server():
 		return
 	var id: int = multiplayer.get_remote_sender_id()
+	var room: RoomState = _get_peer_room(id)
+	if room == null:
+		return
+	_bind_room(room)
 	if not players.has(id):
+		_unbind_room(room)
 		return
 	if not is_finite(throttle) or not is_finite(steer) or not is_finite(aim.x) or not is_finite(aim.y):
+		_unbind_room(room)
 		return
 	var state: Dictionary = players[id]
 	var now_ms: int = Time.get_ticks_msec()
 	if int(state.get("last_rpc_ms", 0)) > 0 and now_ms - int(state["last_rpc_ms"]) < MAX_INPUT_INTERVAL_MS:
 		state["rate_drops"] = int(state.get("rate_drops", 0)) + 1
+		_unbind_room(room)
 		return
 	if sequence <= int(state["seq"]):
+		_unbind_room(room)
 		return
 	state["last_rpc_ms"] = now_ms
 	state["seq"] = sequence
@@ -630,6 +1003,7 @@ func submit_input(throttle: float, steer: float, aim: Vector2, firing: bool, seq
 	state["steer"] = clampf(steer, -1.0, 1.0)
 	state["aim"] = aim.limit_length(1.0) if aim.length_squared() > 0.01 else Vector2.ZERO
 	state["fire"] = firing
+	_unbind_room(room)
 
 func _all_humans_voted_rematch() -> bool:
 	var humans: int = BotAI.human_count(self)
@@ -643,45 +1017,70 @@ func _all_humans_voted_rematch() -> bool:
 
 @rpc("any_peer", "call_remote", "reliable")
 func request_rematch(voted_round: int) -> void:
-	if not is_dedicated or not finished_match or voted_round != round_id:
+	if not is_dedicated:
 		return
 	var id: int = multiplayer.get_remote_sender_id()
-	if not players.has(id) or rematch_votes.has(id):
+	var room: RoomState = _get_peer_room(id)
+	if room == null:
+		return
+	_bind_room(room)
+	if not finished_match or voted_round != round_id or not players.has(id) or rematch_votes.has(id):
+		_unbind_room(room)
 		return
 	rematch_votes[id] = true
 	if players.size() >= 2 and _all_humans_voted_rematch():
 		_start_round()
 	else:
 		_send_lifecycle()
+	_unbind_room(room)
 
 @rpc("any_peer", "call_remote", "reliable")
 func set_bot_count(count: int) -> void:
 	if not is_dedicated or not multiplayer.is_server():
 		return
 	var sender_id: int = multiplayer.get_remote_sender_id()
+	var room: RoomState = _get_peer_room(sender_id)
+	if room == null:
+		return
+	_bind_room(room)
 	if not players.has(sender_id):
+		_unbind_room(room)
+		return
+	if active_room_host_id != 0 and sender_id != active_room_host_id:
+		if _is_connected_enet_peer(sender_id):
+			feed_event.rpc_id(sender_id, "Only the Room Host can change AI bots.", "ffcf70")
+		_unbind_room(room)
 		return
 	var clamped: int = clampi(count, 0, BotAI.MAX_BOTS)
 	if clamped == bot_target_count:
+		_unbind_room(room)
 		return
 	bot_target_count = clamped
 	BotAI.sync_bots(self)
 	var pname: String = str(players[sender_id].get("name", "Player"))
-	feed_event.rpc("%s set AI Bots: %s" % [pname, "OFF" if clamped == 0 else str(clamped)], "7fd4ff")
+	_room_feed_event("%s set AI Bots: %s" % [pname, "OFF" if clamped == 0 else str(clamped)], "7fd4ff")
+	_unbind_room(room)
 
 @rpc("any_peer", "call_remote", "reliable")
 func request_dash() -> void:
 	if not is_dedicated or not multiplayer.is_server():
 		return
 	var id: int = multiplayer.get_remote_sender_id()
+	var room: RoomState = _get_peer_room(id)
+	if room == null:
+		return
+	_bind_room(room)
 	if not players.has(id) or finished_match:
+		_unbind_room(room)
 		return
 	var s: Dictionary = players[id]
 	if int(s["hp"]) <= 0 or float(s.get("dash_cd", 0.0)) > 0.0:
+		_unbind_room(room)
 		return
 	s["dash_t"] = DASH_DURATION
 	s["dash_cd"] = float(TankClasses.get_def(int(s.get("class_idx", 0)))["dash_cd"])
-	combat_event.rpc(4, s["p"], id)
+	_room_combat_event(4, s["p"], id)
+	_unbind_room(room)
 
 func _all_humans_ready_lobby() -> bool:
 	var humans: int = BotAI.human_count(self)
@@ -698,27 +1097,49 @@ func set_game_mode(mode_name: String) -> void:
 	if not is_dedicated or not multiplayer.is_server():
 		return
 	var sender_id: int = multiplayer.get_remote_sender_id()
+	var room: RoomState = _get_peer_room(sender_id)
+	if room == null:
+		return
+	_bind_room(room)
 	if not players.has(sender_id) or not ModeSystem.MODES.has(mode_name):
+		_unbind_room(room)
+		return
+	if active_room_host_id != 0 and sender_id != active_room_host_id:
+		if _is_connected_enet_peer(sender_id):
+			feed_event.rpc_id(sender_id, "Only the Room Host can change game mode.", "ffcf70")
+		_unbind_room(room)
 		return
 	if mode_name == game_mode:
+		_unbind_room(room)
 		return
 	game_mode = mode_name
 	ModeSystem.rebalance_teams(self)
 	team_scores = {1: 0.0, 2: 0.0}
 	capture_owner = 0
 	var pname: String = str(players[sender_id].get("name", "Player"))
-	feed_event.rpc("%s switched mode to %s" % [pname, ModeSystem.mode_label(game_mode)], "ffcf70")
+	_room_feed_event("%s switched mode to %s" % [pname, ModeSystem.mode_label(game_mode)], "ffcf70")
 	if active_match and not in_lobby:
 		_start_round()
 	else:
 		_send_lifecycle()
+	_unbind_room(room)
 
 @rpc("any_peer", "call_remote", "reliable")
 func open_lobby() -> void:
 	if not is_dedicated or not multiplayer.is_server():
 		return
 	var sender_id: int = multiplayer.get_remote_sender_id()
+	var room: RoomState = _get_peer_room(sender_id)
+	if room == null:
+		return
+	_bind_room(room)
 	if not players.has(sender_id):
+		_unbind_room(room)
+		return
+	if active_room_host_id != 0 and sender_id != active_room_host_id:
+		if _is_connected_enet_peer(sender_id):
+			feed_event.rpc_id(sender_id, "Only the Room Host can open the Lobby.", "ffcf70")
+		_unbind_room(room)
 		return
 	in_lobby = true
 	active_match = false
@@ -727,13 +1148,19 @@ func open_lobby() -> void:
 	lobby_ready.clear()
 	ModeSystem.rebalance_teams(self)
 	_send_lifecycle()
+	_unbind_room(room)
 
 @rpc("any_peer", "call_remote", "reliable")
 func toggle_lobby_ready() -> void:
-	if not is_dedicated or not multiplayer.is_server() or not in_lobby:
+	if not is_dedicated or not multiplayer.is_server():
 		return
 	var sender_id: int = multiplayer.get_remote_sender_id()
-	if not players.has(sender_id):
+	var room: RoomState = _get_peer_room(sender_id)
+	if room == null:
+		return
+	_bind_room(room)
+	if not in_lobby or not players.has(sender_id):
+		_unbind_room(room)
 		return
 	if lobby_ready.has(sender_id):
 		lobby_ready.erase(sender_id)
@@ -743,23 +1170,30 @@ func toggle_lobby_ready() -> void:
 		_start_round()
 	else:
 		_send_lifecycle()
+	_unbind_room(room)
 
 @rpc("any_peer", "call_remote", "reliable")
 func swap_team() -> void:
-	if not is_dedicated or not multiplayer.is_server() or not ModeSystem.is_team_mode(game_mode):
+	if not is_dedicated or not multiplayer.is_server():
 		return
 	var sender_id: int = multiplayer.get_remote_sender_id()
-	if not players.has(sender_id):
+	var room: RoomState = _get_peer_room(sender_id)
+	if room == null:
+		return
+	_bind_room(room)
+	if not ModeSystem.is_team_mode(game_mode) or not players.has(sender_id):
+		_unbind_room(room)
 		return
 	var cur: int = int(players[sender_id].get("team", 1))
 	players[sender_id]["team"] = 2 if cur == 1 else 1
 	_send_lifecycle()
+	_unbind_room(room)
 
 func _physics_process(delta: float) -> void:
 	if is_dedicated:
 		_server_tick(delta)
 		return
-	if not connected:
+	if not connected or not in_room:
 		return
 	input_clock += delta
 	if input_clock >= 1.0 / INPUT_HZ:
@@ -771,6 +1205,18 @@ func _physics_process(delta: float) -> void:
 		probe_ping.rpc_id(1, Time.get_ticks_msec(), ping_ms)
 
 func _server_tick(delta: float) -> void:
+	if rooms.is_empty():
+		_server_tick_active_room(delta)
+		return
+	for code in rooms.keys():
+		if not rooms.has(code):
+			continue
+		var room: RoomState = rooms[code]
+		_bind_room(room)
+		_server_tick_active_room(delta)
+		_unbind_room(room)
+
+func _server_tick_active_room(delta: float) -> void:
 	if not in_lobby and (active_match or (players.size() == 1 and not finished_match)):
 		if active_match:
 			time_left = maxf(0.0, time_left - delta)
@@ -880,7 +1326,7 @@ func _fire_shell(id: int) -> void:
 	}
 	next_shell_id += 1
 	shells.append(shell)
-	combat_event.rpc(0, p, id)
+	_room_combat_event(0, p, id)
 
 func _apply_shell_splash(center: Vector2, shell_y: float, shooter_id: int, base_dmg: int, radius: float, exclude_id: int) -> void:
 	if radius <= 0.0 or finished_match:
@@ -924,7 +1370,7 @@ func _update_shells(delta: float) -> void:
 			var point: Vector2 = old + d * sp * delta * float(j + 1) / float(step_count)
 			shell_y = MapData.get_ground_height(map_data, point) + 0.72
 			if MapData.circle_hits_map(map_data, point, SHELL_RADIUS):
-				combat_event.rpc(2 if splash > 0.0 else 1, point, 0)
+				_room_combat_event(2 if splash > 0.0 else 1, point, 0)
 				hit = true
 				hit_point = point
 				break
@@ -974,7 +1420,7 @@ func _damage_tank(target_id: int, shooter_id: int, point: Vector2, damage: int =
 	if players.has(shooter_id) and shooter_id != target_id:
 		players[shooter_id]["dmg_dealt"] = int(players[shooter_id].get("dmg_dealt", 0)) + actual_dmg
 	if int(t["hp"]) > 0:
-		combat_event.rpc(1, point, shooter_id)
+		_room_combat_event(1, point, shooter_id)
 		_send_lifecycle()
 		return
 	t["deaths"] = int(t["deaths"]) + 1
@@ -982,7 +1428,7 @@ func _damage_tank(target_id: int, shooter_id: int, point: Vector2, damage: int =
 	t["respawn"] = RESPAWN_SECONDS
 	t["fx"] = ""
 	t["fx_t"] = 0.0
-	combat_event.rpc(2, t["p"], shooter_id)
+	_room_combat_event(2, t["p"], shooter_id)
 	var victim_name: String = str(t.get("name", "P%d" % (int(t["slot"]) + 1)))
 	var cam_killer_name: String = "EXPLOSIVE BARREL" if shooter_id == 0 else ("SELF" if shooter_id == target_id else "")
 	var cam_killer_class: int = -1
@@ -999,15 +1445,15 @@ func _damage_tank(target_id: int, shooter_id: int, point: Vector2, damage: int =
 		print("KILL shooter=%d target=%d score=%d" % [shooter_id, target_id, int(killer["kills"])])
 		var k_tag: String = TankClasses.class_short(int(killer.get("class_idx", 0)))
 		var v_tag: String = TankClasses.class_short(int(t.get("class_idx", 0)))
-		feed_event.rpc("[%s] %s destroyed [%s] %s" % [k_tag, killer_name, v_tag, victim_name], "ff9a62")
-		if target_id > 0 and target_id in multiplayer.get_peers():
+		_room_feed_event("[%s] %s destroyed [%s] %s" % [k_tag, killer_name, v_tag, victim_name], "ff9a62")
+		if _is_connected_enet_peer(target_id):
 			killed_by_event.rpc_id(target_id, shooter_id, cam_killer_name, cam_killer_class)
 		if new_streak >= 2:
 			var streak_txt: String = "DOUBLE KILL!" if new_streak == 2 else ("TRIPLE KILL!" if new_streak == 3 else ("RAMPAGE!" if new_streak == 4 else "UNSTOPPABLE!"))
-			streak_event.rpc(shooter_id, killer_name, streak_txt, new_streak)
+			_room_streak_event(shooter_id, killer_name, streak_txt, new_streak)
 		if ModeSystem.on_kill(self, shooter_id):
 			return
-	elif target_id > 0 and target_id in multiplayer.get_peers():
+	elif _is_connected_enet_peer(target_id):
 		killed_by_event.rpc_id(target_id, shooter_id, cam_killer_name, cam_killer_class)
 	_send_lifecycle()
 
@@ -1054,19 +1500,23 @@ func _finish_match(id: int) -> void:
 func _send_snapshot() -> void:
 	if not is_dedicated or players.is_empty():
 		return
-	receive_snapshot.rpc(_make_snapshot(false))
+	var targets_list: Array[int] = _room_human_peers()
+	if targets_list.is_empty():
+		return
+	var snap: Dictionary = _make_snapshot(false)
+	for peer in targets_list:
+		receive_snapshot.rpc_id(peer, snap)
 
 func _send_lifecycle() -> void:
 	if not is_dedicated or players.is_empty():
 		return
 	# Infrequent full authoritative baselines; never accumulate score on clients.
+	var targets_list: Array[int] = _room_human_peers()
+	if targets_list.is_empty():
+		return
 	var snapshot: Dictionary = _make_snapshot(true)
-	var enet: ENetMultiplayerPeer = multiplayer.multiplayer_peer as ENetMultiplayerPeer
-	for peer in multiplayer.get_peers():
-		# Several disconnect signals can arrive in one poll. Do not send to a
-		# transport that is already closing but still awaits its scene signal.
-		if enet.get_peer(peer).get_state() == ENetPacketPeer.STATE_CONNECTED:
-			receive_lifecycle.rpc_id(peer, snapshot)
+	for peer in targets_list:
+		receive_lifecycle.rpc_id(peer, snapshot)
 
 func _reset_bubbles() -> void:
 	BubbleSystem.reset_bubbles(self)
@@ -1084,7 +1534,7 @@ func _announce_bubble(id: int, effect: String) -> void:
 	var pname: String = str(s.get("name", "P%d" % (int(s["slot"]) + 1)))
 	var meta: Dictionary = BUBBLE_META.get(effect, BUBBLE_META["mystery"])
 	var col: Color = meta["color"]
-	feed_event.rpc("%s got %s" % [pname, str(meta["hud"])], col.to_html(false))
+	_room_feed_event("%s got %s" % [pname, str(meta["hud"])], col.to_html(false))
 
 func _sanitize_name(raw: String, fallback_slot: int = -1) -> String:
 	var cleaned: String = ""
@@ -1133,7 +1583,8 @@ func _make_snapshot(include_static: bool = true) -> Dictionary:
 		"time": time_left, "votes": rematch_votes.size(),
 		"rematch_t": snappedf(rematch_countdown, 0.1) if finished_match else 0.0,
 		"bots": bot_target_count, "humans": BotAI.human_count(self),
-		"mode": game_mode, "lobby": in_lobby
+		"mode": game_mode, "lobby": in_lobby,
+		"room": active_room_code, "priv": active_room_private, "host": active_room_host_id
 	}
 	if in_lobby:
 		out["lvotes"] = lobby_ready.size()
@@ -1163,30 +1614,22 @@ func _connected_to_server() -> void:
 	peak_frame_ms = 0.0
 	peak_snapshot_gap_ms = 0
 	peak_snapshot_work_us = 0
-	get_viewport().gui_release_focus()
-	menu_panel.visible = false
-	if is_instance_valid(settings_panel):
-		settings_panel.visible = false
-	if is_instance_valid(settings_button):
-		settings_button.button_pressed = false
-	hud.visible = true
-	my_vote = false
 	if is_instance_valid(name_field):
 		player_name = _sanitize_name(name_field.text, -1)
 		name_field.text = player_name
 		_save_settings()
 	hello_client.rpc_id(1, PROTOCOL_VERSION)
-	if not player_name.is_empty():
-		set_player_name.rpc_id(1, player_name)
-	if preferred_color_idx >= 0:
-		set_player_color.rpc_id(1, preferred_color_idx)
-	if preferred_class_idx != 0:
-		set_player_class.rpc_id(1, preferred_class_idx)
-	if menu_mode_touched:
-		set_game_mode.rpc_id(1, preferred_mode)
-	if menu_bots_touched:
-		set_bot_count.rpc_id(1, preferred_bots)
-	print("CLIENT_CONNECTED peer=%d" % multiplayer.get_unique_id())
+	if pending_room_action == "list_rooms":
+		if is_instance_valid(rooms_panel):
+			rooms_panel.visible = true
+		request_room_list.rpc_id(1)
+	elif pending_room_action == "create_private":
+		request_create_room.rpc_id(1, true, preferred_mode, preferred_bots, player_name, preferred_color_idx, preferred_class_idx)
+	elif pending_room_action == "join_code":
+		request_join_room.rpc_id(1, pending_room_code, player_name, preferred_color_idx, preferred_class_idx)
+	else:
+		request_quick_play.rpc_id(1, preferred_mode, preferred_bots, player_name, preferred_color_idx, preferred_class_idx)
+	print("CLIENT_CONNECTED peer=%d action=%s" % [multiplayer.get_unique_id(), pending_room_action])
 
 func _connection_failed() -> void:
 	_reset_connection("Connection failed. Check the IP and UDP 2456.")
@@ -1228,6 +1671,21 @@ func _connect_or_disconnect() -> void:
 	if connected:
 		_reset_connection("Disconnected")
 		return
+	pending_room_action = "quick_play"
+	pending_room_code = ""
+	_start_client_connect()
+
+func _start_client_connect() -> void:
+	if connected:
+		if pending_room_action == "list_rooms":
+			request_room_list.rpc_id(1)
+		elif pending_room_action == "create_private":
+			request_create_room.rpc_id(1, true, preferred_mode, preferred_bots, player_name, preferred_color_idx, preferred_class_idx)
+		elif pending_room_action == "join_code":
+			request_join_room.rpc_id(1, pending_room_code, player_name, preferred_color_idx, preferred_class_idx)
+		else:
+			request_quick_play.rpc_id(1, preferred_mode, preferred_bots, player_name, preferred_color_idx, preferred_class_idx)
+		return
 	var address: String = server_field.text.strip_edges() if is_instance_valid(server_field) else _resolve_server_address()
 	if address.is_empty():
 		address = _resolve_server_address()
@@ -1240,8 +1698,69 @@ func _connect_or_disconnect() -> void:
 	multiplayer.multiplayer_peer = enet
 	menu_status.text = "Connecting to %s:%d ..." % [address, port]
 
+func _start_private_room() -> void:
+	pending_room_action = "create_private"
+	pending_room_code = ""
+	_play_sound("ui_click", 0.02)
+	_start_client_connect()
+
+func _join_room_by_code(code_override: String = "") -> void:
+	var raw: String = code_override if not code_override.is_empty() else (room_code_field.text if is_instance_valid(room_code_field) else "")
+	var code: String = _sanitize_room_code(raw)
+	if code.length() != 4:
+		if is_instance_valid(menu_status):
+			menu_status.text = "Enter a 4-digit room code (e.g. 4829)."
+		return
+	pending_room_action = "join_code"
+	pending_room_code = code
+	_play_sound("ui_click", 0.02)
+	_start_client_connect()
+
+func _open_rooms_browser() -> void:
+	pending_room_action = "list_rooms"
+	pending_room_code = ""
+	if is_instance_valid(rooms_panel):
+		rooms_panel.visible = true
+	if is_instance_valid(rooms_empty_label):
+		rooms_empty_label.text = "Loading public rooms..."
+		rooms_empty_label.visible = true
+	_play_sound("ui_click", 0.02)
+	_start_client_connect()
+
+func _refresh_rooms_browser() -> void:
+	_play_sound("ui_click", 0.02)
+	if connected:
+		request_room_list.rpc_id(1)
+	else:
+		_open_rooms_browser()
+
+func _close_rooms_browser() -> void:
+	if is_instance_valid(rooms_panel):
+		rooms_panel.visible = false
+	_play_sound("ui_click", 0.02)
+	if connected and not in_room:
+		_reset_connection("Select PLAY, create a Private Room, or join by 4-digit code.")
+
+func _copy_room_code() -> void:
+	if current_room_code.is_empty():
+		return
+	DisplayServer.clipboard_set(current_room_code)
+	_push_feed("Copied Room Code #%s to clipboard!" % current_room_code, Color("6ef0a8"))
+	_play_sound("ui_click", 0.02)
+
+func _toggle_room_privacy() -> void:
+	if not connected or not in_room:
+		return
+	request_set_room_privacy.rpc_id(1, not current_room_private)
+	_play_sound("ui_click", 0.02)
+
 func _reset_connection(message: String) -> void:
 	connected = false
+	in_room = false
+	current_room_code = ""
+	current_room_private = false
+	current_room_host_id = 0
+	public_rooms_cache.clear()
 	input_sequence = 0
 	ping_ms = -1
 	last_snapshot_ms = 0
@@ -1338,6 +1857,8 @@ func _reset_connection(message: String) -> void:
 		scoreboard_overlay.visible = false
 	if is_instance_valid(lobby_panel):
 		lobby_panel.visible = false
+	if is_instance_valid(rooms_panel):
+		rooms_panel.visible = false
 	if is_instance_valid(leaderboard_panel):
 		leaderboard_panel.visible = false
 	ArenaVisuals.update_capture_zone_view(capture_zone_view, false, 0, 0.0)
@@ -1378,6 +1899,12 @@ func _apply_state(snapshot: Dictionary) -> void:
 		return
 	last_state_serial = serial
 	current_result = snapshot
+	if snapshot.has("room"):
+		current_room_code = str(snapshot.get("room", current_room_code))
+	if snapshot.has("priv"):
+		current_room_private = bool(snapshot.get("priv", current_room_private))
+	if snapshot.has("host"):
+		current_room_host_id = int(snapshot.get("host", current_room_host_id))
 	var snap_round: int = int(snapshot.get("round", 0))
 	var snap_active: bool = bool(snapshot.get("active", false))
 	var snap_done: bool = bool(snapshot.get("finished", false))
@@ -1707,6 +2234,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				or (is_instance_valid(dash_button) and dash_button.visible and dash_button.get_global_rect().has_point(event.position))
 				or (is_instance_valid(settings_button) and settings_button.visible and settings_button.get_global_rect().has_point(event.position))
 				or (is_instance_valid(disconnect_btn) and disconnect_btn.visible and disconnect_btn.get_global_rect().has_point(event.position))
+				or (is_instance_valid(room_badge_btn) and room_badge_btn.visible and room_badge_btn.get_global_rect().has_point(event.position))
 				or (is_instance_valid(debug_button) and debug_button.visible and debug_button.get_global_rect().has_point(event.position))
 				or (is_instance_valid(respawn_class_bar) and respawn_class_bar.visible and respawn_class_bar.get_global_rect().has_point(event.position))
 				or (is_instance_valid(solo_bot_btn) and solo_bot_btn.visible and solo_bot_btn.get_global_rect().has_point(event.position))
@@ -2084,6 +2612,12 @@ func _prepare_tank_pool() -> void:
 
 func _warm_tank_pool() -> void:
 	connect_btn.disabled = true
+	if is_instance_valid(private_room_btn):
+		private_room_btn.disabled = true
+	if is_instance_valid(join_code_btn):
+		join_code_btn.disabled = true
+	if is_instance_valid(browse_rooms_btn):
+		browse_rooms_btn.disabled = true
 	menu_status.text = "Preparing visuals & shaders..."
 	var prewarm: Node3D = ArenaVisuals.prewarm_vfx(world_root)
 	# Draw all slot colors, label glyphs, and alpha/VFX shader variants behind the menu before joining.
@@ -2098,8 +2632,14 @@ func _warm_tank_pool() -> void:
 			view["shield"].visible = false
 			view["aim_guide"].visible = false
 	connect_btn.disabled = false
+	if is_instance_valid(private_room_btn):
+		private_room_btn.disabled = false
+	if is_instance_valid(join_code_btn):
+		join_code_btn.disabled = false
+	if is_instance_valid(browse_rooms_btn):
+		browse_rooms_btn.disabled = false
 	if menu_status.text == "Preparing visuals & shaders...":
-		menu_status.text = "Solo practice is available; two players start a match."
+		menu_status.text = "PLAY joins an open public room or starts one. Use PRIVATE ROOM for friends."
 
 func _create_tank(id: int, slot: int, initial: Vector2) -> void:
 	var view: Dictionary = tank_pool[slot]
@@ -2243,16 +2783,23 @@ func probe_ping(sent_ms: int, reported_ping: int = -1) -> void:
 	if not is_dedicated:
 		return
 	var sender: int = multiplayer.get_remote_sender_id()
+	var room: RoomState = _get_peer_room(sender)
+	if room == null:
+		return
+	_bind_room(room)
 	if not players.has(sender):
+		_unbind_room(room)
 		return
 	var now_ms: int = Time.get_ticks_msec()
 	var s: Dictionary = players[sender]
 	if int(s.get("last_ping_ms", 0)) > 0 and now_ms - int(s["last_ping_ms"]) < 400:
+		_unbind_room(room)
 		return
 	s["last_ping_ms"] = now_ms
 	if reported_ping >= 0:
 		s["ping_ms"] = clampi(reported_ping, 0, 999)
 	pong.rpc_id(sender, sent_ms)
+	_unbind_room(room)
 
 @rpc("authority", "call_remote", "unreliable", 3)
 func pong(sent_ms: int) -> void:
@@ -2309,16 +2856,23 @@ func set_player_name(raw_name: String) -> void:
 	if not is_dedicated or not multiplayer.is_server():
 		return
 	var id: int = multiplayer.get_remote_sender_id()
+	var room: RoomState = _get_peer_room(id)
+	if room == null:
+		return
+	_bind_room(room)
 	if not players.has(id):
+		_unbind_room(room)
 		return
 	var s: Dictionary = players[id]
 	var now_ms: int = Time.get_ticks_msec()
 	if int(s.get("last_name_ms", 0)) > 0 and now_ms - int(s["last_name_ms"]) < 1000:
 		s["rate_drops"] = int(s.get("rate_drops", 0)) + 1
+		_unbind_room(room)
 		return
 	s["last_name_ms"] = now_ms
 	s["name"] = _sanitize_name(raw_name, int(s["slot"]))
 	_send_lifecycle()
+	_unbind_room(room)
 
 @rpc("authority", "call_remote", "reliable", 4)
 func feed_event(text: String, color_hex: String = "f0f4ec") -> void:
@@ -2331,17 +2885,22 @@ func send_quick_chat(msg_idx: int) -> void:
 	if not is_dedicated or not multiplayer.is_server():
 		return
 	var id: int = multiplayer.get_remote_sender_id()
-	if not players.has(id):
+	var room: RoomState = _get_peer_room(id)
+	if room == null:
 		return
-	if msg_idx < 0 or msg_idx >= QUICK_CHAT_MESSAGES.size():
+	_bind_room(room)
+	if not players.has(id) or msg_idx < 0 or msg_idx >= QUICK_CHAT_MESSAGES.size():
+		_unbind_room(room)
 		return
 	var s: Dictionary = players[id]
 	var now_ms: int = Time.get_ticks_msec()
 	if int(s.get("last_chat_ms", 0)) > 0 and now_ms - int(s["last_chat_ms"]) < QUICK_CHAT_COOLDOWN_MS:
 		s["rate_drops"] = int(s.get("rate_drops", 0)) + 1
+		_unbind_room(room)
 		return
 	s["last_chat_ms"] = now_ms
-	quick_chat_event.rpc(id, msg_idx)
+	_room_quick_chat_event(id, msg_idx)
+	_unbind_room(room)
 
 @rpc("authority", "call_remote", "reliable", 4)
 func quick_chat_event(sender_id: int, msg_idx: int) -> void:
@@ -2390,17 +2949,28 @@ func set_player_color(color_idx: int) -> void:
 	if not is_dedicated or not multiplayer.is_server():
 		return
 	var id: int = multiplayer.get_remote_sender_id()
+	var room: RoomState = _get_peer_room(id)
+	if room == null:
+		return
+	_bind_room(room)
 	if not players.has(id):
+		_unbind_room(room)
 		return
 	players[id]["color_idx"] = clampi(color_idx, -1, COLORS.size() - 1)
 	_send_lifecycle()
+	_unbind_room(room)
 
 @rpc("any_peer", "call_remote", "reliable")
 func set_player_class(class_idx: int) -> void:
 	if not is_dedicated or not multiplayer.is_server():
 		return
 	var id: int = multiplayer.get_remote_sender_id()
+	var room: RoomState = _get_peer_room(id)
+	if room == null:
+		return
+	_bind_room(room)
 	if not players.has(id):
+		_unbind_room(room)
 		return
 	var cidx: int = TankClasses.clamp_class(class_idx)
 	var s: Dictionary = players[id]
@@ -2410,24 +2980,33 @@ func set_player_class(class_idx: int) -> void:
 		if int(s["hp"]) > 0:
 			s["hp"] = TankClasses.max_hp(cidx)
 		_send_lifecycle()
-	else:
+	elif _is_connected_enet_peer(id):
 		feed_event.rpc_id(id, "Tank class set to %s (applies on respawn)" % TankClasses.class_name_str(cidx), "ffd166")
+	_unbind_room(room)
 
 @rpc("any_peer", "call_remote", "reliable")
 func request_leaderboard() -> void:
 	if not is_dedicated or not multiplayer.is_server():
 		return
 	var id: int = multiplayer.get_remote_sender_id()
+	var room: RoomState = _get_peer_room(id)
+	if room == null:
+		return
+	_bind_room(room)
 	if not players.has(id):
+		_unbind_room(room)
 		return
 	var now_ms: int = Time.get_ticks_msec()
 	var s: Dictionary = players[id]
 	if int(s.get("last_lb_ms", 0)) > 0 and now_ms - int(s["last_lb_ms"]) < 800:
+		_unbind_room(room)
 		return
 	s["last_lb_ms"] = now_ms
 	var rows: Array = LeaderboardStore.build_top_rows(leaderboard)
 	var prof: Dictionary = LeaderboardStore.build_profile(leaderboard, str(s.get("name", "")))
-	receive_leaderboard.rpc_id(id, rows, prof)
+	if _is_connected_enet_peer(id):
+		receive_leaderboard.rpc_id(id, rows, prof)
+	_unbind_room(room)
 
 @rpc("authority", "call_remote", "reliable")
 func receive_leaderboard(rows: Array, my_profile: Dictionary) -> void:

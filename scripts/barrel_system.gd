@@ -101,7 +101,7 @@ static func detonate(host: Node, barrel: Dictionary, shooter_id: int, depth: int
 	barrel["active"] = false
 	barrel["respawn"] = BARREL_RESPAWN
 	var bpos: Vector2 = barrel["pos"]
-	host.combat_event.rpc(2, bpos, shooter_id)
+	host._room_combat_event(2, bpos, shooter_id)
 	# AoE damage to all living unshielded tanks in blast radius.
 	for tid in host.players.keys():
 		if host.finished_match:

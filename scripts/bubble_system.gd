@@ -93,7 +93,7 @@ static func update_bubbles(host: Node, delta: float) -> void:
 				apply_bubble_effect(host, id, chosen)
 				b["active"] = false
 				b["respawn"] = MYSTERY_RESPAWN_SECONDS if bool(b["mystery"]) else BUFF_RESPAWN_SECONDS
-				host.combat_event.rpc(3, bpos, id)
+				host._room_combat_event(3, bpos, id)
 				host._announce_bubble(id, chosen)
 				host._send_lifecycle()
 				break

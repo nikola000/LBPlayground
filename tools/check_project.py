@@ -12,7 +12,7 @@ checks = {
     'scene is selected': 'res://scenes/main.tscn' in project,
     '30 Hz physics': 'common/physics_ticks_per_second=30' in project,
     'headless startup': 'LBPLAYGROUND_READY' in main,
-    'ENet UDP': 'create_server(PORT, MAX_CLIENTS)' in main,
+    'ENet UDP': 'create_server(PORT, MAX_TOTAL_PEERS)' in main or 'create_server(PORT, MAX_CLIENTS)' in main,
     'authoritative input': 'func submit_input(' in main,
     'projectile collision': 'func _update_shells(' in main,
     'damage': 'func _damage_tank(' in main,

@@ -298,10 +298,15 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.server_field.visible = false
 	menu.add_child(host.server_field)
 
-	# Bottom Connect CTA + Status
+	# Bottom Room & Play Action Bar
+	var action_row := HBoxContainer.new()
+	action_row.add_theme_constant_override("separation", 10)
+	menu.add_child(action_row)
 	host.connect_btn = Button.new()
 	host.connect_btn.text = "PLAY"
-	host.connect_btn.custom_minimum_size.y = 50
+	host.connect_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.connect_btn.size_flags_stretch_ratio = 1.6
+	host.connect_btn.custom_minimum_size.y = 48
 	var play_btn_style := StyleBoxFlat.new()
 	play_btn_style.bg_color = Color("246b52")
 	play_btn_style.corner_radius_top_left = 10
@@ -319,10 +324,113 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.connect_btn.add_theme_stylebox_override("hover", play_hover)
 	host.connect_btn.add_theme_font_size_override("font_size", 18)
 	host.connect_btn.pressed.connect(host._connect_or_disconnect)
-	menu.add_child(host.connect_btn)
-	host.menu_status = make_label("Pick mode, class & bots — solo practice or multiplayer ready.", 13, Color("c5d6df"))
+	action_row.add_child(host.connect_btn)
+
+	host.private_room_btn = Button.new()
+	host.private_room_btn.text = "PRIVATE ROOM"
+	host.private_room_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.private_room_btn.custom_minimum_size.y = 48
+	host.private_room_btn.focus_mode = Control.FOCUS_NONE
+	var priv_btn_style := play_btn_style.duplicate() as StyleBoxFlat
+	priv_btn_style.bg_color = Color("263952")
+	priv_btn_style.border_color = Color("ffcf70")
+	host.private_room_btn.add_theme_stylebox_override("normal", priv_btn_style)
+	var priv_hover := priv_btn_style.duplicate() as StyleBoxFlat
+	priv_hover.bg_color = Color("314a69")
+	host.private_room_btn.add_theme_stylebox_override("hover", priv_hover)
+	host.private_room_btn.add_theme_font_size_override("font_size", 15)
+	host.private_room_btn.pressed.connect(host._start_private_room)
+	action_row.add_child(host.private_room_btn)
+
+	host.browse_rooms_btn = Button.new()
+	host.browse_rooms_btn.text = "ROOMS"
+	host.browse_rooms_btn.custom_minimum_size = Vector2(124, 48)
+	host.browse_rooms_btn.focus_mode = Control.FOCUS_NONE
+	var browse_style := play_btn_style.duplicate() as StyleBoxFlat
+	browse_style.bg_color = Color("193647")
+	browse_style.border_color = Color("52e5ff")
+	host.browse_rooms_btn.add_theme_stylebox_override("normal", browse_style)
+	var browse_hover := browse_style.duplicate() as StyleBoxFlat
+	browse_hover.bg_color = Color("22495f")
+	host.browse_rooms_btn.add_theme_stylebox_override("hover", browse_hover)
+	host.browse_rooms_btn.add_theme_font_size_override("font_size", 15)
+	host.browse_rooms_btn.pressed.connect(host._open_rooms_browser)
+	action_row.add_child(host.browse_rooms_btn)
+
+	var code_row := HBoxContainer.new()
+	code_row.add_theme_constant_override("separation", 8)
+	menu.add_child(code_row)
+	var code_lbl := make_label("JOIN BY CODE:", 13, Color("b9ced8"))
+	code_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	code_row.add_child(code_lbl)
+	host.room_code_field = LineEdit.new()
+	host.room_code_field.placeholder_text = "4-digit code (e.g. 4829)"
+	host.room_code_field.max_length = 4
+	host.room_code_field.virtual_keyboard_enabled = true
+	host.room_code_field.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
+	host.room_code_field.select_all_on_focus = true
+	host.room_code_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.room_code_field.custom_minimum_size = Vector2(0, 38)
+	host.room_code_field.text_submitted.connect(func(_t: String) -> void: host._join_room_by_code())
+	code_row.add_child(host.room_code_field)
+	host.join_code_btn = Button.new()
+	host.join_code_btn.text = "JOIN CODE"
+	host.join_code_btn.custom_minimum_size = Vector2(130, 38)
+	host.join_code_btn.focus_mode = Control.FOCUS_NONE
+	host.join_code_btn.add_theme_font_size_override("font_size", 14)
+	host.join_code_btn.pressed.connect(host._join_room_by_code)
+	code_row.add_child(host.join_code_btn)
+
+	host.menu_status = make_label("PLAY joins an open public room or starts one. Use PRIVATE ROOM for friends.", 13, Color("c5d6df"))
 	host.menu_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	menu.add_child(host.menu_status)
+
+	# Public Rooms Browser Modal (visible over Main Menu)
+	host.rooms_panel = PanelContainer.new()
+	host.rooms_panel.set_anchors_preset(Control.PRESET_CENTER)
+	host.rooms_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	host.rooms_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	host.rooms_panel.offset_left = -350.0
+	host.rooms_panel.offset_right = 350.0
+	host.rooms_panel.offset_top = 0.0
+	host.rooms_panel.offset_bottom = 0.0
+	host.rooms_panel.custom_minimum_size = Vector2(700, 0)
+	host.rooms_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	host.rooms_panel.add_theme_stylebox_override("panel", menu_style.duplicate())
+	host.rooms_panel.visible = false
+	screen.add_child(host.rooms_panel)
+	var rooms_stack := VBoxContainer.new()
+	rooms_stack.add_theme_constant_override("separation", 10)
+	host.rooms_panel.add_child(rooms_stack)
+	var rooms_title := make_label("PUBLIC ROOMS", 24, Color("52e5ff"))
+	rooms_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rooms_stack.add_child(rooms_title)
+	var rooms_sub := make_label("Join an active arena or click PLAY to auto-match", 13, Color("9fc1d6"))
+	rooms_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rooms_stack.add_child(rooms_sub)
+	host.rooms_list_box = VBoxContainer.new()
+	host.rooms_list_box.add_theme_constant_override("separation", 6)
+	rooms_stack.add_child(host.rooms_list_box)
+	host.rooms_empty_label = make_label("No open public rooms yet — press PLAY to start one!", 14, Color("b9ced8"))
+	host.rooms_empty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rooms_stack.add_child(host.rooms_empty_label)
+	var rooms_btns := HBoxContainer.new()
+	rooms_btns.add_theme_constant_override("separation", 10)
+	rooms_stack.add_child(rooms_btns)
+	var rooms_refresh_btn := Button.new()
+	rooms_refresh_btn.text = "REFRESH"
+	rooms_refresh_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rooms_refresh_btn.custom_minimum_size.y = 42
+	rooms_refresh_btn.focus_mode = Control.FOCUS_NONE
+	rooms_refresh_btn.pressed.connect(host._refresh_rooms_browser)
+	rooms_btns.add_child(rooms_refresh_btn)
+	var rooms_close_btn := Button.new()
+	rooms_close_btn.text = "CLOSE"
+	rooms_close_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rooms_close_btn.custom_minimum_size.y = 42
+	rooms_close_btn.focus_mode = Control.FOCUS_NONE
+	rooms_close_btn.pressed.connect(host._close_rooms_browser)
+	rooms_btns.add_child(rooms_close_btn)
 
 	host.hud = Control.new()
 	host.hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -677,7 +785,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	)
 
 	host.disconnect_btn = Button.new()
-	host.disconnect_btn.text = "LEAVE SERVER"
+	host.disconnect_btn.text = "LEAVE ROOM"
 	host.disconnect_btn.anchor_left = 1.0
 	host.disconnect_btn.anchor_right = 1.0
 	host.disconnect_btn.offset_left = -190.0
@@ -686,6 +794,31 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.disconnect_btn.offset_bottom = 72.0
 	host.disconnect_btn.pressed.connect(host._connect_or_disconnect)
 	host.hud_safe.add_child(host.disconnect_btn)
+
+	host.room_badge_btn = Button.new()
+	host.room_badge_btn.text = "ROOM #----"
+	host.room_badge_btn.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	host.room_badge_btn.offset_left = -190.0
+	host.room_badge_btn.offset_right = -20.0
+	host.room_badge_btn.offset_top = 146.0
+	host.room_badge_btn.offset_bottom = 186.0
+	host.room_badge_btn.focus_mode = Control.FOCUS_NONE
+	var rbadge_st := StyleBoxFlat.new()
+	rbadge_st.bg_color = Color(0.06, 0.13, 0.20, 0.88)
+	rbadge_st.corner_radius_top_left = 8
+	rbadge_st.corner_radius_top_right = 8
+	rbadge_st.corner_radius_bottom_left = 8
+	rbadge_st.corner_radius_bottom_right = 8
+	rbadge_st.border_width_left = 1
+	rbadge_st.border_width_top = 1
+	rbadge_st.border_width_right = 1
+	rbadge_st.border_width_bottom = 1
+	rbadge_st.border_color = Color("52e5ff")
+	host.room_badge_btn.add_theme_stylebox_override("normal", rbadge_st)
+	host.room_badge_btn.add_theme_font_size_override("font_size", 13)
+	host.room_badge_btn.add_theme_color_override("font_color", Color("d8f6ff"))
+	host.room_badge_btn.pressed.connect(host._copy_room_code)
+	host.hud_safe.add_child(host.room_badge_btn)
 
 	host.feed_label = make_label("", 15, Color("f0f4ec"))
 	host.feed_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
@@ -1347,6 +1480,27 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.lobby_meta_label = make_label("MODE: FREE FOR ALL  •  WAITING FOR READY", 14, Color("9fc1d6"))
 	host.lobby_meta_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lobby_stack.add_child(host.lobby_meta_label)
+	var lobby_room_row := HBoxContainer.new()
+	lobby_room_row.add_theme_constant_override("separation", 8)
+	lobby_stack.add_child(lobby_room_row)
+	host.lobby_room_label = make_label("ROOM #----  •  PUBLIC", 14, Color("ffd166"))
+	host.lobby_room_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.lobby_room_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lobby_room_row.add_child(host.lobby_room_label)
+	host.lobby_copy_btn = Button.new()
+	host.lobby_copy_btn.text = "COPY CODE"
+	host.lobby_copy_btn.custom_minimum_size = Vector2(114, 36)
+	host.lobby_copy_btn.focus_mode = Control.FOCUS_NONE
+	host.lobby_copy_btn.add_theme_font_size_override("font_size", 13)
+	host.lobby_copy_btn.pressed.connect(host._copy_room_code)
+	lobby_room_row.add_child(host.lobby_copy_btn)
+	host.lobby_privacy_btn = Button.new()
+	host.lobby_privacy_btn.text = "PUBLIC"
+	host.lobby_privacy_btn.custom_minimum_size = Vector2(114, 36)
+	host.lobby_privacy_btn.focus_mode = Control.FOCUS_NONE
+	host.lobby_privacy_btn.add_theme_font_size_override("font_size", 13)
+	host.lobby_privacy_btn.pressed.connect(host._toggle_room_privacy)
+	lobby_room_row.add_child(host.lobby_privacy_btn)
 	var lobby_controls := HBoxContainer.new()
 	lobby_controls.add_theme_constant_override("separation", 8)
 	lobby_stack.add_child(lobby_controls)
@@ -1921,12 +2075,20 @@ static func update_hud(host: Node) -> void:
 		host.match_label.text = "SOLO PRACTICE (%d/%d)" % [players_data.size(), host.MAX_CLIENTS]
 		host.end_panel.visible = false
 		host.my_vote = false
+	var is_host: bool = (host.current_room_host_id == 0 or host.current_room_host_id == my_id)
+	if is_instance_valid(host.room_badge_btn):
+		var rcode: String = host.current_room_code if not host.current_room_code.is_empty() else "----"
+		var rtag: String = "PRIV" if host.current_room_private else "PUB"
+		host.room_badge_btn.text = "ROOM #%s • %s" % [rcode, rtag]
+		host.room_badge_btn.visible = not host.current_room_code.is_empty()
 	if is_instance_valid(host.bots_toggle_btn):
 		var bcnt: int = int(host.current_result.get("bots", 0))
 		host.bots_toggle_btn.text = "AI BOTS: OFF" if bcnt == 0 else "AI BOTS: %d" % bcnt
+		host.bots_toggle_btn.disabled = not is_host
 	var mode_name: String = "FREE FOR ALL" if cur_mode == "ffa" else ("TEAM DEATHMATCH" if cur_mode == "tdm" else "CAPTURE ZONE")
 	if is_instance_valid(host.mode_toggle_btn):
 		host.mode_toggle_btn.text = "MODE: %s" % mode_name
+		host.mode_toggle_btn.disabled = not is_host
 	if is_instance_valid(host.lobby_panel):
 		host.lobby_panel.visible = in_lobby and not is_done
 		if host.lobby_panel.visible:
@@ -1934,8 +2096,16 @@ static func update_hud(host: Node) -> void:
 			var lvotes: int = int(host.current_result.get("lvotes", 0))
 			var htotal: int = maxi(1, int(host.current_result.get("humans", 1)))
 			host.lobby_meta_label.text = "%s  •  READY: %d / %d  (need 2+ tanks)" % [mode_name, lvotes, htotal]
+			if is_instance_valid(host.lobby_room_label):
+				var rcode2: String = host.current_room_code if not host.current_room_code.is_empty() else "----"
+				host.lobby_room_label.text = "ROOM #%s  •  %s%s" % [rcode2, "PRIVATE" if host.current_room_private else "PUBLIC", "  •  YOU ARE HOST" if is_host else ""]
+			if is_instance_valid(host.lobby_privacy_btn):
+				host.lobby_privacy_btn.text = "PRIVATE" if host.current_room_private else "PUBLIC"
+				host.lobby_privacy_btn.disabled = not is_host
 			host.lobby_mode_btn.text = "MODE: %s" % mode_name
+			host.lobby_mode_btn.disabled = not is_host
 			host.lobby_bots_btn.text = "BOTS: OFF" if bcnt2 == 0 else "BOTS: %d" % bcnt2
+			host.lobby_bots_btn.disabled = not is_host
 			host.lobby_swap_btn.visible = (cur_mode == "tdm" or cur_mode == "capture")
 			var llines: Array[String] = []
 			var my_ready: bool = false
@@ -2038,3 +2208,44 @@ static func update_safe_area(host: Node) -> void:
 	host.hud_safe.offset_top = top_pad
 	host.hud_safe.offset_right = -right_pad
 	host.hud_safe.offset_bottom = -bottom_pad
+
+
+static func populate_rooms_list(host: Node, room_list: Array) -> void:
+	if not is_instance_valid(host.rooms_list_box):
+		return
+	for child in host.rooms_list_box.get_children():
+		child.queue_free()
+	if room_list.is_empty():
+		if is_instance_valid(host.rooms_empty_label):
+			host.rooms_empty_label.text = "No open public rooms yet — press PLAY to start one!"
+			host.rooms_empty_label.visible = true
+		return
+	if is_instance_valid(host.rooms_empty_label):
+		host.rooms_empty_label.visible = false
+	for item in room_list:
+		var rcode: String = str(item.get("code", "0000"))
+		var rmode: String = str(item.get("mode", "ffa")).to_upper()
+		var rhumans: int = int(item.get("humans", 0))
+		var rbots: int = int(item.get("bots", 0))
+		var rmax: int = int(item.get("max", host.MAX_CLIENTS))
+		var rhost: String = str(item.get("host", "Host"))
+		var row_panel := PanelContainer.new()
+		var row_st := _make_scoreboard_row_style(Color(0.08, 0.14, 0.22, 0.94), Color("52e5ff"))
+		row_panel.add_theme_stylebox_override("panel", row_st)
+		host.rooms_list_box.add_child(row_panel)
+		var hbox := HBoxContainer.new()
+		hbox.add_theme_constant_override("separation", 10)
+		row_panel.add_child(hbox)
+		hbox.add_child(_make_col_label("#%s" % rcode, 16, Color("ffd166"), 68.0, HORIZONTAL_ALIGNMENT_CENTER))
+		hbox.add_child(_make_col_label(rmode, 13, Color("52e5ff"), 78.0, HORIZONTAL_ALIGNMENT_CENTER))
+		hbox.add_child(_make_col_label("Host: %s" % rhost, 14, Color("edf5fa"), 0.0, HORIZONTAL_ALIGNMENT_LEFT, true))
+		var pop_txt: String = "%d/%d" % [rhumans, rmax] + (" (+%dB)" % rbots if rbots > 0 else "")
+		hbox.add_child(_make_col_label(pop_txt, 14, Color("9bf3bd") if rhumans < rmax else Color("ff8590"), 96.0, HORIZONTAL_ALIGNMENT_RIGHT))
+		var jbtn := Button.new()
+		jbtn.text = "FULL" if rhumans >= rmax else "JOIN"
+		jbtn.disabled = rhumans >= rmax
+		jbtn.custom_minimum_size = Vector2(84, 34)
+		jbtn.focus_mode = Control.FOCUS_NONE
+		jbtn.add_theme_font_size_override("font_size", 13)
+		jbtn.pressed.connect(host._join_room_by_code.bind(rcode))
+		hbox.add_child(jbtn)
