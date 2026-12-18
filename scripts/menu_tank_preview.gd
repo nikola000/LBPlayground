@@ -108,35 +108,35 @@ func _build_pedestal(parent: Node3D) -> void:
 	ped.name = "Pedestal"
 	parent.add_child(ped)
 
-	# Heavy dark-slate outer octagonal base
+	# Heavy dark-slate sleek octagonal base
 	var outer_mesh := CylinderMesh.new()
-	outer_mesh.top_radius = 2.58
-	outer_mesh.bottom_radius = 2.94
-	outer_mesh.height = 0.28
+	outer_mesh.top_radius = 2.62
+	outer_mesh.bottom_radius = 2.96
+	outer_mesh.height = 0.19
 	outer_mesh.radial_segments = 8
 	var outer_mat := StandardMaterial3D.new()
-	outer_mat.albedo_color = Color("253240")
-	outer_mat.metallic = 0.55
-	outer_mat.roughness = 0.42
+	outer_mat.albedo_color = Color("24313f")
+	outer_mat.metallic = 0.58
+	outer_mat.roughness = 0.40
 	var outer := MeshInstance3D.new()
 	outer.mesh = outer_mesh
 	outer.material_override = outer_mat
-	outer.position = Vector3(0.0, -0.15, 0.0)
+	outer.position = Vector3(0.0, -0.11, 0.0)
 	outer.rotation_degrees = Vector3(0.0, 22.5, 0.0)
 	ped.add_child(outer)
 
-	# Warm amber-gold glowing octagonal trim strip (matches hangar mockup)
+	# Warm amber-gold glowing octagonal trim strip (rich amber, no white blowout)
 	var ring_mesh := CylinderMesh.new()
-	ring_mesh.top_radius = 2.38
-	ring_mesh.bottom_radius = 2.42
-	ring_mesh.height = 0.055
+	ring_mesh.top_radius = 2.40
+	ring_mesh.bottom_radius = 2.43
+	ring_mesh.height = 0.045
 	ring_mesh.radial_segments = 8
 	glow_ring_mat = StandardMaterial3D.new()
-	glow_ring_mat.albedo_color = Color("ffc247")
+	glow_ring_mat.albedo_color = Color("ffa626")
 	glow_ring_mat.emission_enabled = true
-	glow_ring_mat.emission = Color("ff9e1b")
-	glow_ring_mat.emission_energy_multiplier = 1.45
-	glow_ring_mat.roughness = 0.25
+	glow_ring_mat.emission = Color("ff8e12")
+	glow_ring_mat.emission_energy_multiplier = 1.05
+	glow_ring_mat.roughness = 0.28
 	var ring := MeshInstance3D.new()
 	ring.mesh = ring_mesh
 	ring.material_override = glow_ring_mat
@@ -146,14 +146,14 @@ func _build_pedestal(parent: Node3D) -> void:
 
 	# Inner dark steel turntable deck
 	var deck_mesh := CylinderMesh.new()
-	deck_mesh.top_radius = 2.22
-	deck_mesh.bottom_radius = 2.26
-	deck_mesh.height = 0.075
+	deck_mesh.top_radius = 2.26
+	deck_mesh.bottom_radius = 2.29
+	deck_mesh.height = 0.065
 	deck_mesh.radial_segments = 8
 	var deck_mat := StandardMaterial3D.new()
-	deck_mat.albedo_color = Color("1b2633")
-	deck_mat.metallic = 0.38
-	deck_mat.roughness = 0.52
+	deck_mat.albedo_color = Color("19232f")
+	deck_mat.metallic = 0.42
+	deck_mat.roughness = 0.50
 	var deck := MeshInstance3D.new()
 	deck.mesh = deck_mesh
 	deck.material_override = deck_mat
@@ -163,18 +163,18 @@ func _build_pedestal(parent: Node3D) -> void:
 
 	# Side LED accent bars around the pedestal bevel
 	side_glow_mat = StandardMaterial3D.new()
-	side_glow_mat.albedo_color = Color("ffba38")
+	side_glow_mat.albedo_color = Color("ff9e1c")
 	side_glow_mat.emission_enabled = true
-	side_glow_mat.emission = Color("ff9214")
-	side_glow_mat.emission_energy_multiplier = 1.35
+	side_glow_mat.emission = Color("ff8008")
+	side_glow_mat.emission_energy_multiplier = 1.05
 	var bar_mesh := BoxMesh.new()
-	bar_mesh.size = Vector3(0.92, 0.06, 0.09)
+	bar_mesh.size = Vector3(0.86, 0.04, 0.08)
 	for i in range(4):
 		var ang: float = float(i) * PI * 0.5
 		var bar := MeshInstance3D.new()
 		bar.mesh = bar_mesh
 		bar.material_override = side_glow_mat
-		bar.position = Vector3(sin(ang) * 2.58, -0.17, cos(ang) * 2.58)
+		bar.position = Vector3(sin(ang) * 2.62, -0.12, cos(ang) * 2.62)
 		bar.rotation.y = ang
 		ped.add_child(bar)
 

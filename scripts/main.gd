@@ -3170,6 +3170,13 @@ func _refresh_menu_mode_ui() -> void:
 		btn.add_theme_stylebox_override("normal", st)
 		btn.add_theme_stylebox_override("hover", hv)
 		btn.add_theme_stylebox_override("pressed", st)
+		if btn.has_meta("gloss_fill"):
+			var gf: ColorRect = btn.get_meta("gloss_fill")
+			if is_instance_valid(gf) and gf.material is ShaderMaterial:
+				var sm: ShaderMaterial = gf.material
+				sm.set_shader_parameter("top_color", Color(0.56, 0.38, 0.10, 0.94) if selected else Color(0.14, 0.25, 0.39, 0.90))
+				sm.set_shader_parameter("bot_color", Color(0.24, 0.14, 0.03, 0.96) if selected else Color(0.05, 0.11, 0.19, 0.95))
+				sm.set_shader_parameter("shine_strength", 0.28 if selected else 0.20)
 		if btn.has_meta("card_label"):
 			var clbl: Label = btn.get_meta("card_label")
 			if is_instance_valid(clbl):
@@ -3266,6 +3273,13 @@ func _refresh_class_picker_ui() -> void:
 		btn.add_theme_stylebox_override("normal", st)
 		btn.add_theme_stylebox_override("hover", hv)
 		btn.add_theme_stylebox_override("pressed", st)
+		if btn.has_meta("gloss_fill"):
+			var gf: ColorRect = btn.get_meta("gloss_fill")
+			if is_instance_valid(gf) and gf.material is ShaderMaterial:
+				var sm: ShaderMaterial = gf.material
+				sm.set_shader_parameter("top_color", Color(0.56, 0.38, 0.10, 0.94) if selected else Color(0.14, 0.25, 0.39, 0.90))
+				sm.set_shader_parameter("bot_color", Color(0.24, 0.14, 0.03, 0.96) if selected else Color(0.05, 0.11, 0.19, 0.95))
+				sm.set_shader_parameter("shine_strength", 0.28 if selected else 0.20)
 		if btn.has_meta("card_label"):
 			var clbl: Label = btn.get_meta("card_label")
 			if is_instance_valid(clbl):
@@ -3277,6 +3291,7 @@ func _refresh_class_picker_ui() -> void:
 	if is_instance_valid(class_stats_row):
 		for child in class_stats_row.get_children():
 			child.queue_free()
+		var stat_bold: FontVariation = HudBuilder._make_bold_font(0.62, 1)
 		var stat_specs: Array = []
 		if preferred_class_idx == 1:
 			stat_specs = [
@@ -3313,7 +3328,8 @@ func _refresh_class_picker_ui() -> void:
 			ico.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			chip.add_child(ico)
-			var slbl := HudBuilder.make_label(str(stat_specs[si][1]), 12, Color("e6f2fa"))
+			var slbl := HudBuilder.make_label(str(stat_specs[si][1]), 12, Color("eef6ff"))
+			slbl.add_theme_font_override("font", stat_bold)
 			slbl.add_theme_constant_override("outline_size", 2)
 			slbl.add_theme_color_override("font_outline_color", Color(0.02, 0.05, 0.09, 0.92))
 			chip.add_child(slbl)
