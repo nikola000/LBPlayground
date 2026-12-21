@@ -1,12 +1,13 @@
 # LBTanks — Game Modes, Mutators & Rooms
 
-Source of truth: [scripts/mode_system.gd](../scripts/mode_system.gd), [scripts/room_state.gd](../scripts/room_state.gd)
+Source of truth: [scripts/mode_system.gd](../scripts/mode_system.gd), [scripts/room_state.gd](../scripts/room_state.gd), [scripts/upgrade_system.gd](../scripts/upgrade_system.gd)
 
-## 1. All 10 Game Modes
+## 1. All 11 Game Modes
 
 | ID | Label | Short | Type | Min Players | Win Condition / Mechanics |
 | --- | --- | :-: | :-: | :-: | --- |
 | `ffa` | Free For All | FFA | Solo | 2 | First to `5` kills |
+| `forge` | Tank Forge | FORGE | FFA / 2–4 Teams | 2 | Basic tank + Upgrade Points (`5` start, up to `20` earned) across 6 stats + `Lv 5` Capstones. First to `8` kills (FFA) or `12` (Teams) |
 | `evolution` | Tank Evolution | EVO | Solo | 2 | Gun Game: each kill upgrades through all 9 classes |
 | `lts` | Last Tank Standing | LTS | Solo | 2 | 1 life/round + shrinking zone (`95m → 9m`). First to `3` round wins |
 | `koth` | King of the Hill | KOTH | Solo | 2 | Moving zone rotates every `35s`. Hold `45s` to win |
@@ -38,7 +39,7 @@ Source of truth: [scripts/mode_system.gd](../scripts/mode_system.gd), [scripts/r
 | Minimap | `mmap` | `true` (`MAP: ON`) / `false` (`MAP: OFF`) | `true` |
 | Arena Layout | `lay` | `0=STD` (10 covers/6 barrels), `1=OPEN` (4/4), `2=CQB` (18/8) | `0` (`STD`) |
 | Repair Pads | `rpad` | `false` (`REPAIR: OFF`) / `true` (`REPAIR: ON`) | `false` |
-| Team Count | `tc` | `2`, `3`, or `4` teams (`TDM` & `CAPTURE`; `CTF`/`VIP` use 2) | `2` |
+| Team Count | `tc` | `2`, `3`, or `4` teams (`TDM` & `CAPTURE`; `FORGE` supports `FFA / 2 / 3 / 4`; `CTF`/`VIP` use 2) | `2` (`0` in `FORGE`) |
 | Team Building Colors | `tcol` | Per-team Labudovo Brdo sector: `0=ZUTE`, `1=PLAVE`, `2=CRVENE`, `3=ZELENE` | `[1, 2, 0, 3]` |
 | Privacy | `priv` | `PUBLIC` / `PRIVATE` (4-digit room code `#XXXX`) | depends on create button |
 
@@ -50,3 +51,17 @@ Source of truth: [scripts/mode_system.gd](../scripts/mode_system.gd), [scripts/r
 - **Supply Drop:** Periodic high-value drop (`sdrop` in snapshot); bots actively contest it.
 - **Post-Match Stats & MVP:** End-match table displays Rank, Name + Badges (`YOU`, `MVP`, `TOP DMG`, `MEDIC`), `K / D`, `DMG (ACC%)`, `Taken`, `Healed`, and `Rematch` ready status + auto-rematch countdown.
 - **Public Room Browser:** Lists open public rooms with `#CODE`, Mode, Host + Time of Day, `humans/max (+bots diff)`, and one-click `JOIN`.
+
+---
+
+## 4. Tank Forge (`forge`) Upgrade System
+Source of truth: [scripts/upgrade_system.gd](../scripts/upgrade_system.gd)
+- **Economy (Hybrid + Anti-Snowball):** Start with `5 UP`; earn up to `20 UP` total per match (`+2 UP` per kill, `+1 UP` per `140` damage dealt, `+3 UP` on Supply Drop, `+1 UP` catch-up every `2` deaths without a kill). Solo Practice includes `+5 UP (TEST)` and `RESET BUILD` controls.
+- **6 Attributes (`Lv 0..5`) + `Lv 5` Capstones:**
+  1. **POWER** (`+18%` DMG/lv) → *HE Splash* (`2.0m` AoE splash + heavy orange shell)
+  2. **FIRE RATE** (`-12%` reload/lv) → *Twin Volley* (`2` parallel shells at `60%` DMG each = `+20%` DPS)
+  3. **HEALTH** (`+22` Max HP/lv) → *Field Regen* (`+4 HP/s` after `5s` out of combat)
+  4. **SHIELD** (`+16` regenerating Energy Shield/lv, `12/s` after `4s` delay) → *Aegis Aura* (`-15%` incoming DMG while shielded + energy shield ring)
+  5. **RANGE** (`+18%` range & `+15%` shell speed/lv) → *Rail Shot* (sniper rail tracer + `+10%` crit past `28m`)
+  6. **MOBILITY** (`+8%` speed & `-10%` Dash CD/lv) → *Turbo Dash* (`+35%` dash boost + `1.15s` speed burst)
+- **Controls:** Tap `UPGRADE (+N)` button (or press `U` / quick-spend keys `1–6` on PC). Auto-offers on death when points are unspent. Bots automatically invest points along 5 archetypes.

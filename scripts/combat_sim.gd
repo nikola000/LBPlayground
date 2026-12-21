@@ -8,15 +8,22 @@ const ModeSystem = preload("res://scripts/mode_system.gd")
 const BarrelSystem = preload("res://scripts/barrel_system.gd")
 const CoverSystem = preload("res://scripts/cover_system.gd")
 const BotAI = preload("res://scripts/bot_ai.gd")
+const UpgradeSystem = preload("res://scripts/upgrade_system.gd")
 
 
 static func fire_shell(host: Node, id: int) -> void:
 	var s: Dictionary = host.players[id]
 	var fx: String = str(s["fx"])
-	var cidx: int = int(s.get("class_idx", 0))
+	var is_fg: bool = UpgradeSystem.is_forge(host)
+	var cidx: int = 0 if is_fg else int(s.get("class_idx", 0))
 	var cdef: Dictionary = TankClasses.get_def(cidx)
-	s["cd"] = 0.42 if host.game_mode == "instagib" else TankClasses.fire_cooldown(cidx, fx)
-	var dmg: int = 999 if host.game_mode == "instagib" else TankClasses.shell_damage(cidx, fx)
+	if host.game_mode == "instagib":
+		s["cd"] = 0.42
+	elif is_fg:
+		s["cd"] = UpgradeSystem.fire_cooldown(s, fx)
+	else:
+		s["cd"] = TankClasses.fire_cooldown(cidx, fx)
+	var dmg: int = 999 if host.game_mode == "instagib" else (UpgradeSystem.shell_damage(s, fx) if is_fg else TankClasses.shell_damage(cidx, fx))
 	if host.game_mode == "juggernaut" and id == host.boss_id:
 		dmg = int(round(float(dmg) * 1.30))
 	var angle: float = float(s["turret"])
@@ -24,13 +31,17 @@ static func fire_shell(host: Node, id: int) -> void:
 	var perp: Vector2 = Vector2(-base_dir.y, base_dir.x)
 	var base_p: Vector2 = s["p"] + base_dir * 1.34
 	var shell_y: float = MapData.get_ground_height(host.map_data, s["p"]) + 0.72
-	var pellets: int = maxi(1, int(cdef.get("pellets", 1)))
+	var pellets: int = UpgradeSystem.pellets(s) if is_fg else maxi(1, int(cdef.get("pellets", 1)))
 	s["shots_fired"] = int(s.get("shots_fired", 0)) + 1
-	var spread_deg: float = float(cdef.get("spread_deg", 0.0))
-	var barrel_off: float = float(cdef.get("barrel_offset", 0.0))
-	var shell_life: float = float(cdef.get("shell_life", 2.1))
-	var max_bounces: int = int(cdef.get("max_bounces", 0))
-	var bounce_bonus: int = int(cdef.get("bounce_bonus_dmg", 0))
+	var spread_deg: float = 0.0 if is_fg else float(cdef.get("spread_deg", 0.0))
+	var barrel_off: float = UpgradeSystem.barrel_offset(s) if is_fg else float(cdef.get("barrel_offset", 0.0))
+	var shell_life: float = UpgradeSystem.shell_life(s) if is_fg else float(cdef.get("shell_life", 2.1))
+	var sh_speed: float = UpgradeSystem.shell_speed(s) if is_fg else float(cdef["shell_speed"])
+	var sh_splash: float = UpgradeSystem.splash_radius(s) if is_fg else float(cdef["splash_radius"])
+	var max_bounces: int = 0 if is_fg else int(cdef.get("max_bounces", 0))
+	var bounce_bonus: int = 0 if is_fg else int(cdef.get("bounce_bonus_dmg", 0))
+	var is_rail: bool = is_fg and UpgradeSystem.has_capstone(s, UpgradeSystem.STAT_RANGE)
+	var is_he: bool = is_fg and UpgradeSystem.has_capstone(s, UpgradeSystem.STAT_POWER)
 	for pi in range(pellets):
 		var d: Vector2 = base_dir
 		var p: Vector2 = base_p
@@ -43,8 +54,9 @@ static func fire_shell(host: Node, id: int) -> void:
 			p = base_p + perp * (barrel_off * side)
 		var shell: Dictionary = {
 			"id": host.next_shell_id, "p": p, "y": shell_y, "dir": d, "owner": id, "life": shell_life,
-			"max_life": shell_life, "dmg": dmg, "speed": float(cdef["shell_speed"]),
-			"splash": float(cdef["splash_radius"]), "bounces": max_bounces, "bounce_bonus": bounce_bonus
+			"max_life": shell_life, "dmg": dmg, "speed": sh_speed,
+			"splash": sh_splash, "bounces": max_bounces, "bounce_bonus": bounce_bonus,
+			"origin": p, "rail": is_rail, "he": is_he
 		}
 		host.next_shell_id += 1
 		host.shells.append(shell)
@@ -145,8 +157,12 @@ static func update_shells(host: Node, delta: float) -> void:
 					direct_target_id = int(target_id)
 					hit_point = point
 					var shooter_id_h: int = int(shell["owner"])
-					var is_crit_hit: bool = int(shell.get("bounced_count", 0)) > 0 or (host.players.has(shooter_id_h) and str(host.players[shooter_id_h].get("fx", "")) == "power")
-					damage_tank(host, target_id, shooter_id_h, point, int(shell.get("dmg", host.SHELL_DAMAGE)), 1 if is_crit_hit else 0)
+					var hit_dmg: int = int(shell.get("dmg", host.SHELL_DAMAGE))
+					var is_rail_crit: bool = bool(shell.get("rail", false)) and point.distance_to(Vector2(shell.get("origin", point))) >= UpgradeSystem.RANGE_CAPSTONE_CRIT_DIST
+					if is_rail_crit:
+						hit_dmg = int(round(float(hit_dmg) * UpgradeSystem.RANGE_CAPSTONE_CRIT_MULT))
+					var is_crit_hit: bool = is_rail_crit or int(shell.get("bounced_count", 0)) > 0 or (host.players.has(shooter_id_h) and str(host.players[shooter_id_h].get("fx", "")) == "power")
+					damage_tank(host, target_id, shooter_id_h, point, hit_dmg, 1 if is_crit_hit else 0)
 					hit = true
 					break
 			if hit:
@@ -166,17 +182,28 @@ static func update_shells(host: Node, delta: float) -> void:
 
 static func damage_tank(host: Node, target_id: int, shooter_id: int, point: Vector2, damage: int, dmg_kind: int = 0) -> void:
 	var t: Dictionary = host.players[target_id]
+	var shield_dmg: int = 0
+	var rem_dmg: int = damage
+	if UpgradeSystem.is_forge(host):
+		var sh_res: Dictionary = UpgradeSystem.absorb_shield_damage(t, damage)
+		shield_dmg = int(sh_res["shield_dmg"])
+		rem_dmg = int(sh_res["hp_dmg"])
+		if shield_dmg > 0:
+			host._room_damage_number_event(Vector2(t["p"]), shield_dmg, 4, shooter_id)
 	var old_hp: int = int(t["hp"])
-	var new_hp: int = maxi(0, old_hp - damage)
-	var actual_dmg: int = maxi(0, old_hp - new_hp)
+	var new_hp: int = maxi(0, old_hp - rem_dmg)
+	var hp_actual: int = maxi(0, old_hp - new_hp)
+	var actual_dmg: int = shield_dmg + hp_actual
 	t["hp"] = new_hp
 	t["dmg_taken"] = int(t.get("dmg_taken", 0)) + actual_dmg
-	if actual_dmg > 0:
+	if hp_actual > 0:
 		var pop_kind: int = 2 if shooter_id == 0 else dmg_kind
-		host._room_damage_number_event(Vector2(t["p"]), actual_dmg, pop_kind, shooter_id)
+		host._room_damage_number_event(Vector2(t["p"]), hp_actual, pop_kind, shooter_id)
 	if host.players.has(shooter_id) and shooter_id != target_id:
 		host.players[shooter_id]["dmg_dealt"] = int(host.players[shooter_id].get("dmg_dealt", 0)) + actual_dmg
 		host.players[shooter_id]["shots_hit"] = int(host.players[shooter_id].get("shots_hit", 0)) + 1
+		if UpgradeSystem.is_forge(host) and not ModeSystem.is_same_team(host, shooter_id, target_id):
+			UpgradeSystem.on_damage_dealt(host, shooter_id, actual_dmg)
 	if int(t["hp"]) > 0:
 		host._room_combat_event(1, point, shooter_id)
 		host._send_lifecycle()
@@ -211,6 +238,8 @@ static func damage_tank(host: Node, target_id: int, shooter_id: int, point: Vect
 			if new_streak >= 2:
 				var streak_txt: String = "DOUBLE KILL!" if new_streak == 2 else ("TRIPLE KILL!" if new_streak == 3 else ("RAMPAGE!" if new_streak == 4 else "UNSTOPPABLE!"))
 				host._room_streak_event(shooter_id, killer_name, streak_txt, new_streak)
+			if UpgradeSystem.is_forge(host):
+				UpgradeSystem.on_kill(host, shooter_id, target_id)
 		else:
 			host._room_feed_event("TEAMKILL! %s destroyed teammate %s" % [killer_name, victim_name], "ff6557")
 		if host._is_connected_enet_peer(target_id):
@@ -233,7 +262,13 @@ static func respawn(host: Node, id: int) -> void:
 	var fresh: Dictionary = host._initial_player(slot, cidx)
 	if not host._place_player_at_free_spawn(fresh, id):
 		return
-	if host.game_mode == "instagib" or host.sudden_death_active:
+	if UpgradeSystem.is_forge(host):
+		UpgradeSystem.preserve_on_respawn(state, fresh)
+		if host.sudden_death_active:
+			fresh["hp"] = 1
+			fresh["max_hp"] = 1
+			fresh["es"] = 0.0
+	elif host.game_mode == "instagib" or host.sudden_death_active:
 		fresh["hp"] = 1
 		fresh["max_hp"] = 1
 	elif host.game_mode == "juggernaut" and id == host.boss_id:

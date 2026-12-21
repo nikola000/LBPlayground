@@ -130,6 +130,50 @@ func _run() -> void:
 	host.local_drive.free()
 	host.local_aim.free()
 
+	# 9. Tank Forge upgrade system, Energy Shield, Capstones & economy
+	var US = host.UpgradeSystem
+	host.game_mode = "forge"
+	host.team_count = 0
+	host.sudden_death_active = false
+	host.finished_match = false
+	host.players = {
+		1: host._initial_player(0, 0),
+		2: host._initial_player(1, 0),
+		-1: host._initial_player(2, 0)
+	}
+	US.init_player(host.players[1], true)
+	US.init_player(host.players[2], true)
+	US.init_player(host.players[-1], true)
+	_check(int(host.players[1]["up"]) == 5 and int(host.players[1]["max_hp"]) == 100, "Forge starts with 5 UP and 100 HP")
+	# Spend all 5 UP into Shield -> Lv 5 Aegis Aura Capstone (80 max shield)
+	for _i in range(5):
+		_check(US.spend_point(host, 1, US.STAT_SHIELD), "Spending UP on Shield succeeds")
+	_check(int(host.players[1]["up"]) == 0 and US.has_capstone(host.players[1], US.STAT_SHIELD), "Shield Lv 5 unlocks Aegis Aura Capstone")
+	_check(int(host.players[1]["esm"]) == 80 and is_equal_approx(float(host.players[1]["es"]), 80.0), "Shield Lv 5 grants 80 Energy Shield")
+	# Aegis Aura reduces incoming damage by 15% while shield > 0 (40 -> 34)
+	var sh_abs: Dictionary = US.absorb_shield_damage(host.players[1], 40)
+	_check(int(sh_abs["shield_dmg"]) == 34 and int(sh_abs["hp_dmg"]) == 0, "Aegis Aura absorbs -15% reduced damage into shield")
+	# Shield regens after 4s delay
+	US.tick_player(host, 1, 3.0)
+	var es_before_regen: float = float(host.players[1]["es"])
+	US.tick_player(host, 1, 2.0)
+	_check(float(host.players[1]["es"]) > es_before_regen, "Energy Shield regenerates after 4s out of combat")
+	# Hybrid economy: Kill (+2 UP), Damage (+1 UP per 140), Supply Drop (+3 UP), Catch-up (+1 UP / 2 deaths)
+	US.on_kill(host, 1, 2)
+	_check(int(host.players[1]["up"]) == 2, "Kill grants +2 UP")
+	US.on_kill(host, 1, 2)
+	_check(int(host.players[2]["up"]) == 6, "Victim catch-up grants +1 UP after 2 deaths without kill")
+	US.on_damage_dealt(host, 1, 140)
+	_check(int(host.players[1]["up"]) == 5, "140 damage grants +1 UP")
+	US.on_supply_drop(host, 1)
+	_check(int(host.players[1]["up"]) == 8, "Supply drop grants +3 UP")
+	# Bot auto-spends points
+	US.bot_spend_points(host, -1)
+	_check(int(host.players[-1]["up"]) == 0, "Bot auto-spends all available Forge UP")
+	# Optional team mode for Forge
+	_check(not host.ModeSystem.is_team_active("forge", 0), "Forge with tc=0 runs as FFA")
+	_check(host.ModeSystem.is_team_active("forge", 3) and host.ModeSystem.effective_team_count("forge", 3) == 3, "Forge with tc=3 runs with 3 teams")
+
 	host.queue_free()
 	await process_frame
 

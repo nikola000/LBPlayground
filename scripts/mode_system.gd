@@ -3,9 +3,10 @@ extends RefCounted
 ## Supply Drop events, and Post-Match MVP awards.
 
 const TankClasses = preload("res://scripts/tank_classes.gd")
+const UpgradeSystem = preload("res://scripts/upgrade_system.gd")
 
 const MODES: Array[String] = [
-	"ffa", "evolution", "lts", "koth", "juggernaut", "instagib",
+	"ffa", "forge", "evolution", "lts", "koth", "juggernaut", "instagib",
 	"tdm", "capture", "ctf", "vip"
 ]
 
@@ -13,6 +14,10 @@ const MODE_META: Dictionary = {
 	"ffa": {
 		"label": "FREE FOR ALL", "short": "FFA", "min": 2, "team": false,
 		"desc": "Every tank for themselves. First to 5 kills wins."
+	},
+	"forge": {
+		"label": "TANK FORGE", "short": "FORGE", "min": 2, "team": false,
+		"desc": "Basic tank + Upgrade Points! Build Power, Fire Rate, HP, Shield, Range & Mobility + Lv5 Capstones."
 	},
 	"evolution": {
 		"label": "TANK EVOLUTION", "short": "EVO", "min": 2, "team": false,
@@ -62,6 +67,8 @@ const CLASS_RULE_LABELS: Dictionary = {
 }
 
 const TDM_SCORE_TO_WIN: int = 10
+const FORGE_FFA_SCORE_TO_WIN: int = 8
+const FORGE_TEAM_SCORE_TO_WIN: int = 12
 const CAPTURE_SCORE_TO_WIN: float = 60.0
 const KOTH_SCORE_TO_WIN: float = 45.0
 const BOSS_SCORE_TO_WIN: float = 50.0
@@ -95,7 +102,15 @@ const TEAM_SECTOR_COLORS: Array[Color] = [
 const DEFAULT_TEAM_COLORS: Array[int] = [1, 2, 0, 3]
 
 
+static func is_team_active(mode: String, requested_teams: int = 2) -> bool:
+	if is_team_mode(mode):
+		return true
+	return mode == "forge" and requested_teams >= 2
+
+
 static func effective_team_count(mode: String, requested: int) -> int:
+	if mode == "forge":
+		return clampi(requested, 2, MAX_TEAMS) if requested >= 2 else 0
 	if not is_team_mode(mode):
 		return 0
 	if mode == "ctf" or mode == "vip":
@@ -287,7 +302,7 @@ static func assign_team(host: Node, exclude_id: int = 0) -> int:
 
 
 static func rebalance_teams(host: Node) -> void:
-	if not is_team_mode(str(host.game_mode)):
+	if not is_team_active(str(host.game_mode), int(host.team_count)):
 		for id in host.players.keys():
 			host.players[id]["team"] = 0
 		return
@@ -328,7 +343,7 @@ static func are_hostile(host: Node, id_a: int, id_b: int, allow_ff: bool = false
 		if bid != 0 and host.players.has(bid):
 			return id_a == bid or id_b == bid
 		return true
-	if not is_team_mode(mode):
+	if not is_team_active(mode, int(host.team_count)):
 		return true
 	if allow_ff and bool(host.friendly_fire):
 		return true
@@ -348,7 +363,7 @@ static func is_same_team(host: Node, id_a: int, id_b: int) -> bool:
 	if mode == "juggernaut":
 		var bid: int = int(host.boss_id)
 		return bid != 0 and id_a != bid and id_b != bid
-	if not is_team_mode(mode):
+	if not is_team_active(mode, int(host.team_count)):
 		return false
 	if not host.players.has(id_a) or not host.players.has(id_b):
 		return false
@@ -450,7 +465,7 @@ static func on_kill(host: Node, killer_id: int, victim_id: int = 0) -> bool:
 
 	# Sudden Death: any hostile kill wins immediately!
 	if bool(host.sudden_death_active):
-		if is_team_mode(mode):
+		if is_team_active(mode, int(host.team_count)):
 			var tm_sd: int = int(killer.get("team", 0))
 			if tm_sd >= 1 and tm_sd <= MAX_TEAMS:
 				host._finish_match(team_win_id(tm_sd))
@@ -461,6 +476,20 @@ static func on_kill(host: Node, killer_id: int, victim_id: int = 0) -> bool:
 
 	# Friendly fire kill does not award points
 	if victim_id != 0 and is_same_team(host, killer_id, victim_id):
+		return false
+
+	if mode == "forge":
+		if is_team_active(mode, int(host.team_count)):
+			var ftm: int = int(killer.get("team", 0))
+			if ftm >= 1 and ftm <= MAX_TEAMS:
+				host.team_scores[ftm] = float(host.team_scores.get(ftm, 0.0)) + 1.0
+				if int(host.team_scores[ftm]) >= FORGE_TEAM_SCORE_TO_WIN:
+					host._finish_match(team_win_id(ftm))
+					return true
+			return false
+		if int(killer["kills"]) >= FORGE_FFA_SCORE_TO_WIN:
+			host._finish_match(killer_id)
+			return true
 		return false
 
 	if mode == "tdm":
@@ -819,7 +848,9 @@ static func _update_supply_drop(host: Node, delta: float) -> void:
 				s["shield"] = maxf(float(s.get("shield", 0.0)), 6.0)
 				s["fx"] = "overdrive"
 				s["fx_t"] = maxf(float(s.get("fx_t", 0.0)), 9.0)
-				host._room_feed_event("%s claimed the SUPPLY DROP! (Full HP + Shield + Overdrive)" % str(s.get("name", "Player")), "ffd859")
+				var up_bonus: int = UpgradeSystem.on_supply_drop(host, int(id))
+				var bonus_txt: String = " (+%d UP!)" % up_bonus if up_bonus > 0 else ""
+				host._room_feed_event("%s claimed the SUPPLY DROP! (Full HP + Shield + Overdrive%s)" % [str(s.get("name", "Player")), bonus_txt], "ffd859")
 				host.supply_drop = {}
 				return
 		if float(sd["timer"]) <= 0.0:
@@ -879,7 +910,7 @@ static func compute_mvp_awards(host: Node) -> Array[Dictionary]:
 
 static func finish_time_limit(host: Node) -> int:
 	var mode: String = str(host.game_mode)
-	if is_team_mode(mode):
+	if is_team_active(mode, int(host.team_count)):
 		var tc: int = effective_team_count(mode, int(host.team_count))
 		var best_tm: int = 0
 		var best_sc: float = -1.0
@@ -917,5 +948,6 @@ static func try_trigger_sudden_death(host: Node) -> bool:
 		var s: Dictionary = host.players[id]
 		if int(s["hp"]) > 0:
 			s["hp"] = 1
+			s["es"] = 0.0
 	host._room_feed_event("SUDDEN DEATH! Everyone at 1 HP — next kill wins!", "ff5c5c")
 	return true

@@ -6,6 +6,7 @@ extends RefCounted
 const MapData = preload("res://scripts/map_data.gd")
 const TankClasses = preload("res://scripts/tank_classes.gd")
 const CoverSystem = preload("res://scripts/cover_system.gd")
+const UpgradeSystem = preload("res://scripts/upgrade_system.gd")
 
 const BOT_NAMES: Array[String] = [
 	"BOT Alpha", "BOT Bravo", "BOT Charlie", "BOT Delta", "BOT Echo", "BOT Foxtrot"
@@ -127,7 +128,11 @@ static func sync_bots(host: Node) -> bool:
 		fresh["input_ms"] = Time.get_ticks_msec()
 		if not host._place_player_at_free_spawn(fresh, next_neg):
 			break
+		if UpgradeSystem.is_forge(host):
+			UpgradeSystem.init_player(fresh, true)
 		host.players[next_neg] = fresh
+		if UpgradeSystem.is_forge(host):
+			UpgradeSystem.bot_spend_points(host, next_neg)
 		host.bot_brains[next_neg] = _new_brain(fresh["p"], float(fresh["turret"]), next_neg)
 		cur_bots.append(next_neg)
 		changed = true
@@ -324,7 +329,11 @@ static func _tick_bot(host: Node, bot_id: int, s: Dictionary, brain: Dictionary,
 		if incoming_threat or (hp < 45 and enemy_dist < 22.0):
 			var cdef: Dictionary = TankClasses.get_def(int(s.get("class_idx", 0)))
 			s["dash_t"] = host.DASH_DURATION
-			s["dash_cd"] = float(cdef["dash_cd"])
+			if UpgradeSystem.is_forge(host):
+				s["dash_cd"] = UpgradeSystem.dash_cooldown(s)
+				UpgradeSystem.on_dash_triggered(s)
+			else:
+				s["dash_cd"] = float(cdef["dash_cd"])
 			host._room_combat_event(4, p, bot_id)
 
 	_aim_and_fire(host, bot_id, s, brain, delta, enemy_id, enemy_dist, enemy_los, prof)
