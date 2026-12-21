@@ -20,7 +20,8 @@
 | UI, HUD layout, Minimap, Touch controls, Settings schema, Audio & SFX | [UI_AND_SETTINGS.md](UI_AND_SETTINGS.md) | `scripts/hud_builder.gd`, `scripts/settings_store.gd`, `scripts/sound_synth.gd`, `scripts/virtual_stick.gd` |
 | Map bounds, Labudovo Brdo heightmap, tank colors, Time of Day, VFX & cover visuals | [MAP_AND_VISUALS.md](MAP_AND_VISUALS.md) | `scripts/map_data.gd`, `scripts/arena_visuals.gd`, `scripts/tank_visuals.gd` |
 | Pending physical Android tests, known issues, tech debt & future backlog | [BACKLOG_AND_KNOWN_ISSUES.md](BACKLOG_AND_KNOWN_ISSUES.md) | — |
-| Tests, Godot export presets, GitHub Releases, ADB, VPS deploy & rollback | [RELEASE_AND_OPS.md](RELEASE_AND_OPS.md) | `tools/publish_release.ps1`, `tools/test_solo.py`, `tools/test_local.py` |
+| Design & engineering decisions ("what & why" log) | [DECISIONS.md](DECISIONS.md) | — |
+| Tests, Godot export presets, GitHub Releases, ADB, VPS deploy & rollback | [RELEASE_AND_OPS.md](RELEASE_AND_OPS.md) | `tools/verify.ps1`, `tools/publish_release.ps1`, `tools/test_solo.py`, `tools/test_local.py` |
 
 ---
 

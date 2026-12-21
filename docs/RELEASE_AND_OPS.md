@@ -10,29 +10,33 @@
 
 ---
 
-## 2. Verification Suite (PowerShell 5.1 — use `;`, not `&&`)
+## 2. Verification Suite (`tools/verify.ps1`)
 
+**One-command full verification (scripts + structural + 4 unit suites + solo & 2-client ENet):**
 ```powershell
-$g = 'C:\Program Files\Godot\Godot_v4.7.2-stable_win64_console.exe'
+powershell -ExecutionPolicy Bypass -File tools\verify.ps1
+```
 
-# 1. Parse-check all GDScript files
-Get-ChildItem scripts\*.gd | ForEach-Object { & $g --headless --path . --check-only --script ("res://scripts/" + $_.Name) }
-
-# 2. Structural & headless unit tests
-python tools/check_project.py
-& $g --headless --path . --script res://tests/rooms_checks.gd -- --server
-& $g --headless --path . --script res://tests/modes_checks.gd -- --server
-& $g --headless --path . --script res://tests/v04_ux_checks.gd
-& $g --headless --path . --script res://tests/release_checks.gd
-
-# 3. Live local ENet tests (solo + 2-client)
-python tools/test_solo.py --seconds 16
-python tools/test_local.py
+**Fast check during iteration (skips live ENet tests, ~25s):**
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\verify.ps1 -Quick
 ```
 
 ---
 
-## 3. Export Presets & GitHub Release
+## 3. Daily Development Workflow
+1. **Start fresh per feature/release:** Read `docs/INDEX.md` + `docs/BACKLOG_AND_KNOWN_ISSUES.md` (use `/compact` or a new session after shipping a release).
+2. **Small commits + living docs:** Commit each feature cleanly and update the matching `docs/*.md` + `docs/DECISIONS.md` in the same task.
+3. **Fast phone debugging (skip GitHub Release):** Export APK locally and run:
+   ```powershell
+   & "C:\Users\Bogdan\AppData\Local\Android\Sdk\platform-tools\adb.exe" install -r build\releases\vX.Y.Z\LBTanks-vX.Y.Z-Android.apk
+   ```
+4. **Grouped Release & VPS Deploy:** Once 1–3 features are verified, publish a single GitHub Release (`publish_release.ps1`) and (when explicitly authorized) deploy the Linux Server binary to VPS.
+5. **Periodic merge to `main`:** After physical Android + PC playtest passes, merge `feat/nine-tank-classes` into `main` so `main` stays a verified golden baseline.
+
+---
+
+## 4. Export Presets & GitHub Release
 Export preset names in `export_presets.cfg`:
 - `"Windows Desktop"` → Windows `.exe`
 - `"LBTanks"` → Android `.apk`
