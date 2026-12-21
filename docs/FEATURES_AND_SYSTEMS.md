@@ -12,8 +12,9 @@
 - Visible whenever `humans <= 1`, not in lobby, and match not finished.
 - Controls: `BOTS: OFF / 1–4`, `AI: EASY..INSANE`, `CLASS: <NAME>` (instant live class swap on server when `human_count <= 1`), plus live telemetry `DMG • DIST(m) • DPS` over a 5s rolling window.
 
-## 3. Destructible Cover (`scripts/cover_system.gd`, `scripts/arena_visuals.gd`)
-- **10 cover pieces per round** placed deterministically away from spawns and barrels; **reset at the start of every round** (never respawn mid-round).
+## 3. Destructible Cover & Arena Layouts (`scripts/cover_system.gd`, `scripts/barrel_system.gd`, `scripts/arena_visuals.gd`)
+- **3 Lobby Arena Presets (`lay`):** `STD` (10 covers / 6 barrels), `OPEN` (4 sparse covers / 4 barrels for long-range sightlines), and `CQB` (18 dense covers / 8 barrels for tight brawling). All covers **reset at the start of every round**.
+- **Repair Pads (`scripts/repair_pad_system.gd`, Lobby toggle `REPAIR: OFF/ON`, default `OFF`):** Places 2 glowing green repair pads on opposite sides of the arena. Standing on an active pad while damaged heals `+12 HP` every `0.6s` (up to `36 HP` burst), then enters a `10s` recharge cooldown.
 - **Types:**
   - `KIND_CRATE (0)`: Wooden crate stack — `60 HP`, `r = 1.15m`. Dashing into a damaged crate (`hp <= 40`) smashes through it.
   - `KIND_BARRIER (1)`: Reinforced concrete/sandbag barrier — `120 HP`, `r = 1.32m`.

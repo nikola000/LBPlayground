@@ -12,6 +12,7 @@ var mines: Array[Dictionary] = []
 var bubbles: Array[Dictionary] = []
 var barrels: Array[Dictionary] = []
 var covers: Array[Dictionary] = []
+var repair_pads: Array[Dictionary] = []
 var bot_brains: Dictionary = {}
 var bot_target_count: int = 0
 var bot_difficulty: int = 2
@@ -38,6 +39,8 @@ var sudden_death_enabled: bool = true
 var sudden_death_active: bool = false
 var time_of_day: int = 0
 var minimap_enabled: bool = true
+var arena_layout: int = 0
+var repair_pads_enabled: bool = false
 
 var in_lobby: bool = false
 var lobby_ready: Dictionary = {}

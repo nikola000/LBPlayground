@@ -2484,6 +2484,20 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	_style_ui_btn(host.lobby_minimap_btn, "btn_steel", "btn_steel_hover", bold_font, 14)
 	host.lobby_minimap_btn.pressed.connect(host._toggle_room_minimap)
 	lobby_rules_row.add_child(host.lobby_minimap_btn)
+	host.lobby_layout_btn = Button.new()
+	host.lobby_layout_btn.text = "ARENA: STD"
+	host.lobby_layout_btn.custom_minimum_size = Vector2(124, 42)
+	host.lobby_layout_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.lobby_layout_btn, "btn_steel", "btn_steel_hover", bold_font, 14)
+	host.lobby_layout_btn.pressed.connect(host._cycle_arena_layout)
+	lobby_rules_row.add_child(host.lobby_layout_btn)
+	host.lobby_repair_btn = Button.new()
+	host.lobby_repair_btn.text = "REPAIR: OFF"
+	host.lobby_repair_btn.custom_minimum_size = Vector2(126, 42)
+	host.lobby_repair_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.lobby_repair_btn, "btn_steel", "btn_steel_hover", bold_font, 14)
+	host.lobby_repair_btn.pressed.connect(host._toggle_repair_pads)
+	lobby_rules_row.add_child(host.lobby_repair_btn)
 	host.lobby_fill_bots_btn = Button.new()
 	host.lobby_fill_bots_btn.text = "FILL BOTS"
 	host.lobby_fill_bots_btn.custom_minimum_size = Vector2(128, 42)
@@ -3619,6 +3633,13 @@ static func update_hud(host: Node) -> void:
 			if is_instance_valid(host.lobby_minimap_btn):
 				host.lobby_minimap_btn.text = "MAP: ON" if bool(host.current_result.get("mmap", true)) else "MAP: OFF"
 				host.lobby_minimap_btn.disabled = not is_host
+			if is_instance_valid(host.lobby_layout_btn):
+				var lay_name: String = host.CoverSystem.layout_name(int(host.current_result.get("lay", 0)))
+				host.lobby_layout_btn.text = "ARENA: %s" % lay_name
+				host.lobby_layout_btn.disabled = not is_host
+			if is_instance_valid(host.lobby_repair_btn):
+				host.lobby_repair_btn.text = "REPAIR: ON" if bool(host.current_result.get("rpad", false)) else "REPAIR: OFF"
+				host.lobby_repair_btn.disabled = not is_host
 			host.lobby_swap_btn.visible = host.ModeSystem.is_team_mode(cur_mode)
 			var llines: Array[String] = []
 			var my_ready: bool = false

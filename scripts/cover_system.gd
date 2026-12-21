@@ -5,6 +5,7 @@ extends RefCounted
 const MapData = preload("res://scripts/map_data.gd")
 
 const COVER_COUNT: int = 10
+const LAYOUT_NAMES: Array[String] = ["STD", "OPEN", "CQB"]
 const KIND_CRATE: int = 0
 const KIND_BARRIER: int = 1
 const CRATE_HP: int = 60
@@ -13,8 +14,15 @@ const CRATE_RADIUS: float = 1.15
 const BARRIER_RADIUS: float = 1.32
 
 
+static func layout_name(idx: int) -> String:
+	return LAYOUT_NAMES[clampi(idx, 0, LAYOUT_NAMES.size() - 1)]
+
+
 static func reset_covers(host: Node) -> void:
 	host.covers.clear()
+	var layout_idx: int = clampi(int(host.arena_layout), 0, LAYOUT_NAMES.size() - 1)
+	var target_count: int = 4 if layout_idx == 1 else (18 if layout_idx == 2 else COVER_COUNT)
+	var min_spacing: float = 18.0 if layout_idx == 1 else (8.5 if layout_idx == 2 else 13.0)
 	var pool: Array = host.map_data.get("candidate_spots", [])
 	var chosen: Array[Vector2] = []
 	var anchors: Array[Vector2] = [
@@ -22,12 +30,16 @@ static func reset_covers(host: Node) -> void:
 		Vector2(-12.0, 12.0), Vector2(12.0, 12.0),
 		Vector2(0.0, -24.0), Vector2(0.0, 24.0),
 		Vector2(-26.0, 0.0), Vector2(26.0, 0.0),
-		Vector2(-22.0, -34.0), Vector2(22.0, 34.0)
+		Vector2(-22.0, -34.0), Vector2(22.0, 34.0),
+		Vector2(-6.0, 0.0), Vector2(6.0, 0.0),
+		Vector2(0.0, -10.0), Vector2(0.0, 10.0),
+		Vector2(-20.0, 22.0), Vector2(20.0, -22.0),
+		Vector2(-32.0, -16.0), Vector2(32.0, 16.0)
 	]
 	if not pool.is_empty():
 		var spawns: Array = host._map_spawns()
 		for anchor in anchors:
-			if chosen.size() >= COVER_COUNT:
+			if chosen.size() >= target_count:
 				break
 			var best_p := Vector2.ZERO
 			var best_d: float = 1e9
@@ -50,7 +62,7 @@ static func reset_covers(host: Node) -> void:
 				if too_close:
 					continue
 				for cp in chosen:
-					if cp.distance_to(p) < 13.0:
+					if cp.distance_to(p) < min_spacing:
 						too_close = true
 						break
 				if too_close:

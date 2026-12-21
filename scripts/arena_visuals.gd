@@ -1851,6 +1851,67 @@ static func create_artillery_ring(world_root: Node3D, p: Vector2, ground_y: floa
 	return root
 
 
+static func create_repair_pad_view(world_root: Node3D, p: Vector2, ground_y: float) -> Dictionary:
+	var root := Node3D.new()
+	root.position = Vector3(p.x, ground_y + 0.06, p.y)
+	var base := MeshInstance3D.new()
+	var disc := CylinderMesh.new()
+	disc.top_radius = 2.55
+	disc.bottom_radius = 2.68
+	disc.height = 0.06
+	disc.radial_segments = 24
+	base.mesh = disc
+	var bmat: StandardMaterial3D = material(Color(0.14, 0.78, 0.48, 0.24))
+	bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	base.material_override = bmat
+	root.add_child(base)
+	var ring := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 2.40
+	torus.outer_radius = 2.62
+	torus.rings = 24
+	torus.ring_segments = 8
+	ring.mesh = torus
+	var rmat: StandardMaterial3D = material(Color(0.32, 1.0, 0.62, 0.85))
+	rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ring.material_override = rmat
+	root.add_child(ring)
+	var cross_mat: StandardMaterial3D = material(Color(0.86, 1.0, 0.92, 0.90))
+	cross_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	cross_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	make_cube(root, Vector3(1.55, 0.04, 0.42), Vector3(0.0, 0.04, 0.0), cross_mat)
+	make_cube(root, Vector3(0.42, 0.04, 1.55), Vector3(0.0, 0.04, 0.0), cross_mat)
+	world_root.add_child(root)
+	return {"root": root, "ring": ring, "bmat": bmat, "rmat": rmat, "cmat": cross_mat}
+
+
+static func update_repair_pad_view(view: Dictionary, cd_ratio: float, anim_t: float) -> void:
+	var active: bool = cd_ratio <= 0.01
+	var bmat: StandardMaterial3D = view.get("bmat") as StandardMaterial3D
+	var rmat: StandardMaterial3D = view.get("rmat") as StandardMaterial3D
+	var cmat: StandardMaterial3D = view.get("cmat") as StandardMaterial3D
+	var ring: Node3D = view.get("ring") as Node3D
+	if active:
+		var pulse: float = 0.5 + 0.5 * sin(anim_t * 4.5)
+		if bmat != null:
+			bmat.albedo_color = Color(0.14, 0.82, 0.50, 0.20 + pulse * 0.12)
+		if rmat != null:
+			rmat.albedo_color = Color(0.36, 1.0, 0.64, 0.72 + pulse * 0.22)
+		if cmat != null:
+			cmat.albedo_color = Color(0.88, 1.0, 0.92, 0.92)
+		if is_instance_valid(ring):
+			ring.rotation.y = anim_t * 0.8
+	else:
+		if bmat != null:
+			bmat.albedo_color = Color(0.32, 0.44, 0.42, 0.12)
+		if rmat != null:
+			rmat.albedo_color = Color(0.45, 0.58, 0.56, 0.35)
+		if cmat != null:
+			cmat.albedo_color = Color(0.60, 0.70, 0.68, 0.35)
+
+
 static func create_bubble_view(world_root: Node3D, id: int, p: Vector2, kind: String, is_mystery: bool, bubble_meta: Dictionary) -> Dictionary:
 	var meta_key: String = "mystery" if is_mystery else kind
 	var meta: Dictionary = bubble_meta.get(meta_key, bubble_meta["mystery"])

@@ -11,6 +11,7 @@ const SoundSynth = preload("res://scripts/sound_synth.gd")
 const BotAI = preload("res://scripts/bot_ai.gd")
 const BarrelSystem = preload("res://scripts/barrel_system.gd")
 const CoverSystem = preload("res://scripts/cover_system.gd")
+const RepairPadSystem = preload("res://scripts/repair_pad_system.gd")
 const ModeSystem = preload("res://scripts/mode_system.gd")
 const TankClasses = preload("res://scripts/tank_classes.gd")
 const TankVisuals = preload("res://scripts/tank_visuals.gd")
@@ -127,7 +128,8 @@ var shells: Array[Dictionary] = [] # {id,p,dir,owner,life,dmg}
 var mines: Array[Dictionary] = []  # {id,pos,owner,arm,life}
 var bubbles: Array[Dictionary] = [] # {id,spot,pos,kind,mystery,active,respawn}
 var barrels: Array[Dictionary] = [] # {id,pos,active,respawn}
-var covers: Array[Dictionary] = [] # {id,pos,kind,hp,max_hp,r}
+var covers: Array[Dictionary] = []
+var repair_pads: Array[Dictionary] = [] # {id,pos,kind,hp,max_hp,r}
 var bubble_rng := RandomNumberGenerator.new()
 var next_shell_id: int = 1
 var next_mine_id: int = 1
@@ -154,6 +156,8 @@ var sudden_death_enabled: bool = true
 var sudden_death_active: bool = false
 var room_time_of_day: int = 0
 var minimap_enabled: bool = true
+var arena_layout: int = 0
+var repair_pads_enabled: bool = false
 var in_lobby: bool = false
 var lobby_ready: Dictionary = {}
 var team_scores: Dictionary = {1: 0.0, 2: 0.0}
@@ -199,6 +203,7 @@ var dash_ready_pulse: float = 0.0
 var visual_bubbles: Dictionary = {} # bubble_id -> {root,orb,ring,label,base_y}
 var visual_barrels: Dictionary = {} # barrel_id -> Node3D
 var visual_covers: Dictionary = {} # cover_id -> Dictionary view
+var visual_repair_pads: Dictionary = {} # pad_id -> Dictionary view
 var visual_mines: Dictionary = {}   # mine_id -> Node3D
 var capture_zone_view: Dictionary = {}
 var targets: Dictionary = {}       # peer -> [Vector2,hull_angle,turret_angle,hp,...]
@@ -270,6 +275,8 @@ var lobby_ff_btn: Button
 var lobby_sd_btn: Button
 var lobby_tod_btn: Button
 var lobby_minimap_btn: Button
+var lobby_layout_btn: Button
+var lobby_repair_btn: Button
 var leave_confirm_panel: PanelContainer
 var end_mvp_label: Label
 var end_mode_btn: Button
@@ -560,6 +567,7 @@ func _launch_server() -> void:
 	_reset_bubbles()
 	BarrelSystem.reset_barrels(self)
 	CoverSystem.reset_covers(self)
+	RepairPadSystem.reset_pads(self)
 	print("LBPLAYGROUND_READY udp=%d max_clients=%d max_rooms=%d physics_fps=%d bots=%d" % [PORT, MAX_CLIENTS, MAX_ROOMS, Engine.physics_ticks_per_second, server_default_bots])
 
 func _bind_room(room: RoomState) -> void:
@@ -572,6 +580,7 @@ func _bind_room(room: RoomState) -> void:
 	bubbles = room.bubbles
 	barrels = room.barrels
 	covers = room.covers
+	repair_pads = room.repair_pads
 	bot_brains = room.bot_brains
 	bot_target_count = room.bot_target_count
 	bot_difficulty = room.bot_difficulty
@@ -596,6 +605,8 @@ func _bind_room(room: RoomState) -> void:
 	sudden_death_active = room.sudden_death_active
 	room_time_of_day = room.time_of_day
 	minimap_enabled = room.minimap_enabled
+	arena_layout = room.arena_layout
+	repair_pads_enabled = room.repair_pads_enabled
 	in_lobby = room.in_lobby
 	lobby_ready = room.lobby_ready
 	team_scores = room.team_scores
@@ -622,6 +633,7 @@ func _unbind_room(room: RoomState) -> void:
 	room.bubbles = bubbles
 	room.barrels = barrels
 	room.covers = covers
+	room.repair_pads = repair_pads
 	room.bot_brains = bot_brains
 	room.bot_target_count = bot_target_count
 	room.bot_difficulty = bot_difficulty
@@ -646,6 +658,8 @@ func _unbind_room(room: RoomState) -> void:
 	room.sudden_death_active = sudden_death_active
 	room.time_of_day = room_time_of_day
 	room.minimap_enabled = minimap_enabled
+	room.arena_layout = arena_layout
+	room.repair_pads_enabled = repair_pads_enabled
 	room.in_lobby = in_lobby
 	room.lobby_ready = lobby_ready
 	room.team_scores = team_scores
@@ -708,6 +722,7 @@ func _create_room_internal(creator_id: int, is_private: bool, mode_name: String,
 	_reset_bubbles()
 	BarrelSystem.reset_barrels(self)
 	CoverSystem.reset_covers(self)
+	RepairPadSystem.reset_pads(self)
 	_unbind_room(room)
 	print("ROOM_CREATED code=%s priv=%s mode=%s bots=%d pfreq=%s host=%d rooms=%d" % [code, str(is_private), valid_mode, clamped_bots, valid_pfreq, creator_id, rooms.size()])
 	return room
@@ -1131,6 +1146,7 @@ func _start_round(keep_positions: bool = false) -> void:
 	_reset_bubbles()
 	BarrelSystem.reset_barrels(self)
 	CoverSystem.reset_covers(self)
+	RepairPadSystem.reset_pads(self)
 	rematch_votes.clear()
 	rematch_countdown = 0.0
 	in_lobby = false
@@ -1664,6 +1680,49 @@ func set_minimap_enabled(enabled: bool) -> void:
 	_unbind_room(room)
 
 @rpc("any_peer", "call_remote", "reliable")
+func set_arena_layout(layout_idx: int) -> void:
+	if not is_dedicated or not multiplayer.is_server():
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var room: RoomState = _get_peer_room(sender_id)
+	if room == null:
+		return
+	_bind_room(room)
+	if active_room_host_id != 0 and sender_id != active_room_host_id:
+		_unbind_room(room)
+		return
+	var next_lay: int = clampi(layout_idx, 0, CoverSystem.LAYOUT_NAMES.size() - 1)
+	if arena_layout != next_lay:
+		arena_layout = next_lay
+		BarrelSystem.reset_barrels(self)
+		CoverSystem.reset_covers(self)
+		RepairPadSystem.reset_pads(self)
+		var pname: String = str(players.get(sender_id, {}).get("name", "Host"))
+		_room_feed_event("%s set Arena Layout: %s" % [pname, CoverSystem.layout_name(arena_layout)], "ffd166")
+		_send_lifecycle()
+	_unbind_room(room)
+
+@rpc("any_peer", "call_remote", "reliable")
+func set_repair_pads_enabled(enabled: bool) -> void:
+	if not is_dedicated or not multiplayer.is_server():
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var room: RoomState = _get_peer_room(sender_id)
+	if room == null:
+		return
+	_bind_room(room)
+	if active_room_host_id != 0 and sender_id != active_room_host_id:
+		_unbind_room(room)
+		return
+	if repair_pads_enabled != enabled:
+		repair_pads_enabled = enabled
+		RepairPadSystem.reset_pads(self)
+		var pname: String = str(players.get(sender_id, {}).get("name", "Host"))
+		_room_feed_event("%s set Repair Pads: %s" % [pname, "ON" if enabled else "OFF"], "6effb0")
+		_send_lifecycle()
+	_unbind_room(room)
+
+@rpc("any_peer", "call_remote", "reliable")
 func fill_bots_for_mode() -> void:
 	if not is_dedicated or not multiplayer.is_server():
 		return
@@ -1817,6 +1876,7 @@ func _server_tick_active_room(delta: float) -> void:
 		_update_mines(delta)
 		_update_bubbles(delta)
 		BarrelSystem.update_barrels(self, delta)
+		RepairPadSystem.update_pads(self, delta)
 		ModeSystem.update_mode_tick(self, delta)
 		if active_match and time_left <= 0.0 and not sudden_death_active:
 			_finish_time_limit()
@@ -2239,6 +2299,8 @@ func _make_snapshot(include_static: bool = true, include_player_meta: bool = tru
 		out["sd"] = sudden_death_enabled
 		out["tod"] = room_time_of_day
 		out["mmap"] = minimap_enabled
+		out["lay"] = arena_layout
+		out["rpad"] = repair_pads_enabled
 		out["room"] = active_room_code
 		out["priv"] = active_room_private
 		out["host"] = active_room_host_id
@@ -2296,6 +2358,7 @@ func _make_snapshot(include_static: bool = true, include_player_meta: bool = tru
 		out["b"] = bubble_data
 		out["br"] = barrel_data
 		out["cv"] = cover_data
+		out["rpads"] = RepairPadSystem.pack_pads(self)
 	return out
 
 # ----------------------------- CLIENT NETWORK ------------------------------
@@ -2502,6 +2565,11 @@ func _reset_connection(message: String) -> void:
 		if is_instance_valid(croot):
 			croot.queue_free()
 	visual_covers.clear()
+	for rp in visual_repair_pads.values():
+		var rroot: Node3D = rp.get("root") as Node3D
+		if is_instance_valid(rroot):
+			rroot.queue_free()
+	visual_repair_pads.clear()
 	for mn in visual_mines.values():
 		if is_instance_valid(mn):
 			mn.queue_free()
@@ -2651,7 +2719,7 @@ func _apply_state(snapshot: Dictionary) -> void:
 	last_state_serial = serial
 	# Carry forward cached static room metadata when receiving slim 15 Hz snapshots.
 	if not current_result.is_empty():
-		for rk in ["mode", "bots", "bdiff", "humans", "room", "priv", "host", "pfreq", "mlen", "crule", "ff", "sd", "tod", "mmap"]:
+		for rk in ["mode", "bots", "bdiff", "humans", "room", "priv", "host", "pfreq", "mlen", "crule", "ff", "sd", "tod", "mmap", "lay", "rpad"]:
 			if not snapshot.has(rk) and current_result.has(rk):
 				snapshot[rk] = current_result[rk]
 	var prev_mmap: bool = bool(current_result.get("mmap", true))
@@ -2802,6 +2870,8 @@ func _apply_state(snapshot: Dictionary) -> void:
 		shell_targets[shell_id] = p
 		if not visual_shells.has(shell_id):
 			_create_shell(shell_id, p, int(entry[2]) if entry.size() > 2 else 0, float(entry[3]) if entry.size() > 3 else 2.1, bool(entry[4]) if entry.size() > 4 else false)
+	for rp in visual_repair_pads.values():
+		ArenaVisuals.update_repair_pad_view(rp, float(rp.get("cd_ratio", 0.0)), bubble_anim_time)
 	for shell_id in visual_shells.keys():
 		if not seen_shells.has(shell_id):
 			visual_shells[shell_id].queue_free()
@@ -2863,6 +2933,23 @@ func _apply_state(snapshot: Dictionary) -> void:
 				if is_instance_valid(croot):
 					croot.queue_free()
 				visual_covers.erase(cvid)
+	if snapshot.has("rpads"):
+		var seen_rpads: Dictionary = {}
+		var incoming_rpads: Array = snapshot.get("rpads", [])
+		for rentry in incoming_rpads:
+			var rpid: int = int(rentry[0])
+			var rppos: Vector2 = rentry[1]
+			var rpcd: float = float(rentry[2]) if rentry.size() > 2 else 0.0
+			seen_rpads[rpid] = true
+			if not visual_repair_pads.has(rpid):
+				visual_repair_pads[rpid] = ArenaVisuals.create_repair_pad_view(world_root, rppos, MapData.get_ground_height(map_data, rppos))
+			visual_repair_pads[rpid]["cd_ratio"] = rpcd
+		for rpid in visual_repair_pads.keys():
+			if not seen_rpads.has(rpid):
+				var rroot: Node3D = visual_repair_pads[rpid].get("root") as Node3D
+				if is_instance_valid(rroot):
+					rroot.queue_free()
+				visual_repair_pads.erase(rpid)
 	var seen_mines: Dictionary = {}
 	var incoming_mines: Array = snapshot.get("mn", [])
 	for entry in incoming_mines:
@@ -3512,6 +3599,8 @@ func _process(delta: float) -> void:
 		b["ring"].rotation.y = wrapf(b["ring"].rotation.y + delta * 1.9, -PI, PI)
 		b["orb"].rotation.y = wrapf(b["orb"].rotation.y - delta * 1.2, -PI, PI)
 	var shell_lerp_w: float = 1.0 - exp(-26.0 * delta)
+	for rp in visual_repair_pads.values():
+		ArenaVisuals.update_repair_pad_view(rp, float(rp.get("cd_ratio", 0.0)), bubble_anim_time)
 	for shell_id in visual_shells.keys():
 		if not shell_targets.has(shell_id):
 			continue
@@ -4857,6 +4946,18 @@ func _toggle_room_minimap() -> void:
 	var cur: bool = bool(current_result.get("mmap", true))
 	if connected:
 		set_minimap_enabled.rpc_id(1, not cur)
+	_play_sound("ui_click", 0.02)
+
+func _cycle_arena_layout() -> void:
+	var cur: int = int(current_result.get("lay", 0))
+	if connected:
+		set_arena_layout.rpc_id(1, (cur + 1) % CoverSystem.LAYOUT_NAMES.size())
+	_play_sound("ui_click", 0.02)
+
+func _toggle_repair_pads() -> void:
+	var cur: bool = bool(current_result.get("rpad", false))
+	if connected:
+		set_repair_pads_enabled.rpc_id(1, not cur)
 	_play_sound("ui_click", 0.02)
 
 func _is_minimap_allowed() -> bool:

@@ -9,7 +9,8 @@
 | `tank_classes.gd` | Single source of truth for all 9 tank classes (stats, scaling, cooldowns, range, thumbnails) |
 | `mode_system.gd` | 10 game modes, player-count gating, team balancing, mutators, Supply Drop, MVP awards |
 | `bot_ai.gd` | Server-authoritative AI bots (negative IDs `-1..-4`), 4 difficulty profiles, LOS & obstacle/cover avoidance |
-| `cover_system.gd` | Server-authoritative destructible cover (crates & barriers, reset per round, dash-ram & Artillery lob-over) |
+| `cover_system.gd` | Server-authoritative destructible cover (crates & barriers, 3 Arena Layout presets `STD/OPEN/CQB`, reset per round, dash-ram & Artillery lob-over) |
+| `repair_pad_system.gd` | Optional server-authoritative Repair Pads (2 pads, Lobby toggle `REPAIR: OFF/ON`, pulsed healing up to 36 HP + 10s recharge) |
 | `barrel_system.gd` | Server-authoritative explosive barrels (6 spots, AoE chain reactions, 18s respawn) |
 | `bubble_system.gd` | Buff & `?` Mystery Nerf powerup bubbles + frequency presets |
 | `map_data.gd` | Arena geometry, ground height, obstacle/terrain collision, spawn points |
@@ -43,11 +44,12 @@
 - **Slim 15 Hz tuple (15 fields):**
   `[0..13]` + `[14:dash_cd]` → client merges into cached 26-field `targets[id]` record.
 - **Static room metadata keys carried forward on slim ticks:**
-  `mode`, `bots`, `bdiff`, `humans`, `room`, `priv`, `host`, `pfreq`, `mlen`, `crule`, `ff`, `sd`, `tod`, `mmap`.
+  `mode`, `bots`, `bdiff`, `humans`, `room`, `priv`, `host`, `pfreq`, `mlen`, `crule`, `ff`, `sd`, `tod`, `mmap`, `lay`, `rpad`.
 - **Static world arrays (on `include_static`):**
   - `b`: active bubbles `[id, pos, kind, mystery]`
   - `br`: active barrels `[id, pos]`
   - `cv`: living destructible covers `[id, pos, kind, hp, max_hp]`
+  - `rpads`: active/recharging repair pads `[id, pos, cd_ratio]` (when `rpad == true`)
 
 ### Key Client → Server RPCs (`main.gd`)
 - **Rooms:** `request_quick_play`, `request_create_room`, `request_join_room`, `request_room_list`, `request_set_room_privacy`

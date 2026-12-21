@@ -15,6 +15,9 @@ const BARREL_RESPAWN: float = 18.0
 
 static func reset_barrels(host: Node) -> void:
 	host.barrels.clear()
+	var layout_idx: int = clampi(int(host.arena_layout), 0, 2)
+	var target_count: int = 4 if layout_idx == 1 else (8 if layout_idx == 2 else BARREL_COUNT)
+	var min_spacing: float = 14.0 if layout_idx == 2 else 18.0
 	var pool: Array = host.map_data.get("candidate_spots", [])
 	var chosen: Array[Vector2] = []
 	if not pool.is_empty():
@@ -25,7 +28,7 @@ static func reset_barrels(host: Node) -> void:
 			Vector2(0.0, 52.0), Vector2(-42.0, 0.0)
 		]
 		for anchor in anchors:
-			if chosen.size() >= BARREL_COUNT:
+			if chosen.size() >= target_count:
 				break
 			var best_p := Vector2.ZERO
 			var best_d: float = 1e9
@@ -36,7 +39,7 @@ static func reset_barrels(host: Node) -> void:
 					continue
 				var too_close: bool = false
 				for cp in chosen:
-					if cp.distance_to(p) < 18.0:
+					if cp.distance_to(p) < min_spacing:
 						too_close = true
 						break
 				if too_close:
