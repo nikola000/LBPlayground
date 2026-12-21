@@ -4,10 +4,9 @@ extends RefCounted
 
 static func tank_color_for(host: Node, entry: Array) -> Color:
 	var tm: int = int(entry[22]) if entry.size() > 22 else 0
-	if tm == 1:
-		return Color("0084ff")
-	if tm == 2:
-		return Color("ff2438")
+	if tm >= 1 and tm <= host.ModeSystem.MAX_TEAMS:
+		var tcols: Array = host.current_result.get("tcol", host.ModeSystem.DEFAULT_TEAM_COLORS)
+		return host.ModeSystem.team_color(tm, tcols)
 	var slot: int = int(entry[6]) if entry.size() > 6 else 0
 	var cidx: int = int(entry[20]) if entry.size() > 20 else -1
 	if cidx >= 0 and cidx < host.COLORS.size():

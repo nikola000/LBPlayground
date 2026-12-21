@@ -82,6 +82,50 @@ const CTF_DROP_RETURN_SECONDS: float = 15.0
 
 const TEAM_BLUE_WIN_ID: int = -101
 const TEAM_RED_WIN_ID: int = -102
+const MAX_TEAMS: int = 4
+
+# Labudovo Brdo building-sector team colors: 0=ZUTE, 1=PLAVE, 2=CRVENE, 3=ZELENE
+const TEAM_SECTOR_NAMES: Array[String] = ["ZUTE", "PLAVE", "CRVENE", "ZELENE"]
+const TEAM_SECTOR_COLORS: Array[Color] = [
+	Color("f2c94c"),  # 0: ZUTE (Žute zgrade)
+	Color("1e90ff"),  # 1: PLAVE (Plave zgrade)
+	Color("ff3b30"),  # 2: CRVENE (Crvene zgrade)
+	Color("2ecc71"),  # 3: ZELENE (Zelene zgrade)
+]
+const DEFAULT_TEAM_COLORS: Array[int] = [1, 2, 0, 3]
+
+
+static func effective_team_count(mode: String, requested: int) -> int:
+	if not is_team_mode(mode):
+		return 0
+	if mode == "ctf" or mode == "vip":
+		return 2
+	return clampi(requested, 2, MAX_TEAMS)
+
+
+static func team_win_id(tm: int) -> int:
+	return -100 - clampi(tm, 1, MAX_TEAMS)
+
+
+static func win_id_to_team(win_id: int) -> int:
+	if win_id <= -101 and win_id >= -100 - MAX_TEAMS:
+		return -100 - win_id
+	return 0
+
+
+static func team_sector_idx(team_id: int, team_colors: Array) -> int:
+	var idx: int = clampi(team_id - 1, 0, MAX_TEAMS - 1)
+	if idx < team_colors.size():
+		return clampi(int(team_colors[idx]), 0, TEAM_SECTOR_NAMES.size() - 1)
+	return DEFAULT_TEAM_COLORS[idx]
+
+
+static func team_sector_name(team_id: int, team_colors: Array) -> String:
+	return TEAM_SECTOR_NAMES[team_sector_idx(team_id, team_colors)]
+
+
+static func team_color(team_id: int, team_colors: Array) -> Color:
+	return TEAM_SECTOR_COLORS[team_sector_idx(team_id, team_colors)]
 
 const KOTH_FALLBACK_SPOTS: Array[Vector2] = [
 	Vector2(-2.3, 4.5),
@@ -221,17 +265,25 @@ static func get_ctf_bases(map_data: Dictionary) -> Dictionary:
 
 
 static func assign_team(host: Node, exclude_id: int = 0) -> int:
-	var c1: int = 0
-	var c2: int = 0
+	var tc: int = effective_team_count(str(host.game_mode), int(host.team_count))
+	if tc < 2:
+		tc = 2
+	var counts: Array[int] = []
+	for _i in range(tc):
+		counts.append(0)
 	for id in host.players.keys():
 		if int(id) == exclude_id:
 			continue
 		var tm: int = int(host.players[id].get("team", 0))
-		if tm == 1:
-			c1 += 1
-		elif tm == 2:
-			c2 += 1
-	return 1 if c1 <= c2 else 2
+		if tm >= 1 and tm <= tc:
+			counts[tm - 1] += 1
+	var best_tm: int = 1
+	var best_cnt: int = counts[0]
+	for i in range(1, tc):
+		if counts[i] < best_cnt:
+			best_cnt = counts[i]
+			best_tm = i + 1
+	return best_tm
 
 
 static func rebalance_teams(host: Node) -> void:
@@ -239,28 +291,32 @@ static func rebalance_teams(host: Node) -> void:
 		for id in host.players.keys():
 			host.players[id]["team"] = 0
 		return
+	var tc: int = effective_team_count(str(host.game_mode), int(host.team_count))
 	var ids: Array = host.players.keys()
 	ids.sort()
-	var c1: int = 0
-	var c2: int = 0
+	var counts: Array[int] = []
+	for _i in range(tc):
+		counts.append(0)
 	for id in ids:
 		var tm: int = int(host.players[id].get("team", 0))
-		if tm == 1:
-			c1 += 1
-		elif tm == 2:
-			c2 += 1
+		if tm >= 1 and tm <= tc:
+			counts[tm - 1] += 1
 	for id in ids:
 		var tm: int = int(host.players[id].get("team", 0))
-		if tm != 1 and tm != 2:
-			if c1 <= c2:
-				host.players[id]["team"] = 1
-				c1 += 1
-			else:
-				host.players[id]["team"] = 2
-				c2 += 1
-	if ids.size() >= 2 and (c1 == 0 or c2 == 0):
-		var target_team: int = 2 if c1 > c2 else 1
-		host.players[ids[ids.size() - 1]]["team"] = target_team
+		if tm < 1 or tm > tc:
+			var best_i: int = 0
+			for i in range(1, tc):
+				if counts[i] < counts[best_i]:
+					best_i = i
+			host.players[id]["team"] = best_i + 1
+			counts[best_i] += 1
+	var non_empty: int = 0
+	for c in counts:
+		if c > 0:
+			non_empty += 1
+	if ids.size() >= 2 and non_empty < 2:
+		var cur_tm: int = int(host.players[ids[ids.size() - 1]].get("team", 1))
+		host.players[ids[ids.size() - 1]]["team"] = 2 if cur_tm == 1 else 1
 
 
 static func are_hostile(host: Node, id_a: int, id_b: int, allow_ff: bool = false) -> bool:
@@ -396,8 +452,8 @@ static func on_kill(host: Node, killer_id: int, victim_id: int = 0) -> bool:
 	if bool(host.sudden_death_active):
 		if is_team_mode(mode):
 			var tm_sd: int = int(killer.get("team", 0))
-			if tm_sd == 1 or tm_sd == 2:
-				host._finish_match(TEAM_BLUE_WIN_ID if tm_sd == 1 else TEAM_RED_WIN_ID)
+			if tm_sd >= 1 and tm_sd <= MAX_TEAMS:
+				host._finish_match(team_win_id(tm_sd))
 				return true
 		else:
 			host._finish_match(killer_id)
@@ -409,10 +465,10 @@ static func on_kill(host: Node, killer_id: int, victim_id: int = 0) -> bool:
 
 	if mode == "tdm":
 		var tm: int = int(killer.get("team", 0))
-		if tm == 1 or tm == 2:
+		if tm >= 1 and tm <= MAX_TEAMS:
 			host.team_scores[tm] = float(host.team_scores.get(tm, 0.0)) + 1.0
 			if int(host.team_scores[tm]) >= TDM_SCORE_TO_WIN:
-				host._finish_match(TEAM_BLUE_WIN_ID if tm == 1 else TEAM_RED_WIN_ID)
+				host._finish_match(team_win_id(tm))
 				return true
 		return false
 
@@ -541,8 +597,7 @@ static func update_mode_tick(host: Node, delta: float) -> void:
 static func update_capture_zone(host: Node, delta: float) -> void:
 	var center: Vector2 = host.capture_zone_pos
 	var r_sq: float = CAPTURE_RADIUS * CAPTURE_RADIUS
-	var t1: int = 0
-	var t2: int = 0
+	var team_counts: Dictionary = {}
 	var in_ids: Array[int] = []
 	for id in host.players.keys():
 		var s: Dictionary = host.players[id]
@@ -551,26 +606,19 @@ static func update_capture_zone(host: Node, delta: float) -> void:
 		if Vector2(s["p"]).distance_squared_to(center) <= r_sq:
 			in_ids.append(int(id))
 			var tm: int = int(s.get("team", 0))
-			if tm == 1:
-				t1 += 1
-			elif tm == 2:
-				t2 += 1
-	if t1 > 0 and t2 > 0:
+			if tm >= 1 and tm <= MAX_TEAMS:
+				team_counts[tm] = int(team_counts.get(tm, 0)) + 1
+	if team_counts.size() > 1:
 		host.capture_owner = -1
-	elif t1 > 0:
-		host.capture_owner = 1
+	elif team_counts.size() == 1:
+		var cap_tm: int = int(team_counts.keys()[0])
+		var cap_n: int = int(team_counts[cap_tm])
+		host.capture_owner = cap_tm
 		for pid in in_ids:
 			host.players[pid]["zone_t"] = float(host.players[pid].get("zone_t", 0.0)) + delta
-		host.team_scores[1] = minf(CAPTURE_SCORE_TO_WIN, float(host.team_scores.get(1, 0.0)) + delta * (1.0 + 0.25 * float(t1 - 1)))
-		if float(host.team_scores[1]) >= CAPTURE_SCORE_TO_WIN:
-			host._finish_match(TEAM_BLUE_WIN_ID)
-	elif t2 > 0:
-		host.capture_owner = 2
-		for pid in in_ids:
-			host.players[pid]["zone_t"] = float(host.players[pid].get("zone_t", 0.0)) + delta
-		host.team_scores[2] = minf(CAPTURE_SCORE_TO_WIN, float(host.team_scores.get(2, 0.0)) + delta * (1.0 + 0.25 * float(t2 - 1)))
-		if float(host.team_scores[2]) >= CAPTURE_SCORE_TO_WIN:
-			host._finish_match(TEAM_RED_WIN_ID)
+		host.team_scores[cap_tm] = minf(CAPTURE_SCORE_TO_WIN, float(host.team_scores.get(cap_tm, 0.0)) + delta * (1.0 + 0.25 * float(cap_n - 1)))
+		if float(host.team_scores[cap_tm]) >= CAPTURE_SCORE_TO_WIN:
+			host._finish_match(team_win_id(cap_tm))
 	else:
 		host.capture_owner = 0
 
@@ -832,11 +880,19 @@ static func compute_mvp_awards(host: Node) -> Array[Dictionary]:
 static func finish_time_limit(host: Node) -> int:
 	var mode: String = str(host.game_mode)
 	if is_team_mode(mode):
-		var s1: float = float(host.team_scores.get(1, 0.0))
-		var s2: float = float(host.team_scores.get(2, 0.0))
-		if absf(s1 - s2) < 0.05:
-			return 0
-		return TEAM_BLUE_WIN_ID if s1 > s2 else TEAM_RED_WIN_ID
+		var tc: int = effective_team_count(mode, int(host.team_count))
+		var best_tm: int = 0
+		var best_sc: float = -1.0
+		var tie_tm: bool = false
+		for tm in range(1, tc + 1):
+			var sc: float = float(host.team_scores.get(tm, 0.0))
+			if sc > best_sc + 0.05:
+				best_sc = sc
+				best_tm = tm
+				tie_tm = false
+			elif absf(sc - best_sc) <= 0.05:
+				tie_tm = true
+		return 0 if (tie_tm or best_tm <= 0) else team_win_id(best_tm)
 	var leading: int = -1
 	var best: float = -1.0
 	var tie: bool = false

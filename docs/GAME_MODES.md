@@ -38,7 +38,11 @@ Source of truth: [scripts/mode_system.gd](../scripts/mode_system.gd), [scripts/r
 | Minimap | `mmap` | `true` (`MAP: ON`) / `false` (`MAP: OFF`) | `true` |
 | Arena Layout | `lay` | `0=STD` (10 covers/6 barrels), `1=OPEN` (4/4), `2=CQB` (18/8) | `0` (`STD`) |
 | Repair Pads | `rpad` | `false` (`REPAIR: OFF`) / `true` (`REPAIR: ON`) | `false` |
+| Team Count | `tc` | `2`, `3`, or `4` teams (`TDM` & `CAPTURE`; `CTF`/`VIP` use 2) | `2` |
+| Team Building Colors | `tcol` | Per-team Labudovo Brdo sector: `0=ZUTE`, `1=PLAVE`, `2=CRVENE`, `3=ZELENE` | `[1, 2, 0, 3]` |
 | Privacy | `priv` | `PUBLIC` / `PRIVATE` (4-digit room code `#XXXX`) | depends on create button |
+
+- **Lobby Roster Controls:** Displays each player's class, ping/BOT tag, and Ready status. In team modes, players can cycle their own team and the Host can assign any player/bot (`set_player_team`) or kick non-host humans (`kick_player`). `INVITE` copies a shareable room code message to clipboard.
 
 ---
 

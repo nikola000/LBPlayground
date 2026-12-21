@@ -2498,6 +2498,14 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	_style_ui_btn(host.lobby_repair_btn, "btn_steel", "btn_steel_hover", bold_font, 14)
 	host.lobby_repair_btn.pressed.connect(host._toggle_repair_pads)
 	lobby_rules_row.add_child(host.lobby_repair_btn)
+	host.lobby_teams_btn = Button.new()
+	host.lobby_teams_btn.text = "TEAMS: 2"
+	host.lobby_teams_btn.custom_minimum_size = Vector2(106, 42)
+	host.lobby_teams_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.lobby_teams_btn, "btn_steel", "btn_steel_hover", bold_font, 14)
+	host.lobby_teams_btn.pressed.connect(host._cycle_team_count)
+	host.lobby_teams_btn.visible = false
+	lobby_rules_row.add_child(host.lobby_teams_btn)
 	host.lobby_fill_bots_btn = Button.new()
 	host.lobby_fill_bots_btn.text = "FILL BOTS"
 	host.lobby_fill_bots_btn.custom_minimum_size = Vector2(128, 42)
@@ -2506,10 +2514,65 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	host.lobby_fill_bots_btn.pressed.connect(host._request_fill_bots_for_mode)
 	host.lobby_fill_bots_btn.visible = false
 	lobby_rules_row.add_child(host.lobby_fill_bots_btn)
-	host.lobby_players_label = make_label("", 17, Color("edf5fa"))
+	host.lobby_team_colors_row = HBoxContainer.new()
+	host.lobby_team_colors_row.add_theme_constant_override("separation", 8)
+	host.lobby_team_colors_row.visible = false
+	lobby_stack.add_child(host.lobby_team_colors_row)
+	host.lobby_team_color_btns.clear()
+	for ti in range(host.ModeSystem.MAX_TEAMS):
+		var tc_btn := Button.new()
+		tc_btn.text = "T%d: %s" % [ti + 1, host.ModeSystem.TEAM_SECTOR_NAMES[host.ModeSystem.DEFAULT_TEAM_COLORS[ti]]]
+		tc_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tc_btn.custom_minimum_size = Vector2(110, 38)
+		tc_btn.focus_mode = Control.FOCUS_NONE
+		_style_ui_btn(tc_btn, "btn_steel", "btn_steel_hover", bold_font, 13)
+		tc_btn.pressed.connect(host._cycle_team_color.bind(ti + 1))
+		host.lobby_team_colors_row.add_child(tc_btn)
+		host.lobby_team_color_btns.append(tc_btn)
+	host.lobby_players_label = make_label("", 15, Color("edf5fa"))
 	host.lobby_players_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	host.lobby_players_label.add_theme_font_override("font", body_font)
+	host.lobby_players_label.visible = false
 	lobby_stack.add_child(host.lobby_players_label)
+	var lobby_roster_box := VBoxContainer.new()
+	lobby_roster_box.add_theme_constant_override("separation", 5)
+	lobby_stack.add_child(lobby_roster_box)
+	host.lobby_roster_rows.clear()
+	for _ri in range(host.MAX_CLIENTS):
+		var rpanel := PanelContainer.new()
+		var rst := StyleBoxFlat.new()
+		rst.bg_color = Color(0.06, 0.11, 0.17, 0.82)
+		rst.corner_radius_top_left = 8
+		rst.corner_radius_top_right = 8
+		rst.corner_radius_bottom_left = 8
+		rst.corner_radius_bottom_right = 8
+		rst.content_margin_left = 10
+		rst.content_margin_right = 8
+		rst.content_margin_top = 4
+		rst.content_margin_bottom = 4
+		rpanel.add_theme_stylebox_override("panel", rst)
+		rpanel.visible = false
+		lobby_roster_box.add_child(rpanel)
+		var rrow := HBoxContainer.new()
+		rrow.add_theme_constant_override("separation", 8)
+		rpanel.add_child(rrow)
+		var rlbl := make_label("", 15, Color("edf5fa"))
+		rlbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rlbl.add_theme_font_override("font", body_font)
+		rrow.add_child(rlbl)
+		var rteam_btn := Button.new()
+		rteam_btn.text = "PLAVE"
+		rteam_btn.custom_minimum_size = Vector2(92, 32)
+		rteam_btn.focus_mode = Control.FOCUS_NONE
+		_style_ui_btn(rteam_btn, "btn_steel", "btn_steel_hover", bold_font, 12)
+		rrow.add_child(rteam_btn)
+		var rkick_btn := Button.new()
+		rkick_btn.text = "KICK"
+		rkick_btn.custom_minimum_size = Vector2(64, 32)
+		rkick_btn.focus_mode = Control.FOCUS_NONE
+		_style_ui_btn(rkick_btn, "btn_steel", "btn_steel_hover", bold_font, 12, Color("ff9e9e"))
+		rrow.add_child(rkick_btn)
+		host.lobby_roster_rows.append({"panel": rpanel, "label": rlbl, "team_btn": rteam_btn, "kick_btn": rkick_btn, "pid": 0, "team": 1})
 	var lobby_action_row := HBoxContainer.new()
 	lobby_action_row.add_theme_constant_override("separation", 10)
 	lobby_stack.add_child(lobby_action_row)
@@ -2521,6 +2584,13 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	_style_ui_btn(host.lobby_ready_btn, "btn_green", "btn_green_hover", bold_font, 21, Color.WHITE, 16.0, 14.0, 6.0)
 	host.lobby_ready_btn.pressed.connect(host._toggle_lobby_ready)
 	lobby_action_row.add_child(host.lobby_ready_btn)
+	host.lobby_invite_btn = Button.new()
+	host.lobby_invite_btn.text = "INVITE"
+	host.lobby_invite_btn.custom_minimum_size = Vector2(118, 56)
+	host.lobby_invite_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.lobby_invite_btn, "btn_cyan", "btn_cyan_hover", bold_font, 16, Color("e6f8ff"), 12.0, 10.0, 4.0)
+	host.lobby_invite_btn.pressed.connect(host._share_room_invite)
+	lobby_action_row.add_child(host.lobby_invite_btn)
 	var lobby_leave_btn := Button.new()
 	lobby_leave_btn.text = "LEAVE"
 	lobby_leave_btn.custom_minimum_size = Vector2(138, 56)
@@ -3200,21 +3270,27 @@ static func update_hud(host: Node) -> void:
 	var remain: int = int(ceilf(float(host.current_result.get("time", host.ROUND_LENGTH))))
 	var cur_mode: String = str(host.current_result.get("mode", "ffa"))
 	var in_lobby: bool = bool(host.current_result.get("lobby", false))
-	var ts1: int = int(round(float(host.current_result.get("ts1", 0.0))))
-	var ts2: int = int(round(float(host.current_result.get("ts2", 0.0))))
+	var ts_arr: Array = host.current_result.get("ts", [float(host.current_result.get("ts1", 0.0)), float(host.current_result.get("ts2", 0.0)), 0.0, 0.0])
+	var tc_hud: int = clampi(int(host.current_result.get("tc", 2)), 2, host.ModeSystem.MAX_TEAMS)
+	var tcols_hud: Array = host.current_result.get("tcol", host.ModeSystem.DEFAULT_TEAM_COLORS)
+	var team_score_parts: Array[String] = []
+	for ti in range(1, tc_hud + 1):
+		var sc_i: int = int(round(float(ts_arr[ti - 1]))) if (ti - 1) < ts_arr.size() else 0
+		team_score_parts.append("%s %d" % [host.ModeSystem.team_sector_name(ti, tcols_hud), sc_i])
+	var team_score_str: String = " - ".join(team_score_parts)
 	var cz_own: int = int(host.current_result.get("cz_own", 0))
-	var mode_short: String = "FFA" if cur_mode == "ffa" else ("TDM" if cur_mode == "tdm" else "CAPTURE")
+	var mode_short: String = host.ModeSystem.mode_short(cur_mode)
 	if is_done:
 		host.timer_label.text = "MATCH FINISHED  |  %s" % mode_short
 	elif in_lobby:
 		host.timer_label.text = "MATCH LOBBY  |  %s" % mode_short
 	elif not is_active:
 		host.timer_label.text = "SOLO PRACTICE  |  FIRST TO %d" % host.SCORE_TO_WIN
-	elif cur_mode == "tdm":
-		host.timer_label.text = "%02d:%02d  |  BLUE %d - %d RED" % [floori(float(remain) / 60.0), remain % 60, ts1, ts2]
+	elif cur_mode == "tdm" or cur_mode == "ctf" or cur_mode == "vip":
+		host.timer_label.text = "%02d:%02d  |  %s" % [floori(float(remain) / 60.0), remain % 60, team_score_str]
 	elif cur_mode == "capture":
-		var ztxt: String = "NEUTRAL" if cz_own == 0 else ("BLUE" if cz_own == 1 else ("RED" if cz_own == 2 else "CONTESTED"))
-		host.timer_label.text = "%02d:%02d  |  BLUE %d - %d RED  •  %s" % [floori(float(remain) / 60.0), remain % 60, ts1, ts2, ztxt]
+		var ztxt: String = "NEUTRAL" if cz_own == 0 else ("CONTESTED" if cz_own < 0 else host.ModeSystem.team_sector_name(cz_own, tcols_hud))
+		host.timer_label.text = "%02d:%02d  |  %s  •  %s" % [floori(float(remain) / 60.0), remain % 60, team_score_str, ztxt]
 	else:
 		host.timer_label.text = "%02d:%02d  |  FIRST TO %d" % [floori(float(remain) / 60.0), remain % 60, host.SCORE_TO_WIN]
 	var my_id: int = host.multiplayer.get_unique_id()
@@ -3404,12 +3480,10 @@ static func update_hud(host: Node) -> void:
 		var win_id: int = int(host.current_result.get("winner", 0))
 		var title: String = "DRAW"
 		var i_won: bool = false
-		if win_id == -101:
-			title = "BLUE TEAM WINS!"
-			i_won = players_data.has(my_id) and players_data[my_id].size() > 22 and int(players_data[my_id][22]) == 1
-		elif win_id == -102:
-			title = "RED TEAM WINS!"
-			i_won = players_data.has(my_id) and players_data[my_id].size() > 22 and int(players_data[my_id][22]) == 2
+		var win_tm: int = host.ModeSystem.win_id_to_team(win_id)
+		if win_tm > 0:
+			title = "%s TEAM WINS!" % host.ModeSystem.team_sector_name(win_tm, tcols_hud)
+			i_won = players_data.has(my_id) and players_data[my_id].size() > 22 and int(players_data[my_id][22]) == win_tm
 		elif win_id == my_id:
 			title = "VICTORY!"
 			i_won = true
@@ -3528,7 +3602,7 @@ static func update_hud(host: Node) -> void:
 		elif cur_mode == "lts":
 			host.match_label.text = "LAST TANK STANDING  •  SAFE RING: %dm" % int(round(float(host.current_result.get("lts_r", 95.0))))
 		elif host.ModeSystem.is_team_mode(cur_mode):
-			host.match_label.text = "%s  •  BLUE %d - %d RED" % [live_mode_lbl, int(round(float(host.current_result.get("ts1", 0.0)))), int(round(float(host.current_result.get("ts2", 0.0))))]
+			host.match_label.text = "%s  •  %s" % [live_mode_lbl, team_score_str]
 		else:
 			host.match_label.text = live_mode_lbl
 		host.end_panel.visible = false
@@ -3640,20 +3714,71 @@ static func update_hud(host: Node) -> void:
 			if is_instance_valid(host.lobby_repair_btn):
 				host.lobby_repair_btn.text = "REPAIR: ON" if bool(host.current_result.get("rpad", false)) else "REPAIR: OFF"
 				host.lobby_repair_btn.disabled = not is_host
-			host.lobby_swap_btn.visible = host.ModeSystem.is_team_mode(cur_mode)
+			var is_tm_mode: bool = host.ModeSystem.is_team_mode(cur_mode)
+			var can_multi_team: bool = cur_mode == "tdm" or cur_mode == "capture"
+			if is_instance_valid(host.lobby_teams_btn):
+				host.lobby_teams_btn.visible = is_tm_mode
+				host.lobby_teams_btn.text = "TEAMS: %d" % tc_hud
+				host.lobby_teams_btn.disabled = (not is_host) or (not can_multi_team)
+			if is_instance_valid(host.lobby_team_colors_row):
+				host.lobby_team_colors_row.visible = is_tm_mode
+				for ti in range(host.lobby_team_color_btns.size()):
+					var tcb: Button = host.lobby_team_color_btns[ti]
+					if not is_instance_valid(tcb):
+						continue
+					tcb.visible = is_tm_mode and (ti < tc_hud)
+					var sec_name: String = host.ModeSystem.team_sector_name(ti + 1, tcols_hud)
+					var sec_col: Color = host.ModeSystem.team_color(ti + 1, tcols_hud)
+					tcb.text = "T%d: %s" % [ti + 1, sec_name]
+					tcb.add_theme_color_override("font_color", sec_col.lightened(0.28))
+					tcb.disabled = not is_host
+			host.lobby_swap_btn.visible = is_tm_mode
 			var llines: Array[String] = []
 			var my_ready: bool = false
-			for lid in sorted_ids:
+			for ri in range(host.lobby_roster_rows.size()):
+				var rdict: Dictionary = host.lobby_roster_rows[ri]
+				var rpanel: PanelContainer = rdict["panel"]
+				if ri >= sorted_ids.size():
+					rpanel.visible = false
+					continue
+				rpanel.visible = true
+				var lid: int = int(sorted_ids[ri])
 				var le: Array = players_data[lid]
-				var lname: String = host._display_name(int(lid), le)
+				var lname: String = host._display_name(lid, le)
 				var ltm: int = int(le[22]) if le.size() > 22 else 0
-				var tm_tag: String = "[BLUE] " if ltm == 1 else ("[RED] " if ltm == 2 else "")
+				var tm_sec: String = host.ModeSystem.team_sector_name(ltm, tcols_hud) if (is_tm_mode and ltm >= 1) else ""
 				var lcls: String = host.TankClasses.class_short(int(le[24]) if le.size() > 24 else 0)
+				var lping: int = int(le[19]) if le.size() > 19 else 0
+				var ping_str: String = "BOT" if lid < 0 else ("%dms" % lping)
 				var lrd: bool = bool(le[23]) if le.size() > 23 else false
-				if int(lid) == my_id:
+				if lid == my_id:
 					my_ready = lrd
-				llines.append("  %s%s (%s)  —  %s" % [tm_tag, lname, lcls, "READY" if (lrd or int(lid) < 0) else "WAITING"])
+				var rlbl: Label = rdict["label"]
+				rlbl.text = "%s (%s)  •  %s  •  %s" % [lname, lcls, ping_str, "READY" if (lrd or lid < 0) else "WAITING"]
+				rlbl.add_theme_color_override("font_color", Color("6ef0a8") if (lrd or lid < 0) else Color("edf5fa"))
+				var rteam_btn: Button = rdict["team_btn"]
+				rteam_btn.visible = is_tm_mode
+				if is_tm_mode:
+					var tcol_r: Color = host.ModeSystem.team_color(maxi(1, ltm), tcols_hud)
+					rteam_btn.text = "T%d %s" % [maxi(1, ltm), tm_sec]
+					rteam_btn.add_theme_color_override("font_color", tcol_r.lightened(0.28))
+					rteam_btn.disabled = not (is_host or lid == my_id)
+					if int(rdict["pid"]) != lid or int(rdict["team"]) != ltm:
+						for c in rteam_btn.pressed.get_connections():
+							rteam_btn.pressed.disconnect(c["callable"])
+						rteam_btn.pressed.connect(host._cycle_player_team.bind(lid, maxi(1, ltm)))
+				var rkick_btn: Button = rdict["kick_btn"]
+				var can_kick: bool = is_host and lid > 0 and lid != my_id
+				rkick_btn.visible = can_kick
+				if can_kick and int(rdict["pid"]) != lid:
+					for c in rkick_btn.pressed.get_connections():
+						rkick_btn.pressed.disconnect(c["callable"])
+					rkick_btn.pressed.connect(host._request_kick_player.bind(lid))
+				rdict["pid"] = lid
+				rdict["team"] = ltm
+				llines.append(rlbl.text)
 			host.lobby_players_label.text = "\n".join(llines) if not llines.is_empty() else "  Waiting for players..."
+			host.lobby_players_label.visible = sorted_ids.is_empty()
 			host.lobby_ready_btn.text = "UNREADY" if my_ready else "READY TO START"
 
 

@@ -158,9 +158,11 @@ var room_time_of_day: int = 0
 var minimap_enabled: bool = true
 var arena_layout: int = 0
 var repair_pads_enabled: bool = false
+var team_count: int = 2
+var team_colors: Array[int] = [1, 2, 0, 3]
 var in_lobby: bool = false
 var lobby_ready: Dictionary = {}
-var team_scores: Dictionary = {1: 0.0, 2: 0.0}
+var team_scores: Dictionary = {1: 0.0, 2: 0.0, 3: 0.0, 4: 0.0}
 var capture_zone_pos: Vector2 = Vector2(-2.3, 4.5)
 var capture_owner: int = 0
 var koth_timer: float = 0.0
@@ -277,6 +279,11 @@ var lobby_tod_btn: Button
 var lobby_minimap_btn: Button
 var lobby_layout_btn: Button
 var lobby_repair_btn: Button
+var lobby_teams_btn: Button
+var lobby_team_colors_row: HBoxContainer
+var lobby_team_color_btns: Array[Button] = []
+var lobby_roster_rows: Array[Dictionary] = []
+var lobby_invite_btn: Button
 var leave_confirm_panel: PanelContainer
 var end_mvp_label: Label
 var end_mode_btn: Button
@@ -607,6 +614,8 @@ func _bind_room(room: RoomState) -> void:
 	minimap_enabled = room.minimap_enabled
 	arena_layout = room.arena_layout
 	repair_pads_enabled = room.repair_pads_enabled
+	team_count = room.team_count
+	team_colors = room.team_colors
 	in_lobby = room.in_lobby
 	lobby_ready = room.lobby_ready
 	team_scores = room.team_scores
@@ -660,6 +669,8 @@ func _unbind_room(room: RoomState) -> void:
 	room.minimap_enabled = minimap_enabled
 	room.arena_layout = arena_layout
 	room.repair_pads_enabled = repair_pads_enabled
+	room.team_count = team_count
+	room.team_colors = team_colors
 	room.in_lobby = in_lobby
 	room.lobby_ready = lobby_ready
 	room.team_scores = team_scores
@@ -1150,7 +1161,7 @@ func _start_round(keep_positions: bool = false) -> void:
 	rematch_votes.clear()
 	rematch_countdown = 0.0
 	in_lobby = false
-	team_scores = {1: 0.0, 2: 0.0}
+	team_scores = {1: 0.0, 2: 0.0, 3: 0.0, 4: 0.0}
 	capture_owner = 0
 	active_match = true
 	finished_match = false
@@ -1488,7 +1499,7 @@ func set_game_mode(mode_name: String) -> void:
 		return
 	game_mode = mode_name
 	ModeSystem.rebalance_teams(self)
-	team_scores = {1: 0.0, 2: 0.0}
+	team_scores = {1: 0.0, 2: 0.0, 3: 0.0, 4: 0.0}
 	capture_owner = 0
 	var pname: String = str(players[sender_id].get("name", "Player"))
 	_room_feed_event("%s switched mode to %s" % [pname, ModeSystem.mode_label(game_mode)], "ffcf70")
@@ -1761,9 +1772,106 @@ func swap_team() -> void:
 		_unbind_room(room)
 		return
 	var cur: int = int(players[sender_id].get("team", 1))
-	players[sender_id]["team"] = 2 if cur == 1 else 1
+	var tc: int = ModeSystem.effective_team_count(game_mode, team_count)
+	players[sender_id]["team"] = (cur % maxi(2, tc)) + 1
 	_send_lifecycle()
 	_unbind_room(room)
+
+@rpc("any_peer", "call_remote", "reliable")
+func set_team_count(count: int) -> void:
+	if not is_dedicated or not multiplayer.is_server():
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var room: RoomState = _get_peer_room(sender_id)
+	if room == null:
+		return
+	_bind_room(room)
+	if active_room_host_id != 0 and sender_id != active_room_host_id:
+		_unbind_room(room)
+		return
+	var next_tc: int = clampi(count, 2, ModeSystem.MAX_TEAMS)
+	if team_count != next_tc:
+		team_count = next_tc
+		ModeSystem.rebalance_teams(self)
+		var pname: String = str(players.get(sender_id, {}).get("name", "Host"))
+		_room_feed_event("%s set Teams: %d" % [pname, team_count], "74f2ce")
+		_send_lifecycle()
+	_unbind_room(room)
+
+@rpc("any_peer", "call_remote", "reliable")
+func set_team_color(team_id: int, sector_idx: int) -> void:
+	if not is_dedicated or not multiplayer.is_server():
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var room: RoomState = _get_peer_room(sender_id)
+	if room == null:
+		return
+	_bind_room(room)
+	if active_room_host_id != 0 and sender_id != active_room_host_id:
+		_unbind_room(room)
+		return
+	if team_id < 1 or team_id > ModeSystem.MAX_TEAMS:
+		_unbind_room(room)
+		return
+	while team_colors.size() < ModeSystem.MAX_TEAMS:
+		team_colors.append(ModeSystem.DEFAULT_TEAM_COLORS[team_colors.size()])
+	var next_sec: int = clampi(sector_idx, 0, ModeSystem.TEAM_SECTOR_NAMES.size() - 1)
+	if int(team_colors[team_id - 1]) != next_sec:
+		team_colors[team_id - 1] = next_sec
+		var pname: String = str(players.get(sender_id, {}).get("name", "Host"))
+		_room_feed_event("%s set Team %d -> %s zgrade" % [pname, team_id, ModeSystem.TEAM_SECTOR_NAMES[next_sec]], "ffd166")
+		_send_lifecycle()
+	_unbind_room(room)
+
+@rpc("any_peer", "call_remote", "reliable")
+func set_player_team(target_id: int, team_id: int) -> void:
+	if not is_dedicated or not multiplayer.is_server():
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var room: RoomState = _get_peer_room(sender_id)
+	if room == null:
+		return
+	_bind_room(room)
+	if not ModeSystem.is_team_mode(game_mode) or not players.has(target_id):
+		_unbind_room(room)
+		return
+	var is_host_req: bool = (active_room_host_id == 0 or sender_id == active_room_host_id)
+	if target_id != sender_id and not is_host_req:
+		_unbind_room(room)
+		return
+	var tc: int = ModeSystem.effective_team_count(game_mode, team_count)
+	var clamped_tm: int = clampi(team_id, 1, maxi(2, tc))
+	if int(players[target_id].get("team", 1)) != clamped_tm:
+		players[target_id]["team"] = clamped_tm
+		_send_lifecycle()
+	_unbind_room(room)
+
+@rpc("any_peer", "call_remote", "reliable")
+func kick_player(target_id: int) -> void:
+	if not is_dedicated or not multiplayer.is_server():
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var room: RoomState = _get_peer_room(sender_id)
+	if room == null:
+		return
+	_bind_room(room)
+	if active_room_host_id != 0 and sender_id != active_room_host_id:
+		_unbind_room(room)
+		return
+	if target_id <= 0 or target_id == sender_id or not players.has(target_id):
+		_unbind_room(room)
+		return
+	var kicked_name: String = str(players[target_id].get("name", "Player"))
+	if _is_connected_enet_peer(target_id):
+		room_join_error.rpc_id(target_id, "Removed from room by host.")
+	_unbind_room(room)
+	_remove_peer_from_room(target_id)
+	var room_after: RoomState = _get_peer_room(sender_id)
+	if room_after != null:
+		_bind_room(room_after)
+		_room_feed_event("Host removed %s from the room." % kicked_name, "ff8a8a")
+		_send_lifecycle()
+		_unbind_room(room_after)
 
 func _physics_process(delta: float) -> void:
 	if is_dedicated:
@@ -2301,6 +2409,8 @@ func _make_snapshot(include_static: bool = true, include_player_meta: bool = tru
 		out["mmap"] = minimap_enabled
 		out["lay"] = arena_layout
 		out["rpad"] = repair_pads_enabled
+		out["tc"] = ModeSystem.effective_team_count(game_mode, team_count) if ModeSystem.is_team_mode(game_mode) else 2
+		out["tcol"] = team_colors.duplicate()
 		out["room"] = active_room_code
 		out["priv"] = active_room_private
 		out["host"] = active_room_host_id
@@ -2316,6 +2426,12 @@ func _make_snapshot(include_static: bool = true, include_player_meta: bool = tru
 	if ModeSystem.is_team_mode(game_mode):
 		out["ts1"] = float(team_scores.get(1, 0.0))
 		out["ts2"] = float(team_scores.get(2, 0.0))
+		out["ts"] = [
+			float(team_scores.get(1, 0.0)),
+			float(team_scores.get(2, 0.0)),
+			float(team_scores.get(3, 0.0)),
+			float(team_scores.get(4, 0.0))
+		]
 	if game_mode == "capture" or game_mode == "koth":
 		out["cz_pos"] = capture_zone_pos
 		out["cz_own"] = capture_owner
@@ -2719,7 +2835,7 @@ func _apply_state(snapshot: Dictionary) -> void:
 	last_state_serial = serial
 	# Carry forward cached static room metadata when receiving slim 15 Hz snapshots.
 	if not current_result.is_empty():
-		for rk in ["mode", "bots", "bdiff", "humans", "room", "priv", "host", "pfreq", "mlen", "crule", "ff", "sd", "tod", "mmap", "lay", "rpad"]:
+		for rk in ["mode", "bots", "bdiff", "humans", "room", "priv", "host", "pfreq", "mlen", "crule", "ff", "sd", "tod", "mmap", "lay", "rpad", "tc", "tcol"]:
 			if not snapshot.has(rk) and current_result.has(rk):
 				snapshot[rk] = current_result[rk]
 	var prev_mmap: bool = bool(current_result.get("mmap", true))
@@ -4958,6 +5074,40 @@ func _toggle_repair_pads() -> void:
 	var cur: bool = bool(current_result.get("rpad", false))
 	if connected:
 		set_repair_pads_enabled.rpc_id(1, not cur)
+	_play_sound("ui_click", 0.02)
+
+func _cycle_team_count() -> void:
+	var cur: int = clampi(int(current_result.get("tc", 2)), 2, ModeSystem.MAX_TEAMS)
+	var next_tc: int = 2 if cur >= ModeSystem.MAX_TEAMS else (cur + 1)
+	if connected:
+		set_team_count.rpc_id(1, next_tc)
+	_play_sound("ui_click", 0.02)
+
+func _cycle_team_color(team_id: int) -> void:
+	var tcols: Array = current_result.get("tcol", ModeSystem.DEFAULT_TEAM_COLORS)
+	var cur_sec: int = ModeSystem.team_sector_idx(team_id, tcols)
+	var next_sec: int = (cur_sec + 1) % ModeSystem.TEAM_SECTOR_NAMES.size()
+	if connected:
+		set_team_color.rpc_id(1, team_id, next_sec)
+	_play_sound("ui_click", 0.02)
+
+func _cycle_player_team(target_id: int, cur_team: int) -> void:
+	var tc: int = clampi(int(current_result.get("tc", 2)), 2, ModeSystem.MAX_TEAMS)
+	var next_tm: int = (maxi(1, cur_team) % tc) + 1
+	if connected:
+		set_player_team.rpc_id(1, target_id, next_tm)
+	_play_sound("ui_click", 0.02)
+
+func _request_kick_player(target_id: int) -> void:
+	if connected and target_id > 0:
+		kick_player.rpc_id(1, target_id)
+	_play_sound("ui_click", 0.02)
+
+func _share_room_invite() -> void:
+	var code: String = current_room_code if not current_room_code.is_empty() else "----"
+	DisplayServer.clipboard_set("LB Tanks — pridruzi se sobi #%s!" % code)
+	if is_instance_valid(lobby_invite_btn):
+		lobby_invite_btn.text = "COPIED!"
 	_play_sound("ui_click", 0.02)
 
 func _is_minimap_allowed() -> bool:

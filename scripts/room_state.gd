@@ -41,10 +41,12 @@ var time_of_day: int = 0
 var minimap_enabled: bool = true
 var arena_layout: int = 0
 var repair_pads_enabled: bool = false
+var team_count: int = 2
+var team_colors: Array[int] = [1, 2, 0, 3]
 
 var in_lobby: bool = false
 var lobby_ready: Dictionary = {}
-var team_scores: Dictionary = {1: 0.0, 2: 0.0}
+var team_scores: Dictionary = {1: 0.0, 2: 0.0, 3: 0.0, 4: 0.0}
 var capture_owner: int = 0
 var capture_zone_pos: Vector2 = Vector2(-2.3, 4.5)
 var koth_timer: float = 0.0
