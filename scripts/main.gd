@@ -151,6 +151,7 @@ var friendly_fire: bool = false
 var sudden_death_enabled: bool = true
 var sudden_death_active: bool = false
 var room_time_of_day: int = 0
+var minimap_enabled: bool = true
 var in_lobby: bool = false
 var lobby_ready: Dictionary = {}
 var team_scores: Dictionary = {1: 0.0, 2: 0.0}
@@ -262,6 +263,7 @@ var lobby_crule_btn: Button
 var lobby_ff_btn: Button
 var lobby_sd_btn: Button
 var lobby_tod_btn: Button
+var lobby_minimap_btn: Button
 var leave_confirm_panel: PanelContainer
 var end_mvp_label: Label
 var end_mode_btn: Button
@@ -585,6 +587,7 @@ func _bind_room(room: RoomState) -> void:
 	sudden_death_enabled = room.sudden_death_enabled
 	sudden_death_active = room.sudden_death_active
 	room_time_of_day = room.time_of_day
+	minimap_enabled = room.minimap_enabled
 	in_lobby = room.in_lobby
 	lobby_ready = room.lobby_ready
 	team_scores = room.team_scores
@@ -634,6 +637,7 @@ func _unbind_room(room: RoomState) -> void:
 	room.sudden_death_enabled = sudden_death_enabled
 	room.sudden_death_active = sudden_death_active
 	room.time_of_day = room_time_of_day
+	room.minimap_enabled = minimap_enabled
 	room.in_lobby = in_lobby
 	room.lobby_ready = lobby_ready
 	room.team_scores = team_scores
@@ -1626,6 +1630,25 @@ func set_time_of_day(tod_idx: int) -> void:
 	_unbind_room(room)
 
 @rpc("any_peer", "call_remote", "reliable")
+func set_minimap_enabled(enabled: bool) -> void:
+	if not is_dedicated or not multiplayer.is_server():
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var room: RoomState = _get_peer_room(sender_id)
+	if room == null:
+		return
+	_bind_room(room)
+	if active_room_host_id != 0 and sender_id != active_room_host_id:
+		_unbind_room(room)
+		return
+	if minimap_enabled != enabled:
+		minimap_enabled = enabled
+		var pname: String = str(players.get(sender_id, {}).get("name", "Host"))
+		_room_feed_event("%s set Minimap: %s" % [pname, "ON" if enabled else "OFF"], "ffd166")
+		_send_lifecycle()
+	_unbind_room(room)
+
+@rpc("any_peer", "call_remote", "reliable")
 func fill_bots_for_mode() -> void:
 	if not is_dedicated or not multiplayer.is_server():
 		return
@@ -2194,6 +2217,7 @@ func _make_snapshot(include_static: bool = true, include_player_meta: bool = tru
 		out["ff"] = friendly_fire
 		out["sd"] = sudden_death_enabled
 		out["tod"] = room_time_of_day
+		out["mmap"] = minimap_enabled
 		out["room"] = active_room_code
 		out["priv"] = active_room_private
 		out["host"] = active_room_host_id
@@ -2543,6 +2567,8 @@ func _reset_connection(message: String) -> void:
 		settings_button.button_pressed = false
 	if is_instance_valid(minimap_overlay):
 		minimap_overlay.visible = false
+	if is_instance_valid(minimap):
+		minimap.visible = true
 	if is_instance_valid(scoreboard_overlay):
 		scoreboard_overlay.visible = false
 	if is_instance_valid(lobby_panel):
@@ -2590,10 +2616,18 @@ func _apply_state(snapshot: Dictionary) -> void:
 	last_state_serial = serial
 	# Carry forward cached static room metadata when receiving slim 15 Hz snapshots.
 	if not current_result.is_empty():
-		for rk in ["mode", "bots", "bdiff", "humans", "room", "priv", "host", "pfreq", "mlen", "crule", "ff", "sd", "tod"]:
+		for rk in ["mode", "bots", "bdiff", "humans", "room", "priv", "host", "pfreq", "mlen", "crule", "ff", "sd", "tod", "mmap"]:
 			if not snapshot.has(rk) and current_result.has(rk):
 				snapshot[rk] = current_result[rk]
+	var prev_mmap: bool = bool(current_result.get("mmap", true))
 	current_result = snapshot
+	var next_mmap: bool = bool(current_result.get("mmap", true))
+	if is_instance_valid(minimap) and minimap.visible != next_mmap:
+		minimap.visible = next_mmap
+	if not next_mmap and is_instance_valid(minimap_overlay) and minimap_overlay.visible:
+		_toggle_minimap_expanded(false)
+	if prev_mmap != next_mmap:
+		SettingsStore.apply_hud_layout(self)
 	if snapshot.has("tod"):
 		var snap_tod: int = clampi(int(snapshot.get("tod", 0)), 0, ArenaVisuals.TIME_OF_DAY_NAMES.size() - 1)
 		if snap_tod != time_of_day_idx:
@@ -3075,7 +3109,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				event.index == drive_tid or event.index == aim_tid
 				or (is_instance_valid(local_drive) and local_drive.visible and local_drive.get_global_rect().has_point(event.position))
 				or (is_instance_valid(local_aim) and local_aim.visible and local_aim.get_global_rect().has_point(event.position))
-				or (is_instance_valid(minimap) and minimap.get_global_rect().has_point(event.position))
+				or (is_instance_valid(minimap) and minimap.visible and minimap.get_global_rect().has_point(event.position))
 				or (is_instance_valid(scores_panel) and scores_panel.get_global_rect().has_point(event.position))
 				or (is_instance_valid(chat_button) and chat_button.visible and chat_button.get_global_rect().has_point(event.position))
 				or (is_instance_valid(quick_chat_bar) and quick_chat_bar.visible and quick_chat_bar.get_global_rect().has_point(event.position))
@@ -3243,7 +3277,7 @@ func _process(delta: float) -> void:
 	minimap_redraw_clock += delta
 	if minimap_redraw_clock >= 0.05:
 		minimap_redraw_clock = 0.0
-		if is_instance_valid(minimap) and hud.visible:
+		if is_instance_valid(minimap) and minimap.visible and hud.visible:
 			minimap.queue_redraw()
 		if is_instance_valid(minimap_expanded) and is_instance_valid(minimap_overlay) and minimap_overlay.visible:
 			minimap_expanded.queue_redraw()
@@ -5135,6 +5169,17 @@ func _toggle_sudden_death() -> void:
 		set_sudden_death.rpc_id(1, not cur)
 	_play_sound("ui_click", 0.02)
 
+func _toggle_room_minimap() -> void:
+	var cur: bool = bool(current_result.get("mmap", true))
+	if connected:
+		set_minimap_enabled.rpc_id(1, not cur)
+	_play_sound("ui_click", 0.02)
+
+func _is_minimap_allowed() -> bool:
+	if not connected:
+		return true
+	return bool(current_result.get("mmap", true))
+
 func _request_fill_bots_for_mode() -> void:
 	if connected:
 		fill_bots_for_mode.rpc_id(1)
@@ -5161,6 +5206,8 @@ func _toggle_minimap_expanded(force_state: Variant = null) -> void:
 	if not is_instance_valid(minimap_overlay):
 		return
 	var next_open: bool = (not minimap_overlay.visible) if force_state == null else bool(force_state)
+	if next_open and not _is_minimap_allowed():
+		return
 	minimap_overlay.visible = next_open
 	if next_open:
 		_clear_controls()

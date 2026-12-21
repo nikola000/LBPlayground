@@ -40,7 +40,7 @@
 - **Slim 15 Hz tuple (15 fields):**
   `[0..13]` + `[14:dash_cd]` → client merges into cached 26-field `targets[id]` record.
 - **Static room metadata keys carried forward on slim ticks:**
-  `mode`, `bots`, `bdiff`, `humans`, `room`, `priv`, `host`, `pfreq`, `mlen`, `crule`, `ff`, `sd`, `tod`.
+  `mode`, `bots`, `bdiff`, `humans`, `room`, `priv`, `host`, `pfreq`, `mlen`, `crule`, `ff`, `sd`, `tod`, `mmap`.
 - **Static world arrays (on `include_static`):**
   - `b`: active bubbles `[id, pos, kind, mystery]`
   - `br`: active barrels `[id, pos]`
@@ -48,5 +48,5 @@
 
 ### Key Client → Server RPCs (`main.gd`)
 - **Rooms:** `request_quick_play`, `request_create_room`, `request_join_room`, `request_room_list`, `request_set_room_privacy`
-- **Lobby / Host Settings:** `set_game_mode`, `set_bot_count`, `set_bot_difficulty`, `set_powerup_freq`, `set_match_length`, `set_class_rule`, `set_friendly_fire`, `set_sudden_death`, `set_time_of_day`, `set_lobby_ready`, `request_start_match`, `request_return_to_lobby`
+- **Lobby / Host Settings:** `set_game_mode`, `set_bot_count`, `set_bot_difficulty`, `set_powerup_freq`, `set_match_length`, `set_class_rule`, `set_friendly_fire`, `set_sudden_death`, `set_time_of_day`, `set_minimap_enabled`, `set_lobby_ready`, `request_start_match`, `request_return_to_lobby`
 - **Gameplay:** `submit_input`, `request_dash`, `set_player_class`, `set_player_color`, `send_quick_chat`, `request_rematch`, `request_leaderboard`

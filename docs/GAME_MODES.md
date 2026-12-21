@@ -35,6 +35,7 @@ Source of truth: [scripts/mode_system.gd](../scripts/mode_system.gd), [scripts/r
 | Friendly Fire | `ff` | `false` / `true` | `false` |
 | Sudden Death | `sd` | `true` / `false` | `true` |
 | Time of Day | `tod` | `0=DAY`, `1=SUNSET`, `2=NIGHT` | `0` (`DAY`) |
+| Minimap | `mmap` | `true` (`MAP: ON`) / `false` (`MAP: OFF`) | `true` |
 | Privacy | `priv` | `PUBLIC` / `PRIVATE` (4-digit room code `#XXXX`) | depends on create button |
 
 ---

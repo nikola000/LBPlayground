@@ -1772,27 +1772,27 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	host.chat_button = Button.new()
 	host.chat_button.text = "CHAT"
 	host.chat_button.toggle_mode = true
-	host.chat_button.anchor_left = 0.0
-	host.chat_button.anchor_right = 0.0
+	host.chat_button.anchor_left = 1.0
+	host.chat_button.anchor_right = 1.0
 	host.chat_button.anchor_top = 0.0
 	host.chat_button.anchor_bottom = 0.0
-	host.chat_button.offset_left = 18.0
-	host.chat_button.offset_right = 118.0
-	host.chat_button.offset_top = 154.0
-	host.chat_button.offset_bottom = 210.0
+	host.chat_button.offset_left = -304.0
+	host.chat_button.offset_right = -200.0
+	host.chat_button.offset_top = 84.0
+	host.chat_button.offset_bottom = 136.0
 	host.chat_button.focus_mode = Control.FOCUS_NONE
-	_style_ui_btn(host.chat_button, "btn_steel", "btn_steel_hover", bold_font, 16, Color("ffe59e"), 14.0, 10.0, 4.0)
+	_style_ui_btn(host.chat_button, "btn_steel", "btn_steel_hover", bold_font, 15, Color("ffe59e"), 14.0, 10.0, 4.0)
 	host.hud_safe.add_child(host.chat_button)
 
 	host.quick_chat_bar = PanelContainer.new()
-	host.quick_chat_bar.anchor_left = 0.0
-	host.quick_chat_bar.anchor_right = 0.0
+	host.quick_chat_bar.anchor_left = 0.5
+	host.quick_chat_bar.anchor_right = 0.5
 	host.quick_chat_bar.anchor_top = 0.0
 	host.quick_chat_bar.anchor_bottom = 0.0
-	host.quick_chat_bar.offset_left = 128.0
-	host.quick_chat_bar.offset_right = 630.0
-	host.quick_chat_bar.offset_top = 154.0
-	host.quick_chat_bar.offset_bottom = 210.0
+	host.quick_chat_bar.offset_left = -290.0
+	host.quick_chat_bar.offset_right = 290.0
+	host.quick_chat_bar.offset_top = 148.0
+	host.quick_chat_bar.offset_bottom = 204.0
 	host.quick_chat_bar.mouse_filter = Control.MOUSE_FILTER_STOP
 	var qcb_style := panel_style(Color(0.04, 0.09, 0.15, 0.94))
 	qcb_style.content_margin_left = 8
@@ -2472,11 +2472,18 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	lobby_rules_row.add_child(host.lobby_sd_btn)
 	host.lobby_tod_btn = Button.new()
 	host.lobby_tod_btn.text = "SKY: DAY"
-	host.lobby_tod_btn.custom_minimum_size = Vector2(126, 42)
+	host.lobby_tod_btn.custom_minimum_size = Vector2(118, 42)
 	host.lobby_tod_btn.focus_mode = Control.FOCUS_NONE
 	_style_ui_btn(host.lobby_tod_btn, "btn_steel", "btn_steel_hover", bold_font, 14)
 	host.lobby_tod_btn.pressed.connect(host._cycle_room_time_of_day)
 	lobby_rules_row.add_child(host.lobby_tod_btn)
+	host.lobby_minimap_btn = Button.new()
+	host.lobby_minimap_btn.text = "MAP: ON"
+	host.lobby_minimap_btn.custom_minimum_size = Vector2(104, 42)
+	host.lobby_minimap_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.lobby_minimap_btn, "btn_steel", "btn_steel_hover", bold_font, 14)
+	host.lobby_minimap_btn.pressed.connect(host._toggle_room_minimap)
+	lobby_rules_row.add_child(host.lobby_minimap_btn)
 	host.lobby_fill_bots_btn = Button.new()
 	host.lobby_fill_bots_btn.text = "FILL BOTS"
 	host.lobby_fill_bots_btn.custom_minimum_size = Vector2(128, 42)
@@ -3609,6 +3616,9 @@ static func update_hud(host: Node) -> void:
 			if is_instance_valid(host.lobby_tod_btn):
 				host.lobby_tod_btn.text = "SKY: %s" % tod_name
 				host.lobby_tod_btn.disabled = not is_host
+			if is_instance_valid(host.lobby_minimap_btn):
+				host.lobby_minimap_btn.text = "MAP: ON" if bool(host.current_result.get("mmap", true)) else "MAP: OFF"
+				host.lobby_minimap_btn.disabled = not is_host
 			host.lobby_swap_btn.visible = host.ModeSystem.is_team_mode(cur_mode)
 			var llines: Array[String] = []
 			var my_ready: bool = false

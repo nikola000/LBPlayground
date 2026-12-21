@@ -27,10 +27,11 @@
 ## 2. HUD Coordinates & Layout (`scripts/hud_builder.gd`, `scripts/settings_store.gd`)
 - Base resolution: `1280×720` safe-area container (`hud_safe`).
 - **Top-Center:** `scores_panel` (`x=425..855`). Below it when solo: `solo_practice_bar` (`top=104..144`).
-- **Top-Right:** `room_badge_btn` (`offset_left=-336..-178, top=20..72`) directly left of `disconnect_btn` (`-168..-20, top=20..72`).
+- **Top-Right:** `room_badge_btn` (`offset_left=-336..-178, top=20..72`) directly left of `disconnect_btn` (`-168..-20, top=20..72`). Below them (`top=84..136`): `settings_button` (`-190..-20`) and `chat_button` (`-304..-200`, dynamically shifted left of `minimap` when `TOP-RIGHT` minimap is active). `quick_chat_bar` opens centered at top (`offset_left=-290..290, top=148..204`).
 - **Minimap (`SettingsStore.apply_hud_layout`):**
-  - Default `TOP-LEFT`: `x=20..(20+148*scale), y=160..(160+148*scale)` — clear of HP bar and thumbs.
+  - Default `TOP-LEFT`: `x=20..(20+148*scale), y=160..(160+148*scale)` — clear of HP bar, `chat_button`, and thumbs.
   - `TOP-RIGHT` or `BOTTOM` selectable in *Settings → Display*; `DASH` & `SCOPE` auto-offset below minimap if on the same side.
+  - Can be disabled per room by the Lobby Host via `MAP: ON/OFF` (`mmap` snapshot flag); hides both the corner radar and expanded tactical map overlay.
 - **Left-Handed Mode:** Swaps `local_drive` ↔ `local_aim` and moves `dash_button` & `scope_button` to the left edge.
 - **Touch Controls (`scripts/virtual_stick.gd`):** Independent finger IDs; reset on release outside bounds or focus loss.
 

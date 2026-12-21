@@ -167,8 +167,10 @@ static func apply_hud_layout(host: Node) -> void:
 	if is_instance_valid(host.hud_opacity_label):
 		host.hud_opacity_label.text = "OPACITY: %d%%" % int(round(op * 100.0))
 
+	var allow_mm: bool = host._is_minimap_allowed() if host.has_method("_is_minimap_allowed") else true
+	var mm_sz: float = round(148.0 * sc)
 	if is_instance_valid(host.minimap):
-		var mm_sz: float = round(148.0 * sc)
+		host.minimap.visible = allow_mm
 		host.minimap.modulate.a = op
 		if mp == 0:
 			host.minimap.anchor_left = 0.0
@@ -239,7 +241,27 @@ static func apply_hud_layout(host: Node) -> void:
 
 	var btn_w: float = round(112.0 * sc)
 	var btn_h: float = round(56.0 * sc)
-	var mm_clash_y: float = (160.0 + round(148.0 * sc) + 12.0) if (lh and mp == 0) else ((86.0 + round(148.0 * sc) + 12.0) if (not lh and mp == 1) else 150.0)
+	var mm_clash_y: float = (160.0 + mm_sz + 12.0) if (allow_mm and lh and mp == 0) else ((86.0 + mm_sz + 12.0) if (allow_mm and not lh and mp == 1) else 150.0)
+	if is_instance_valid(host.chat_button):
+		var chat_right: float = minf(-200.0, -20.0 - mm_sz - 12.0) if (allow_mm and mp == 1) else -200.0
+		host.chat_button.modulate.a = op
+		host.chat_button.anchor_left = 1.0
+		host.chat_button.anchor_right = 1.0
+		host.chat_button.anchor_top = 0.0
+		host.chat_button.anchor_bottom = 0.0
+		host.chat_button.offset_left = chat_right - 104.0
+		host.chat_button.offset_right = chat_right
+		host.chat_button.offset_top = 84.0
+		host.chat_button.offset_bottom = 136.0
+	if is_instance_valid(host.quick_chat_bar):
+		host.quick_chat_bar.anchor_left = 0.5
+		host.quick_chat_bar.anchor_right = 0.5
+		host.quick_chat_bar.anchor_top = 0.0
+		host.quick_chat_bar.anchor_bottom = 0.0
+		host.quick_chat_bar.offset_left = -290.0
+		host.quick_chat_bar.offset_right = 290.0
+		host.quick_chat_bar.offset_top = 148.0
+		host.quick_chat_bar.offset_bottom = 204.0
 	if is_instance_valid(host.dash_button):
 		host.dash_button.modulate.a = op
 		host.dash_button.anchor_left = 0.0 if lh else 1.0

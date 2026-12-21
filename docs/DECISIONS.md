@@ -17,3 +17,6 @@
 | 2026-12 | Destructible Cover | 10 crates/barriers per round, **reset only at start of each round** (no mid-round respawn) | Arena dynamically opens up during a match; Artillery can lob over low cover |
 | 2026-12 | Default Minimap Pos | Default `TOP-LEFT` (below HP bar), customizable to `TOP-RIGHT` or `BOTTOM` + HUD size/opacity/left-handed | Keeps minimap clear of thumbs and top-center score bar on phones |
 | 2026-12 | Documentation Hub | `docs/INDEX.md` + focused `docs/*.md` updated on every change; new topics get a new file + index entry | Avoids burning tokens grepping 5,000-line scripts every session |
+| 2026-12 | App Display Name | Renamed Android/Windows app display name from `LBTanks Test` to `LB Tanks` (kept `org.lbplayground.lbtanks.test` package ID) | Clean player-facing name while preserving seamless in-place Android updates |
+| 2026-12 | Lobby No-Minimap Rule | Host-authoritative `MAP: ON/OFF` (`mmap`) toggle in Lobby disables corner radar and expanded map for all players in the room | Enables stealth / hardcore matches without radar |
+| 2026-12 | Quick Chat Button Placement | Moved `CHAT` to top-right row left of `SETTINGS` (auto-shifting left if `TOP-RIGHT` minimap is active) and centered `quick_chat_bar` at top | Eliminates overlap with the default `TOP-LEFT` minimap across all HUD presets |
