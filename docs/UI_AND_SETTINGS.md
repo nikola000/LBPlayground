@@ -11,6 +11,7 @@
 | `audio/master_volume` | `master_volume` | **`0.50` (50%)** | `0.0..1.0` (slider `0%–100%`, step `5%`) |
 | `controls/haptic_enabled` | `haptic_enabled` | `true` | `bool` (Android/mobile vibration) |
 | `controls/stick_deadzone` | `stick_deadzone` | `0.12` | `0.06..0.25` |
+| `controls/scope_stick_fire_only` | `scope_stick_fire_only` | `true` | `true` = `FIRE ONLY` in scope, `false` = `AIM + FIRE` (legacy) |
 | `visuals/aim_guide_enabled` | `aim_guide_enabled` | `false` | `bool` |
 | `visuals/camera_shake_enabled` | `camera_shake_enabled` | `true` | `bool` |
 | `visuals/time_of_day` | `time_of_day_idx` | `0` (`DAY`) | `0=DAY`, `1=SUNSET`, `2=NIGHT` (synced by lobby when connected) |
@@ -35,7 +36,7 @@
   - Can be disabled per room by the Lobby Host via `MAP: ON/OFF` (`mmap` snapshot flag); hides both the corner radar and expanded tactical map overlay.
 - **Left-Handed Mode:** Swaps `local_drive` ↔ `local_aim` and moves `dash_button` & `scope_button` to the left edge.
 - **Interactive HUD Editor (`scripts/hud_layout_editor.gd`):** Opened via `EDIT HUD` in Settings. Lets touch or mouse users drag `DASH`, `SCOPE`, `CHAT`, and `MINIMAP` to custom offsets (`hud_custom_offsets`), persisted on `SAVE & DONE` and cleared by `RESET` or `RESET HUD`.
-- **Touch Controls (`scripts/virtual_stick.gd`):** Independent finger IDs; reset on release outside bounds or focus loss.
+- **Touch Controls (`scripts/virtual_stick.gd`):** Independent finger IDs; reset on release outside bounds or focus loss. When **Scope** is active, both floating stick zones shrink (`17% × 28%`, radius `62`) to leave more open screen space for touch-drag aiming, and the aim stick switches to a compact **FIRE** button (`fire_only_mode`, fires without shifting aim) by default — configurable via *Settings → Gameplay → `SCOPE STICK: FIRE ONLY / AIM + FIRE`*.
 
 ---
 

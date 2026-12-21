@@ -106,6 +106,30 @@ func _run() -> void:
 	host.damage_number_event(Vector2(2.0, 2.0), 32, 1, 0)
 	_check(host.damage_popups.size() == 1 and str(host.damage_popups[0]["text"]) == "-32!", "damage_number_event queues crit popup")
 
+	# 8. Scope compact floating stick area & fire-only right stick mode
+	var joystick_script: Script = load("res://scripts/virtual_stick.gd")
+	host.local_drive = Control.new()
+	host.local_drive.set_script(joystick_script)
+	host.local_aim = Control.new()
+	host.local_aim.set_script(joystick_script)
+	_check(host.scope_stick_fire_only == true, "scope_stick_fire_only defaults to true")
+	host._set_scope(false)
+	var un_w: float = host.local_drive.anchor_right - host.local_drive.anchor_left
+	var un_h: float = host.local_drive.anchor_bottom - host.local_drive.anchor_top
+	_check(not bool(host.local_aim.get("fire_only_mode")), "Unscoped aim stick is not fire-only")
+	host._set_scope(true)
+	var sc_w: float = host.local_drive.anchor_right - host.local_drive.anchor_left
+	var sc_h: float = host.local_drive.anchor_bottom - host.local_drive.anchor_top
+	_check(sc_w < un_w and sc_h < un_h, "Opening scope shrinks floating stick area")
+	_check(bool(host.local_aim.get("fire_only_mode")), "Scoped aim stick switches to fire-only by default")
+	host.scope_stick_fire_only = false
+	host.SettingsStore.apply_hud_layout(host)
+	_check(not bool(host.local_aim.get("fire_only_mode")), "Toggling scope_stick_fire_only restores aim+fire in scope")
+	host._set_scope(false)
+	_check(is_equal_approx(host.local_drive.anchor_right - host.local_drive.anchor_left, un_w), "Closing scope restores normal stick width")
+	host.local_drive.free()
+	host.local_aim.free()
+
 	host.queue_free()
 	await process_frame
 

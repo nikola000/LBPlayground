@@ -1990,6 +1990,13 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	_style_ui_btn(host.deadzone_btn, "btn_steel", "btn_steel_hover", bold_font, m_btn_font)
 	host.deadzone_btn.pressed.connect(host._cycle_deadzone)
 	game_row1.add_child(host.deadzone_btn)
+	host.scope_stick_mode_btn = Button.new()
+	host.scope_stick_mode_btn.text = "SCOPE STICK: FIRE ONLY"
+	host.scope_stick_mode_btn.custom_minimum_size.y = m_btn_h
+	host.scope_stick_mode_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.scope_stick_mode_btn, "btn_steel", "btn_steel_hover", bold_font, m_btn_font)
+	host.scope_stick_mode_btn.pressed.connect(host._toggle_scope_stick_mode)
+	tab_game.add_child(host.scope_stick_mode_btn)
 	var game_row2 := HBoxContainer.new()
 	game_row2.add_theme_constant_override("separation", 12)
 	tab_game.add_child(game_row2)

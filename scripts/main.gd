@@ -346,6 +346,7 @@ var hud_opacity_slider: HSlider
 var hud_opacity_label: Label
 var aim_guide_btn: Button
 var deadzone_btn: Button
+var scope_stick_mode_btn: Button
 var shake_toggle_btn: Button
 var dev_mode_btn: Button
 var bots_toggle_btn: Button
@@ -452,6 +453,7 @@ var left_handed_hud: bool = false
 var hud_custom_offsets: Dictionary = {}
 var hud_editor_overlay: Control
 var stick_deadzone: float = 0.12
+var scope_stick_fire_only: bool = true
 var aim_guide_enabled: bool = false
 var camera_shake_enabled: bool = true
 var dev_mode_enabled: bool = false
@@ -2835,7 +2837,7 @@ func _send_input(step_dt: float = 1.0 / 30.0) -> void:
 		drive_intent = _directional_drive_intent(drive_dir, drive_yaw)
 	var throttle: float = clampf(keyboard_throttle + drive_intent.x, -1.0, 1.0)
 	var steer: float = clampf(keyboard_steer + drive_intent.y, -1.0, 1.0)
-	var analog_aim: Vector2 = local_aim.get("value")
+	var analog_aim: Vector2 = Vector2.ZERO if (scope_active and scope_stick_fire_only) else local_aim.get("value")
 	var arrows: Vector2 = Vector2(
 		float(int(Input.is_physical_key_pressed(KEY_RIGHT)) - int(Input.is_physical_key_pressed(KEY_LEFT))),
 		float(int(Input.is_physical_key_pressed(KEY_DOWN)) - int(Input.is_physical_key_pressed(KEY_UP)))
@@ -3057,7 +3059,7 @@ func _update_local_aim(delta: float, my_id: int) -> void:
 		local_turret_initialized = true
 	if not input_focused:
 		return
-	var analog_aim: Vector2 = local_aim.get("value")
+	var analog_aim: Vector2 = Vector2.ZERO if (scope_active and scope_stick_fire_only) else local_aim.get("value")
 	var arrows: Vector2 = Vector2(
 		float(int(Input.is_physical_key_pressed(KEY_RIGHT)) - int(Input.is_physical_key_pressed(KEY_LEFT))),
 		float(int(Input.is_physical_key_pressed(KEY_DOWN)) - int(Input.is_physical_key_pressed(KEY_UP)))
@@ -3759,6 +3761,7 @@ func _set_scope(enabled: bool) -> void:
 		scope_button.set_pressed_no_signal(scope_active)
 		scope_button.text = "SCOPE 2x" if scope_active else "SCOPE"
 		scope_button.modulate = Color(1.0, 0.94, 0.68, 1.0) if scope_active else Color(1.0, 1.0, 1.0, 0.92)
+	SettingsStore.apply_hud_layout(self)
 	if is_instance_valid(combat_overlay):
 		combat_overlay.queue_redraw()
 
@@ -4546,6 +4549,12 @@ func _toggle_aim_guide() -> void:
 	aim_guide_enabled = not aim_guide_enabled
 	_apply_settings()
 	_save_settings()
+
+func _toggle_scope_stick_mode() -> void:
+	scope_stick_fire_only = not scope_stick_fire_only
+	_apply_settings()
+	_save_settings()
+	_play_sound("ui_click", 0.02)
 
 func _toggle_shake() -> void:
 	camera_shake_enabled = not camera_shake_enabled

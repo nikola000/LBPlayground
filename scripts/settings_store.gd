@@ -24,6 +24,7 @@ static func load_settings(host: Node) -> void:
 	else:
 		host.master_volume = clampf(float(cfg.get_value("audio", "master_volume", 0.50)), 0.0, 1.0)
 	host.haptic_enabled = bool(cfg.get_value("controls", "haptic_enabled", true))
+	host.scope_stick_fire_only = bool(cfg.get_value("controls", "scope_stick_fire_only", true))
 	host.minimap_pos_idx = clampi(int(cfg.get_value("hud", "minimap_pos", 0)), 0, 2)
 	host.hud_scale = clampf(float(cfg.get_value("hud", "scale", 1.0)), 0.75, 1.30)
 	host.hud_opacity = clampf(float(cfg.get_value("hud", "opacity", 0.92)), 0.45, 1.0)
@@ -57,6 +58,7 @@ static func save_settings(host: Node) -> void:
 	cfg.set_value("audio", "sound_enabled", host.sound_enabled)
 	cfg.set_value("audio", "master_volume", host.master_volume)
 	cfg.set_value("controls", "haptic_enabled", host.haptic_enabled)
+	cfg.set_value("controls", "scope_stick_fire_only", host.scope_stick_fire_only)
 	cfg.set_value("hud", "minimap_pos", host.minimap_pos_idx)
 	cfg.set_value("hud", "scale", host.hud_scale)
 	cfg.set_value("hud", "opacity", host.hud_opacity)
@@ -121,6 +123,8 @@ static func apply_settings(host: Node) -> void:
 		host.aim_guide_btn.text = "AIM GUIDE: %s" % ("ON" if host.aim_guide_enabled else "OFF")
 	if is_instance_valid(host.deadzone_btn):
 		host.deadzone_btn.text = "DEADZONE: %s" % deadzone_label(host)
+	if is_instance_valid(host.scope_stick_mode_btn):
+		host.scope_stick_mode_btn.text = "SCOPE STICK: %s" % ("FIRE ONLY" if host.scope_stick_fire_only else "AIM + FIRE")
 	if is_instance_valid(host.shake_toggle_btn):
 		host.shake_toggle_btn.text = "CAMERA SHAKE: %s" % ("ON" if host.camera_shake_enabled else "OFF")
 	if is_instance_valid(host.dev_mode_btn):
@@ -217,8 +221,16 @@ static func apply_hud_layout(host: Node) -> void:
 		host.minimap.queue_redraw()
 
 	if is_instance_valid(host.local_drive) and is_instance_valid(host.local_aim):
-		var stick_w: float = clampf(0.30 * sc, 0.24, 0.36)
-		var stick_top: float = clampf(1.0 - 0.48 * sc, 0.40, 0.60)
+		var scoped: bool = bool(host.get("scope_active"))
+		var stick_w: float = clampf(0.17 * sc, 0.14, 0.21) if scoped else clampf(0.30 * sc, 0.24, 0.36)
+		var stick_top: float = clampf(1.0 - 0.28 * sc, 0.66, 0.78) if scoped else clampf(1.0 - 0.48 * sc, 0.40, 0.60)
+		var s_rad: float = 62.0 if scoped else 82.0
+		host.local_drive.set("stick_radius", s_rad)
+		host.local_aim.set("stick_radius", s_rad)
+		if host.local_drive.has_method("set_fire_only_mode"):
+			host.local_drive.call("set_fire_only_mode", false)
+		if host.local_aim.has_method("set_fire_only_mode"):
+			host.local_aim.call("set_fire_only_mode", scoped and bool(host.get("scope_stick_fire_only")))
 		host.local_drive.modulate.a = op
 		host.local_aim.modulate.a = op
 		if lh:
@@ -251,6 +263,8 @@ static func apply_hud_layout(host: Node) -> void:
 			host.local_aim.anchor_bottom = 1.0
 			host.local_aim.offset_left = 0.0
 			host.local_aim.offset_right = -8.0
+		host.local_drive.queue_redraw()
+		host.local_aim.queue_redraw()
 
 	var btn_w: float = round(112.0 * sc)
 	var btn_h: float = round(56.0 * sc)
