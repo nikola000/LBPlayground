@@ -2426,7 +2426,7 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	var ts_tab_names: Array[String] = [
 		"CORE  (MED • SCT • HVY)",
 		"ASSAULT  (SNP • BRW • RIC)",
-		"SPECIAL  (TWN • SAP • ENG)",
+		"SPECIAL  (ART • SAP • ENG)",
 	]
 	var ts_tab_btns: Array[Button] = []
 	var ts_pages: Array[HBoxContainer] = []
@@ -2516,7 +2516,7 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 		cvb.add_child(_make_stat_bar_row("VOLLEY DAMAGE", dmg_str, float(tot_dmg) / 56.0, Color("ff8c5a"), bold_font, body_font, is_mob))
 		cvb.add_child(_make_stat_bar_row("FIRE RATE / DPS", "%.2fs  •  %d DPS" % [cd_v, dps_v], float(dps_v) / 62.0, Color("ffd166"), bold_font, body_font, is_mob))
 		cvb.add_child(_make_stat_bar_row("MOVE SPEED", "%.1f m/s" % spd_v, spd_v / 10.2, Color("52e5ff"), bold_font, body_font, is_mob))
-		cvb.add_child(_make_stat_bar_row("RANGE / SHELL", "%.1fm  •  %.1f m/s" % [sh_rng, sh_spd], sh_rng / 68.4, Color("7cc6ff"), bold_font, body_font, is_mob))
+		cvb.add_child(_make_stat_bar_row("RANGE / SHELL", "%.1fm  •  %.1f m/s" % [sh_rng, sh_spd], sh_rng / 56.0, Color("7cc6ff"), bold_font, body_font, is_mob))
 		cvb.add_child(_make_stat_bar_row("DASH COOLDOWN", "%.1fs" % dash_v, (8.2 - dash_v) / 5.5, Color("b794ff"), bold_font, body_font, is_mob))
 		var trait_parts: Array[String] = []
 		if splash_v > 0.0:

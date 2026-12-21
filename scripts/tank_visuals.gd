@@ -350,13 +350,13 @@ static func _build_mesh(key: String) -> ArrayMesh:
 			_box(st, Vector3(0.42, 0.22, 0.72), _xf(Vector3(0.0, 0.02, -1.12)), 0.02, 0.03)
 			for sx in [-0.12, 0.0, 0.12]:
 				_cyl(st2, 0.055, 0.055, 0.22, 8, _xf(Vector3(sx, 0.02, -1.54), Vector3(-90.0, 0.0, 0.0)))
-		"barrel_twin":
+		"barrel_artillery":
 			st2 = _new_st()
-			# Side-by-side dual autocannons
-			for sx in [-0.20, 0.20]:
-				_cyl(st, 0.068, 0.058, 0.96, 10, _xf(Vector3(sx, 0.02, -1.24), Vector3(-90.0, 0.0, 0.0)))
-				_cyl(st2, 0.09, 0.088, 0.22, 8, _xf(Vector3(sx, 0.02, -1.78), Vector3(-90.0, 0.0, 0.0)), false)
-			_box(st, Vector3(0.46, 0.14, 0.22), _xf(Vector3(0.0, 0.02, -0.92)), 0.015, 0.02)
+			# Heavy siege howitzer mortar tube with recoil collar & wide muzzle flange
+			_box(st, Vector3(0.46, 0.28, 0.42), _xf(Vector3(0.0, 0.06, -0.78)), 0.02, 0.03)
+			_cyl(st, 0.14, 0.125, 1.28, 12, _xf(Vector3(0.0, 0.14, -1.42), Vector3(-80.0, 0.0, 0.0)))
+			_cyl(st2, 0.185, 0.165, 0.26, 12, _xf(Vector3(0.0, 0.25, -2.06), Vector3(-80.0, 0.0, 0.0)), false)
+			_box(st2, Vector3(0.74, 0.24, 0.30), _xf(Vector3(0.0, 0.08, 0.62)), 0.02, 0.025)
 		"brake_ricochet":
 			st2 = _new_st()
 			# Prism accelerator rings around muzzle
@@ -520,8 +520,8 @@ static func build_model(root: Node3D, c: Color) -> Dictionary:
 	barrel_sniper.visible = false
 	var barrel_brawler: MeshInstance3D = _inst(barrel, "barrel_brawler", [gun, rubber])
 	barrel_brawler.visible = false
-	var barrel_twin: MeshInstance3D = _inst(barrel, "barrel_twin", [gun, rubber])
-	barrel_twin.visible = false
+	var barrel_artillery: MeshInstance3D = _inst(barrel, "barrel_artillery", [gun, rubber])
+	barrel_artillery.visible = false
 
 	return {
 		"hull": hull, "mount": mount, "turret": turret, "barrel": barrel,
@@ -533,7 +533,7 @@ static func build_model(root: Node3D, c: Color) -> Dictionary:
 			"mast": mast, "brake_std": brake_std, "brake_heavy": brake_heavy,
 			"barrel_std": barrel_std, "barrel_acc": barrel_acc,
 			"barrel_sniper": barrel_sniper, "barrel_brawler": barrel_brawler,
-			"barrel_twin": barrel_twin, "brake_ricochet": brake_ricochet,
+			"barrel_artillery": barrel_artillery, "brake_ricochet": brake_ricochet,
 			"mine_rack": mine_rack, "med_beacon": med_beacon
 		},
 		"hl_beams": hl_beams, "hl_beam_mat": beam_mat, "hl_spot": hl_spot
@@ -550,14 +550,14 @@ static func apply_class(visual: Dictionary, class_idx: int) -> void:
 	var is_sniper: bool = c == TankClasses.CLASS_SNIPER
 	var is_brawler: bool = c == TankClasses.CLASS_BRAWLER
 	var is_ricochet: bool = c == TankClasses.CLASS_RICOCHET
-	var is_twin: bool = c == TankClasses.CLASS_TWIN
+	var is_artillery: bool = c == TankClasses.CLASS_ARTILLERY
 	var is_sapper: bool = c == TankClasses.CLASS_SAPPER
 	var is_engineer: bool = c == TankClasses.CLASS_ENGINEER
-	var custom_barrel: bool = is_sniper or is_brawler or is_twin
+	var custom_barrel: bool = is_sniper or is_brawler or is_artillery
 	parts["skirts"].visible = not (is_scout or is_sniper or is_ricochet)
 	parts["era"].visible = is_heavy
 	parts["heavy_plate"].visible = is_heavy or is_brawler
-	parts["cheeks"].visible = is_heavy or is_twin
+	parts["cheeks"].visible = is_heavy or is_artillery
 	parts["mast"].visible = is_scout or is_sniper
 	parts["mine_rack"].visible = is_sapper
 	parts["med_beacon"].visible = is_engineer
@@ -568,7 +568,7 @@ static func apply_class(visual: Dictionary, class_idx: int) -> void:
 	parts["brake_ricochet"].visible = is_ricochet
 	parts["barrel_sniper"].visible = is_sniper
 	parts["barrel_brawler"].visible = is_brawler
-	parts["barrel_twin"].visible = is_twin
+	parts["barrel_artillery"].visible = is_artillery
 	var ant: Node3D = visual.get("antenna")
 	if ant != null:
 		var ay: float = 1.3 if (is_scout or is_ricochet) else (0.85 if is_heavy else 1.0)

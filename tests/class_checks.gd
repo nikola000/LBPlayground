@@ -110,11 +110,11 @@ func _initialize() -> void:
 	var p11: Array = snap["p"][11]
 	check(p11.size() > 24 and int(p11[24]) == TC.CLASS_HEAVY, "snapshot missing class_idx at index 24")
 
-	# 8. All 9 classes defined with valid thumbs & roles
+	# 8. All 9 classes defined with valid thumbs, roles & range tiers
 	check(TC.CLASS_COUNT == 9, "expected 9 classes (got %d)" % TC.CLASS_COUNT)
-	check(TC.max_hp(TC.CLASS_SNIPER) == 80 and float(TC.get_def(TC.CLASS_SNIPER)["shell_speed"]) == 38.0, "sniper stats wrong")
+	check(TC.max_hp(TC.CLASS_SNIPER) == 75 and float(TC.get_def(TC.CLASS_SNIPER)["shell_speed"]) == 38.0 and TC.shell_range(TC.CLASS_SNIPER) >= 55.0, "sniper stats/range wrong")
 
-	# 9. Brawler fires 3 spread pellets with short shell life
+	# 9. Brawler fires 3 spread pellets with short 16m range
 	game.shells.clear()
 	game.players.clear()
 	var brw: Dictionary = game._initial_player(0, TC.CLASS_BRAWLER)
@@ -122,16 +122,16 @@ func _initialize() -> void:
 	brw["turret"] = 0.0
 	game.players[20] = brw
 	game._fire_shell(20)
-	check(game.shells.size() == 3 and int(game.shells[0]["dmg"]) == 18 and absf(float(game.shells[0]["life"]) - 0.70) < 0.01, "brawler 3-pellet burst failed (count=%d)" % game.shells.size())
+	check(game.shells.size() == 3 and int(game.shells[0]["dmg"]) == 18 and absf(float(game.shells[0]["life"]) - 0.80) < 0.01, "brawler 3-pellet burst failed (count=%d)" % game.shells.size())
 
-	# 10. Twin fires 2 parallel shells with lateral offset
+	# 10. Artillery fires long-range 50m siege mortar with 2.6m splash
 	game.shells.clear()
-	var twn: Dictionary = game._initial_player(1, TC.CLASS_TWIN)
-	twn["p"] = Vector2(0.0, 4.5)
-	twn["turret"] = 0.0
-	game.players[21] = twn
+	var art: Dictionary = game._initial_player(1, TC.CLASS_ARTILLERY)
+	art["p"] = Vector2(0.0, 4.5)
+	art["turret"] = 0.0
+	game.players[21] = art
 	game._fire_shell(21)
-	check(game.shells.size() == 2 and Vector2(game.shells[0]["p"]).distance_to(Vector2(game.shells[1]["p"])) > 0.4, "twin dual parallel barrels failed")
+	check(game.shells.size() == 1 and int(game.shells[0]["dmg"]) == 44 and absf(float(game.shells[0]["splash"]) - 2.6) < 0.01 and TC.shell_range(TC.CLASS_ARTILLERY) >= 49.5, "artillery siege mortar shell failed")
 
 	# 11. Ricochet shell bounces off arena boundary wall and gains +14 bonus damage
 	game.shells.clear()
