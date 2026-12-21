@@ -36,4 +36,5 @@
 ---
 
 ## Maintenance Rule
-Whenever you change tank stats, game modes, snapshot fields, settings schema, or release version, update the matching `docs/*.md` file in the same commit so this index stays 100% trustworthy.
+- Record **every new change, feature, balance tweak, or design decision** in the corresponding `docs/*.md` file(s) as part of the same task/commit so this hub stays 100% trustworthy.
+- If a new subsystem or topic does not fit cleanly into an existing doc, **create a new focused `docs/<TOPIC>.md` file** and immediately add an entry for it in the Quick Routing Table above.
