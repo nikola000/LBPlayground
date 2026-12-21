@@ -23,7 +23,7 @@ const PROTOCOL_VERSION: int = 8
 const MAX_CLIENTS: int = 8
 const MAX_ROOMS: int = 8
 const MAX_TOTAL_PEERS: int = 32
-const MAX_INPUT_INTERVAL_MS: int = 25
+const MAX_INPUT_INTERVAL_MS: int = 10
 const NAME_MAX_LEN: int = 14
 const DEFAULT_SERVER: String = "87.106.165.69"
 const ENV_CONFIG_PATH: String = "res://env.cfg"
@@ -364,6 +364,9 @@ var camera_look_offset: Vector3 = Vector3.ZERO
 var turret_world_yaws: Dictionary = {}
 var local_turret_yaw: float = 0.0
 var local_turret_initialized: bool = false
+var local_pred_init: bool = false
+var local_pred_pos: Vector2 = Vector2.ZERO
+var local_pred_yaw: float = 0.0
 var local_aim_active: bool = false
 var mouse_aim_used: bool = false
 var snapshot_count: int = 0
@@ -1397,8 +1400,8 @@ func _server_tick_active_room(delta: float) -> void:
 			if rematch_countdown <= 0.0:
 				_start_round(false)
 	snapshot_clock += delta
-	if snapshot_clock >= 1.0 / SNAPSHOT_HZ:
-		snapshot_clock = 0.0
+	if snapshot_clock >= (1.0 / SNAPSHOT_HZ) - 0.0005:
+		snapshot_clock = maxf(0.0, snapshot_clock - (1.0 / SNAPSHOT_HZ))
 		_send_snapshot()
 
 func _position_blocked(p: Vector2, moving_id: int, allow_escape: bool = false) -> bool:
@@ -1951,6 +1954,7 @@ func _reset_connection(message: String) -> void:
 	turret_world_yaws.clear()
 	camera_anchor_init = false
 	local_turret_initialized = false
+	local_pred_init = false
 	local_aim_active = false
 	mouse_aim_used = false
 	shell_targets.clear()
@@ -2099,11 +2103,11 @@ func _apply_state(snapshot: Dictionary) -> void:
 			var prev_m: Dictionary = tank_motion[id]
 			var dt_s: float = float(now_snap_ms - int(prev_m["recv_ms"])) / 1000.0
 			var dp: Vector2 = new_p - Vector2(prev_m["pos"])
-			if dt_s > 0.015 and dt_s < 0.25 and dp.length_squared() < 25.0:
-				var raw_vel: Vector2 = dp / dt_s
-				var raw_yvel: float = angle_difference(float(prev_m["yaw"]), new_yaw) / dt_s
-				var sm_vel: Vector2 = Vector2(prev_m["vel"]).lerp(raw_vel, 0.55)
-				var sm_yvel: float = lerpf(float(prev_m["yaw_vel"]), raw_yvel, 0.55)
+			if dt_s > 0.015 and dt_s < 0.50 and dp.length_squared() < 36.0:
+				var raw_vel: Vector2 = (dp / dt_s).limit_length(26.0)
+				var raw_yvel: float = clampf(angle_difference(float(prev_m["yaw"]), new_yaw) / dt_s, -6.0, 6.0)
+				var sm_vel: Vector2 = Vector2(prev_m["vel"]).lerp(raw_vel, 0.45)
+				var sm_yvel: float = lerpf(float(prev_m["yaw_vel"]), raw_yvel, 0.45)
 				tank_motion[id] = {"pos": new_p, "yaw": new_yaw, "vel": sm_vel, "yaw_vel": sm_yvel, "recv_ms": now_snap_ms}
 			else:
 				tank_motion[id] = {"pos": new_p, "yaw": new_yaw, "vel": Vector2.ZERO, "yaw_vel": 0.0, "recv_ms": now_snap_ms}
@@ -2277,7 +2281,8 @@ func _send_input() -> void:
 	var turret_cam: bool = _is_turret_camera()
 	if targets.has(my_id):
 		var drive_dir: Vector2 = _camera_relative_stick(drive, camera_yaw) if turret_cam else drive
-		drive_intent = _directional_drive_intent(drive_dir, float(targets[my_id][1]))
+		var drive_yaw: float = local_pred_yaw if local_pred_init else float(targets[my_id][1])
+		drive_intent = _directional_drive_intent(drive_dir, drive_yaw)
 	var throttle: float = clampf(keyboard_throttle + drive_intent.x, -1.0, 1.0)
 	var steer: float = clampf(keyboard_steer + drive_intent.y, -1.0, 1.0)
 	var analog_aim: Vector2 = local_aim.get("value")
@@ -2535,10 +2540,16 @@ func _process(delta: float) -> void:
 		minimap_expanded.queue_redraw()
 	var my_id: int = multiplayer.get_unique_id() if connected else 0
 	_update_local_aim(delta, my_id)
-	var pos_weight: float = 1.0 - exp(-18.0 * delta)
-	var hull_weight: float = 1.0 - exp(-18.0 * delta)
+	var local_pos_weight: float = 1.0 - exp(-24.0 * delta)
+	var remote_pos_weight: float = 1.0 - exp(-12.0 * delta)
+	var hull_weight: float = 1.0 - exp(-15.0 * delta)
 	var remote_turret_weight: float = 1.0 - exp(-14.0 * delta)
 	var now_frame_ms: int = Time.get_ticks_msec()
+	var can_predict_local: bool = (
+		connected and in_room
+		and not bool(current_result.get("lobby", false))
+		and not bool(current_result.get("finished", false))
+	)
 	for id in visual_tanks.keys():
 		if not targets.has(id):
 			continue
@@ -2548,9 +2559,54 @@ func _process(delta: float) -> void:
 		var turret: Node3D = v["turret"]
 		var target_pos: Vector2 = data[0]
 		var target_yaw: float = float(data[1])
-		if int(data[3]) > 0 and tank_motion.has(id):
+		var pos_weight: float = remote_pos_weight
+		if id == my_id:
+			if int(data[3]) > 0 and can_predict_local:
+				if not local_pred_init or local_pred_pos.distance_squared_to(target_pos) > 36.0:
+					local_pred_pos = target_pos
+					local_pred_yaw = target_yaw
+					local_pred_init = true
+				else:
+					var cidx: int = int(data[24]) if data.size() > 24 else 0
+					var cdef: Dictionary = TankClasses.get_def(cidx)
+					var fx_s: String = str(data[12]) if data.size() > 12 else ""
+					var spd_m: float = 1.35 if fx_s == "overdrive" else (0.60 if fx_s == "slow" else 1.0)
+					var thr: float = last_input.x if input_focused else 0.0
+					var str_v: float = last_input.y if input_focused else 0.0
+					local_pred_yaw = wrapf(local_pred_yaw - str_v * float(cdef["turn_speed"]) * delta, -PI, PI)
+					var hdg := Vector2(-sin(local_pred_yaw), -cos(local_pred_yaw))
+					var step: Vector2 = hdg * thr * float(cdef["move_speed"]) * spd_m * delta
+					var my_r: float = TankClasses.hitbox_radius(cidx)
+					var cand := Vector2(local_pred_pos.x + step.x, local_pred_pos.y)
+					if not MapData.circle_hits_map(map_data, cand, my_r) and not MapData.step_blocked(map_data, local_pred_pos, cand):
+						local_pred_pos = cand
+					cand = Vector2(local_pred_pos.x, local_pred_pos.y + step.y)
+					if not MapData.circle_hits_map(map_data, cand, my_r) and not MapData.step_blocked(map_data, local_pred_pos, cand):
+						local_pred_pos = cand
+					var auth_pos: Vector2 = target_pos
+					var auth_yaw: float = target_yaw
+					var moving_now: bool = absf(thr) > 0.05 or absf(str_v) > 0.05
+					if moving_now and tank_motion.has(id):
+						var tm_l: Dictionary = tank_motion[id]
+						var age_l: float = clampf(float(now_frame_ms - int(tm_l["recv_ms"])) / 1000.0, 0.0, 0.14)
+						var rtt_lead: float = clampf(float(maxi(ping_ms, 0)) * 0.0005, 0.0, 0.09)
+						var lead_l: float = minf(age_l + rtt_lead, 0.18)
+						auth_pos = Vector2(tm_l["pos"]) + Vector2(tm_l["vel"]) * lead_l
+						auth_yaw = wrapf(float(tm_l["yaw"]) + float(tm_l["yaw_vel"]) * lead_l, -PI, PI)
+					var err_sq: float = local_pred_pos.distance_squared_to(auth_pos)
+					var corr_rate: float = 12.0 if not moving_now else (14.0 if err_sq > 2.25 else 6.0)
+					local_pred_pos = local_pred_pos.lerp(auth_pos, 1.0 - exp(-corr_rate * delta))
+					local_pred_yaw = lerp_angle(local_pred_yaw, auth_yaw, 1.0 - exp(-corr_rate * delta))
+				target_pos = local_pred_pos
+				target_yaw = local_pred_yaw
+				pos_weight = local_pos_weight
+			else:
+				local_pred_init = false
+		elif int(data[3]) > 0 and tank_motion.has(id):
 			var tm: Dictionary = tank_motion[id]
-			var lead_t: float = clampf(float(now_frame_ms - int(tm["recv_ms"])) / 1000.0, 0.0, 0.11)
+			var raw_age: float = maxf(0.0, float(now_frame_ms - int(tm["recv_ms"])) / 1000.0)
+			# Full velocity lead for normal snapshot interval, then damped tail to prevent hard freezes on jitter.
+			var lead_t: float = raw_age if raw_age <= 0.09 else (0.09 + 0.08 * (1.0 - exp(-(raw_age - 0.09) / 0.10)))
 			target_pos = Vector2(tm["pos"]) + Vector2(tm["vel"]) * lead_t
 			target_yaw = wrapf(float(tm["yaw"]) + float(tm["yaw_vel"]) * lead_t, -PI, PI)
 		var ground_y: float = MapData.get_ground_height(map_data, target_pos)
