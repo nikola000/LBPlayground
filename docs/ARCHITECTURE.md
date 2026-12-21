@@ -4,8 +4,10 @@
 
 | File | Responsibility |
 | --- | --- |
-| `main.gd` | Core entry point (dedicated server & client), ENet setup, multi-room management (`rooms: Dictionary`), 30 Hz physics tick, shell/mine simulation, snapshot packing & client interpolation/prediction, camera & input |
-| `room_state.gd` | Isolated per-room authoritative state (`code`, `is_private`, `host_id`, `players`, `shells`, `mines`, `bubbles`, `barrels`, `covers`, `bot_brains`, `bot_difficulty`, `time_of_day`, mode state) |
+| `main.gd` | Core entry point (dedicated server & client), ENet setup, 30 Hz physics tick, RPC routing, snapshot packing & client interpolation/prediction, camera & input |
+| `room_state.gd` | Isolated per-room authoritative state (`code`, `is_private`, `host_id`, `players`, `shells`, `mines`, `bubbles`, `barrels`, `covers`, `repair_pads`, `team_count`, `team_colors`, mode state) |
+| `room_manager.gd` | Server room state bind/unbind, room code generation, room creation, and quick-play room selection |
+| `combat_sim.gd` | Server-authoritative shell firing, projectile stepping/bouncing, AoE splash, tank damage/kills, and respawning |
 | `tank_classes.gd` | Single source of truth for all 9 tank classes (stats, scaling, cooldowns, range, thumbnails) |
 | `mode_system.gd` | 10 game modes, player-count gating, team balancing, mutators, Supply Drop, MVP awards |
 | `bot_ai.gd` | Server-authoritative AI bots (negative IDs `-1..-4`), 4 difficulty profiles, LOS & obstacle/cover avoidance |

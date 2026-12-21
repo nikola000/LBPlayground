@@ -20,6 +20,8 @@ const RoomState = preload("res://scripts/room_state.gd")
 const UpdateManager = preload("res://scripts/update_manager.gd")
 const MenuController = preload("res://scripts/menu_controller.gd")
 const HudLayoutEditor = preload("res://scripts/hud_layout_editor.gd")
+const CombatSim = preload("res://scripts/combat_sim.gd")
+const RoomManager = preload("res://scripts/room_manager.gd")
 const JOYSTICK_SCRIPT: Script = preload("res://scripts/virtual_stick.gd")
 
 const PORT: int = 2456
@@ -581,118 +583,10 @@ func _launch_server() -> void:
 	print("LBPLAYGROUND_READY udp=%d max_clients=%d max_rooms=%d physics_fps=%d bots=%d" % [PORT, MAX_CLIENTS, MAX_ROOMS, Engine.physics_ticks_per_second, server_default_bots])
 
 func _bind_room(room: RoomState) -> void:
-	active_room_code = room.code
-	active_room_private = room.is_private
-	active_room_host_id = room.host_id
-	players = room.players
-	shells = room.shells
-	mines = room.mines
-	bubbles = room.bubbles
-	barrels = room.barrels
-	covers = room.covers
-	repair_pads = room.repair_pads
-	bot_brains = room.bot_brains
-	bot_target_count = room.bot_target_count
-	bot_difficulty = room.bot_difficulty
-	next_shell_id = room.next_shell_id
-	next_mine_id = room.next_mine_id
-	next_bubble_id = room.next_bubble_id
-	active_match = room.active_match
-	finished_match = room.finished_match
-	winner_id = room.winner_id
-	time_left = room.time_left
-	rematch_votes = room.rematch_votes
-	rematch_countdown = room.rematch_countdown
-	snapshot_clock = room.snapshot_clock
-	state_serial = room.state_serial
-	round_id = room.round_id
-	game_mode = room.game_mode
-	powerup_freq = room.powerup_freq
-	match_length = room.match_length
-	class_rule = room.class_rule
-	friendly_fire = room.friendly_fire
-	sudden_death_enabled = room.sudden_death_enabled
-	sudden_death_active = room.sudden_death_active
-	room_time_of_day = room.time_of_day
-	minimap_enabled = room.minimap_enabled
-	arena_layout = room.arena_layout
-	repair_pads_enabled = room.repair_pads_enabled
-	team_count = room.team_count
-	team_colors = room.team_colors
-	in_lobby = room.in_lobby
-	lobby_ready = room.lobby_ready
-	team_scores = room.team_scores
-	capture_owner = room.capture_owner
-	capture_zone_pos = room.capture_zone_pos
-	koth_timer = room.koth_timer
-	koth_spot_idx = room.koth_spot_idx
-	lts_round_timer = room.lts_round_timer
-	lts_ring_radius = room.lts_ring_radius
-	lts_round_pause = room.lts_round_pause
-	boss_id = room.boss_id
-	vip_ids = room.vip_ids
-	ctf_cores = room.ctf_cores
-	supply_drop = room.supply_drop
-	supply_drop_next_t = room.supply_drop_next_t
-	mvp_awards = room.mvp_awards
+	RoomManager.bind_room(self, room)
 
 func _unbind_room(room: RoomState) -> void:
-	room.is_private = active_room_private
-	room.host_id = active_room_host_id
-	room.players = players
-	room.shells = shells
-	room.mines = mines
-	room.bubbles = bubbles
-	room.barrels = barrels
-	room.covers = covers
-	room.repair_pads = repair_pads
-	room.bot_brains = bot_brains
-	room.bot_target_count = bot_target_count
-	room.bot_difficulty = bot_difficulty
-	room.next_shell_id = next_shell_id
-	room.next_mine_id = next_mine_id
-	room.next_bubble_id = next_bubble_id
-	room.active_match = active_match
-	room.finished_match = finished_match
-	room.winner_id = winner_id
-	room.time_left = time_left
-	room.rematch_votes = rematch_votes
-	room.rematch_countdown = rematch_countdown
-	room.snapshot_clock = snapshot_clock
-	room.state_serial = state_serial
-	room.round_id = round_id
-	room.game_mode = game_mode
-	room.powerup_freq = powerup_freq
-	room.match_length = match_length
-	room.class_rule = class_rule
-	room.friendly_fire = friendly_fire
-	room.sudden_death_enabled = sudden_death_enabled
-	room.sudden_death_active = sudden_death_active
-	room.time_of_day = room_time_of_day
-	room.minimap_enabled = minimap_enabled
-	room.arena_layout = arena_layout
-	room.repair_pads_enabled = repair_pads_enabled
-	room.team_count = team_count
-	room.team_colors = team_colors
-	room.in_lobby = in_lobby
-	room.lobby_ready = lobby_ready
-	room.team_scores = team_scores
-	room.capture_owner = capture_owner
-	room.capture_zone_pos = capture_zone_pos
-	room.koth_timer = koth_timer
-	room.koth_spot_idx = koth_spot_idx
-	room.lts_round_timer = lts_round_timer
-	room.lts_ring_radius = lts_ring_radius
-	room.lts_round_pause = lts_round_pause
-	room.boss_id = boss_id
-	room.vip_ids = vip_ids
-	room.ctf_cores = ctf_cores
-	room.supply_drop = supply_drop
-	room.supply_drop_next_t = supply_drop_next_t
-	room.mvp_awards = mvp_awards
-	active_room_code = ""
-	active_room_private = false
-	active_room_host_id = 0
+	RoomManager.unbind_room(self, room)
 
 func _get_peer_room(peer_id: int) -> RoomState:
 	if not peer_room.has(peer_id):
@@ -701,65 +595,16 @@ func _get_peer_room(peer_id: int) -> RoomState:
 	return rooms.get(code, null)
 
 func _generate_room_code() -> String:
-	for _attempt in range(64):
-		var code: String = "%04d" % bubble_rng.randi_range(1000, 9999)
-		if not rooms.has(code):
-			return code
-	for n in range(1000, 10000):
-		var code: String = "%04d" % n
-		if not rooms.has(code):
-			return code
-	return "9999"
+	return RoomManager.generate_room_code(self)
 
 func _sanitize_room_code(raw: String) -> String:
-	var out: String = ""
-	for i in range(raw.length()):
-		var ch: String = raw.substr(i, 1)
-		var c: int = ch.unicode_at(0)
-		if c >= 48 and c <= 57:
-			out += ch
-			if out.length() >= 4:
-				break
-	return out
+	return RoomManager.sanitize_room_code(raw)
 
 func _create_room_internal(creator_id: int, is_private: bool, mode_name: String, bots: int, pfreq: String = "normal", start_in_lobby: bool = false) -> RoomState:
-	if rooms.size() >= MAX_ROOMS:
-		return null
-	var valid_mode: String = mode_name if ModeSystem.MODES.has(mode_name) else "ffa"
-	var valid_pfreq: String = BubbleSystem.sanitize_freq(pfreq)
-	var clamped_bots: int = clampi(bots, 0, BotAI.MAX_BOTS)
-	var code: String = _generate_room_code()
-	var room := RoomState.new(code, is_private, creator_id, valid_mode, clamped_bots, ROUND_LENGTH, valid_pfreq, start_in_lobby)
-	room.capture_zone_pos = ModeSystem.get_capture_zone_center(map_data)
-	rooms[code] = room
-	_bind_room(room)
-	_reset_bubbles()
-	BarrelSystem.reset_barrels(self)
-	CoverSystem.reset_covers(self)
-	RepairPadSystem.reset_pads(self)
-	_unbind_room(room)
-	print("ROOM_CREATED code=%s priv=%s mode=%s bots=%d pfreq=%s host=%d rooms=%d" % [code, str(is_private), valid_mode, clamped_bots, valid_pfreq, creator_id, rooms.size()])
-	return room
+	return RoomManager.create_room_internal(self, creator_id, is_private, mode_name, bots, pfreq, start_in_lobby)
 
 func _find_quick_play_room(preferred_mode_name: String) -> RoomState:
-	var best_match: RoomState = null
-	var best_match_humans: int = -1
-	var best_any: RoomState = null
-	var best_any_humans: int = -1
-	for code in rooms.keys():
-		var r: RoomState = rooms[code]
-		if r.is_private:
-			continue
-		var h: int = r.human_count()
-		if h >= MAX_CLIENTS:
-			continue
-		if r.game_mode == preferred_mode_name and h > best_match_humans:
-			best_match = r
-			best_match_humans = h
-		if h > best_any_humans:
-			best_any = r
-			best_any_humans = h
-	return best_match if best_match != null else best_any
+	return RoomManager.find_quick_play_room(self, preferred_mode_name)
 
 func _build_public_room_list() -> Array:
 	var out: Array = []
@@ -2024,257 +1869,19 @@ func _position_blocked(p: Vector2, moving_id: int, allow_escape: bool = false) -
 	return false
 
 func _fire_shell(id: int) -> void:
-	var s: Dictionary = players[id]
-	var fx: String = str(s["fx"])
-	var cidx: int = int(s.get("class_idx", 0))
-	var cdef: Dictionary = TankClasses.get_def(cidx)
-	s["cd"] = 0.42 if game_mode == "instagib" else TankClasses.fire_cooldown(cidx, fx)
-	var dmg: int = 999 if game_mode == "instagib" else TankClasses.shell_damage(cidx, fx)
-	if game_mode == "juggernaut" and id == boss_id:
-		dmg = int(round(float(dmg) * 1.30))
-	var angle: float = float(s["turret"])
-	var base_dir: Vector2 = Vector2(-sin(angle), -cos(angle))
-	var perp: Vector2 = Vector2(-base_dir.y, base_dir.x)
-	var base_p: Vector2 = s["p"] + base_dir * 1.34
-	var shell_y: float = MapData.get_ground_height(map_data, s["p"]) + 0.72
-	var pellets: int = maxi(1, int(cdef.get("pellets", 1)))
-	s["shots_fired"] = int(s.get("shots_fired", 0)) + 1
-	var spread_deg: float = float(cdef.get("spread_deg", 0.0))
-	var barrel_off: float = float(cdef.get("barrel_offset", 0.0))
-	var shell_life: float = float(cdef.get("shell_life", 2.1))
-	var max_bounces: int = int(cdef.get("max_bounces", 0))
-	var bounce_bonus: int = int(cdef.get("bounce_bonus_dmg", 0))
-	for pi in range(pellets):
-		var d: Vector2 = base_dir
-		var p: Vector2 = base_p
-		if pellets > 1 and spread_deg > 0.0:
-			var frac: float = (float(pi) / float(pellets - 1)) * 2.0 - 1.0
-			d = base_dir.rotated(deg_to_rad(spread_deg * frac))
-			p = s["p"] + d * 1.34
-		elif pellets == 2 and barrel_off > 0.0:
-			var side: float = -1.0 if pi == 0 else 1.0
-			p = base_p + perp * (barrel_off * side)
-		var shell: Dictionary = {
-			"id": next_shell_id, "p": p, "y": shell_y, "dir": d, "owner": id, "life": shell_life,
-			"max_life": shell_life, "dmg": dmg, "speed": float(cdef["shell_speed"]),
-			"splash": float(cdef["splash_radius"]), "bounces": max_bounces, "bounce_bonus": bounce_bonus
-		}
-		next_shell_id += 1
-		shells.append(shell)
-	_room_combat_event(0, base_p, id)
+	CombatSim.fire_shell(self, id)
 
 func _apply_shell_splash(center: Vector2, shell_y: float, shooter_id: int, base_dmg: int, radius: float, exclude_id: int) -> void:
-	if radius <= 0.0 or finished_match:
-		return
-	for target_id in players.keys():
-		if int(target_id) == shooter_id or int(target_id) == exclude_id:
-			continue
-		if not ModeSystem.are_hostile(self, shooter_id, int(target_id), true):
-			continue
-		var target: Dictionary = players[target_id]
-		if int(target["hp"]) <= 0 or float(target["shield"]) > 0.0:
-			continue
-		var dist: float = center.distance_to(Vector2(target["p"]))
-		if dist > radius:
-			continue
-		var tgy: float = MapData.get_ground_height(map_data, target["p"])
-		if absf(shell_y - (tgy + 0.65)) > 1.8:
-			continue
-		var splash_dmg: int = maxi(8, int(round(float(base_dmg) * lerpf(0.55, 0.22, clampf(dist / radius, 0.0, 1.0)))))
-		_damage_tank(int(target_id), shooter_id, Vector2(target["p"]), splash_dmg, 2)
-		if finished_match:
-			return
+	CombatSim.apply_shell_splash(self, center, shell_y, shooter_id, base_dmg, radius, exclude_id)
 
 func _update_shells(delta: float) -> void:
-	for i in range(shells.size() - 1, -1, -1):
-		var shell: Dictionary = shells[i]
-		shell["life"] = float(shell["life"]) - delta
-		if float(shell["life"]) <= 0.0:
-			shells.remove_at(i)
-			continue
-		var old: Vector2 = shell["p"]
-		var d: Vector2 = shell["dir"]
-		var sp: float = float(shell.get("speed", SHELL_SPEED))
-		var splash: float = float(shell.get("splash", 0.0))
-		var step_count: int = maxi(1, int(ceilf(sp * delta / 0.16)))
-		var hit: bool = false
-		var bounced: bool = false
-		var hit_point: Vector2 = old
-		var direct_target_id: int = 0
-		var shell_y: float = float(shell.get("y", 0.72))
-		var prev_pt: Vector2 = old
-		for j in range(step_count):
-			var point: Vector2 = old + d * sp * delta * float(j + 1) / float(step_count)
-			shell_y = MapData.get_ground_height(map_data, point) + 0.72
-			if MapData.circle_hits_map(map_data, point, SHELL_RADIUS):
-				var rem_bounces: int = int(shell.get("bounces", 0))
-				if rem_bounces > 0:
-					var hit_x: bool = MapData.circle_hits_map(map_data, Vector2(point.x, prev_pt.y), SHELL_RADIUS)
-					var hit_y: bool = MapData.circle_hits_map(map_data, Vector2(prev_pt.x, point.y), SHELL_RADIUS)
-					var new_d: Vector2 = d
-					if hit_x and not hit_y:
-						new_d.x = -new_d.x
-					elif hit_y and not hit_x:
-						new_d.y = -new_d.y
-					else:
-						new_d = -new_d
-					shell["dir"] = new_d.normalized()
-					shell["bounces"] = rem_bounces - 1
-					shell["bounced_count"] = int(shell.get("bounced_count", 0)) + 1
-					shell["dmg"] = int(shell.get("dmg", SHELL_DAMAGE)) + int(shell.get("bounce_bonus", 0))
-					shell["p"] = prev_pt + shell["dir"] * 0.14
-					shell["y"] = shell_y
-					_room_combat_event(5, point, int(shell["owner"]))
-					bounced = true
-					break
-				_room_combat_event(2 if splash > 0.0 else 1, point, 0)
-				hit = true
-				hit_point = point
-				break
-			prev_pt = point
-			if BarrelSystem.check_shell_hit(self, point, shell_y, int(shell["owner"])):
-				hit = true
-				hit_point = point
-				break
-			if CoverSystem.check_shell_hit(self, point, shell_y, int(shell.get("dmg", SHELL_DAMAGE)), int(shell["owner"])):
-				hit = true
-				hit_point = point
-				break
-			for target_id in players.keys():
-				if target_id == int(shell["owner"]):
-					continue
-				if not ModeSystem.are_hostile(self, int(shell["owner"]), int(target_id), true):
-					continue
-				var target: Dictionary = players[target_id]
-				if int(target["hp"]) <= 0 or float(target["shield"]) > 0.0:
-					continue
-				var target_r: float = TankClasses.hitbox_radius(int(target.get("class_idx", 0)))
-				if point.distance_squared_to(target["p"]) <= pow(target_r + SHELL_RADIUS, 2.0):
-					var target_gy: float = MapData.get_ground_height(map_data, target["p"])
-					if absf(shell_y - (target_gy + 0.65)) > 1.05:
-						continue
-					direct_target_id = int(target_id)
-					hit_point = point
-					var shooter_id_h: int = int(shell["owner"])
-					var is_crit_hit: bool = int(shell.get("bounced_count", 0)) > 0 or (players.has(shooter_id_h) and str(players[shooter_id_h].get("fx", "")) == "power")
-					_damage_tank(target_id, shooter_id_h, point, int(shell.get("dmg", SHELL_DAMAGE)), 1 if is_crit_hit else 0)
-					hit = true
-					break
-			if hit:
-				break
-		if finished_match:
-			return  # _finish_match() cleared all projectiles during this impact.
-		if hit:
-			if splash > 0.0:
-				_apply_shell_splash(hit_point, shell_y, int(shell["owner"]), int(shell.get("dmg", SHELL_DAMAGE)), splash, direct_target_id)
-				if finished_match:
-					return
-			shells.remove_at(i)
-		elif not bounced:
-			shell["p"] = old + d * sp * delta
-			shell["y"] = shell_y
+	CombatSim.update_shells(self, delta)
 
 func _damage_tank(target_id: int, shooter_id: int, point: Vector2, damage: int = SHELL_DAMAGE, dmg_kind: int = 0) -> void:
-	var t: Dictionary = players[target_id]
-	var old_hp: int = int(t["hp"])
-	var new_hp: int = maxi(0, old_hp - damage)
-	var actual_dmg: int = maxi(0, old_hp - new_hp)
-	t["hp"] = new_hp
-	t["dmg_taken"] = int(t.get("dmg_taken", 0)) + actual_dmg
-	if actual_dmg > 0:
-		var pop_kind: int = 2 if shooter_id == 0 else dmg_kind
-		_room_damage_number_event(Vector2(t["p"]), actual_dmg, pop_kind, shooter_id)
-	if players.has(shooter_id) and shooter_id != target_id:
-		players[shooter_id]["dmg_dealt"] = int(players[shooter_id].get("dmg_dealt", 0)) + actual_dmg
-		players[shooter_id]["shots_hit"] = int(players[shooter_id].get("shots_hit", 0)) + 1
-	if int(t["hp"]) > 0:
-		_room_combat_event(1, point, shooter_id)
-		_send_lifecycle()
-		return
-	t["deaths"] = int(t["deaths"]) + 1
-	t["streak"] = 0
-	t["respawn"] = RESPAWN_SECONDS
-	t["fx"] = ""
-	t["fx_t"] = 0.0
-	_room_combat_event(2, t["p"], shooter_id)
-	var victim_name: String = str(t.get("name", "P%d" % (int(t["slot"]) + 1)))
-	var cam_killer_name: String = "EXPLOSIVE BARREL" if shooter_id == 0 else ("SELF" if shooter_id == target_id else "")
-	var cam_killer_class: int = -1
-	if players.has(shooter_id):
-		var killer: Dictionary = players[shooter_id]
-		var killer_name: String = str(killer.get("name", "P%d" % (int(killer["slot"]) + 1)))
-		if shooter_id != target_id:
-			cam_killer_name = killer_name
-			cam_killer_class = int(killer.get("class_idx", 0))
-		var is_ff_kill: bool = shooter_id != target_id and ModeSystem.is_same_team(self, shooter_id, target_id)
-		if not is_ff_kill:
-			killer["kills"] = int(killer["kills"]) + 1
-			var new_streak: int = int(killer.get("streak", 0)) + 1
-			killer["streak"] = new_streak
-			killer["best_streak"] = maxi(int(killer.get("best_streak", 0)), new_streak)
-			var kill_dist: float = Vector2(killer["p"]).distance_to(Vector2(t["p"]))
-			killer["longest_kill_m"] = maxf(float(killer.get("longest_kill_m", 0.0)), kill_dist)
-			print("KILL shooter=%d target=%d score=%d" % [shooter_id, target_id, int(killer["kills"])])
-			var k_tag: String = TankClasses.class_short(int(killer.get("class_idx", 0)))
-			var v_tag: String = TankClasses.class_short(int(t.get("class_idx", 0)))
-			_room_feed_event("[%s] %s destroyed [%s] %s" % [k_tag, killer_name, v_tag, victim_name], "ff9a62")
-			if new_streak >= 2:
-				var streak_txt: String = "DOUBLE KILL!" if new_streak == 2 else ("TRIPLE KILL!" if new_streak == 3 else ("RAMPAGE!" if new_streak == 4 else "UNSTOPPABLE!"))
-				_room_streak_event(shooter_id, killer_name, streak_txt, new_streak)
-		else:
-			_room_feed_event("TEAMKILL! %s destroyed teammate %s" % [killer_name, victim_name], "ff6557")
-		if _is_connected_enet_peer(target_id):
-			killed_by_event.rpc_id(target_id, shooter_id, cam_killer_name, cam_killer_class)
-		if ModeSystem.on_kill(self, shooter_id, target_id):
-			return
-	elif _is_connected_enet_peer(target_id):
-		killed_by_event.rpc_id(target_id, shooter_id, cam_killer_name, cam_killer_class)
-	_send_lifecycle()
+	CombatSim.damage_tank(self, target_id, shooter_id, point, damage, dmg_kind)
 
 func _respawn(id: int) -> void:
-	var state: Dictionary = players[id]
-	var slot: int = int(state["slot"])
-	var cidx: int = TankClasses.clamp_class(int(state.get("pending_class_idx", state.get("class_idx", 0))))
-	if game_mode == "evolution":
-		cidx = TankClasses.clamp_class(int(state.get("class_idx", 0)))
-	elif class_rule != "all":
-		cidx = ModeSystem.forced_class_for_rule(class_rule, bubble_rng, cidx)
-	# Preserve kills and deaths, but reset all movement, health and cooldowns.
-	var fresh: Dictionary = _initial_player(slot, cidx)
-	if not _place_player_at_free_spawn(fresh, id):
-		return  # Remain dead and retry next physics tick instead of overlapping.
-	if game_mode == "instagib" or sudden_death_active:
-		fresh["hp"] = 1
-		fresh["max_hp"] = 1
-	elif game_mode == "juggernaut" and id == boss_id:
-		var bmax: int = int(round(float(TankClasses.max_hp(cidx)) * 3.0))
-		fresh["hp"] = bmax
-		fresh["max_hp"] = bmax
-	else:
-		fresh["max_hp"] = TankClasses.max_hp(cidx)
-	fresh["seq"] = state["seq"]
-	fresh["kills"] = state["kills"]
-	fresh["deaths"] = state["deaths"]
-	fresh["dmg_dealt"] = int(state.get("dmg_dealt", 0))
-	fresh["shots_fired"] = int(state.get("shots_fired", 0))
-	fresh["shots_hit"] = int(state.get("shots_hit", 0))
-	fresh["dmg_taken"] = int(state.get("dmg_taken", 0))
-	fresh["healed"] = int(state.get("healed", 0))
-	fresh["best_streak"] = int(state.get("best_streak", 0))
-	fresh["mode_pts"] = float(state.get("mode_pts", 0.0))
-	fresh["zone_t"] = float(state.get("zone_t", 0.0))
-	fresh["captures"] = int(state.get("captures", 0))
-	fresh["longest_kill_m"] = float(state.get("longest_kill_m", 0.0))
-	fresh["ping_ms"] = int(state.get("ping_ms", -1))
-	fresh["color_idx"] = int(state.get("color_idx", -1))
-	fresh["team"] = int(state.get("team", 0))
-	fresh["name"] = state.get("name", "P%d" % (slot + 1))
-	fresh["rate_drops"] = state.get("rate_drops", 0)
-	fresh["is_bot"] = bool(state.get("is_bot", int(id) < 0))
-	players[id] = fresh
-	if int(id) < 0:
-		bot_brains[id] = BotAI._new_brain(Vector2(fresh["p"]), float(fresh["turret"]), int(id))
-	_send_lifecycle()
+	CombatSim.respawn(self, id)
 
 func _finish_time_limit() -> void:
 	var win_id: int = ModeSystem.finish_time_limit(self)

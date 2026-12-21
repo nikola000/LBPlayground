@@ -48,6 +48,64 @@ func _run() -> void:
 	host._close_update_modal()
 	_check(not host.update_modal.visible, "update_modal closes cleanly")
 
+	# 4. Lobby No-Minimap rule & HUD custom offsets
+	host.connected = true
+	host.current_result = {"mmap": false}
+	_check(not host._is_minimap_allowed(), "_is_minimap_allowed returns false when mmap=false")
+	host.current_result = {"mmap": true}
+	_check(host._is_minimap_allowed(), "_is_minimap_allowed returns true when mmap=true")
+	host.connected = false
+	host.hud_custom_offsets["dash"] = Vector2(42.0, -18.0)
+	host.SettingsStore.apply_hud_layout(host)
+	_check(host.hud_custom_offsets.has("dash"), "hud_custom_offsets retains custom offset")
+	host._reset_hud_layout()
+	_check(host.hud_custom_offsets.is_empty(), "_reset_hud_layout clears hud_custom_offsets")
+
+	# 5. Arena Layout presets (STD / OPEN / CQB) & Repair Pads toggle
+	host.arena_layout = 0
+	host.CoverSystem.reset_covers(host)
+	var std_cov: int = host.covers.size()
+	host.arena_layout = 1
+	host.CoverSystem.reset_covers(host)
+	var open_cov: int = host.covers.size()
+	host.arena_layout = 2
+	host.CoverSystem.reset_covers(host)
+	var cqb_cov: int = host.covers.size()
+	_check(open_cov < std_cov and std_cov < cqb_cov, "Arena layouts scale covers OPEN < STD < CQB")
+	host.repair_pads_enabled = false
+	host.RepairPadSystem.reset_pads(host)
+	_check(host.repair_pads.is_empty(), "Repair pads disabled spawns 0 pads")
+	host.repair_pads_enabled = true
+	host.RepairPadSystem.reset_pads(host)
+	_check(host.repair_pads.size() == 2, "Repair pads enabled spawns 2 pads")
+
+	# 6. 2-4 Teams & Labudovo Brdo building sector colors (ZUTE/PLAVE/CRVENE/ZELENE)
+	host.game_mode = "tdm"
+	host.team_count = 4
+	var tcols: Array[int] = [0, 1, 2, 3]
+	host.team_colors = tcols
+	_check(host.ModeSystem.team_sector_name(1, host.team_colors) == "ZUTE", "Team 1 sector ZUTE")
+	_check(host.ModeSystem.team_sector_name(2, host.team_colors) == "PLAVE", "Team 2 sector PLAVE")
+	_check(host.ModeSystem.team_sector_name(3, host.team_colors) == "CRVENE", "Team 3 sector CRVENE")
+	_check(host.ModeSystem.team_sector_name(4, host.team_colors) == "ZELENE", "Team 4 sector ZELENE")
+	host.players = {
+		1: {"hp": 100, "team": 0},
+		2: {"hp": 100, "team": 0},
+		3: {"hp": 100, "team": 0},
+		4: {"hp": 100, "team": 0},
+	}
+	host.ModeSystem.rebalance_teams(host)
+	var seen_teams: Dictionary = {}
+	for pid in host.players.keys():
+		seen_teams[int(host.players[pid]["team"])] = true
+	_check(seen_teams.size() == 4, "4-team rebalance spreads 4 players across all 4 teams")
+	host.team_scores = {1: 2.0, 2: 3.0, 3: 7.0, 4: 4.0}
+	_check(host.ModeSystem.win_id_to_team(host.ModeSystem.finish_time_limit(host)) == 3, "4-team time limit selects Team 3 as winner")
+
+	# 7. Combat Juice damage popup event
+	host.damage_number_event(Vector2(2.0, 2.0), 32, 1, 0)
+	_check(host.damage_popups.size() == 1 and str(host.damage_popups[0]["text"]) == "-32!", "damage_number_event queues crit popup")
+
 	host.queue_free()
 	await process_frame
 
