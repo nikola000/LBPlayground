@@ -12,8 +12,7 @@
 - [ ] Lobby Time of Day sync across two clients + Leave Room confirmation dialog
 
 ## 2. Known Limitations & Tech Debt
-- **Untracked `.import` / `.uid` files:** Local Godot import metadata remains untracked in git working tree.
-- **WAN Jitter Monitoring:** Older physical Android logs showed occasional WAN snapshot jitter spikes on mobile data; keep monitoring during longer live online matches.
+- **WAN Jitter Monitoring:** Adaptive WAN jitter smoothing (`net_jitter_ms`, burst-safe velocity, deadband local reconciliation) is implemented; verify smoothness during live 4G/5G online matches.
 - **VPS Disk Space:** `/dev/vda1` is at `87%` (`1.2 GB` free) on `87.106.165.69`; keep only `/opt/terrace-tanks/backup-prev/` as rollback.
 
 ## 3. Future Ideas (Not Scheduled Yet)

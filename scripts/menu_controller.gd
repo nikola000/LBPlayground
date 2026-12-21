@@ -1,0 +1,370 @@
+extends RefCounted
+## Main menu, loadout pickers, settings panel tabs, and mobile sheet controllers.
+
+
+static func tank_color_for(host: Node, entry: Array) -> Color:
+	var tm: int = int(entry[22]) if entry.size() > 22 else 0
+	if tm == 1:
+		return Color("0084ff")
+	if tm == 2:
+		return Color("ff2438")
+	var slot: int = int(entry[6]) if entry.size() > 6 else 0
+	var cidx: int = int(entry[20]) if entry.size() > 20 else -1
+	if cidx >= 0 and cidx < host.COLORS.size():
+		return host.COLORS[cidx]
+	return host.COLORS[slot % host.COLORS.size()]
+
+
+static func select_tank_color(host: Node, idx: int) -> void:
+	host.preferred_color_idx = clampi(idx, -1, host.COLORS.size() - 1)
+	refresh_color_picker_ui(host)
+	host._save_settings()
+	if host.connected:
+		host.set_player_color.rpc_id(1, host.preferred_color_idx)
+	host._play_sound("ui_click", 0.02)
+
+
+static func refresh_color_picker_ui(host: Node) -> void:
+	if host.color_picker_btns.is_empty():
+		return
+	for i in range(host.color_picker_btns.size()):
+		var btn: Button = host.color_picker_btns[i]
+		if not is_instance_valid(btn):
+			continue
+		var idx_val: int = i - 1
+		var selected: bool = (host.preferred_color_idx == idx_val)
+		if idx_val < 0:
+			host.HudBuilder._apply_slice_btn_styles(
+				btn,
+				"chip_selected" if selected else "chip_default",
+				"chip_selected_hover" if selected else "chip_hover",
+				10.0, 6.0, 2.0
+			)
+			btn.add_theme_color_override("font_color", Color("e4fff0") if selected else Color("d4e6f5"))
+			continue
+		var base_col: Color = host.COLORS[idx_val]
+		var st := StyleBoxFlat.new()
+		st.bg_color = base_col
+		st.corner_radius_top_left = 7
+		st.corner_radius_top_right = 7
+		st.corner_radius_bottom_left = 7
+		st.corner_radius_bottom_right = 7
+		st.border_width_left = 3 if selected else 1
+		st.border_width_top = 3 if selected else 1
+		st.border_width_right = 3 if selected else 1
+		st.border_width_bottom = 3 if selected else 2
+		st.border_color = Color("ffffff") if selected else base_col.darkened(0.42)
+		st.shadow_color = Color(0.0, 0.0, 0.0, 0.45 if selected else 0.25)
+		st.shadow_size = 3 if selected else 1
+		var st_hover := st.duplicate() as StyleBoxFlat
+		st_hover.bg_color = base_col.lightened(0.12)
+		st_hover.border_color = Color("ffffff") if selected else Color(0.85, 0.94, 1.0, 0.75)
+		var st_press := st.duplicate() as StyleBoxFlat
+		st_press.bg_color = base_col.darkened(0.12)
+		btn.add_theme_stylebox_override("normal", st)
+		btn.add_theme_stylebox_override("hover", st_hover)
+		btn.add_theme_stylebox_override("pressed", st_press)
+		btn.text = "✓" if selected else ""
+		btn.add_theme_color_override("font_color", Color.WHITE)
+		btn.add_theme_constant_override("outline_size", 3)
+		btn.add_theme_color_override("font_outline_color", Color(0.03, 0.06, 0.10, 0.92))
+	if is_instance_valid(host.menu_tank_preview):
+		var preview_col: Color = host.COLORS[host.preferred_color_idx] if (host.preferred_color_idx >= 0 and host.preferred_color_idx < host.COLORS.size()) else host.COLORS[0]
+		host.menu_tank_preview.call("set_tank_color", preview_col)
+	refresh_mobile_summaries(host)
+
+
+static func select_tank_class(host: Node, idx: int) -> void:
+	host.preferred_class_idx = host.TankClasses.clamp_class(idx)
+	refresh_class_picker_ui(host)
+	refresh_respawn_class_ui(host)
+	host._save_settings()
+	if host.connected:
+		host.set_player_class.rpc_id(1, host.preferred_class_idx)
+	host._play_sound("ui_click", 0.02)
+
+
+static func refresh_respawn_class_ui(host: Node) -> void:
+	for i in range(host.respawn_class_btns.size()):
+		var btn: Button = host.respawn_class_btns[i]
+		if not is_instance_valid(btn):
+			continue
+		var selected: bool = (i == host.preferred_class_idx)
+		host.HudBuilder._apply_slice_btn_styles(
+			btn,
+			"card_selected" if selected else "chip_default",
+			"card_selected_hover" if selected else "chip_hover",
+			12.0, 8.0, 4.0
+		)
+		btn.add_theme_color_override("font_color", Color("fff0b8") if selected else Color("d6e6f0"))
+
+
+static func select_menu_mode(host: Node, mode_id: String) -> void:
+	host.preferred_mode = mode_id if mode_id in host.ModeSystem.MODES else "ffa"
+	host.menu_mode_touched = true
+	refresh_menu_mode_ui(host)
+	if host.connected:
+		host.set_game_mode.rpc_id(1, host.preferred_mode)
+	host._play_sound("ui_click", 0.02)
+
+
+static func refresh_menu_mode_ui(host: Node) -> void:
+	if is_instance_valid(host.mode_desc_label):
+		var req_p: int = host.ModeSystem.min_players(host.preferred_mode)
+		var req_tag: String = (" (%d+ players)" % req_p) if req_p > 2 else ""
+		host.mode_desc_label.text = "%s%s  •  %s" % [host.ModeSystem.mode_label(host.preferred_mode), req_tag, host.ModeSystem.mode_desc(host.preferred_mode)]
+	for i in range(host.mode_picker_btns.size()):
+		var btn: Button = host.mode_picker_btns[i]
+		if not is_instance_valid(btn) or i >= host.ModeSystem.MODES.size():
+			continue
+		var selected: bool = (host.ModeSystem.MODES[i] == host.preferred_mode)
+		host.HudBuilder._apply_slice_btn_styles(
+			btn,
+			"card_selected" if selected else "card_default",
+			"card_selected_hover" if selected else "card_hover",
+			16.0, 8.0, 6.0
+		)
+		if btn.has_meta("card_label"):
+			var clbl: Label = btn.get_meta("card_label")
+			if is_instance_valid(clbl):
+				clbl.add_theme_color_override("font_color", Color("ffd86b") if selected else Color("eef6ff"))
+		if btn.has_meta("selected_badge"):
+			var badge: Control = btn.get_meta("selected_badge")
+			if is_instance_valid(badge):
+				badge.modulate.a = 1.0 if selected else 0.0
+	refresh_mobile_summaries(host)
+
+
+static func select_menu_bots(host: Node, cnt: int) -> void:
+	host.preferred_bots = clampi(cnt, 0, host.BotAI.MAX_BOTS)
+	host.menu_bots_touched = true
+	refresh_menu_bots_ui(host)
+	if host.connected:
+		host.set_bot_count.rpc_id(1, host.preferred_bots)
+	host._play_sound("ui_click", 0.02)
+
+
+static func refresh_menu_bots_ui(host: Node) -> void:
+	for i in range(host.bot_picker_btns.size()):
+		var btn: Button = host.bot_picker_btns[i]
+		if not is_instance_valid(btn):
+			continue
+		var selected: bool = (host.preferred_bots == i)
+		host.HudBuilder._apply_slice_btn_styles(
+			btn,
+			"chip_selected" if selected else "chip_default",
+			"chip_selected_hover" if selected else "chip_hover",
+			12.0, 8.0, 4.0
+		)
+		btn.add_theme_color_override("font_color", Color("e4fff0") if selected else Color("d8eaf7"))
+	refresh_mobile_summaries(host)
+
+
+static func select_menu_powerup_freq(host: Node, freq: String) -> void:
+	host.preferred_powerup_freq = host.BubbleSystem.sanitize_freq(freq)
+	refresh_menu_powerup_ui(host)
+	host._save_settings()
+	if host.connected:
+		host.set_powerup_freq.rpc_id(1, host.preferred_powerup_freq)
+	host._play_sound("ui_click", 0.02)
+
+
+static func cycle_powerup_freq(host: Node) -> void:
+	var cur: String = host.BubbleSystem.sanitize_freq(str(host.current_result.get("pfreq", host.preferred_powerup_freq))) if host.connected else host.preferred_powerup_freq
+	var idx: int = host.BubbleSystem.POWERUP_FREQS.find(cur)
+	var next_freq: String = host.BubbleSystem.POWERUP_FREQS[(idx + 1) % host.BubbleSystem.POWERUP_FREQS.size()]
+	select_menu_powerup_freq(host, next_freq)
+
+
+static func refresh_menu_powerup_ui(host: Node) -> void:
+	for i in range(host.powerup_picker_btns.size()):
+		var btn: Button = host.powerup_picker_btns[i]
+		if not is_instance_valid(btn) or i >= host.BubbleSystem.POWERUP_FREQS.size():
+			continue
+		var selected: bool = (host.BubbleSystem.POWERUP_FREQS[i] == host.preferred_powerup_freq)
+		host.HudBuilder._apply_slice_btn_styles(
+			btn,
+			"chip_selected" if selected else "chip_default",
+			"chip_selected_hover" if selected else "chip_hover",
+			12.0, 8.0, 4.0
+		)
+		btn.add_theme_color_override("font_color", Color("fff2b8") if selected else Color("d8eaf7"))
+	refresh_mobile_summaries(host)
+
+
+static func select_settings_tab(host: Node, tab_idx: int) -> void:
+	host.settings_active_tab = clampi(tab_idx, 0, maxi(0, host.settings_tab_panels.size() - 1))
+	for i in range(host.settings_tab_panels.size()):
+		if is_instance_valid(host.settings_tab_panels[i]):
+			host.settings_tab_panels[i].visible = (i == host.settings_active_tab)
+	for i in range(host.settings_tab_btns.size()):
+		var btn: Button = host.settings_tab_btns[i]
+		if not is_instance_valid(btn):
+			continue
+		var selected: bool = (i == host.settings_active_tab)
+		host.HudBuilder._apply_slice_btn_styles(
+			btn,
+			"btn_amber" if selected else "btn_steel",
+			"btn_amber_hover" if selected else "btn_steel_hover",
+			12.0, 10.0, 4.0
+		)
+		btn.add_theme_color_override("font_color", Color("fff6dc") if selected else Color("cde2f2"))
+	if is_instance_valid(host.lobby_open_btn):
+		host.lobby_open_btn.disabled = not host.connected
+
+
+static func open_menu_settings(host: Node) -> void:
+	if is_instance_valid(host.settings_panel):
+		select_settings_tab(host, 1)
+		host.settings_panel.visible = true
+		host._play_sound("ui_click", 0.02)
+
+
+static func close_settings_panel(host: Node) -> void:
+	if is_instance_valid(host.settings_button) and host.settings_button.button_pressed:
+		host.settings_button.button_pressed = false
+	elif is_instance_valid(host.settings_panel):
+		host.settings_panel.visible = false
+	host._play_sound("ui_click", 0.02)
+
+
+static func refresh_class_picker_ui(host: Node) -> void:
+	var cname: String = host.TankClasses.class_name_str(host.preferred_class_idx)
+	if is_instance_valid(host.class_desc_label):
+		host.class_desc_label.text = host.TankClasses.class_desc(host.preferred_class_idx)
+	if is_instance_valid(host.class_toggle_btn):
+		host.class_toggle_btn.text = "TANK CLASS: %s" % cname
+	if is_instance_valid(host.lobby_class_btn):
+		host.lobby_class_btn.text = "CLASS: %s" % cname
+	if is_instance_valid(host.end_class_btn):
+		host.end_class_btn.text = "CLASS: %s" % cname
+	for i in range(host.class_picker_btns.size()):
+		var btn: Button = host.class_picker_btns[i]
+		if not is_instance_valid(btn):
+			continue
+		var selected: bool = (host.preferred_class_idx == i)
+		host.HudBuilder._apply_slice_btn_styles(
+			btn,
+			"card_selected" if selected else "card_default",
+			"card_selected_hover" if selected else "card_hover",
+			16.0, 8.0, 6.0
+		)
+		if btn.has_meta("card_label"):
+			var clbl: Label = btn.get_meta("card_label")
+			if is_instance_valid(clbl):
+				clbl.add_theme_color_override("font_color", Color("ffd86b") if selected else Color("eef6ff"))
+		if btn.has_meta("selected_badge"):
+			var badge: Control = btn.get_meta("selected_badge")
+			if is_instance_valid(badge):
+				badge.modulate.a = 1.0 if selected else 0.0
+	refresh_mobile_summaries(host)
+	host._refresh_tank_stats_ui()
+	if is_instance_valid(host.class_stats_row):
+		for child in host.class_stats_row.get_children():
+			child.queue_free()
+		var stat_bold: Font = host.HudBuilder._make_body_font()
+		var cdef: Dictionary = host.TankClasses.get_def(host.preferred_class_idx)
+		var hp_val: int = int(cdef["max_hp"])
+		var dmg_val: int = int(cdef["shell_dmg"])
+		var pel_val: int = int(cdef.get("pellets", 1))
+		var spd_val: float = float(cdef["move_speed"])
+		var rng_m: int = int(round(host.TankClasses.shell_range(host.preferred_class_idx)))
+		var splash_val: float = float(cdef.get("splash_radius", 0.0))
+		var dmg_txt: String = ("%dx%d DMG" % [pel_val, dmg_val]) if pel_val > 1 else ("%d DMG" % dmg_val)
+		var fourth_txt: String = "%dm RNG" % rng_m
+		if splash_val > 0.0:
+			fourth_txt = "%dm AOE" % rng_m
+		elif int(cdef.get("max_bounces", 0)) > 0:
+			fourth_txt = "%dm BOUNCE" % rng_m
+		elif str(cdef.get("dash_special", "")) == "mine":
+			fourth_txt = "%dm MINE" % rng_m
+		elif str(cdef.get("dash_special", "")) == "heal":
+			fourth_txt = "%dm HEAL" % rng_m
+		elif float(cdef["shell_speed"]) >= 34.0:
+			fourth_txt = "%dm RAIL" % rng_m
+		elif pel_val == 3:
+			fourth_txt = "%dm FLAK" % rng_m
+		var stat_specs: Array = [
+			["res://assets/ui/icon_heart.svg", "%d HP" % hp_val],
+			["res://assets/ui/icon_flame.svg", dmg_txt],
+			["res://assets/ui/icon_speed.svg", "%.1f SPD" % spd_val],
+			["res://assets/ui/icon_turret.svg", fourth_txt],
+		]
+		var is_mob_stats: bool = host._is_touch_ui()
+		var stat_ico_px: int = 18 if is_mob_stats else 14
+		var stat_font_px: int = 15 if is_mob_stats else 12
+		for si in range(stat_specs.size()):
+			if si > 0:
+				var dot: Label = host.HudBuilder.make_label("•", stat_font_px, Color(0.65, 0.78, 0.88, 0.65))
+				host.class_stats_row.add_child(dot)
+			var chip := HBoxContainer.new()
+			chip.add_theme_constant_override("separation", 5 if is_mob_stats else 4)
+			var ico := TextureRect.new()
+			ico.texture = load(str(stat_specs[si][0])) as Texture2D
+			ico.custom_minimum_size = Vector2(stat_ico_px, stat_ico_px)
+			ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			ico.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			chip.add_child(ico)
+			var slbl: Label = host.HudBuilder.make_label(str(stat_specs[si][1]), stat_font_px, Color("eef6ff"))
+			slbl.add_theme_font_override("font", stat_bold)
+			slbl.add_theme_constant_override("outline_size", 2)
+			slbl.add_theme_color_override("font_outline_color", Color(0.02, 0.05, 0.09, 0.92))
+			chip.add_child(slbl)
+			host.class_stats_row.add_child(chip)
+	if is_instance_valid(host.menu_tank_preview):
+		host.menu_tank_preview.call("set_tank_class", host.preferred_class_idx)
+
+
+static func refresh_mobile_summaries(host: Node) -> void:
+	if is_instance_valid(host.mobile_loadout_summary):
+		var cname: String = host.TankClasses.class_name_str(host.preferred_class_idx)
+		var nick: String = host.name_field.text.strip_edges() if is_instance_valid(host.name_field) else host.player_name
+		if nick.is_empty():
+			nick = "AUTO NAME"
+		host.mobile_loadout_summary.text = "%s  •  %s" % [cname, nick]
+	if is_instance_valid(host.mobile_color_dot):
+		var st := host.mobile_color_dot.get_theme_stylebox("panel") as StyleBoxFlat
+		if st != null:
+			st.bg_color = host.COLORS[host.preferred_color_idx] if (host.preferred_color_idx >= 0 and host.preferred_color_idx < host.COLORS.size()) else Color("5cc8ff")
+	if is_instance_valid(host.mobile_match_summary):
+		var mshort: String = "FFA" if host.preferred_mode == "ffa" else ("TDM" if host.preferred_mode == "tdm" else "CAPTURE")
+		var btxt: String = "NO BOTS" if host.preferred_bots == 0 else ("%d BOT%s" % [host.preferred_bots, "" if host.preferred_bots == 1 else "S"])
+		var ptxt: String = "PU:%s" % host.BubbleSystem.freq_label(host.preferred_powerup_freq)
+		host.mobile_match_summary.text = "%s • %s • %s" % [mshort, btxt, ptxt]
+
+
+static func open_mobile_drawer(host: Node, target: Control) -> void:
+	if is_instance_valid(host.mobile_home_stack):
+		host.mobile_home_stack.visible = false
+	if is_instance_valid(host.mobile_loadout_sheet):
+		host.mobile_loadout_sheet.visible = (target == host.mobile_loadout_sheet)
+	if is_instance_valid(host.mobile_match_sheet):
+		host.mobile_match_sheet.visible = (target == host.mobile_match_sheet)
+	if is_instance_valid(host.mobile_code_sheet):
+		host.mobile_code_sheet.visible = false
+	if is_instance_valid(target):
+		target.modulate.a = 0.0
+		var tw := target.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_property(target, "modulate:a", 1.0, 0.16)
+	host._play_sound("ui_click", 0.02)
+
+
+static func close_mobile_sheets(host: Node) -> void:
+	var was_drawer: bool = (
+		(is_instance_valid(host.mobile_loadout_sheet) and host.mobile_loadout_sheet.visible)
+		or (is_instance_valid(host.mobile_match_sheet) and host.mobile_match_sheet.visible)
+	)
+	if is_instance_valid(host.mobile_loadout_sheet):
+		host.mobile_loadout_sheet.visible = false
+	if is_instance_valid(host.mobile_match_sheet):
+		host.mobile_match_sheet.visible = false
+	if is_instance_valid(host.mobile_code_sheet):
+		host.mobile_code_sheet.visible = false
+	if is_instance_valid(host.mobile_home_stack):
+		host.mobile_home_stack.visible = true
+		if was_drawer:
+			host.mobile_home_stack.modulate.a = 0.0
+			var tw: Tween = host.mobile_home_stack.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			tw.tween_property(host.mobile_home_stack, "modulate:a", 1.0, 0.14)

@@ -12,6 +12,9 @@ tests/android-*.png
 
 tests/android-*.png.import
 
+# Non-runtime doc preview images scanned by Godot
+docs/*.import
+
 # Local builds, export config, and Python cache
 build/
 *.exe

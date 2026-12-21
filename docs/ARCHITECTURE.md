@@ -16,12 +16,14 @@
 | `arena_visuals.gd` | 3D arena meshes, Time of Day lighting (`DAY`/`SUNSET`/`NIGHT`), VFX, barrel & cover 3D views |
 | `tank_visuals.gd` | 3D tank models, recoil, shield ring, class proportions, building-matched color palette |
 | `hud_builder.gd` | All 2D UI: main menu, modals, lobby, HUD, solo practice bar, spectator bar, end-match table, room browser, settings |
+| `menu_controller.gd` | Main menu loadout/mode/bot/powerup pickers, settings tab switching, and mobile drawer sheet controllers |
 | `mobile_menu_builder.gd` | Mobile-optimized menu & modal layout helpers |
 | `menu_tank_preview.gd` | Live 3D tank preview behind main menu / class & color pickers |
 | `combat_hud_overlay.gd` | 2D overlay: scope optic ring + vertical pitch offset, hitmarker, directional damage arcs, low-HP vignette |
 | `minimap_overlay.gd` | Corner radar minimap & tap-to-expand tactical map |
 | `virtual_stick.gd` | Multi-touch virtual sticks with independent finger IDs, deadzone & focus-loss reset |
 | `settings_store.gd` | `user://settings.cfg` persistence (schema v3), audio bus volume, HUD layout application |
+| `update_manager.gd` | GitHub Releases auto-updater (semver check, Android browser APK link, Windows EXE download & self-replace) |
 | `sound_synth.gd` | Procedural 16-bit PCM WAV SFX + WAV asset loader (class-specific cannons, kill confirm, engine loop) |
 | `leaderboard_store.gd` | Persistent server-side leaderboard & player profile stats |
 

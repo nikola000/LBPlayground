@@ -16,6 +16,8 @@ const TankClasses = preload("res://scripts/tank_classes.gd")
 const TankVisuals = preload("res://scripts/tank_visuals.gd")
 const LeaderboardStore = preload("res://scripts/leaderboard_store.gd")
 const RoomState = preload("res://scripts/room_state.gd")
+const UpdateManager = preload("res://scripts/update_manager.gd")
+const MenuController = preload("res://scripts/menu_controller.gd")
 const JOYSTICK_SCRIPT: Script = preload("res://scripts/virtual_stick.gd")
 
 const PORT: int = 2456
@@ -3928,198 +3930,34 @@ func protocol_mismatch(server_proto: int) -> void:
 	_show_update_modal(server_proto)
 
 func _show_update_modal(server_proto: int) -> void:
-	if is_instance_valid(update_modal_title):
-		update_modal_title.text = "UPDATE REQUIRED"
-		update_modal_title.add_theme_color_override("font_color", Color("ff8a9b"))
-	if is_instance_valid(update_modal_body):
-		update_modal_body.text = "Your LBTanks client (v%s, protocol v%d) does not match the server (protocol v%d).\n\nTap DOWNLOAD & UPDATE to install the latest version." % [APP_VERSION, PROTOCOL_VERSION, server_proto]
-	if is_instance_valid(update_download_btn):
-		update_download_btn.disabled = false
-		update_download_btn.text = "DOWNLOAD & UPDATE"
-	if is_instance_valid(update_close_btn):
-		update_close_btn.text = "OK"
-	if is_instance_valid(update_progress_bar):
-		update_progress_bar.visible = false
-	if is_instance_valid(update_status_label):
-		update_status_label.visible = false
-	if is_instance_valid(update_modal):
-		update_modal.visible = true
+	UpdateManager.show_update_modal(self, server_proto)
 
 func _close_update_modal() -> void:
-	if update_downloading and is_instance_valid(update_dl_http):
-		update_dl_http.cancel_request()
-		update_downloading = false
-	if is_instance_valid(update_modal):
-		update_modal.visible = false
-	_play_sound("ui_click", 0.02)
+	UpdateManager.close_update_modal(self)
 
 func _default_update_url() -> String:
-	var base: String = "https://github.com/%s/releases/latest/download/" % GITHUB_REPO
-	if OS.get_name() == "Android":
-		return base + "LBTanks-latest-Android.apk"
-	if OS.get_name() == "Windows":
-		return base + "LBTanks-latest-Windows.exe"
-	return "https://github.com/%s/releases/latest" % GITHUB_REPO
+	return UpdateManager.default_update_url(self)
 
 func _parse_semver(ver: String) -> Array[int]:
-	var clean: String = ver.strip_edges().trim_prefix("v").trim_prefix("V")
-	var parts: PackedStringArray = clean.split(".")
-	var out: Array[int] = [0, 0, 0]
-	for i in range(mini(3, parts.size())):
-		out[i] = int(parts[i])
-	return out
+	return UpdateManager.parse_semver(ver)
 
 func _is_newer_version(remote_ver: String, local_ver: String) -> bool:
-	var r: Array[int] = _parse_semver(remote_ver)
-	var l: Array[int] = _parse_semver(local_ver)
-	for i in range(3):
-		if r[i] != l[i]:
-			return r[i] > l[i]
-	return false
+	return UpdateManager.is_newer_version(remote_ver, local_ver)
 
 func _start_update_check() -> void:
-	if is_dedicated or DisplayServer.get_name() == "headless":
-		return
-	if is_instance_valid(update_check_http):
-		update_check_http.queue_free()
-	update_check_http = HTTPRequest.new()
-	update_check_http.timeout = 8.0
-	add_child(update_check_http)
-	update_check_http.request_completed.connect(_on_update_check_completed)
-	var url: String = "https://api.github.com/repos/%s/releases/latest" % GITHUB_REPO
-	var headers: PackedStringArray = ["User-Agent: LBTanks-Updater", "Accept: application/vnd.github+json"]
-	update_check_http.request(url, headers)
+	UpdateManager.start_update_check(self)
 
-func _on_update_check_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
-	if is_instance_valid(update_check_http):
-		update_check_http.queue_free()
-		update_check_http = null
-	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200:
-		return
-	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
-	if not (parsed is Dictionary):
-		return
-	var tag: String = str(parsed.get("tag_name", "")).strip_edges()
-	var remote_ver: String = tag.trim_prefix("v").trim_prefix("V")
-	if remote_ver.is_empty() or not _is_newer_version(remote_ver, APP_VERSION):
-		return
-	update_latest_version = remote_ver
-	update_download_url = _default_update_url()
-	var want_ext: String = ".apk" if OS.get_name() == "Android" else (".exe" if OS.get_name() == "Windows" else "")
-	if not want_ext.is_empty():
-		for asset in parsed.get("assets", []):
-			if asset is Dictionary:
-				var aname: String = str(asset.get("name", ""))
-				if aname.to_lower().ends_with(want_ext) and "latest" in aname.to_lower():
-					update_download_url = str(asset.get("browser_download_url", update_download_url))
-					break
-	if is_instance_valid(update_modal_title):
-		update_modal_title.text = "UPDATE AVAILABLE (v%s)" % remote_ver
-		update_modal_title.add_theme_color_override("font_color", Color("ffd859"))
-	if is_instance_valid(update_modal_body):
-		update_modal_body.text = "A new version of LBTanks is available!\nInstalled: v%s  ->  Latest: v%s\n\nTap DOWNLOAD & UPDATE to get the latest build." % [APP_VERSION, remote_ver]
-	if is_instance_valid(update_download_btn):
-		update_download_btn.disabled = false
-		update_download_btn.text = "DOWNLOAD & UPDATE"
-	if is_instance_valid(update_close_btn):
-		update_close_btn.text = "LATER"
-	if is_instance_valid(update_progress_bar):
-		update_progress_bar.visible = false
-		update_progress_bar.value = 0.0
-	if is_instance_valid(update_status_label):
-		update_status_label.visible = false
-	if is_instance_valid(update_modal):
-		update_modal.visible = true
+func _on_update_check_completed(result: int, response_code: int, headers: PackedStringArray, body: PackedByteArray) -> void:
+	UpdateManager.on_update_check_completed(self, result, response_code, headers, body)
 
 func _start_update_download() -> void:
-	if update_downloading:
-		return
-	_play_sound("ui_click", 0.02)
-	var url: String = update_download_url if not update_download_url.is_empty() else _default_update_url()
-	# Android: open direct HTTPS APK link so Android Download Manager + Package Installer handles the upgrade cleanly.
-	if OS.get_name() == "Android" or OS.has_feature("editor") or OS.get_name() != "Windows":
-		if is_instance_valid(update_status_label):
-			update_status_label.text = "Opening download in browser... Tap the downloaded file to install."
-			update_status_label.visible = true
-		OS.shell_open(url)
-		return
-	# Standalone Windows EXE: download in-app and self-replace + relaunch!
-	var exe_path: String = OS.get_executable_path()
-	var exe_dir: String = exe_path.get_base_dir()
-	update_download_path = exe_dir.path_join("LBTanks-update.exe")
-	if is_instance_valid(update_dl_http):
-		update_dl_http.queue_free()
-	update_dl_http = HTTPRequest.new()
-	update_dl_http.download_file = update_download_path
-	update_dl_http.use_threads = true
-	add_child(update_dl_http)
-	update_dl_http.request_completed.connect(_on_update_download_completed)
-	update_downloading = true
-	if is_instance_valid(update_download_btn):
-		update_download_btn.disabled = true
-		update_download_btn.text = "DOWNLOADING..."
-	if is_instance_valid(update_progress_bar):
-		update_progress_bar.visible = true
-		update_progress_bar.value = 0.0
-	if is_instance_valid(update_status_label):
-		update_status_label.visible = true
-		update_status_label.text = "Connecting to GitHub Releases..."
-	var headers: PackedStringArray = ["User-Agent: LBTanks-Updater"]
-	var err: Error = update_dl_http.request(url, headers)
-	if err != OK:
-		update_downloading = false
-		if is_instance_valid(update_status_label):
-			update_status_label.text = "Download failed (err %d). Opening in browser..." % err
-		OS.shell_open(url)
+	UpdateManager.start_update_download(self)
 
-func _on_update_download_completed(result: int, response_code: int, _headers: PackedStringArray, _body: PackedByteArray) -> void:
-	update_downloading = false
-	if is_instance_valid(update_dl_http):
-		update_dl_http.queue_free()
-		update_dl_http = null
-	if result != HTTPRequest.RESULT_SUCCESS or response_code < 200 or response_code >= 400 or not FileAccess.file_exists(update_download_path):
-		if is_instance_valid(update_download_btn):
-			update_download_btn.disabled = false
-			update_download_btn.text = "RETRY DOWNLOAD"
-		if is_instance_valid(update_status_label):
-			update_status_label.text = "Download failed (HTTP %d). Opening in browser..." % response_code
-		OS.shell_open(update_download_url if not update_download_url.is_empty() else _default_update_url())
-		return
-	var f: FileAccess = FileAccess.open(update_download_path, FileAccess.READ)
-	var fsize: int = f.get_length() if f != null else 0
-	if f != null:
-		f.close()
-	if fsize < 5000000:
-		if is_instance_valid(update_status_label):
-			update_status_label.text = "Downloaded file too small. Opening GitHub Releases..."
-		OS.shell_open("https://github.com/%s/releases/latest" % GITHUB_REPO)
-		return
-	_apply_windows_self_update()
+func _on_update_download_completed(result: int, response_code: int, headers: PackedStringArray, body: PackedByteArray) -> void:
+	UpdateManager.on_update_download_completed(self, result, response_code, headers, body)
 
 func _apply_windows_self_update() -> void:
-	var exe_path: String = OS.get_executable_path().replace("/", "\\")
-	var new_path: String = update_download_path.replace("/", "\\")
-	var bat_path: String = OS.get_executable_path().get_base_dir().path_join("lbtanks_apply_update.bat")
-	var bat_win: String = bat_path.replace("/", "\\")
-	var bat_body: String = "@echo off\r\n"
-	bat_body += "timeout /t 2 /nobreak >nul\r\n"
-	bat_body += "move /y \"%s\" \"%s\"\r\n" % [new_path, exe_path]
-	bat_body += "start \"\" \"%s\"\r\n" % exe_path
-	bat_body += "del \"%~f0\"\r\n"
-	var bf: FileAccess = FileAccess.open(bat_path, FileAccess.WRITE)
-	if bf == null:
-		if is_instance_valid(update_status_label):
-			update_status_label.text = "Update saved to: %s" % new_path
-		OS.shell_open(OS.get_executable_path().get_base_dir())
-		return
-	bf.store_string(bat_body)
-	bf.close()
-	if is_instance_valid(update_progress_bar):
-		update_progress_bar.value = 100.0
-	if is_instance_valid(update_status_label):
-		update_status_label.text = "Installing update and restarting..."
-	OS.create_process("cmd.exe", ["/c", bat_win])
-	get_tree().quit()
+	UpdateManager.apply_windows_self_update(self)
 
 func _open_how_to_play() -> void:
 	if is_instance_valid(settings_button) and settings_button.button_pressed:
@@ -4368,99 +4206,22 @@ func streak_event(killer_id: int, killer_name: String, label: String, count: int
 		_play_sound("streak", 0.0)
 
 func _tank_color_for(entry: Array) -> Color:
-	var tm: int = int(entry[22]) if entry.size() > 22 else 0
-	if tm == 1:
-		return Color("0084ff")
-	if tm == 2:
-		return Color("ff2438")
-	var slot: int = int(entry[6]) if entry.size() > 6 else 0
-	var cidx: int = int(entry[20]) if entry.size() > 20 else -1
-	if cidx >= 0 and cidx < COLORS.size():
-		return COLORS[cidx]
-	return COLORS[slot % COLORS.size()]
+	return MenuController.tank_color_for(self, entry)
 
 func _select_tank_color(idx: int) -> void:
-	preferred_color_idx = clampi(idx, -1, COLORS.size() - 1)
-	_refresh_color_picker_ui()
-	_save_settings()
-	if connected:
-		set_player_color.rpc_id(1, preferred_color_idx)
-	_play_sound("ui_click", 0.02)
+	MenuController.select_tank_color(self, idx)
 
 func _refresh_color_picker_ui() -> void:
-	if color_picker_btns.is_empty():
-		return
-	for i in range(color_picker_btns.size()):
-		var btn: Button = color_picker_btns[i]
-		if not is_instance_valid(btn):
-			continue
-		var idx_val: int = i - 1
-		var selected: bool = (preferred_color_idx == idx_val)
-		if idx_val < 0:
-			HudBuilder._apply_slice_btn_styles(
-				btn,
-				"chip_selected" if selected else "chip_default",
-				"chip_selected_hover" if selected else "chip_hover",
-				10.0, 6.0, 2.0
-			)
-			btn.add_theme_color_override("font_color", Color("e4fff0") if selected else Color("d4e6f5"))
-			continue
-		var base_col: Color = COLORS[idx_val]
-		var st := StyleBoxFlat.new()
-		st.bg_color = base_col
-		st.corner_radius_top_left = 7
-		st.corner_radius_top_right = 7
-		st.corner_radius_bottom_left = 7
-		st.corner_radius_bottom_right = 7
-		st.border_width_left = 3 if selected else 1
-		st.border_width_top = 3 if selected else 1
-		st.border_width_right = 3 if selected else 1
-		st.border_width_bottom = 3 if selected else 2
-		st.border_color = Color("ffffff") if selected else base_col.darkened(0.42)
-		st.shadow_color = Color(0.0, 0.0, 0.0, 0.45 if selected else 0.25)
-		st.shadow_size = 3 if selected else 1
-		var st_hover := st.duplicate() as StyleBoxFlat
-		st_hover.bg_color = base_col.lightened(0.12)
-		st_hover.border_color = Color("ffffff") if selected else Color(0.85, 0.94, 1.0, 0.75)
-		var st_press := st.duplicate() as StyleBoxFlat
-		st_press.bg_color = base_col.darkened(0.12)
-		btn.add_theme_stylebox_override("normal", st)
-		btn.add_theme_stylebox_override("hover", st_hover)
-		btn.add_theme_stylebox_override("pressed", st_press)
-		btn.text = "✓" if selected else ""
-		btn.add_theme_color_override("font_color", Color.WHITE)
-		btn.add_theme_constant_override("outline_size", 3)
-		btn.add_theme_color_override("font_outline_color", Color(0.03, 0.06, 0.10, 0.92))
-	if is_instance_valid(menu_tank_preview):
-		var preview_col: Color = COLORS[preferred_color_idx] if (preferred_color_idx >= 0 and preferred_color_idx < COLORS.size()) else COLORS[0]
-		menu_tank_preview.call("set_tank_color", preview_col)
-	_refresh_mobile_summaries()
+	MenuController.refresh_color_picker_ui(self)
 
 func _select_tank_class(idx: int) -> void:
-	preferred_class_idx = TankClasses.clamp_class(idx)
-	_refresh_class_picker_ui()
-	_refresh_respawn_class_ui()
-	_save_settings()
-	if connected:
-		set_player_class.rpc_id(1, preferred_class_idx)
-	_play_sound("ui_click", 0.02)
+	MenuController.select_tank_class(self, idx)
 
 func _select_respawn_class(idx: int) -> void:
 	_select_tank_class(idx)
 
 func _refresh_respawn_class_ui() -> void:
-	for i in range(respawn_class_btns.size()):
-		var btn: Button = respawn_class_btns[i]
-		if not is_instance_valid(btn):
-			continue
-		var selected: bool = (i == preferred_class_idx)
-		HudBuilder._apply_slice_btn_styles(
-			btn,
-			"card_selected" if selected else "chip_default",
-			"card_selected_hover" if selected else "chip_hover",
-			12.0, 8.0, 4.0
-		)
-		btn.add_theme_color_override("font_color", Color("fff0b8") if selected else Color("d6e6f0"))
+	MenuController.refresh_respawn_class_ui(self)
 
 func _quick_add_bot() -> void:
 	if not connected:
@@ -4472,261 +4233,46 @@ func _cycle_tank_class() -> void:
 	_select_tank_class((preferred_class_idx + 1) % TankClasses.CLASS_COUNT)
 
 func _select_menu_mode(mode_id: String) -> void:
-	preferred_mode = mode_id if mode_id in ModeSystem.MODES else "ffa"
-	menu_mode_touched = true
-	_refresh_menu_mode_ui()
-	if connected:
-		set_game_mode.rpc_id(1, preferred_mode)
-	_play_sound("ui_click", 0.02)
+	MenuController.select_menu_mode(self, mode_id)
 
 func _refresh_menu_mode_ui() -> void:
-	if is_instance_valid(mode_desc_label):
-		var req_p: int = ModeSystem.min_players(preferred_mode)
-		var req_tag: String = (" (%d+ players)" % req_p) if req_p > 2 else ""
-		mode_desc_label.text = "%s%s  •  %s" % [ModeSystem.mode_label(preferred_mode), req_tag, ModeSystem.mode_desc(preferred_mode)]
-	for i in range(mode_picker_btns.size()):
-		var btn: Button = mode_picker_btns[i]
-		if not is_instance_valid(btn) or i >= ModeSystem.MODES.size():
-			continue
-		var selected: bool = (ModeSystem.MODES[i] == preferred_mode)
-		HudBuilder._apply_slice_btn_styles(
-			btn,
-			"card_selected" if selected else "card_default",
-			"card_selected_hover" if selected else "card_hover",
-			16.0, 8.0, 6.0
-		)
-		if btn.has_meta("card_label"):
-			var clbl: Label = btn.get_meta("card_label")
-			if is_instance_valid(clbl):
-				clbl.add_theme_color_override("font_color", Color("ffd86b") if selected else Color("eef6ff"))
-		if btn.has_meta("selected_badge"):
-			var badge: Control = btn.get_meta("selected_badge")
-			if is_instance_valid(badge):
-				badge.modulate.a = 1.0 if selected else 0.0
-	_refresh_mobile_summaries()
+	MenuController.refresh_menu_mode_ui(self)
 
 func _select_menu_bots(cnt: int) -> void:
-	preferred_bots = clampi(cnt, 0, BotAI.MAX_BOTS)
-	menu_bots_touched = true
-	_refresh_menu_bots_ui()
-	if connected:
-		set_bot_count.rpc_id(1, preferred_bots)
-	_play_sound("ui_click", 0.02)
+	MenuController.select_menu_bots(self, cnt)
 
 func _refresh_menu_bots_ui() -> void:
-	for i in range(bot_picker_btns.size()):
-		var btn: Button = bot_picker_btns[i]
-		if not is_instance_valid(btn):
-			continue
-		var selected: bool = (preferred_bots == i)
-		HudBuilder._apply_slice_btn_styles(
-			btn,
-			"chip_selected" if selected else "chip_default",
-			"chip_selected_hover" if selected else "chip_hover",
-			12.0, 8.0, 4.0
-		)
-		btn.add_theme_color_override("font_color", Color("e4fff0") if selected else Color("d8eaf7"))
-	_refresh_mobile_summaries()
+	MenuController.refresh_menu_bots_ui(self)
 
 func _select_menu_powerup_freq(freq: String) -> void:
-	preferred_powerup_freq = BubbleSystem.sanitize_freq(freq)
-	_refresh_menu_powerup_ui()
-	_save_settings()
-	if connected:
-		set_powerup_freq.rpc_id(1, preferred_powerup_freq)
-	_play_sound("ui_click", 0.02)
+	MenuController.select_menu_powerup_freq(self, freq)
 
 func _cycle_powerup_freq() -> void:
-	var cur: String = BubbleSystem.sanitize_freq(str(current_result.get("pfreq", preferred_powerup_freq))) if connected else preferred_powerup_freq
-	var idx: int = BubbleSystem.POWERUP_FREQS.find(cur)
-	var next_freq: String = BubbleSystem.POWERUP_FREQS[(idx + 1) % BubbleSystem.POWERUP_FREQS.size()]
-	_select_menu_powerup_freq(next_freq)
+	MenuController.cycle_powerup_freq(self)
 
 func _refresh_menu_powerup_ui() -> void:
-	for i in range(powerup_picker_btns.size()):
-		var btn: Button = powerup_picker_btns[i]
-		if not is_instance_valid(btn) or i >= BubbleSystem.POWERUP_FREQS.size():
-			continue
-		var selected: bool = (BubbleSystem.POWERUP_FREQS[i] == preferred_powerup_freq)
-		HudBuilder._apply_slice_btn_styles(
-			btn,
-			"chip_selected" if selected else "chip_default",
-			"chip_selected_hover" if selected else "chip_hover",
-			12.0, 8.0, 4.0
-		)
-		btn.add_theme_color_override("font_color", Color("fff2b8") if selected else Color("d8eaf7"))
-	_refresh_mobile_summaries()
+	MenuController.refresh_menu_powerup_ui(self)
 
 func _select_settings_tab(tab_idx: int) -> void:
-	settings_active_tab = clampi(tab_idx, 0, maxi(0, settings_tab_panels.size() - 1))
-	for i in range(settings_tab_panels.size()):
-		if is_instance_valid(settings_tab_panels[i]):
-			settings_tab_panels[i].visible = (i == settings_active_tab)
-	for i in range(settings_tab_btns.size()):
-		var btn: Button = settings_tab_btns[i]
-		if not is_instance_valid(btn):
-			continue
-		var selected: bool = (i == settings_active_tab)
-		HudBuilder._apply_slice_btn_styles(
-			btn,
-			"btn_amber" if selected else "btn_steel",
-			"btn_amber_hover" if selected else "btn_steel_hover",
-			12.0, 10.0, 4.0
-		)
-		btn.add_theme_color_override("font_color", Color("fff6dc") if selected else Color("cde2f2"))
-	if is_instance_valid(lobby_open_btn):
-		lobby_open_btn.disabled = not connected
+	MenuController.select_settings_tab(self, tab_idx)
 
 func _open_menu_settings() -> void:
-	if is_instance_valid(settings_panel):
-		_select_settings_tab(1)
-		settings_panel.visible = true
-		_play_sound("ui_click", 0.02)
+	MenuController.open_menu_settings(self)
 
 func _close_settings_panel() -> void:
-	if is_instance_valid(settings_button) and settings_button.button_pressed:
-		settings_button.button_pressed = false
-	elif is_instance_valid(settings_panel):
-		settings_panel.visible = false
-	_play_sound("ui_click", 0.02)
+	MenuController.close_settings_panel(self)
 
 func _refresh_class_picker_ui() -> void:
-	var cname: String = TankClasses.class_name_str(preferred_class_idx)
-	if is_instance_valid(class_desc_label):
-		class_desc_label.text = TankClasses.class_desc(preferred_class_idx)
-	if is_instance_valid(class_toggle_btn):
-		class_toggle_btn.text = "TANK CLASS: %s" % cname
-	if is_instance_valid(lobby_class_btn):
-		lobby_class_btn.text = "CLASS: %s" % cname
-	if is_instance_valid(end_class_btn):
-		end_class_btn.text = "CLASS: %s" % cname
-	for i in range(class_picker_btns.size()):
-		var btn: Button = class_picker_btns[i]
-		if not is_instance_valid(btn):
-			continue
-		var selected: bool = (preferred_class_idx == i)
-		HudBuilder._apply_slice_btn_styles(
-			btn,
-			"card_selected" if selected else "card_default",
-			"card_selected_hover" if selected else "card_hover",
-			16.0, 8.0, 6.0
-		)
-		if btn.has_meta("card_label"):
-			var clbl: Label = btn.get_meta("card_label")
-			if is_instance_valid(clbl):
-				clbl.add_theme_color_override("font_color", Color("ffd86b") if selected else Color("eef6ff"))
-		if btn.has_meta("selected_badge"):
-			var badge: Control = btn.get_meta("selected_badge")
-			if is_instance_valid(badge):
-				badge.modulate.a = 1.0 if selected else 0.0
-	_refresh_mobile_summaries()
-	_refresh_tank_stats_ui()
-	if is_instance_valid(class_stats_row):
-		for child in class_stats_row.get_children():
-			child.queue_free()
-		var stat_bold: Font = HudBuilder._make_body_font()
-		var cdef: Dictionary = TankClasses.get_def(preferred_class_idx)
-		var hp_val: int = int(cdef["max_hp"])
-		var dmg_val: int = int(cdef["shell_dmg"])
-		var pel_val: int = int(cdef.get("pellets", 1))
-		var spd_val: float = float(cdef["move_speed"])
-		var rng_m: int = int(round(TankClasses.shell_range(preferred_class_idx)))
-		var splash_val: float = float(cdef.get("splash_radius", 0.0))
-		var dmg_txt: String = ("%dx%d DMG" % [pel_val, dmg_val]) if pel_val > 1 else ("%d DMG" % dmg_val)
-		var fourth_txt: String = "%dm RNG" % rng_m
-		if splash_val > 0.0:
-			fourth_txt = "%dm AOE" % rng_m
-		elif int(cdef.get("max_bounces", 0)) > 0:
-			fourth_txt = "%dm BOUNCE" % rng_m
-		elif str(cdef.get("dash_special", "")) == "mine":
-			fourth_txt = "%dm MINE" % rng_m
-		elif str(cdef.get("dash_special", "")) == "heal":
-			fourth_txt = "%dm HEAL" % rng_m
-		elif float(cdef["shell_speed"]) >= 34.0:
-			fourth_txt = "%dm RAIL" % rng_m
-		elif pel_val == 3:
-			fourth_txt = "%dm FLAK" % rng_m
-		var stat_specs: Array = [
-			["res://assets/ui/icon_heart.svg", "%d HP" % hp_val],
-			["res://assets/ui/icon_flame.svg", dmg_txt],
-			["res://assets/ui/icon_speed.svg", "%.1f SPD" % spd_val],
-			["res://assets/ui/icon_turret.svg", fourth_txt],
-		]
-		var is_mob_stats: bool = _is_touch_ui()
-		var stat_ico_px: int = 18 if is_mob_stats else 14
-		var stat_font_px: int = 15 if is_mob_stats else 12
-		for si in range(stat_specs.size()):
-			if si > 0:
-				var dot := HudBuilder.make_label("•", stat_font_px, Color(0.65, 0.78, 0.88, 0.65))
-				class_stats_row.add_child(dot)
-			var chip := HBoxContainer.new()
-			chip.add_theme_constant_override("separation", 5 if is_mob_stats else 4)
-			var ico := TextureRect.new()
-			ico.texture = load(str(stat_specs[si][0])) as Texture2D
-			ico.custom_minimum_size = Vector2(stat_ico_px, stat_ico_px)
-			ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			ico.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			chip.add_child(ico)
-			var slbl := HudBuilder.make_label(str(stat_specs[si][1]), stat_font_px, Color("eef6ff"))
-			slbl.add_theme_font_override("font", stat_bold)
-			slbl.add_theme_constant_override("outline_size", 2)
-			slbl.add_theme_color_override("font_outline_color", Color(0.02, 0.05, 0.09, 0.92))
-			chip.add_child(slbl)
-			class_stats_row.add_child(chip)
-	if is_instance_valid(menu_tank_preview):
-		menu_tank_preview.call("set_tank_class", preferred_class_idx)
+	MenuController.refresh_class_picker_ui(self)
 
 func _refresh_mobile_summaries() -> void:
-	if is_instance_valid(mobile_loadout_summary):
-		var cname: String = TankClasses.class_name_str(preferred_class_idx)
-		var nick: String = name_field.text.strip_edges() if is_instance_valid(name_field) else player_name
-		if nick.is_empty():
-			nick = "AUTO NAME"
-		mobile_loadout_summary.text = "%s  •  %s" % [cname, nick]
-	if is_instance_valid(mobile_color_dot):
-		var st := mobile_color_dot.get_theme_stylebox("panel") as StyleBoxFlat
-		if st != null:
-			st.bg_color = COLORS[preferred_color_idx] if (preferred_color_idx >= 0 and preferred_color_idx < COLORS.size()) else Color("5cc8ff")
-	if is_instance_valid(mobile_match_summary):
-		var mshort: String = "FFA" if preferred_mode == "ffa" else ("TDM" if preferred_mode == "tdm" else "CAPTURE")
-		var btxt: String = "NO BOTS" if preferred_bots == 0 else ("%d BOT%s" % [preferred_bots, "" if preferred_bots == 1 else "S"])
-		var ptxt: String = "PU:%s" % BubbleSystem.freq_label(preferred_powerup_freq)
-		mobile_match_summary.text = "%s • %s • %s" % [mshort, btxt, ptxt]
+	MenuController.refresh_mobile_summaries(self)
 
 func _open_mobile_drawer(target: Control) -> void:
-	if is_instance_valid(mobile_home_stack):
-		mobile_home_stack.visible = false
-	if is_instance_valid(mobile_loadout_sheet):
-		mobile_loadout_sheet.visible = (target == mobile_loadout_sheet)
-	if is_instance_valid(mobile_match_sheet):
-		mobile_match_sheet.visible = (target == mobile_match_sheet)
-	if is_instance_valid(mobile_code_sheet):
-		mobile_code_sheet.visible = false
-	if is_instance_valid(target):
-		target.modulate.a = 0.0
-		var tw := target.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		tw.tween_property(target, "modulate:a", 1.0, 0.16)
-	_play_sound("ui_click", 0.02)
+	MenuController.open_mobile_drawer(self, target)
 
 func _close_mobile_sheets() -> void:
-	var was_drawer: bool = (
-		(is_instance_valid(mobile_loadout_sheet) and mobile_loadout_sheet.visible)
-		or (is_instance_valid(mobile_match_sheet) and mobile_match_sheet.visible)
-	)
-	if is_instance_valid(mobile_loadout_sheet):
-		mobile_loadout_sheet.visible = false
-	if is_instance_valid(mobile_match_sheet):
-		mobile_match_sheet.visible = false
-	if is_instance_valid(mobile_code_sheet):
-		mobile_code_sheet.visible = false
-	if is_instance_valid(mobile_home_stack):
-		mobile_home_stack.visible = true
-		if was_drawer:
-			mobile_home_stack.modulate.a = 0.0
-			var tw := mobile_home_stack.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-			tw.tween_property(mobile_home_stack, "modulate:a", 1.0, 0.14)
+	MenuController.close_mobile_sheets(self)
 
 func _maybe_place_tread(id: int, pos: Vector2, ground_y: float, hull_yaw: float) -> void:
 	if tread_pool.is_empty():
