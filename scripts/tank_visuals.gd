@@ -337,6 +337,44 @@ static func _build_mesh(key: String) -> ArrayMesh:
 				for z in [-1.66, -1.75, -1.84]:
 					_box(st2, Vector3(0.02, 0.11, 0.05), _xf(Vector3(sx * 0.134, 0.02, z)))
 			_cyl(st2, 0.06, 0.06, 0.012, 10, _xf(Vector3(0.0, 0.02, -1.902), Vector3(-90.0, 0.0, 0.0)), false)
+		"barrel_sniper":
+			st2 = _new_st()
+			# Long sleek railgun barrel + twin stabilizer rails
+			_cyl(st, 0.062, 0.052, 1.56, 10, _xf(Vector3(0.0, 0.02, -1.56), Vector3(-90.0, 0.0, 0.0)))
+			_box(st, Vector3(0.16, 0.04, 0.92), _xf(Vector3(0.0, 0.09, -1.32)))
+			_box(st, Vector3(0.16, 0.04, 0.92), _xf(Vector3(0.0, -0.05, -1.32)))
+			_box(st2, Vector3(0.09, 0.12, 0.24), _xf(Vector3(0.0, 0.02, -2.30)), 0.01, 0.015)
+		"barrel_brawler":
+			st2 = _new_st()
+			# Short wide tri-bore flak shotgun shroud
+			_box(st, Vector3(0.42, 0.22, 0.72), _xf(Vector3(0.0, 0.02, -1.12)), 0.02, 0.03)
+			for sx in [-0.12, 0.0, 0.12]:
+				_cyl(st2, 0.055, 0.055, 0.22, 8, _xf(Vector3(sx, 0.02, -1.54), Vector3(-90.0, 0.0, 0.0)))
+		"barrel_twin":
+			st2 = _new_st()
+			# Side-by-side dual autocannons
+			for sx in [-0.20, 0.20]:
+				_cyl(st, 0.068, 0.058, 0.96, 10, _xf(Vector3(sx, 0.02, -1.24), Vector3(-90.0, 0.0, 0.0)))
+				_cyl(st2, 0.09, 0.088, 0.22, 8, _xf(Vector3(sx, 0.02, -1.78), Vector3(-90.0, 0.0, 0.0)), false)
+			_box(st, Vector3(0.46, 0.14, 0.22), _xf(Vector3(0.0, 0.02, -0.92)), 0.015, 0.02)
+		"brake_ricochet":
+			st2 = _new_st()
+			# Prism accelerator rings around muzzle
+			_cyl(st, 0.13, 0.13, 0.10, 6, _xf(Vector3(0.0, 0.02, -1.62), Vector3(-90.0, 0.0, 0.0)), false)
+			_cyl(st2, 0.15, 0.15, 0.12, 6, _xf(Vector3(0.0, 0.02, -1.80), Vector3(-90.0, 0.0, 0.0)), false)
+		"mine_rack":
+			st2 = _new_st()
+			# Rear hull mine rack + 2 warning mine discs
+			_box(st, Vector3(0.92, 0.08, 0.34), _xf(Vector3(0.0, 0.42, 0.86)), 0.015, 0.02)
+			for sx in [-0.26, 0.26]:
+				_cyl(st2, 0.16, 0.15, 0.08, 8, _xf(Vector3(sx, 0.50, 0.86)))
+		"med_beacon":
+			st2 = _new_st()
+			# Turret-mounted repair beacon dish + glowing green cross core
+			_cyl(st, 0.04, 0.035, 0.32, 8, _xf(Vector3(0.0, 0.16, 0.0)))
+			_cyl(st, 0.22, 0.14, 0.10, 10, _xf(Vector3(0.0, 0.34, 0.0)))
+			_box(st2, Vector3(0.24, 0.08, 0.08), _xf(Vector3(0.0, 0.42, 0.0)))
+			_box(st2, Vector3(0.08, 0.08, 0.24), _xf(Vector3(0.0, 0.42, 0.0)))
 		_:
 			push_error("TankVisuals: unknown mesh key %s" % key)
 			_box(st, Vector3(0.1, 0.1, 0.1), Transform3D.IDENTITY)
@@ -409,6 +447,9 @@ static func build_model(root: Node3D, c: Color) -> Dictionary:
 	era.visible = false
 	var heavy_plate: MeshInstance3D = _inst(hull, "heavy_plate", [trim_mat])
 	heavy_plate.visible = false
+	var mine_mat: StandardMaterial3D = StylizedMaterials.tank_light_material(Color("ff6b35"), "mat_mine_accent")
+	var mine_rack: MeshInstance3D = _inst(hull, "mine_rack", [gun, mine_mat])
+	mine_rack.visible = false
 
 	# Headlight beams + spot (visible at Sunset/Night via apply_time_of_day)
 	var hl_beams := Node3D.new()
@@ -460,15 +501,27 @@ static func build_model(root: Node3D, c: Color) -> Dictionary:
 	_inst(antenna, "antenna", [gun], false)
 	var mast: MeshInstance3D = _inst(turret, "mast", [gun, glass], false, Vector3(0.40, 0.15, 0.80))
 	mast.visible = false
+	var med_mat: StandardMaterial3D = StylizedMaterials.tank_light_material(Color("4ade80"), "mat_med_beacon")
+	var med_beacon: MeshInstance3D = _inst(turret, "med_beacon", [gun, med_mat], false, Vector3(-0.28, 0.24, 0.54))
+	med_beacon.visible = false
 
 	var barrel := Node3D.new()
 	barrel.name = "Barrel"
 	turret.add_child(barrel)
-	_inst(barrel, "barrel_metal", [gun])
-	_inst(barrel, "barrel_accent", [body_mat], false)
+	var barrel_std: MeshInstance3D = _inst(barrel, "barrel_metal", [gun])
+	var barrel_acc: MeshInstance3D = _inst(barrel, "barrel_accent", [body_mat], false)
 	var brake_std: MeshInstance3D = _inst(barrel, "brake_std", [gun, rubber])
 	var brake_heavy: MeshInstance3D = _inst(barrel, "brake_heavy", [gun, rubber])
 	brake_heavy.visible = false
+	var ric_mat: StandardMaterial3D = StylizedMaterials.tank_light_material(Color("38f2b6"), "mat_ricochet_ring")
+	var brake_ricochet: MeshInstance3D = _inst(barrel, "brake_ricochet", [gun, ric_mat])
+	brake_ricochet.visible = false
+	var barrel_sniper: MeshInstance3D = _inst(barrel, "barrel_sniper", [gun, body_mat])
+	barrel_sniper.visible = false
+	var barrel_brawler: MeshInstance3D = _inst(barrel, "barrel_brawler", [gun, rubber])
+	barrel_brawler.visible = false
+	var barrel_twin: MeshInstance3D = _inst(barrel, "barrel_twin", [gun, rubber])
+	barrel_twin.visible = false
 
 	return {
 		"hull": hull, "mount": mount, "turret": turret, "barrel": barrel,
@@ -477,7 +530,11 @@ static func build_model(root: Node3D, c: Color) -> Dictionary:
 		"wheels_l": wheels_l, "wheels_r": wheels_r, "antenna": antenna,
 		"class_parts": {
 			"skirts": skirts, "era": era, "heavy_plate": heavy_plate, "cheeks": cheeks,
-			"mast": mast, "brake_std": brake_std, "brake_heavy": brake_heavy
+			"mast": mast, "brake_std": brake_std, "brake_heavy": brake_heavy,
+			"barrel_std": barrel_std, "barrel_acc": barrel_acc,
+			"barrel_sniper": barrel_sniper, "barrel_brawler": barrel_brawler,
+			"barrel_twin": barrel_twin, "brake_ricochet": brake_ricochet,
+			"mine_rack": mine_rack, "med_beacon": med_beacon
 		},
 		"hl_beams": hl_beams, "hl_beam_mat": beam_mat, "hl_spot": hl_spot
 	}
@@ -490,16 +547,31 @@ static func apply_class(visual: Dictionary, class_idx: int) -> void:
 	var c: int = TankClasses.clamp_class(class_idx)
 	var is_scout: bool = c == TankClasses.CLASS_SCOUT
 	var is_heavy: bool = c == TankClasses.CLASS_HEAVY
-	parts["skirts"].visible = not is_scout
+	var is_sniper: bool = c == TankClasses.CLASS_SNIPER
+	var is_brawler: bool = c == TankClasses.CLASS_BRAWLER
+	var is_ricochet: bool = c == TankClasses.CLASS_RICOCHET
+	var is_twin: bool = c == TankClasses.CLASS_TWIN
+	var is_sapper: bool = c == TankClasses.CLASS_SAPPER
+	var is_engineer: bool = c == TankClasses.CLASS_ENGINEER
+	var custom_barrel: bool = is_sniper or is_brawler or is_twin
+	parts["skirts"].visible = not (is_scout or is_sniper or is_ricochet)
 	parts["era"].visible = is_heavy
-	parts["heavy_plate"].visible = is_heavy
-	parts["cheeks"].visible = is_heavy
-	parts["mast"].visible = is_scout
-	parts["brake_std"].visible = not is_heavy
+	parts["heavy_plate"].visible = is_heavy or is_brawler
+	parts["cheeks"].visible = is_heavy or is_twin
+	parts["mast"].visible = is_scout or is_sniper
+	parts["mine_rack"].visible = is_sapper
+	parts["med_beacon"].visible = is_engineer
+	parts["barrel_std"].visible = not custom_barrel
+	parts["barrel_acc"].visible = not custom_barrel
+	parts["brake_std"].visible = (not custom_barrel) and (not is_heavy) and (not is_ricochet)
 	parts["brake_heavy"].visible = is_heavy
+	parts["brake_ricochet"].visible = is_ricochet
+	parts["barrel_sniper"].visible = is_sniper
+	parts["barrel_brawler"].visible = is_brawler
+	parts["barrel_twin"].visible = is_twin
 	var ant: Node3D = visual.get("antenna")
 	if ant != null:
-		var ay: float = 1.3 if is_scout else (0.85 if is_heavy else 1.0)
+		var ay: float = 1.3 if (is_scout or is_ricochet) else (0.85 if is_heavy else 1.0)
 		ant.scale = Vector3(1.0, ay, 1.0)
 
 

@@ -110,5 +110,85 @@ func _initialize() -> void:
 	var p11: Array = snap["p"][11]
 	check(p11.size() > 24 and int(p11[24]) == TC.CLASS_HEAVY, "snapshot missing class_idx at index 24")
 
+	# 8. All 9 classes defined with valid thumbs & roles
+	check(TC.CLASS_COUNT == 9, "expected 9 classes (got %d)" % TC.CLASS_COUNT)
+	check(TC.max_hp(TC.CLASS_SNIPER) == 80 and float(TC.get_def(TC.CLASS_SNIPER)["shell_speed"]) == 38.0, "sniper stats wrong")
+
+	# 9. Brawler fires 3 spread pellets with short shell life
+	game.shells.clear()
+	game.players.clear()
+	var brw: Dictionary = game._initial_player(0, TC.CLASS_BRAWLER)
+	brw["p"] = Vector2(0.0, 4.5)
+	brw["turret"] = 0.0
+	game.players[20] = brw
+	game._fire_shell(20)
+	check(game.shells.size() == 3 and int(game.shells[0]["dmg"]) == 18 and absf(float(game.shells[0]["life"]) - 0.70) < 0.01, "brawler 3-pellet burst failed (count=%d)" % game.shells.size())
+
+	# 10. Twin fires 2 parallel shells with lateral offset
+	game.shells.clear()
+	var twn: Dictionary = game._initial_player(1, TC.CLASS_TWIN)
+	twn["p"] = Vector2(0.0, 4.5)
+	twn["turret"] = 0.0
+	game.players[21] = twn
+	game._fire_shell(21)
+	check(game.shells.size() == 2 and Vector2(game.shells[0]["p"]).distance_to(Vector2(game.shells[1]["p"])) > 0.4, "twin dual parallel barrels failed")
+
+	# 11. Ricochet shell bounces off arena boundary wall and gains +14 bonus damage
+	game.shells.clear()
+	var ric: Dictionary = game._initial_player(2, TC.CLASS_RICOCHET)
+	ric["p"] = Vector2(0.0, 4.5)
+	ric["turret"] = 0.0
+	game.players[22] = ric
+	game._fire_shell(22)
+	check(game.shells.size() == 1 and int(game.shells[0]["bounces"]) == 1 and int(game.shells[0]["dmg"]) == 30, "ricochet initial shell wrong")
+	# Place right next to east arena wall heading +X to trigger a deterministic bounce
+	var half_x: float = float(game.map_data.get("half_x", 60.0))
+	game.shells[0]["p"] = Vector2(half_x - 0.5, 4.5)
+	game.shells[0]["dir"] = Vector2(1.0, 0.0)
+	game._update_shells(1.0 / 30.0)
+	check(game.shells.size() == 1 and int(game.shells[0]["bounces"]) == 0 and int(game.shells[0]["dmg"]) == 44 and float(Vector2(game.shells[0]["dir"]).x) < 0.0, "ricochet bounce/bonus failed")
+
+	# 12. Sapper dash drops proximity mines (capped at 2) and detonates on hostile
+	game.mines.clear()
+	game.players.clear()
+	var sap: Dictionary = game._initial_player(0, TC.CLASS_SAPPER)
+	sap["p"] = Vector2(-4.0, 4.5)
+	sap["shield"] = 0.0
+	var foe: Dictionary = game._initial_player(1, TC.CLASS_MEDIUM)
+	foe["p"] = Vector2(4.0, 4.5)
+	foe["shield"] = 0.0
+	game.players[30] = sap
+	game.players[31] = foe
+	game._drop_sapper_mine(30, Vector2(0.0, 4.5))
+	game._drop_sapper_mine(30, Vector2(1.0, 4.5))
+	game._drop_sapper_mine(30, Vector2(3.5, 4.5))
+	check(game.mines.size() == 2, "sapper mine cap failed (got %d)" % game.mines.size())
+	# Arm mines and step onto mine at (3.5, 4.5)
+	for m in game.mines:
+		m["arm"] = 0.0
+	game._update_mines(1.0 / 30.0)
+	check(int(game.players[31]["hp"]) == 55 and game.mines.size() == 1, "sapper mine detonation failed (hp=%d mines=%d)" % [int(game.players[31]["hp"]), game.mines.size()])
+
+	# 13. Engineer dash repair pulse heals self (+14) and friendly ally (+14), not hostile
+	game.players.clear()
+	game.game_mode = "tdm"
+	var eng: Dictionary = game._initial_player(0, TC.CLASS_ENGINEER)
+	eng["p"] = Vector2(0.0, 4.5)
+	eng["hp"] = 80
+	eng["team"] = 1
+	var ally: Dictionary = game._initial_player(1, TC.CLASS_MEDIUM)
+	ally["p"] = Vector2(2.0, 4.5)
+	ally["hp"] = 70
+	ally["team"] = 1
+	var enemy: Dictionary = game._initial_player(2, TC.CLASS_MEDIUM)
+	enemy["p"] = Vector2(2.0, 5.0)
+	enemy["hp"] = 70
+	enemy["team"] = 2
+	game.players[40] = eng
+	game.players[41] = ally
+	game.players[42] = enemy
+	game._trigger_engineer_heal(40, Vector2(0.0, 4.5))
+	check(int(game.players[40]["hp"]) == 94 and int(game.players[41]["hp"]) == 84 and int(game.players[42]["hp"]) == 70, "engineer heal pulse failed")
+
 	print("CLASS_CHECKS checks=%d failures=%s" % [checks, failures])
 	quit(0 if failures.is_empty() else 1)

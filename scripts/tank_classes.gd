@@ -1,17 +1,25 @@
 extends RefCounted
-## Tank class definitions (Medium, Scout, Heavy) shared by server physics and client visuals/UI.
+## Tank class definitions (9 classes: Medium, Scout, Heavy, Sniper, Brawler, Ricochet, Twin, Sapper, Engineer)
+## shared by server physics and client visuals/UI.
 ## Index 0 (MEDIUM) matches legacy default constants 1:1 to preserve baseline balance and tests.
 
 const CLASS_MEDIUM: int = 0
 const CLASS_SCOUT: int = 1
 const CLASS_HEAVY: int = 2
-const CLASS_COUNT: int = 3
+const CLASS_SNIPER: int = 3
+const CLASS_BRAWLER: int = 4
+const CLASS_RICOCHET: int = 5
+const CLASS_TWIN: int = 6
+const CLASS_SAPPER: int = 7
+const CLASS_ENGINEER: int = 8
+const CLASS_COUNT: int = 9
 
 const DEFINITIONS: Array[Dictionary] = [
 	{
 		"id": "medium",
 		"name": "MEDIUM",
 		"short": "MED",
+		"role": "ALL-ROUNDER",
 		"desc": "100 HP • Balanced speed & cannon",
 		"max_hp": 100,
 		"move_speed": 7.8,
@@ -22,9 +30,16 @@ const DEFINITIONS: Array[Dictionary] = [
 		"shell_dmg": 34,
 		"power_dmg": 50,
 		"shell_speed": 24.0,
+		"shell_life": 2.1,
 		"splash_radius": 0.0,
+		"pellets": 1,
+		"spread_deg": 0.0,
+		"barrel_offset": 0.0,
+		"max_bounces": 0,
+		"bounce_bonus_dmg": 0,
 		"dash_cd": 4.5,
 		"dash_mult": 2.55,
+		"dash_special": "",
 		"hitbox_radius": 1.03,
 		"turret_turn_speed": 0.0,
 		"hull_scale": Vector3(1.0, 1.0, 1.0),
@@ -32,12 +47,14 @@ const DEFINITIONS: Array[Dictionary] = [
 		"barrel_scale": Vector3(1.0, 1.0, 1.0),
 		"turret_y": 0.50,
 		"shield_scale": 1.0,
-		"accent": Color("ffd166")
+		"accent": Color("ffd166"),
+		"thumb": "res://assets/ui/tank_thumb_medium.png"
 	},
 	{
 		"id": "scout",
 		"name": "SCOUT",
 		"short": "SCT",
+		"role": "FAST FLANKER",
 		"desc": "85 HP • Fast • High DPS • Small hitbox",
 		"max_hp": 85,
 		"move_speed": 9.8,
@@ -48,22 +65,31 @@ const DEFINITIONS: Array[Dictionary] = [
 		"shell_dmg": 26,
 		"power_dmg": 38,
 		"shell_speed": 28.5,
+		"shell_life": 2.0,
 		"splash_radius": 0.0,
+		"pellets": 1,
+		"spread_deg": 0.0,
+		"barrel_offset": 0.0,
+		"max_bounces": 0,
+		"bounce_bonus_dmg": 0,
 		"dash_cd": 3.0,
 		"dash_mult": 2.75,
+		"dash_special": "",
 		"hitbox_radius": 0.88,
 		"turret_turn_speed": 0.0,
 		"hull_scale": Vector3(0.84, 0.88, 0.90),
 		"turret_scale": Vector3(0.84, 0.86, 0.84),
-		"barrel_scale": Vector3(0.82, 0.82, 1.0),  # z stays 1.0 so the muzzle tip matches _rendered_muzzle VFX
+		"barrel_scale": Vector3(0.82, 0.82, 1.0),
 		"turret_y": 0.44,
 		"shield_scale": 0.90,
-		"accent": Color("52e5ff")
+		"accent": Color("52e5ff"),
+		"thumb": "res://assets/ui/tank_thumb_scout.png"
 	},
 	{
 		"id": "heavy",
 		"name": "HEAVY",
 		"short": "HVY",
+		"role": "ARMORED AOE",
 		"desc": "135 HP • Armored • Splash • Slow turret",
 		"max_hp": 135,
 		"move_speed": 5.6,
@@ -74,17 +100,235 @@ const DEFINITIONS: Array[Dictionary] = [
 		"shell_dmg": 45,
 		"power_dmg": 62,
 		"shell_speed": 18.5,
+		"shell_life": 2.2,
 		"splash_radius": 2.1,
+		"pellets": 1,
+		"spread_deg": 0.0,
+		"barrel_offset": 0.0,
+		"max_bounces": 0,
+		"bounce_bonus_dmg": 0,
 		"dash_cd": 7.0,
 		"dash_mult": 1.95,
+		"dash_special": "",
 		"hitbox_radius": 1.18,
 		"turret_turn_speed": 2.8,
 		"hull_scale": Vector3(1.16, 1.14, 1.12),
 		"turret_scale": Vector3(1.16, 1.14, 1.16),
-		"barrel_scale": Vector3(1.18, 1.18, 1.0),  # heavy muzzle brake part adds the bulk
+		"barrel_scale": Vector3(1.18, 1.18, 1.0),
 		"turret_y": 0.57,
 		"shield_scale": 1.14,
-		"accent": Color("ff8c5a")
+		"accent": Color("ff8c5a"),
+		"thumb": "res://assets/ui/tank_thumb_heavy.png"
+	},
+	{
+		"id": "sniper",
+		"name": "SNIPER",
+		"short": "SNP",
+		"role": "RAIL MARKSMAN",
+		"desc": "80 HP • Ultra-fast 38 m/s rail shell • Long range",
+		"max_hp": 80,
+		"move_speed": 7.2,
+		"turn_speed": 2.55,
+		"fire_cd": 1.50,
+		"overdrive_cd": 1.00,
+		"overheat_cd": 2.25,
+		"shell_dmg": 48,
+		"power_dmg": 66,
+		"shell_speed": 38.0,
+		"shell_life": 1.8,
+		"splash_radius": 0.0,
+		"pellets": 1,
+		"spread_deg": 0.0,
+		"barrel_offset": 0.0,
+		"max_bounces": 0,
+		"bounce_bonus_dmg": 0,
+		"dash_cd": 5.0,
+		"dash_mult": 2.45,
+		"dash_special": "",
+		"hitbox_radius": 0.94,
+		"turret_turn_speed": 4.2,
+		"hull_scale": Vector3(0.90, 0.86, 1.06),
+		"turret_scale": Vector3(0.86, 0.84, 0.98),
+		"barrel_scale": Vector3(0.82, 0.82, 1.0),
+		"turret_y": 0.44,
+		"shield_scale": 0.96,
+		"accent": Color("a78bfa"),
+		"thumb": "res://assets/ui/tank_thumb_sniper.png"
+	},
+	{
+		"id": "brawler",
+		"name": "BRAWLER",
+		"short": "BRW",
+		"role": "FLAK SHOTGUN",
+		"desc": "115 HP • 3-pellet shotgun burst • Short range",
+		"max_hp": 115,
+		"move_speed": 7.0,
+		"turn_speed": 2.65,
+		"fire_cd": 1.15,
+		"overdrive_cd": 0.76,
+		"overheat_cd": 1.80,
+		"shell_dmg": 18,
+		"power_dmg": 24,
+		"shell_speed": 20.5,
+		"shell_life": 0.70,
+		"splash_radius": 0.0,
+		"pellets": 3,
+		"spread_deg": 8.0,
+		"barrel_offset": 0.0,
+		"max_bounces": 0,
+		"bounce_bonus_dmg": 0,
+		"dash_cd": 4.0,
+		"dash_mult": 2.55,
+		"dash_special": "",
+		"hitbox_radius": 1.10,
+		"turret_turn_speed": 0.0,
+		"hull_scale": Vector3(1.12, 1.02, 0.96),
+		"turret_scale": Vector3(1.08, 1.02, 0.96),
+		"barrel_scale": Vector3(1.12, 1.12, 1.0),
+		"turret_y": 0.51,
+		"shield_scale": 1.08,
+		"accent": Color("ff5c77"),
+		"thumb": "res://assets/ui/tank_thumb_brawler.png"
+	},
+	{
+		"id": "ricochet",
+		"name": "RICOCHET",
+		"short": "RIC",
+		"role": "BANK-SHOT",
+		"desc": "95 HP • Shells bounce 1x off walls (+14 DMG)",
+		"max_hp": 95,
+		"move_speed": 8.2,
+		"turn_speed": 3.05,
+		"fire_cd": 0.80,
+		"overdrive_cd": 0.52,
+		"overheat_cd": 1.32,
+		"shell_dmg": 30,
+		"power_dmg": 44,
+		"shell_speed": 24.5,
+		"shell_life": 2.4,
+		"splash_radius": 0.0,
+		"pellets": 1,
+		"spread_deg": 0.0,
+		"barrel_offset": 0.0,
+		"max_bounces": 1,
+		"bounce_bonus_dmg": 14,
+		"dash_cd": 4.2,
+		"dash_mult": 2.60,
+		"dash_special": "",
+		"hitbox_radius": 0.98,
+		"turret_turn_speed": 0.0,
+		"hull_scale": Vector3(0.94, 0.92, 1.02),
+		"turret_scale": Vector3(0.92, 0.90, 0.96),
+		"barrel_scale": Vector3(0.94, 0.94, 1.0),
+		"turret_y": 0.46,
+		"shield_scale": 0.98,
+		"accent": Color("38f2b6"),
+		"thumb": "res://assets/ui/tank_thumb_ricochet.png"
+	},
+	{
+		"id": "twin",
+		"name": "TWIN",
+		"short": "TWN",
+		"role": "DUAL CANNON",
+		"desc": "105 HP • Dual parallel shells • Wide volley",
+		"max_hp": 105,
+		"move_speed": 7.1,
+		"turn_speed": 2.50,
+		"fire_cd": 0.88,
+		"overdrive_cd": 0.58,
+		"overheat_cd": 1.45,
+		"shell_dmg": 20,
+		"power_dmg": 28,
+		"shell_speed": 24.0,
+		"shell_life": 2.0,
+		"splash_radius": 0.0,
+		"pellets": 2,
+		"spread_deg": 0.0,
+		"barrel_offset": 0.26,
+		"max_bounces": 0,
+		"bounce_bonus_dmg": 0,
+		"dash_cd": 4.8,
+		"dash_mult": 2.35,
+		"dash_special": "",
+		"hitbox_radius": 1.07,
+		"turret_turn_speed": 0.0,
+		"hull_scale": Vector3(1.06, 1.02, 1.02),
+		"turret_scale": Vector3(1.10, 1.02, 1.02),
+		"barrel_scale": Vector3(1.0, 1.0, 1.0),
+		"turret_y": 0.51,
+		"shield_scale": 1.05,
+		"accent": Color("ff9f43"),
+		"thumb": "res://assets/ui/tank_thumb_twin.png"
+	},
+	{
+		"id": "sapper",
+		"name": "SAPPER",
+		"short": "SAP",
+		"role": "MINE-LAYER",
+		"desc": "100 HP • Dash drops proximity mine (45 AoE DMG)",
+		"max_hp": 100,
+		"move_speed": 7.6,
+		"turn_speed": 2.80,
+		"fire_cd": 0.78,
+		"overdrive_cd": 0.50,
+		"overheat_cd": 1.30,
+		"shell_dmg": 30,
+		"power_dmg": 44,
+		"shell_speed": 23.0,
+		"shell_life": 2.0,
+		"splash_radius": 0.0,
+		"pellets": 1,
+		"spread_deg": 0.0,
+		"barrel_offset": 0.0,
+		"max_bounces": 0,
+		"bounce_bonus_dmg": 0,
+		"dash_cd": 5.5,
+		"dash_mult": 2.45,
+		"dash_special": "mine",
+		"hitbox_radius": 1.02,
+		"turret_turn_speed": 0.0,
+		"hull_scale": Vector3(1.02, 0.96, 1.06),
+		"turret_scale": Vector3(0.96, 0.94, 0.98),
+		"barrel_scale": Vector3(0.95, 0.95, 1.0),
+		"turret_y": 0.48,
+		"shield_scale": 1.02,
+		"accent": Color("facc15"),
+		"thumb": "res://assets/ui/tank_thumb_sapper.png"
+	},
+	{
+		"id": "engineer",
+		"name": "ENGINEER",
+		"short": "ENG",
+		"role": "FIELD MEDIC",
+		"desc": "110 HP • Dash emits +14 HP repair pulse (self + allies)",
+		"max_hp": 110,
+		"move_speed": 7.4,
+		"turn_speed": 2.70,
+		"fire_cd": 0.68,
+		"overdrive_cd": 0.44,
+		"overheat_cd": 1.18,
+		"shell_dmg": 29,
+		"power_dmg": 42,
+		"shell_speed": 23.5,
+		"shell_life": 2.0,
+		"splash_radius": 0.0,
+		"pellets": 1,
+		"spread_deg": 0.0,
+		"barrel_offset": 0.0,
+		"max_bounces": 0,
+		"bounce_bonus_dmg": 0,
+		"dash_cd": 5.5,
+		"dash_mult": 2.40,
+		"dash_special": "heal",
+		"hitbox_radius": 1.05,
+		"turret_turn_speed": 0.0,
+		"hull_scale": Vector3(1.04, 1.04, 1.02),
+		"turret_scale": Vector3(1.00, 1.02, 1.00),
+		"barrel_scale": Vector3(0.92, 0.92, 1.0),
+		"turret_y": 0.52,
+		"shield_scale": 1.05,
+		"accent": Color("4ade80"),
+		"thumb": "res://assets/ui/tank_thumb_engineer.png"
 	}
 ]
 
@@ -115,6 +359,11 @@ static func shell_damage(idx: int, fx: String) -> int:
 	return int(d["power_dmg"]) if fx == "power" else int(d["shell_dmg"])
 
 
+static func total_volley_damage(idx: int, fx: String = "") -> int:
+	var d: Dictionary = get_def(idx)
+	return shell_damage(idx, fx) * int(d.get("pellets", 1))
+
+
 static func class_name_str(idx: int) -> String:
 	return str(get_def(idx)["name"])
 
@@ -123,8 +372,16 @@ static func class_short(idx: int) -> String:
 	return str(get_def(idx)["short"])
 
 
+static func class_role(idx: int) -> String:
+	return str(get_def(idx).get("role", "TANK"))
+
+
 static func class_desc(idx: int) -> String:
 	return str(get_def(idx)["desc"])
+
+
+static func class_thumb(idx: int) -> String:
+	return str(get_def(idx).get("thumb", "res://assets/ui/tank_thumb_medium.png"))
 
 
 static func hitbox_radius(idx: int) -> float:

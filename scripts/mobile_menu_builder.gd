@@ -426,54 +426,50 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 	host.name_field.text_changed.connect(func(_t: String) -> void: host._refresh_mobile_summaries())
 	name_row.add_child(host.name_field)
 
-	var cls_hdr := HudBuilder.make_label("TANK CLASS", 17, Color("cde2f2"))
+	var cls_hdr := HudBuilder.make_label("TANK CLASS (9)", 16, Color("cde2f2"))
 	cls_hdr.add_theme_font_override("font", bold_font)
 	lo_stack.add_child(cls_hdr)
-	var class_row := HBoxContainer.new()
-	class_row.add_theme_constant_override("separation", 10)
-	lo_stack.add_child(class_row)
+	var class_grid := GridContainer.new()
+	class_grid.columns = 3
+	class_grid.add_theme_constant_override("h_separation", 8)
+	class_grid.add_theme_constant_override("v_separation", 8)
+	lo_stack.add_child(class_grid)
 	host.class_picker_btns.clear()
-	var tank_icon_paths: Array[String] = [
-		"res://assets/ui/tank_thumb_medium.png",
-		"res://assets/ui/tank_thumb_scout.png",
-		"res://assets/ui/tank_thumb_heavy.png",
-	]
-	var tank_role_tags: Array[String] = ["ALL-ROUNDER", "FAST FLANKER", "ARMORED AOE"]
 	for cls_i in range(host.TankClasses.CLASS_COUNT):
 		var cls_btn := Button.new()
 		cls_btn.text = ""
-		cls_btn.custom_minimum_size = Vector2(140, 146)
+		cls_btn.custom_minimum_size = Vector2(140, 78)
 		cls_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cls_btn.focus_mode = Control.FOCUS_NONE
 		HudBuilder._wire_btn_feel(cls_btn, 1.02)
 		cls_btn.pressed.connect(host._select_tank_class.bind(cls_i))
-		var card_vb := VBoxContainer.new()
-		card_vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		card_vb.alignment = BoxContainer.ALIGNMENT_CENTER
-		card_vb.add_theme_constant_override("separation", 2)
-		card_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cls_btn.add_child(card_vb)
+		var card_hb := HBoxContainer.new()
+		card_hb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		card_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+		card_hb.add_theme_constant_override("separation", 6)
+		card_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cls_btn.add_child(card_hb)
 		var t_ico := TextureRect.new()
-		t_ico.texture = load(tank_icon_paths[cls_i]) as Texture2D
-		t_ico.custom_minimum_size = Vector2(88, 60)
+		t_ico.texture = load(host.TankClasses.class_thumb(cls_i)) as Texture2D
+		t_ico.custom_minimum_size = Vector2(60, 42)
 		t_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		t_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		t_ico.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		t_ico.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		t_ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		card_vb.add_child(t_ico)
-		var t_lbl := HudBuilder.make_label(host.TankClasses.class_name_str(cls_i), 20, Color("eef6ff"))
-		t_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		card_hb.add_child(t_ico)
+		var txt_vb := VBoxContainer.new()
+		txt_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+		txt_vb.add_theme_constant_override("separation", 0)
+		txt_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card_hb.add_child(txt_vb)
+		var t_lbl := HudBuilder.make_label(host.TankClasses.class_name_str(cls_i), 17, Color("eef6ff"))
 		t_lbl.add_theme_font_override("font", bold_font)
-		card_vb.add_child(t_lbl)
-		var r_lbl := HudBuilder.make_label(tank_role_tags[cls_i], 12, Color("9ec5de"))
-		r_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		txt_vb.add_child(t_lbl)
+		var r_lbl := HudBuilder.make_label(host.TankClasses.class_role(cls_i), 11, Color("9ec5de"))
 		r_lbl.add_theme_font_override("font", body_font)
-		card_vb.add_child(r_lbl)
-		var sel_pill := HudBuilder._make_selected_pill(bold_font)
-		card_vb.add_child(sel_pill)
+		txt_vb.add_child(r_lbl)
 		cls_btn.set_meta("card_label", t_lbl)
-		cls_btn.set_meta("selected_badge", sel_pill)
-		class_row.add_child(cls_btn)
+		class_grid.add_child(cls_btn)
 		host.class_picker_btns.append(cls_btn)
 
 	var col_hdr := HudBuilder.make_label("TANK COLOR", 17, Color("cde2f2"))

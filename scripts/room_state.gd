@@ -8,11 +8,13 @@ var created_ms: int = 0
 
 var players: Dictionary = {}
 var shells: Array[Dictionary] = []
+var mines: Array[Dictionary] = []
 var bubbles: Array[Dictionary] = []
 var barrels: Array[Dictionary] = []
 var bot_brains: Dictionary = {}
 var bot_target_count: int = 0
 var next_shell_id: int = 1
+var next_mine_id: int = 1
 var next_bubble_id: int = 1
 
 var active_match: bool = false

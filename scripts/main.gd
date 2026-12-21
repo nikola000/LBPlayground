@@ -120,10 +120,12 @@ var map_data: Dictionary = {}
 # Server state only; never authoritative on a client.
 var players: Dictionary = {}        # id -> {p,yaw,turret,hp,kills,deaths,slot,respawn,shield,cd,throttle,steer,aim,fire,fx,fx_t}
 var shells: Array[Dictionary] = [] # {id,p,dir,owner,life,dmg}
+var mines: Array[Dictionary] = []  # {id,pos,owner,arm,life}
 var bubbles: Array[Dictionary] = [] # {id,spot,pos,kind,mystery,active,respawn}
 var barrels: Array[Dictionary] = [] # {id,pos,active,respawn}
 var bubble_rng := RandomNumberGenerator.new()
 var next_shell_id: int = 1
+var next_mine_id: int = 1
 var next_bubble_id: int = 1
 var active_match: bool = false
 var finished_match: bool = false
@@ -166,6 +168,7 @@ var visual_tanks: Dictionary = {}   # peer -> {root,turret,barrel,health,tag,shi
 var visual_shells: Dictionary = {}  # shell_id -> Node3D
 var visual_bubbles: Dictionary = {} # bubble_id -> {root,orb,ring,label,base_y}
 var visual_barrels: Dictionary = {} # barrel_id -> Node3D
+var visual_mines: Dictionary = {}   # mine_id -> Node3D
 var capture_zone_view: Dictionary = {}
 var targets: Dictionary = {}       # peer -> [Vector2,hull_angle,turret_angle,hp,...]
 var tank_motion: Dictionary = {}   # peer -> {pos, yaw, vel, yaw_vel, recv_ms}
@@ -455,11 +458,13 @@ func _bind_room(room: RoomState) -> void:
 	active_room_host_id = room.host_id
 	players = room.players
 	shells = room.shells
+	mines = room.mines
 	bubbles = room.bubbles
 	barrels = room.barrels
 	bot_brains = room.bot_brains
 	bot_target_count = room.bot_target_count
 	next_shell_id = room.next_shell_id
+	next_mine_id = room.next_mine_id
 	next_bubble_id = room.next_bubble_id
 	active_match = room.active_match
 	finished_match = room.finished_match
@@ -481,11 +486,13 @@ func _unbind_room(room: RoomState) -> void:
 	room.host_id = active_room_host_id
 	room.players = players
 	room.shells = shells
+	room.mines = mines
 	room.bubbles = bubbles
 	room.barrels = barrels
 	room.bot_brains = bot_brains
 	room.bot_target_count = bot_target_count
 	room.next_shell_id = next_shell_id
+	room.next_mine_id = next_mine_id
 	room.next_bubble_id = next_bubble_id
 	room.active_match = active_match
 	room.finished_match = finished_match
@@ -950,6 +957,7 @@ func _place_player_at_free_spawn(state: Dictionary, spawning_id: int) -> bool:
 func _start_round(keep_positions: bool = false) -> void:
 	round_id += 1
 	shells.clear()
+	mines.clear()
 	_reset_bubbles()
 	BarrelSystem.reset_barrels(self)
 	rematch_votes.clear()
@@ -1094,10 +1102,95 @@ func request_dash() -> void:
 	if int(s["hp"]) <= 0 or float(s.get("dash_cd", 0.0)) > 0.0:
 		_unbind_room(room)
 		return
+	var cidx: int = int(s.get("class_idx", 0))
+	var cdef: Dictionary = TankClasses.get_def(cidx)
 	s["dash_t"] = DASH_DURATION
-	s["dash_cd"] = float(TankClasses.get_def(int(s.get("class_idx", 0)))["dash_cd"])
+	s["dash_cd"] = float(cdef["dash_cd"])
 	_room_combat_event(4, s["p"], id)
+	var dash_sp: String = str(cdef.get("dash_special", ""))
+	if dash_sp == "mine":
+		_drop_sapper_mine(id, Vector2(s["p"]))
+	elif dash_sp == "heal":
+		_trigger_engineer_heal(id, Vector2(s["p"]))
 	_unbind_room(room)
+
+func _drop_sapper_mine(owner_id: int, pos: Vector2) -> void:
+	# Cap at 2 active mines per Sapper (remove oldest first).
+	var owned: Array[int] = []
+	for i in range(mines.size()):
+		if int(mines[i]["owner"]) == owner_id:
+			owned.append(i)
+	while owned.size() >= 2:
+		var rm_idx: int = owned[0]
+		mines.remove_at(rm_idx)
+		owned.remove_at(0)
+		for k in range(owned.size()):
+			owned[k] -= 1
+	mines.append({
+		"id": next_mine_id, "pos": pos, "owner": owner_id, "arm": 0.65, "life": 18.0
+	})
+	next_mine_id += 1
+
+func _trigger_engineer_heal(owner_id: int, center: Vector2) -> void:
+	var healed_any: bool = false
+	for tid in players.keys():
+		var target_id: int = int(tid)
+		if target_id != owner_id and ModeSystem.are_hostile(self, owner_id, target_id):
+			continue
+		var ts: Dictionary = players[target_id]
+		if int(ts["hp"]) <= 0:
+			continue
+		if target_id != owner_id and center.distance_to(Vector2(ts["p"])) > 5.0:
+			continue
+		var tmax: int = TankClasses.max_hp(int(ts.get("class_idx", 0)))
+		var before_hp: int = int(ts["hp"])
+		var after_hp: int = mini(tmax, before_hp + 14)
+		var delta_hp: int = after_hp - before_hp
+		if delta_hp > 0:
+			ts["hp"] = after_hp
+			players[owner_id]["healed"] = int(players[owner_id].get("healed", 0)) + delta_hp
+			healed_any = true
+	_room_combat_event(3, center, owner_id)
+	if healed_any:
+		_send_lifecycle()
+
+func _update_mines(delta: float) -> void:
+	if mines.is_empty():
+		return
+	for i in range(mines.size() - 1, -1, -1):
+		var m: Dictionary = mines[i]
+		m["life"] = float(m["life"]) - delta
+		m["arm"] = maxf(0.0, float(m["arm"]) - delta)
+		if float(m["life"]) <= 0.0:
+			mines.remove_at(i)
+			continue
+		if float(m["arm"]) > 0.0:
+			continue
+		var mpos: Vector2 = m["pos"]
+		var owner_id: int = int(m["owner"])
+		var triggered_id: int = 0
+		for tid in players.keys():
+			var target_id: int = int(tid)
+			if target_id == owner_id:
+				continue
+			if not ModeSystem.are_hostile(self, owner_id, target_id):
+				continue
+			var ts: Dictionary = players[target_id]
+			if int(ts["hp"]) <= 0 or float(ts["shield"]) > 0.0:
+				continue
+			if mpos.distance_squared_to(Vector2(ts["p"])) <= pow(1.85, 2.0):
+				triggered_id = target_id
+				break
+		if triggered_id != 0:
+			mines.remove_at(i)
+			var my_y: float = MapData.get_ground_height(map_data, mpos) + 0.65
+			_room_combat_event(2, mpos, owner_id)
+			_damage_tank(triggered_id, owner_id, mpos, 45)
+			if finished_match:
+				return
+			_apply_shell_splash(mpos, my_y, owner_id, 45, 2.4, triggered_id)
+			if finished_match:
+				return
 
 func _all_humans_ready_lobby() -> bool:
 	var humans: int = BotAI.human_count(self)
@@ -1292,6 +1385,7 @@ func _server_tick_active_room(delta: float) -> void:
 			if bool(s["fire"]) and float(s["cd"]) <= 0.0:
 				_fire_shell(id)
 		_update_shells(delta)
+		_update_mines(delta)
 		_update_bubbles(delta)
 		BarrelSystem.update_barrels(self, delta)
 		ModeSystem.update_capture_zone(self, delta)
@@ -1334,16 +1428,34 @@ func _fire_shell(id: int) -> void:
 	s["cd"] = TankClasses.fire_cooldown(cidx, fx)
 	var dmg: int = TankClasses.shell_damage(cidx, fx)
 	var angle: float = float(s["turret"])
-	var d: Vector2 = Vector2(-sin(angle), -cos(angle))
-	var p: Vector2 = s["p"] + d * 1.34
+	var base_dir: Vector2 = Vector2(-sin(angle), -cos(angle))
+	var perp: Vector2 = Vector2(-base_dir.y, base_dir.x)
+	var base_p: Vector2 = s["p"] + base_dir * 1.34
 	var shell_y: float = MapData.get_ground_height(map_data, s["p"]) + 0.72
-	var shell: Dictionary = {
-		"id": next_shell_id, "p": p, "y": shell_y, "dir": d, "owner": id, "life": 2.1,
-		"dmg": dmg, "speed": float(cdef["shell_speed"]), "splash": float(cdef["splash_radius"])
-	}
-	next_shell_id += 1
-	shells.append(shell)
-	_room_combat_event(0, p, id)
+	var pellets: int = maxi(1, int(cdef.get("pellets", 1)))
+	var spread_deg: float = float(cdef.get("spread_deg", 0.0))
+	var barrel_off: float = float(cdef.get("barrel_offset", 0.0))
+	var shell_life: float = float(cdef.get("shell_life", 2.1))
+	var max_bounces: int = int(cdef.get("max_bounces", 0))
+	var bounce_bonus: int = int(cdef.get("bounce_bonus_dmg", 0))
+	for pi in range(pellets):
+		var d: Vector2 = base_dir
+		var p: Vector2 = base_p
+		if pellets > 1 and spread_deg > 0.0:
+			var frac: float = (float(pi) / float(pellets - 1)) * 2.0 - 1.0
+			d = base_dir.rotated(deg_to_rad(spread_deg * frac))
+			p = s["p"] + d * 1.34
+		elif pellets == 2 and barrel_off > 0.0:
+			var side: float = -1.0 if pi == 0 else 1.0
+			p = base_p + perp * (barrel_off * side)
+		var shell: Dictionary = {
+			"id": next_shell_id, "p": p, "y": shell_y, "dir": d, "owner": id, "life": shell_life,
+			"max_life": shell_life, "dmg": dmg, "speed": float(cdef["shell_speed"]),
+			"splash": float(cdef["splash_radius"]), "bounces": max_bounces, "bounce_bonus": bounce_bonus
+		}
+		next_shell_id += 1
+		shells.append(shell)
+	_room_combat_event(0, base_p, id)
 
 func _apply_shell_splash(center: Vector2, shell_y: float, shooter_id: int, base_dmg: int, radius: float, exclude_id: int) -> void:
 	if radius <= 0.0 or finished_match:
@@ -1380,17 +1492,39 @@ func _update_shells(delta: float) -> void:
 		var splash: float = float(shell.get("splash", 0.0))
 		var step_count: int = maxi(1, int(ceilf(sp * delta / 0.16)))
 		var hit: bool = false
+		var bounced: bool = false
 		var hit_point: Vector2 = old
 		var direct_target_id: int = 0
 		var shell_y: float = float(shell.get("y", 0.72))
+		var prev_pt: Vector2 = old
 		for j in range(step_count):
 			var point: Vector2 = old + d * sp * delta * float(j + 1) / float(step_count)
 			shell_y = MapData.get_ground_height(map_data, point) + 0.72
 			if MapData.circle_hits_map(map_data, point, SHELL_RADIUS):
+				var rem_bounces: int = int(shell.get("bounces", 0))
+				if rem_bounces > 0:
+					var hit_x: bool = MapData.circle_hits_map(map_data, Vector2(point.x, prev_pt.y), SHELL_RADIUS)
+					var hit_y: bool = MapData.circle_hits_map(map_data, Vector2(prev_pt.x, point.y), SHELL_RADIUS)
+					var new_d: Vector2 = d
+					if hit_x and not hit_y:
+						new_d.x = -new_d.x
+					elif hit_y and not hit_x:
+						new_d.y = -new_d.y
+					else:
+						new_d = -new_d
+					shell["dir"] = new_d.normalized()
+					shell["bounces"] = rem_bounces - 1
+					shell["dmg"] = int(shell.get("dmg", SHELL_DAMAGE)) + int(shell.get("bounce_bonus", 0))
+					shell["p"] = prev_pt + shell["dir"] * 0.14
+					shell["y"] = shell_y
+					_room_combat_event(1, point, 0)
+					bounced = true
+					break
 				_room_combat_event(2 if splash > 0.0 else 1, point, 0)
 				hit = true
 				hit_point = point
 				break
+			prev_pt = point
 			if BarrelSystem.check_shell_hit(self, point, shell_y, int(shell["owner"])):
 				hit = true
 				hit_point = point
@@ -1423,7 +1557,7 @@ func _update_shells(delta: float) -> void:
 				if finished_match:
 					return
 			shells.remove_at(i)
-		else:
+		elif not bounced:
 			shell["p"] = old + d * sp * delta
 			shell["y"] = shell_y
 
@@ -1591,7 +1725,8 @@ func _make_snapshot(include_static: bool = true) -> Dictionary:
 		]
 	var shell_data: Array = []
 	for s in shells:
-		shell_data.append([s["id"], s["p"], s["owner"], 2.1 - float(s["life"]), int(s.get("dmg", SHELL_DAMAGE)) > SHELL_DAMAGE])
+		var ml: float = float(s.get("max_life", 2.1))
+		shell_data.append([s["id"], s["p"], s["owner"], ml - float(s["life"]), int(s.get("dmg", SHELL_DAMAGE)) > SHELL_DAMAGE])
 	var out: Dictionary = {
 		"proto": PROTOCOL_VERSION,
 		"serial": state_serial, "round": round_id,
@@ -1603,6 +1738,11 @@ func _make_snapshot(include_static: bool = true) -> Dictionary:
 		"mode": game_mode, "lobby": in_lobby,
 		"room": active_room_code, "priv": active_room_private, "host": active_room_host_id
 	}
+	if not mines.is_empty():
+		var mine_data: Array = []
+		for m in mines:
+			mine_data.append([m["id"], m["pos"], m["owner"], float(m["arm"]) <= 0.0])
+		out["mn"] = mine_data
 	if in_lobby:
 		out["lvotes"] = lobby_ready.size()
 	if ModeSystem.is_team_mode(game_mode):
@@ -1801,6 +1941,10 @@ func _reset_connection(message: String) -> void:
 		if is_instance_valid(br):
 			br.queue_free()
 	visual_barrels.clear()
+	for mn in visual_mines.values():
+		if is_instance_valid(mn):
+			mn.queue_free()
+	visual_mines.clear()
 	local_dash_cd = 0.0
 	targets.clear()
 	tank_motion.clear()
@@ -2037,6 +2181,26 @@ func _apply_state(snapshot: Dictionary) -> void:
 				if is_instance_valid(visual_barrels[brid]):
 					visual_barrels[brid].queue_free()
 				visual_barrels.erase(brid)
+	var seen_mines: Dictionary = {}
+	var incoming_mines: Array = snapshot.get("mn", [])
+	for entry in incoming_mines:
+		var mid: int = int(entry[0])
+		var mpos: Vector2 = entry[1]
+		var armed: bool = bool(entry[3]) if entry.size() > 3 else true
+		seen_mines[mid] = true
+		if not visual_mines.has(mid):
+			visual_mines[mid] = _create_mine_visual(mpos, armed)
+		else:
+			var mnode: Node3D = visual_mines[mid]
+			var led: MeshInstance3D = mnode.get_node_or_null("MineLed") as MeshInstance3D
+			if led != null and led.material_override is StandardMaterial3D:
+				(led.material_override as StandardMaterial3D).albedo_color = Color("ff3b30") if armed else Color("ffd166")
+				(led.material_override as StandardMaterial3D).emission = Color("ff3b30") if armed else Color("ffd166")
+	for mid in visual_mines.keys():
+		if not seen_mines.has(mid):
+			if is_instance_valid(visual_mines[mid]):
+				visual_mines[mid].queue_free()
+			visual_mines.erase(mid)
 	if targets.has(my_id) and targets[my_id].size() > 21:
 		local_dash_cd = float(targets[my_id][21])
 	_update_hud()
@@ -2726,6 +2890,43 @@ func _create_bubble(id: int, p: Vector2, kind: String, is_mystery: bool) -> void
 	b["root"].position.y = b["base_y"]
 	visual_bubbles[id] = b
 
+func _create_mine_visual(p: Vector2, armed: bool) -> Node3D:
+	var root_n := Node3D.new()
+	var gy: float = MapData.get_ground_height(map_data, p)
+	root_n.position = Vector3(p.x, gy + 0.08, p.y)
+	var base := MeshInstance3D.new()
+	var bm := CylinderMesh.new()
+	bm.top_radius = 0.42
+	bm.bottom_radius = 0.50
+	bm.height = 0.14
+	bm.radial_segments = 8
+	base.mesh = bm
+	var bmat := StandardMaterial3D.new()
+	bmat.albedo_color = Color("28303b")
+	bmat.roughness = 0.45
+	bmat.metallic = 0.55
+	base.material_override = bmat
+	root_n.add_child(base)
+	var led := MeshInstance3D.new()
+	led.name = "MineLed"
+	var lm := CylinderMesh.new()
+	lm.top_radius = 0.18
+	lm.bottom_radius = 0.22
+	lm.height = 0.09
+	lm.radial_segments = 8
+	led.mesh = lm
+	led.position.y = 0.09
+	var lmat := StandardMaterial3D.new()
+	var lcol: Color = Color("ff3b30") if armed else Color("ffd166")
+	lmat.albedo_color = lcol
+	lmat.emission_enabled = true
+	lmat.emission = lcol
+	lmat.emission_energy_multiplier = 2.4
+	led.material_override = lmat
+	root_n.add_child(led)
+	world_root.add_child(root_n)
+	return root_n
+
 func _spawn_sparks(p: Vector2, color: Color, count: int, height: float = 0.84) -> void:
 	ArenaVisuals.spawn_sparks(self, world_root, p, color, count, height + MapData.get_ground_height(map_data, p))
 
@@ -2878,6 +3079,9 @@ func _close_how_to_play() -> void:
 func _open_tank_stats() -> void:
 	_refresh_tank_stats_ui()
 	if is_instance_valid(tank_stats_panel):
+		if tank_stats_panel.has_meta("select_tab"):
+			var fn: Callable = tank_stats_panel.get_meta("select_tab")
+			fn.call(int(preferred_class_idx / 3))
 		tank_stats_panel.visible = true
 	_play_sound("ui_click", 0.02)
 
@@ -3335,14 +3539,26 @@ func _refresh_class_picker_ui() -> void:
 		var cdef: Dictionary = TankClasses.get_def(preferred_class_idx)
 		var hp_val: int = int(cdef["max_hp"])
 		var dmg_val: int = int(cdef["shell_dmg"])
+		var pel_val: int = int(cdef.get("pellets", 1))
 		var spd_val: float = float(cdef["move_speed"])
 		var cd_val: float = float(cdef["fire_cd"])
-		var dps_val: int = int(round(float(dmg_val) / maxf(cd_val, 0.01)))
+		var dps_val: int = int(round(float(dmg_val * pel_val) / maxf(cd_val, 0.01)))
 		var splash_val: float = float(cdef.get("splash_radius", 0.0))
-		var fourth_txt: String = ("%.1fm AOE" % splash_val) if splash_val > 0.0 else ("%d DPS" % dps_val)
+		var dmg_txt: String = ("%dx%d DMG" % [pel_val, dmg_val]) if pel_val > 1 else ("%d DMG" % dmg_val)
+		var fourth_txt: String = "%d DPS" % dps_val
+		if splash_val > 0.0:
+			fourth_txt = "%.1fm AOE" % splash_val
+		elif int(cdef.get("max_bounces", 0)) > 0:
+			fourth_txt = "1x BOUNCE"
+		elif str(cdef.get("dash_special", "")) == "mine":
+			fourth_txt = "DASH MINE"
+		elif str(cdef.get("dash_special", "")) == "heal":
+			fourth_txt = "DASH HEAL"
+		elif float(cdef["shell_speed"]) >= 34.0:
+			fourth_txt = "38m/s RAIL"
 		var stat_specs: Array = [
 			["res://assets/ui/icon_heart.svg", "%d HP" % hp_val],
-			["res://assets/ui/icon_flame.svg", "%d DMG" % dmg_val],
+			["res://assets/ui/icon_flame.svg", dmg_txt],
 			["res://assets/ui/icon_speed.svg", "%.1f SPD" % spd_val],
 			["res://assets/ui/icon_turret.svg", fourth_txt],
 		]
