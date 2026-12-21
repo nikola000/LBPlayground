@@ -1,25 +1,152 @@
 extends RefCounted
-## Server-authoritative game modes (FFA, Team Deathmatch, Capture Zone) and lobby helpers.
+## Server-authoritative game modes (10 modes), player-count gating, room mutators,
+## Supply Drop events, and Post-Match MVP awards.
 
-const MODES: Array[String] = ["ffa", "tdm", "capture"]
-const MODE_LABELS: Dictionary = {
-	"ffa": "FREE FOR ALL",
-	"tdm": "TEAM DEATHMATCH",
-	"capture": "CAPTURE ZONE"
+const TankClasses = preload("res://scripts/tank_classes.gd")
+
+const MODES: Array[String] = [
+	"ffa", "evolution", "lts", "koth", "juggernaut", "instagib",
+	"tdm", "capture", "ctf", "vip"
+]
+
+const MODE_META: Dictionary = {
+	"ffa": {
+		"label": "FREE FOR ALL", "short": "FFA", "min": 2, "team": false,
+		"desc": "Every tank for themselves. First to 5 kills wins."
+	},
+	"evolution": {
+		"label": "TANK EVOLUTION", "short": "EVO", "min": 2, "team": false,
+		"desc": "Gun Game: every kill upgrades you through all 9 tank classes!"
+	},
+	"lts": {
+		"label": "LAST TANK STANDING", "short": "LTS", "min": 2, "team": false,
+		"desc": "1 life per round + shrinking zone. First to 3 round wins."
+	},
+	"koth": {
+		"label": "KING OF THE HILL", "short": "KOTH", "min": 2, "team": false,
+		"desc": "Solo moving zone rotates every 35s. Hold for 45s to win."
+	},
+	"juggernaut": {
+		"label": "BOSS HUNT", "short": "BOSS", "min": 3, "team": false,
+		"desc": "1 vs All! Kill the golden Boss (3x HP) to become Boss. First to 50 pts."
+	},
+	"instagib": {
+		"label": "ONE-SHOT", "short": "1-HIT", "min": 2, "team": false,
+		"desc": "1 HP, fast reload, instant kills. First to 7 kills wins."
+	},
+	"tdm": {
+		"label": "TEAM DEATHMATCH", "short": "TDM", "min": 4, "team": true,
+		"desc": "Blue vs Red teams (2v2+). First team to 10 kills wins."
+	},
+	"capture": {
+		"label": "CAPTURE ZONE", "short": "ZONE", "min": 4, "team": true,
+		"desc": "Blue vs Red (2v2+). Control the center pitch for 60s."
+	},
+	"ctf": {
+		"label": "CAPTURE THE CORE", "short": "CTF", "min": 4, "team": true,
+		"desc": "Steal the enemy Energy Core and return it to your base. First to 3."
+	},
+	"vip": {
+		"label": "VIP ESCORT", "short": "VIP", "min": 4, "team": true,
+		"desc": "Each team has a crowned VIP (2.2x HP). Eliminate enemy VIP! First to 3."
+	}
 }
+
+const MATCH_LENGTHS: Array[String] = ["short", "normal", "long"]
+const MATCH_LENGTH_SECONDS: Dictionary = {"short": 120.0, "normal": 300.0, "long": 480.0}
+const MATCH_LENGTH_LABELS: Dictionary = {"short": "2 MIN", "normal": "5 MIN", "long": "8 MIN"}
+
+const CLASS_RULES: Array[String] = ["all", "random", "sniper", "heavy"]
+const CLASS_RULE_LABELS: Dictionary = {
+	"all": "ALL CLASSES", "random": "RANDOM", "sniper": "SNIPERS ONLY", "heavy": "HEAVIES ONLY"
+}
+
 const TDM_SCORE_TO_WIN: int = 10
 const CAPTURE_SCORE_TO_WIN: float = 60.0
+const KOTH_SCORE_TO_WIN: float = 45.0
+const BOSS_SCORE_TO_WIN: float = 50.0
+const INSTAGIB_SCORE_TO_WIN: int = 7
+const LTS_ROUNDS_TO_WIN: int = 3
+const CTF_SCORE_TO_WIN: int = 3
+const VIP_ROUNDS_TO_WIN: int = 3
+
 const CAPTURE_RADIUS: float = 9.5
+const KOTH_ROTATE_SECONDS: float = 35.0
+const LTS_SHRINK_DELAY: float = 20.0
+const LTS_START_RADIUS: float = 95.0
+const LTS_MIN_RADIUS: float = 9.0
+const LTS_SHRINK_SPEED: float = 1.65
+const CTF_PICKUP_RADIUS: float = 2.6
+const CTF_SCORE_RADIUS: float = 4.5
+const CTF_DROP_RETURN_SECONDS: float = 15.0
+
 const TEAM_BLUE_WIN_ID: int = -101
 const TEAM_RED_WIN_ID: int = -102
 
+const KOTH_FALLBACK_SPOTS: Array[Vector2] = [
+	Vector2(-2.3, 4.5),
+	Vector2(28.0, -24.0),
+	Vector2(-32.0, -20.0),
+	Vector2(26.0, 32.0)
+]
+
+
+static func sanitize_mode(mode: String) -> String:
+	var m: String = mode.strip_edges().to_lower()
+	return m if MODES.has(m) else "ffa"
+
+
+static func sanitize_match_length(ml: String) -> String:
+	var v: String = ml.strip_edges().to_lower()
+	return v if MATCH_LENGTHS.has(v) else "normal"
+
+
+static func sanitize_class_rule(cr: String) -> String:
+	var v: String = cr.strip_edges().to_lower()
+	return v if CLASS_RULES.has(v) else "all"
+
+
+static func match_length_seconds(ml: String) -> float:
+	return float(MATCH_LENGTH_SECONDS.get(sanitize_match_length(ml), 300.0))
+
+
+static func match_length_label(ml: String) -> String:
+	return str(MATCH_LENGTH_LABELS.get(sanitize_match_length(ml), "5 MIN"))
+
+
+static func class_rule_label(cr: String) -> String:
+	return str(CLASS_RULE_LABELS.get(sanitize_class_rule(cr), "ALL CLASSES"))
+
 
 static func is_team_mode(mode: String) -> bool:
-	return mode == "tdm" or mode == "capture"
+	return bool(MODE_META.get(mode, {}).get("team", false))
+
+
+static func min_players(mode: String) -> int:
+	return int(MODE_META.get(mode, {}).get("min", 2))
 
 
 static func mode_label(mode: String) -> String:
-	return str(MODE_LABELS.get(mode, "FREE FOR ALL"))
+	return str(MODE_META.get(mode, {}).get("label", "FREE FOR ALL"))
+
+
+static func mode_short(mode: String) -> String:
+	return str(MODE_META.get(mode, {}).get("short", "FFA"))
+
+
+static func mode_desc(mode: String) -> String:
+	return str(MODE_META.get(mode, {}).get("desc", ""))
+
+
+static func forced_class_for_rule(class_rule: String, rng: RandomNumberGenerator, current_class: int) -> int:
+	var cr: String = sanitize_class_rule(class_rule)
+	if cr == "sniper":
+		return TankClasses.CLASS_SNIPER
+	if cr == "heavy":
+		return TankClasses.CLASS_HEAVY
+	if cr == "random":
+		return rng.randi_range(0, TankClasses.CLASS_COUNT - 1) if rng != null else 0
+	return TankClasses.clamp_class(current_class)
 
 
 static func get_capture_zone_center(map_data: Dictionary) -> Vector2:
@@ -32,6 +159,65 @@ static func get_capture_zone_center(map_data: Dictionary) -> Vector2:
 					sum += pt
 				return sum / float(poly.size())
 	return Vector2(-2.3, 4.5)
+
+
+static func get_koth_spots(map_data: Dictionary) -> Array[Vector2]:
+	var spots: Array[Vector2] = [get_capture_zone_center(map_data)]
+	for a in map_data.get("areas", []):
+		var sport: String = str(a.get("sport", "")).to_lower()
+		if "soccer" in sport:
+			continue
+		var poly: PackedVector2Array = a.get("poly", PackedVector2Array())
+		if poly.size() >= 3:
+			var sum := Vector2.ZERO
+			for pt in poly:
+				sum += pt
+			var c: Vector2 = sum / float(poly.size())
+			var far_enough: bool = true
+			for ex in spots:
+				if ex.distance_to(c) < 18.0:
+					far_enough = false
+					break
+			if far_enough:
+				spots.append(c)
+				if spots.size() >= 4:
+					break
+	var spawns: Array = map_data.get("spawns", [])
+	for sp in spawns:
+		if spots.size() >= 4:
+			break
+		var v := Vector2(sp)
+		var ok: bool = true
+		for ex in spots:
+			if ex.distance_to(v) < 22.0:
+				ok = false
+				break
+		if ok:
+			spots.append(v)
+	while spots.size() < 4:
+		spots.append(KOTH_FALLBACK_SPOTS[spots.size() % KOTH_FALLBACK_SPOTS.size()])
+	return spots
+
+
+static func get_ctf_bases(map_data: Dictionary) -> Dictionary:
+	var spawns: Array = map_data.get("spawns", [])
+	if spawns.size() >= 2:
+		var best_a: Vector2 = Vector2(spawns[0])
+		var best_b: Vector2 = Vector2(spawns[1])
+		var best_d: float = -1.0
+		for i in range(spawns.size()):
+			for j in range(i + 1, spawns.size()):
+				var d: float = Vector2(spawns[i]).distance_to(Vector2(spawns[j]))
+				if d > best_d:
+					best_d = d
+					best_a = Vector2(spawns[i])
+					best_b = Vector2(spawns[j])
+		if best_a.x > best_b.x:
+			var tmp: Vector2 = best_a
+			best_a = best_b
+			best_b = tmp
+		return {1: best_a, 2: best_b}
+	return {1: Vector2(-38.0, -18.0), 2: Vector2(38.0, 18.0)}
 
 
 static func assign_team(host: Node, exclude_id: int = 0) -> int:
@@ -72,16 +258,23 @@ static func rebalance_teams(host: Node) -> void:
 			else:
 				host.players[id]["team"] = 2
 				c2 += 1
-	# If everyone ended up on the same team with >= 2 players, balance one over.
 	if ids.size() >= 2 and (c1 == 0 or c2 == 0):
 		var target_team: int = 2 if c1 > c2 else 1
 		host.players[ids[ids.size() - 1]]["team"] = target_team
 
 
-static func are_hostile(host: Node, id_a: int, id_b: int) -> bool:
+static func are_hostile(host: Node, id_a: int, id_b: int, allow_ff: bool = false) -> bool:
 	if id_a == id_b:
 		return false
-	if not is_team_mode(str(host.game_mode)):
+	var mode: String = str(host.game_mode)
+	if mode == "juggernaut":
+		var bid: int = int(host.boss_id)
+		if bid != 0 and host.players.has(bid):
+			return id_a == bid or id_b == bid
+		return true
+	if not is_team_mode(mode):
+		return true
+	if allow_ff and bool(host.friendly_fire):
 		return true
 	if not host.players.has(id_a) or not host.players.has(id_b):
 		return true
@@ -92,39 +285,271 @@ static func are_hostile(host: Node, id_a: int, id_b: int) -> bool:
 	return ta != tb
 
 
-static func on_kill(host: Node, killer_id: int) -> bool:
+static func is_same_team(host: Node, id_a: int, id_b: int) -> bool:
+	if id_a == id_b:
+		return true
+	var mode: String = str(host.game_mode)
+	if mode == "juggernaut":
+		var bid: int = int(host.boss_id)
+		return bid != 0 and id_a != bid and id_b != bid
+	if not is_team_mode(mode):
+		return false
+	if not host.players.has(id_a) or not host.players.has(id_b):
+		return false
+	var ta: int = int(host.players[id_a].get("team", 0))
+	var tb: int = int(host.players[id_b].get("team", 0))
+	return ta > 0 and ta == tb
+
+
+static func init_round_mode_state(host: Node) -> void:
+	var mode: String = str(host.game_mode)
+	host.sudden_death_active = false
+	host.lts_round_timer = 0.0
+	host.lts_ring_radius = LTS_START_RADIUS
+	host.lts_round_pause = 0.0
+	host.koth_timer = KOTH_ROTATE_SECONDS
+	host.koth_spot_idx = 0
+	host.boss_id = 0
+	host.vip_ids = {1: 0, 2: 0}
+	host.ctf_cores = {}
+	host.mvp_awards.clear()
+	host.supply_drop = {}
+	host.supply_drop_next_t = maxf(35.0, match_length_seconds(str(host.match_length)) * 0.5)
+
+	if mode == "capture" or mode == "koth" or mode == "lts":
+		host.capture_zone_pos = get_capture_zone_center(host.map_data)
+		host.capture_owner = 0
+
+	if mode == "juggernaut" and not host.players.is_empty():
+		var ids: Array = host.players.keys()
+		var pick: int = int(ids[host.bubble_rng.randi_range(0, ids.size() - 1)])
+		_promote_boss(host, pick, false)
+
+	if mode == "ctf":
+		var bases: Dictionary = get_ctf_bases(host.map_data)
+		for tm in [1, 2]:
+			var bp: Vector2 = Vector2(bases[tm])
+			host.ctf_cores[tm] = {"home": bp, "pos": bp, "carrier": 0, "drop_t": 0.0}
+
+	if mode == "vip":
+		_pick_vips(host, false)
+
+
+static func _promote_boss(host: Node, new_boss_id: int, announce: bool = true) -> void:
+	var old_boss: int = int(host.boss_id)
+	if old_boss != 0 and old_boss != new_boss_id and host.players.has(old_boss):
+		var os: Dictionary = host.players[old_boss]
+		var omax: int = TankClasses.max_hp(int(os.get("class_idx", 0)))
+		os["max_hp"] = omax
+		os["hp"] = mini(int(os["hp"]), omax)
+	host.boss_id = new_boss_id
+	if host.players.has(new_boss_id):
+		var bs: Dictionary = host.players[new_boss_id]
+		var bmax: int = int(round(float(TankClasses.max_hp(int(bs.get("class_idx", 0)))) * 3.0))
+		bs["max_hp"] = bmax
+		bs["hp"] = bmax
+		bs["shield"] = maxf(float(bs.get("shield", 0.0)), 1.5)
+		if announce:
+			host._room_feed_event("BOSS: %s is the new Juggernaut!" % str(bs.get("name", "Player")), "ffd859")
+
+
+static func _pick_vips(host: Node, announce: bool = true) -> void:
+	for tm in [1, 2]:
+		var prev_vip: int = int(host.vip_ids.get(tm, 0))
+		var members: Array[int] = []
+		for id in host.players.keys():
+			if int(host.players[id].get("team", 0)) == tm:
+				members.append(int(id))
+		members.sort()
+		if members.is_empty():
+			host.vip_ids[tm] = 0
+			continue
+		var next_vip: int = members[0]
+		if prev_vip != 0 and members.size() > 1:
+			var idx: int = members.find(prev_vip)
+			if idx != -1:
+				next_vip = members[(idx + 1) % members.size()]
+		host.vip_ids[tm] = next_vip
+		for mid in members:
+			var ms: Dictionary = host.players[mid]
+			var base_hp: int = TankClasses.max_hp(int(ms.get("class_idx", 0)))
+			if mid == next_vip:
+				var vhp: int = int(round(float(base_hp) * 2.2))
+				ms["max_hp"] = vhp
+				ms["hp"] = vhp
+			else:
+				ms["max_hp"] = base_hp
+				ms["hp"] = base_hp
+	if announce:
+		var bn: String = str(host.players.get(int(host.vip_ids.get(1, 0)), {}).get("name", "?"))
+		var rn: String = str(host.players.get(int(host.vip_ids.get(2, 0)), {}).get("name", "?"))
+		host._room_feed_event("VIPs: Blue %s vs Red %s" % [bn, rn], "ffd859")
+
+
+static func on_kill(host: Node, killer_id: int, victim_id: int = 0) -> bool:
 	if not host.players.has(killer_id):
 		return false
 	var mode: String = str(host.game_mode)
+	var killer: Dictionary = host.players[killer_id]
+
+	# Sudden Death: any hostile kill wins immediately!
+	if bool(host.sudden_death_active):
+		if is_team_mode(mode):
+			var tm_sd: int = int(killer.get("team", 0))
+			if tm_sd == 1 or tm_sd == 2:
+				host._finish_match(TEAM_BLUE_WIN_ID if tm_sd == 1 else TEAM_RED_WIN_ID)
+				return true
+		else:
+			host._finish_match(killer_id)
+			return true
+
+	# Friendly fire kill does not award points
+	if victim_id != 0 and is_same_team(host, killer_id, victim_id):
+		return false
+
 	if mode == "tdm":
-		var tm: int = int(host.players[killer_id].get("team", 0))
+		var tm: int = int(killer.get("team", 0))
 		if tm == 1 or tm == 2:
 			host.team_scores[tm] = float(host.team_scores.get(tm, 0.0)) + 1.0
 			if int(host.team_scores[tm]) >= TDM_SCORE_TO_WIN:
 				host._finish_match(TEAM_BLUE_WIN_ID if tm == 1 else TEAM_RED_WIN_ID)
 				return true
 		return false
-	if mode == "capture":
-		return false  # Capture Zone is won by holding the zone (or time limit).
-	if int(host.players[killer_id]["kills"]) >= host.SCORE_TO_WIN:
+
+	if mode == "capture" or mode == "koth" or mode == "ctf":
+		# Drop CTF core if victim was carrying one
+		if mode == "ctf" and victim_id != 0:
+			drop_ctf_core_for(host, victim_id)
+		return false
+
+	if mode == "evolution":
+		var cur_cls: int = int(killer.get("class_idx", 0))
+		var next_cls: int = cur_cls + 1
+		if next_cls >= TankClasses.CLASS_COUNT:
+			host._finish_match(killer_id)
+			return true
+		killer["class_idx"] = next_cls
+		killer["pending_class_idx"] = next_cls
+		var new_max: int = TankClasses.max_hp(next_cls)
+		killer["max_hp"] = new_max
+		killer["hp"] = mini(new_max, int(killer["hp"]) + 30)
+		host._room_feed_event("%s evolved to %s (%d/%d)!" % [
+			str(killer.get("name", "Player")), TankClasses.class_name_str(next_cls),
+			next_cls + 1, TankClasses.CLASS_COUNT
+		], "74f2ce")
+		return false
+
+	if mode == "instagib":
+		if int(killer["kills"]) >= INSTAGIB_SCORE_TO_WIN:
+			host._finish_match(killer_id)
+			return true
+		return false
+
+	if mode == "juggernaut":
+		if killer_id == int(host.boss_id):
+			killer["mode_pts"] = float(killer.get("mode_pts", 0.0)) + 4.0
+			if float(killer["mode_pts"]) >= BOSS_SCORE_TO_WIN:
+				host._finish_match(killer_id)
+				return true
+		elif victim_id == int(host.boss_id):
+			killer["mode_pts"] = float(killer.get("mode_pts", 0.0)) + 5.0
+			_promote_boss(host, killer_id, true)
+			if float(killer["mode_pts"]) >= BOSS_SCORE_TO_WIN:
+				host._finish_match(killer_id)
+				return true
+		return false
+
+	if mode == "vip":
+		if victim_id != 0:
+			var vtm: int = int(host.players.get(victim_id, {}).get("team", 0))
+			if (vtm == 1 or vtm == 2) and int(host.vip_ids.get(vtm, 0)) == victim_id:
+				var win_tm: int = 2 if vtm == 1 else 1
+				host.team_scores[win_tm] = float(host.team_scores.get(win_tm, 0.0)) + 1.0
+				host._room_feed_event("%s eliminated the VIP! (%d - %d)" % [
+					"BLUE TEAM" if win_tm == 1 else "RED TEAM",
+					int(host.team_scores[1]), int(host.team_scores[2])
+				], "ffd859")
+				if int(host.team_scores[win_tm]) >= VIP_ROUNDS_TO_WIN:
+					host._finish_match(TEAM_BLUE_WIN_ID if win_tm == 1 else TEAM_RED_WIN_ID)
+					return true
+				_reset_sub_round(host)
+				_pick_vips(host, true)
+		return false
+
+	if mode == "lts":
+		# Handled in update_mode_tick when <= 1 tank remains alive.
+		return false
+
+	if int(killer["kills"]) >= host.SCORE_TO_WIN:
 		host._finish_match(killer_id)
 		return true
 	return false
 
 
-static func update_capture_zone(host: Node, delta: float) -> void:
-	if str(host.game_mode) != "capture" or not host.active_match or host.finished_match:
+static func drop_ctf_core_for(host: Node, carrier_id: int) -> void:
+	for tm in host.ctf_cores.keys():
+		var c: Dictionary = host.ctf_cores[tm]
+		if int(c.get("carrier", 0)) == carrier_id:
+			c["carrier"] = 0
+			c["drop_t"] = CTF_DROP_RETURN_SECONDS
+			if host.players.has(carrier_id):
+				c["pos"] = Vector2(host.players[carrier_id]["p"])
+			host._room_feed_event("%s Core dropped!" % ("BLUE" if int(tm) == 1 else "RED"), "ffcf70")
+
+
+static func _reset_sub_round(host: Node) -> void:
+	host.shells.clear()
+	host.mines.clear()
+	host.lts_round_timer = 0.0
+	host.lts_ring_radius = LTS_START_RADIUS
+	host.lts_round_pause = 0.0
+	for id in host.players.keys():
+		var s: Dictionary = host.players[id]
+		var mhp: int = int(s.get("max_hp", TankClasses.max_hp(int(s.get("class_idx", 0)))))
+		s["hp"] = mhp
+		s["respawn"] = 0.0
+		s["shield"] = host.SPAWN_PROTECTION
+		s["cd"] = 0.0
+		s["dash_t"] = 0.0
+		s["dash_cd"] = 0.0
+		host._place_player_at_free_spawn(s, int(id))
+
+
+static func update_mode_tick(host: Node, delta: float) -> void:
+	if not host.active_match or host.finished_match:
 		host.capture_owner = 0
 		return
+	var mode: String = str(host.game_mode)
+
+	if mode == "capture":
+		update_capture_zone(host, delta)
+	elif mode == "koth":
+		_update_koth(host, delta)
+	elif mode == "lts":
+		_update_lts(host, delta)
+	elif mode == "juggernaut":
+		_update_juggernaut(host, delta)
+	elif mode == "ctf":
+		_update_ctf(host, delta)
+	elif mode == "vip":
+		_update_vip(host)
+
+	# Mid-match Supply Drop event (all modes)
+	_update_supply_drop(host, delta)
+
+
+static func update_capture_zone(host: Node, delta: float) -> void:
 	var center: Vector2 = host.capture_zone_pos
 	var r_sq: float = CAPTURE_RADIUS * CAPTURE_RADIUS
 	var t1: int = 0
 	var t2: int = 0
+	var in_ids: Array[int] = []
 	for id in host.players.keys():
 		var s: Dictionary = host.players[id]
 		if int(s["hp"]) <= 0:
 			continue
 		if Vector2(s["p"]).distance_squared_to(center) <= r_sq:
+			in_ids.append(int(id))
 			var tm: int = int(s.get("team", 0))
 			if tm == 1:
 				t1 += 1
@@ -134,11 +559,15 @@ static func update_capture_zone(host: Node, delta: float) -> void:
 		host.capture_owner = -1
 	elif t1 > 0:
 		host.capture_owner = 1
+		for pid in in_ids:
+			host.players[pid]["zone_t"] = float(host.players[pid].get("zone_t", 0.0)) + delta
 		host.team_scores[1] = minf(CAPTURE_SCORE_TO_WIN, float(host.team_scores.get(1, 0.0)) + delta * (1.0 + 0.25 * float(t1 - 1)))
 		if float(host.team_scores[1]) >= CAPTURE_SCORE_TO_WIN:
 			host._finish_match(TEAM_BLUE_WIN_ID)
 	elif t2 > 0:
 		host.capture_owner = 2
+		for pid in in_ids:
+			host.players[pid]["zone_t"] = float(host.players[pid].get("zone_t", 0.0)) + delta
 		host.team_scores[2] = minf(CAPTURE_SCORE_TO_WIN, float(host.team_scores.get(2, 0.0)) + delta * (1.0 + 0.25 * float(t2 - 1)))
 		if float(host.team_scores[2]) >= CAPTURE_SCORE_TO_WIN:
 			host._finish_match(TEAM_RED_WIN_ID)
@@ -146,22 +575,291 @@ static func update_capture_zone(host: Node, delta: float) -> void:
 		host.capture_owner = 0
 
 
+static func _update_koth(host: Node, delta: float) -> void:
+	host.koth_timer = float(host.koth_timer) - delta
+	if host.koth_timer <= 0.0:
+		var spots: Array[Vector2] = get_koth_spots(host.map_data)
+		host.koth_spot_idx = (int(host.koth_spot_idx) + 1) % spots.size()
+		host.capture_zone_pos = spots[host.koth_spot_idx]
+		host.koth_timer = KOTH_ROTATE_SECONDS
+		host._room_feed_event("HILL MOVED! Push the new zone!", "ffd859")
+
+	var center: Vector2 = host.capture_zone_pos
+	var r_sq: float = CAPTURE_RADIUS * CAPTURE_RADIUS
+	var inside: Array[int] = []
+	for id in host.players.keys():
+		var s: Dictionary = host.players[id]
+		if int(s["hp"]) <= 0:
+			continue
+		if Vector2(s["p"]).distance_squared_to(center) <= r_sq:
+			inside.append(int(id))
+	if inside.size() == 1:
+		var holder: int = inside[0]
+		host.capture_owner = holder
+		var hs: Dictionary = host.players[holder]
+		hs["mode_pts"] = minf(KOTH_SCORE_TO_WIN, float(hs.get("mode_pts", 0.0)) + delta)
+		hs["zone_t"] = float(hs.get("zone_t", 0.0)) + delta
+		if float(hs["mode_pts"]) >= KOTH_SCORE_TO_WIN:
+			host._finish_match(holder)
+	elif inside.size() > 1:
+		host.capture_owner = -1
+	else:
+		host.capture_owner = 0
+
+
+static func _update_lts(host: Node, delta: float) -> void:
+	if float(host.lts_round_pause) > 0.0:
+		host.lts_round_pause = maxf(0.0, float(host.lts_round_pause) - delta)
+		if host.lts_round_pause <= 0.0:
+			_reset_sub_round(host)
+		return
+
+	host.lts_round_timer = float(host.lts_round_timer) + delta
+	if host.lts_round_timer > LTS_SHRINK_DELAY:
+		host.lts_ring_radius = maxf(LTS_MIN_RADIUS, float(host.lts_ring_radius) - LTS_SHRINK_SPEED * delta)
+		# Apply zone damage to tanks outside the safe circle
+		var center: Vector2 = host.capture_zone_pos
+		var r_sq: float = float(host.lts_ring_radius) * float(host.lts_ring_radius)
+		for id in host.players.keys():
+			var s: Dictionary = host.players[id]
+			if int(s["hp"]) <= 0:
+				continue
+			if Vector2(s["p"]).distance_squared_to(center) > r_sq:
+				var acc: float = float(s.get("storm_acc", 0.0)) + delta * 10.0
+				var dmg: int = int(floor(acc))
+				s["storm_acc"] = acc - float(dmg)
+				if dmg > 0:
+					s["hp"] = maxi(0, int(s["hp"]) - dmg)
+					if int(s["hp"]) <= 0:
+						s["deaths"] = int(s["deaths"]) + 1
+						s["respawn"] = 999.0
+						host._room_feed_event("%s eliminated by the Storm!" % str(s.get("name", "Player")), "ff7563")
+
+	var alive: Array[int] = []
+	for id in host.players.keys():
+		if int(host.players[id]["hp"]) > 0:
+			alive.append(int(id))
+	if host.players.size() >= 2 and alive.size() <= 1:
+		if alive.size() == 1:
+			var wid: int = alive[0]
+			var ws: Dictionary = host.players[wid]
+			ws["mode_pts"] = float(ws.get("mode_pts", 0.0)) + 1.0
+			var rw: int = int(ws["mode_pts"])
+			host._room_feed_event("%s wins the round! (%d/%d)" % [str(ws.get("name", "Player")), rw, LTS_ROUNDS_TO_WIN], "ffd859")
+			if rw >= LTS_ROUNDS_TO_WIN:
+				host._finish_match(wid)
+				return
+		else:
+			host._room_feed_event("Round draw! Next round starting...", "ffcf70")
+		host.lts_round_pause = 2.4
+
+
+static func _update_juggernaut(host: Node, delta: float) -> void:
+	if int(host.boss_id) == 0 or not host.players.has(int(host.boss_id)):
+		if not host.players.is_empty():
+			var ids: Array = host.players.keys()
+			_promote_boss(host, int(ids[0]), true)
+		return
+	var bs: Dictionary = host.players[int(host.boss_id)]
+	if int(bs["hp"]) > 0:
+		bs["mode_pts"] = minf(BOSS_SCORE_TO_WIN, float(bs.get("mode_pts", 0.0)) + delta * 1.2)
+		if float(bs["mode_pts"]) >= BOSS_SCORE_TO_WIN:
+			host._finish_match(int(host.boss_id))
+
+
+static func _update_ctf(host: Node, delta: float) -> void:
+	if host.ctf_cores.is_empty():
+		var bases: Dictionary = get_ctf_bases(host.map_data)
+		for tm in [1, 2]:
+			var bp: Vector2 = Vector2(bases[tm])
+			host.ctf_cores[tm] = {"home": bp, "pos": bp, "carrier": 0, "drop_t": 0.0}
+
+	for tm in [1, 2]:
+		var core: Dictionary = host.ctf_cores[tm]
+		var carrier: int = int(core.get("carrier", 0))
+		if carrier != 0:
+			if not host.players.has(carrier) or int(host.players[carrier]["hp"]) <= 0:
+				drop_ctf_core_for(host, carrier)
+				continue
+			var cs: Dictionary = host.players[carrier]
+			var cp: Vector2 = Vector2(cs["p"])
+			core["pos"] = cp
+			var carrier_tm: int = int(cs.get("team", 0))
+			if carrier_tm == 1 or carrier_tm == 2:
+				var own_home: Vector2 = Vector2(host.ctf_cores[carrier_tm]["home"])
+				if cp.distance_to(own_home) <= CTF_SCORE_RADIUS:
+					core["carrier"] = 0
+					core["pos"] = Vector2(core["home"])
+					core["drop_t"] = 0.0
+					host.team_scores[carrier_tm] = float(host.team_scores.get(carrier_tm, 0.0)) + 1.0
+					cs["captures"] = int(cs.get("captures", 0)) + 1
+					host._room_feed_event("%s captured the Core! (%d - %d)" % [
+						str(cs.get("name", "Player")), int(host.team_scores[1]), int(host.team_scores[2])
+					], "74f2ce")
+					if int(host.team_scores[carrier_tm]) >= CTF_SCORE_TO_WIN:
+						host._finish_match(TEAM_BLUE_WIN_ID if carrier_tm == 1 else TEAM_RED_WIN_ID)
+						return
+		else:
+			# Dropped core auto-return timer
+			var cp2: Vector2 = Vector2(core["pos"])
+			var home: Vector2 = Vector2(core["home"])
+			if cp2.distance_to(home) > 0.5:
+				core["drop_t"] = maxf(0.0, float(core.get("drop_t", 0.0)) - delta)
+				if float(core["drop_t"]) <= 0.0:
+					core["pos"] = home
+					host._room_feed_event("%s Core returned to base." % ("BLUE" if tm == 1 else "RED"), "7fd9ff")
+					cp2 = home
+			# Check player touch: enemy steals, ally returns dropped core
+			for id in host.players.keys():
+				var ps: Dictionary = host.players[id]
+				if int(ps["hp"]) <= 0:
+					continue
+				if Vector2(ps["p"]).distance_to(cp2) > CTF_PICKUP_RADIUS:
+					continue
+				var ptm: int = int(ps.get("team", 0))
+				if ptm == tm and cp2.distance_to(home) > 0.5:
+					core["pos"] = home
+					core["drop_t"] = 0.0
+					host._room_feed_event("%s returned the %s Core!" % [str(ps.get("name", "Player")), "BLUE" if tm == 1 else "RED"], "7fd9ff")
+					break
+				elif ptm != tm and (ptm == 1 or ptm == 2):
+					core["carrier"] = int(id)
+					core["drop_t"] = 0.0
+					host._room_feed_event("%s stole the %s Core!" % [str(ps.get("name", "Player")), "BLUE" if tm == 1 else "RED"], "ffd859")
+					break
+
+
+static func _update_vip(host: Node) -> void:
+	for tm in [1, 2]:
+		var vid: int = int(host.vip_ids.get(tm, 0))
+		if vid == 0 or not host.players.has(vid):
+			_pick_vips(host, false)
+			return
+
+
+static func _update_supply_drop(host: Node, delta: float) -> void:
+	if str(host.powerup_freq) == "off":
+		host.supply_drop = {}
+		return
+	var sd: Dictionary = host.supply_drop
+	if sd.is_empty():
+		host.supply_drop_next_t = float(host.supply_drop_next_t) - delta
+		if host.supply_drop_next_t <= 0.0:
+			var spots: Array[Vector2] = get_koth_spots(host.map_data)
+			var pick: Vector2 = spots[host.bubble_rng.randi_range(0, spots.size() - 1)]
+			host.supply_drop = {"pos": pick, "state": "incoming", "timer": 5.0}
+			host.supply_drop_next_t = 95.0
+			host._room_feed_event("SUPPLY DROP INCOMING! Check minimap!", "ffd859")
+		return
+	var state: String = str(sd.get("state", ""))
+	if state == "incoming":
+		sd["timer"] = float(sd.get("timer", 0.0)) - delta
+		if float(sd["timer"]) <= 0.0:
+			sd["state"] = "active"
+			sd["timer"] = 30.0
+			host._room_feed_event("GOLDEN SUPPLY CRATE LANDED!", "ffd859")
+	elif state == "active":
+		sd["timer"] = float(sd.get("timer", 0.0)) - delta
+		var pos: Vector2 = Vector2(sd["pos"])
+		for id in host.players.keys():
+			var s: Dictionary = host.players[id]
+			if int(s["hp"]) <= 0:
+				continue
+			if Vector2(s["p"]).distance_to(pos) <= 2.4:
+				var mhp: int = int(s.get("max_hp", TankClasses.max_hp(int(s.get("class_idx", 0)))))
+				s["hp"] = mhp
+				s["shield"] = maxf(float(s.get("shield", 0.0)), 6.0)
+				s["fx"] = "overdrive"
+				s["fx_t"] = maxf(float(s.get("fx_t", 0.0)), 9.0)
+				host._room_feed_event("%s claimed the SUPPLY DROP! (Full HP + Shield + Overdrive)" % str(s.get("name", "Player")), "ffd859")
+				host.supply_drop = {}
+				return
+		if float(sd["timer"]) <= 0.0:
+			host.supply_drop = {}
+
+
+static func compute_mvp_awards(host: Node) -> Array[Dictionary]:
+	var awards: Array[Dictionary] = []
+	if host.players.is_empty():
+		return awards
+	var best_streak_id: int = 0
+	var best_streak: int = 1
+	var best_dist_id: int = 0
+	var best_dist: float = 12.0
+	var best_zone_id: int = 0
+	var best_zone: float = 5.0
+	var best_cap_id: int = 0
+	var best_cap: int = 0
+	var survivor_id: int = 0
+	var survivor_deaths: int = 999
+
+	for id in host.players.keys():
+		var s: Dictionary = host.players[id]
+		var st: int = int(s.get("best_streak", 0))
+		if st > best_streak:
+			best_streak = st
+			best_streak_id = int(id)
+		var ld: float = float(s.get("longest_kill_m", 0.0))
+		if ld > best_dist:
+			best_dist = ld
+			best_dist_id = int(id)
+		var zt: float = float(s.get("zone_t", 0.0))
+		if zt > best_zone:
+			best_zone = zt
+			best_zone_id = int(id)
+		var cp: int = int(s.get("captures", 0))
+		if cp > best_cap:
+			best_cap = cp
+			best_cap_id = int(id)
+		var dths: int = int(s.get("deaths", 0))
+		if dths < survivor_deaths and (int(s.get("kills", 0)) > 0 or float(s.get("mode_pts", 0.0)) > 0.0):
+			survivor_deaths = dths
+			survivor_id = int(id)
+
+	if best_streak_id != 0:
+		awards.append({"title": "UNSTOPPABLE", "name": str(host.players[best_streak_id].get("name", "?")), "val": "%d streak" % best_streak})
+	if best_dist_id != 0:
+		awards.append({"title": "SHARPSHOOTER", "name": str(host.players[best_dist_id].get("name", "?")), "val": "%.0fm shot" % best_dist})
+	if best_cap_id != 0:
+		awards.append({"title": "CORE RUNNER", "name": str(host.players[best_cap_id].get("name", "?")), "val": "%d caps" % best_cap})
+	elif best_zone_id != 0:
+		awards.append({"title": "ZONE HERO", "name": str(host.players[best_zone_id].get("name", "?")), "val": "%.0fs held" % best_zone})
+	elif survivor_id != 0 and awards.size() < 3:
+		awards.append({"title": "SURVIVOR", "name": str(host.players[survivor_id].get("name", "?")), "val": "%d deaths" % survivor_deaths})
+	return awards.slice(0, 3)
+
+
 static func finish_time_limit(host: Node) -> int:
-	if is_team_mode(str(host.game_mode)):
+	var mode: String = str(host.game_mode)
+	if is_team_mode(mode):
 		var s1: float = float(host.team_scores.get(1, 0.0))
 		var s2: float = float(host.team_scores.get(2, 0.0))
 		if absf(s1 - s2) < 0.05:
 			return 0
 		return TEAM_BLUE_WIN_ID if s1 > s2 else TEAM_RED_WIN_ID
 	var leading: int = -1
-	var best: int = -1
+	var best: float = -1.0
 	var tie: bool = false
+	var use_pts: bool = mode in ["koth", "lts", "juggernaut"]
 	for id in host.players.keys():
-		var score: int = int(host.players[id]["kills"])
-		if score > best:
+		var s: Dictionary = host.players[id]
+		var score: float = float(s.get("mode_pts", 0.0)) if use_pts else (float(s.get("class_idx", 0)) if mode == "evolution" else float(s.get("kills", 0)))
+		if score > best + 0.01:
 			leading = int(id)
 			best = score
 			tie = false
-		elif score == best:
+		elif absf(score - best) <= 0.01:
 			tie = true
 	return 0 if tie else leading
+
+
+static func try_trigger_sudden_death(host: Node) -> bool:
+	if not bool(host.sudden_death_enabled) or bool(host.sudden_death_active):
+		return false
+	host.sudden_death_active = true
+	for id in host.players.keys():
+		var s: Dictionary = host.players[id]
+		if int(s["hp"]) > 0:
+			s["hp"] = 1
+	host._room_feed_event("SUDDEN DEATH! Everyone at 1 HP — next kill wins!", "ff5c5c")
+	return true

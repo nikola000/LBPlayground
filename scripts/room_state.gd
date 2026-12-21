@@ -28,12 +28,37 @@ var state_serial: int = 0
 var round_id: int = 0
 
 var game_mode: String = "ffa"
+var powerup_freq: String = "normal"
+var match_length: String = "normal"
+var class_rule: String = "all"
+var friendly_fire: bool = false
+var sudden_death_enabled: bool = true
+var sudden_death_active: bool = false
+
 var in_lobby: bool = false
 var lobby_ready: Dictionary = {}
 var team_scores: Dictionary = {1: 0.0, 2: 0.0}
 var capture_owner: int = 0
+var capture_zone_pos: Vector2 = Vector2(-2.3, 4.5)
+var koth_timer: float = 0.0
+var koth_spot_idx: int = 0
 
-func _init(room_code: String, priv: bool, creator_id: int, mode_name: String = "ffa", bots: int = 0, round_len: float = 300.0) -> void:
+# Mode-specific state: LTS shrinking ring, Boss Hunt, VIP Escort, CTF cores
+var lts_round_timer: float = 0.0
+var lts_ring_radius: float = 110.0
+var lts_round_pause: float = 0.0
+var boss_id: int = 0
+var vip_ids: Dictionary = {1: 0, 2: 0}
+var ctf_cores: Dictionary = {}
+
+# Mid-match Supply Drop
+var supply_drop: Dictionary = {}
+var supply_drop_next_t: float = 0.0
+
+# Post-match MVP awards
+var mvp_awards: Array[Dictionary] = []
+
+func _init(room_code: String, priv: bool, creator_id: int, mode_name: String = "ffa", bots: int = 0, round_len: float = 300.0, pfreq: String = "normal", start_in_lobby: bool = false) -> void:
 	code = room_code
 	is_private = priv
 	host_id = creator_id
@@ -41,6 +66,8 @@ func _init(room_code: String, priv: bool, creator_id: int, mode_name: String = "
 	game_mode = mode_name
 	bot_target_count = bots
 	time_left = round_len
+	powerup_freq = pfreq
+	in_lobby = start_in_lobby
 
 func human_count() -> int:
 	var n: int = 0

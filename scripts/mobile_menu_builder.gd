@@ -329,7 +329,7 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 	host.connect_btn.custom_minimum_size.y = 88
 	host.connect_btn.focus_mode = Control.FOCUS_NONE
 	HudBuilder._apply_slice_btn_styles(host.connect_btn, "btn_green", "btn_green_hover", 16.0, 14.0, 6.0)
-	HudBuilder._populate_centered_icon_btn(host.connect_btn, "res://assets/ui/icon_play.svg", "PLAY", 38, 32, Color("ffffff"), Color("082e18"), bold_font)
+	HudBuilder._populate_centered_icon_btn(host.connect_btn, "res://assets/ui/icon_play.svg", "PLAY FFA", 34, 30, Color("ffffff"), Color("082e18"), bold_font)
 	HudBuilder._wire_btn_feel(host.connect_btn, 1.024)
 	host.connect_btn.pressed.connect(host._connect_or_disconnect)
 	right_stack.add_child(host.connect_btn)
@@ -522,21 +522,20 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 	var gm_hdr := HudBuilder.make_label("GAME MODE", 18, Color("cde2f2"))
 	gm_hdr.add_theme_font_override("font", bold_font)
 	ms_stack.add_child(gm_hdr)
-	var mode_row := HBoxContainer.new()
-	mode_row.add_theme_constant_override("separation", 12)
+	var mode_row := GridContainer.new()
+	mode_row.columns = 5
+	mode_row.add_theme_constant_override("h_separation", 8)
+	mode_row.add_theme_constant_override("v_separation", 8)
 	ms_stack.add_child(mode_row)
 	host.mode_picker_btns.clear()
-	var mode_names: Array[String] = ["FFA", "TDM", "CAPTURE"]
-	var mode_icon_paths: Array[String] = [
-		"res://assets/ui/icon_mode_ffa.svg",
-		"res://assets/ui/icon_mode_tdm.svg",
-		"res://assets/ui/icon_mode_capture.svg",
-	]
 	for mi in range(host.ModeSystem.MODES.size()):
 		var mid: String = host.ModeSystem.MODES[mi]
+		var is_tm: bool = host.ModeSystem.is_team_mode(mid)
+		var min_p: int = host.ModeSystem.min_players(mid)
+		var ico_path: String = "res://assets/ui/icon_mode_capture.svg" if (mid == "capture" or mid == "koth" or mid == "ctf") else ("res://assets/ui/icon_mode_tdm.svg" if is_tm else "res://assets/ui/icon_mode_ffa.svg")
 		var mbtn := Button.new()
 		mbtn.text = ""
-		mbtn.custom_minimum_size = Vector2(140, 150)
+		mbtn.custom_minimum_size = Vector2(90, 96)
 		mbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		mbtn.focus_mode = Control.FOCUS_NONE
 		HudBuilder._wire_btn_feel(mbtn, 1.02)
@@ -544,18 +543,19 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 		var m_vb := VBoxContainer.new()
 		m_vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		m_vb.alignment = BoxContainer.ALIGNMENT_CENTER
-		m_vb.add_theme_constant_override("separation", 4)
+		m_vb.add_theme_constant_override("separation", 2)
 		m_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		mbtn.add_child(m_vb)
 		var m_ico := TextureRect.new()
-		m_ico.texture = load(mode_icon_paths[mi]) as Texture2D
-		m_ico.custom_minimum_size = Vector2(62, 62)
+		m_ico.texture = load(ico_path) as Texture2D
+		m_ico.custom_minimum_size = Vector2(36, 36)
 		m_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		m_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		m_ico.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		m_ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		m_vb.add_child(m_ico)
-		var m_lbl := HudBuilder.make_label(mode_names[mi] if mi < mode_names.size() else mid.to_upper(), 21, Color("eef6ff"))
+		var badge_suffix: String = (" %d+" % min_p) if min_p > 2 else ""
+		var m_lbl := HudBuilder.make_label(host.ModeSystem.mode_short(mid) + badge_suffix, 15, Color("eef6ff"))
 		m_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		m_lbl.add_theme_font_override("font", bold_font)
 		m_vb.add_child(m_lbl)
@@ -591,6 +591,26 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 		bbtn.pressed.connect(host._select_menu_bots.bind(bi))
 		bots_row.add_child(bbtn)
 		host.bot_picker_btns.append(bbtn)
+
+	var pu_hdr := HudBuilder.make_label("POWERUPS ON MAP", 18, Color("cde2f2"))
+	pu_hdr.add_theme_font_override("font", bold_font)
+	ms_stack.add_child(pu_hdr)
+	var pu_row := HBoxContainer.new()
+	pu_row.add_theme_constant_override("separation", 10)
+	ms_stack.add_child(pu_row)
+	host.powerup_picker_btns.clear()
+	for pfreq in host.BubbleSystem.POWERUP_FREQS:
+		var pbtn := Button.new()
+		pbtn.text = host.BubbleSystem.freq_label(pfreq)
+		pbtn.custom_minimum_size = Vector2(0, 56)
+		pbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pbtn.focus_mode = Control.FOCUS_NONE
+		pbtn.add_theme_font_override("font", bold_font)
+		pbtn.add_theme_font_size_override("font_size", 19)
+		HudBuilder._wire_btn_feel(pbtn, 1.02)
+		pbtn.pressed.connect(host._select_menu_powerup_freq.bind(pfreq))
+		pu_row.add_child(pbtn)
+		host.powerup_picker_btns.append(pbtn)
 
 	# Hidden server field kept for harness compatibility
 	host.server_field = LineEdit.new()
@@ -657,4 +677,5 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 	host._refresh_class_picker_ui()
 	host._refresh_menu_mode_ui()
 	host._refresh_menu_bots_ui()
+	host._refresh_menu_powerup_ui()
 	host._refresh_mobile_summaries()

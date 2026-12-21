@@ -26,6 +26,7 @@ static func load_settings(host: Node) -> void:
 	host.player_name = str(cfg.get_value("player", "name", ""))
 	host.preferred_color_idx = clampi(int(cfg.get_value("player", "color_idx", -1)), -1, host.COLORS.size() - 1)
 	host.preferred_class_idx = host.TankClasses.clamp_class(int(cfg.get_value("player", "class_idx", 0)))
+	host.preferred_powerup_freq = host.BubbleSystem.sanitize_freq(str(cfg.get_value("match", "powerup_freq", "normal")))
 	host.onboarding_seen = bool(cfg.get_value("meta", "onboarding_seen", false))
 	if schema_ver < SETTINGS_SCHEMA_VERSION:
 		save_settings(host)
@@ -46,6 +47,7 @@ static func save_settings(host: Node) -> void:
 	cfg.set_value("player", "name", host.player_name)
 	cfg.set_value("player", "color_idx", host.preferred_color_idx)
 	cfg.set_value("player", "class_idx", host.preferred_class_idx)
+	cfg.set_value("match", "powerup_freq", host.preferred_powerup_freq)
 	cfg.set_value("meta", "onboarding_seen", host.onboarding_seen)
 	cfg.save(host.SETTINGS_PATH)
 

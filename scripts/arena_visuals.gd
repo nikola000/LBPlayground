@@ -1707,12 +1707,12 @@ static func set_tank_color(visual: Dictionary, color: Color) -> void:
 		trim_mat.albedo_color = color.darkened(0.32)
 
 
-static func create_tread_pool(world_root: Node3D, count: int = 96) -> Array[MeshInstance3D]:
+static func create_tread_pool(world_root: Node3D, count: int = 480) -> Array[MeshInstance3D]:
 	var pool: Array[MeshInstance3D] = []
 	var qmesh := QuadMesh.new()
-	qmesh.size = Vector2(0.32, 0.56)
+	qmesh.size = Vector2(0.34, 0.68)
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.08, 0.10, 0.12, 0.42)
+	mat.albedo_color = Color(0.07, 0.08, 0.10, 0.48)
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -1727,7 +1727,7 @@ static func create_tread_pool(world_root: Node3D, count: int = 96) -> Array[Mesh
 	return pool
 
 
-static func create_scorch_pool(world_root: Node3D, count: int = 32) -> Array[MeshInstance3D]:
+static func create_scorch_pool(world_root: Node3D, count: int = 64) -> Array[MeshInstance3D]:
 	var pool: Array[MeshInstance3D] = []
 	var qmesh := QuadMesh.new()
 	qmesh.size = Vector2(1.0, 1.0)

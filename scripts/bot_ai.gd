@@ -190,7 +190,7 @@ static func _tick_bot(host: Node, bot_id: int, s: Dictionary, brain: Dictionary,
 		var os: Dictionary = host.players[oid]
 		if int(os["hp"]) <= 0:
 			continue
-		if not _is_hostile(host, s, os):
+		if not _is_hostile(host, bot_id, int(oid)):
 			continue
 		var d: float = p.distance_to(Vector2(os["p"]))
 		var los: bool = d < 46.0 and _has_los(host.map_data, p, Vector2(os["p"]))
@@ -211,12 +211,29 @@ static func _tick_bot(host: Node, bot_id: int, s: Dictionary, brain: Dictionary,
 	var has_goal: bool = false
 	var hp: int = int(s["hp"])
 	var bubble_pos: Variant = _find_bubble_goal(host, p, hp < 55)
-	if bubble_pos != null:
-		goal = Vector2(bubble_pos)
+	var mode_str: String = str(host.get("game_mode"))
+	var sd_dict: Dictionary = host.get("supply_drop") if host.get("supply_drop") is Dictionary else {}
+	if not sd_dict.is_empty() and str(sd_dict.get("state", "")) == "active" and p.distance_to(Vector2(sd_dict["pos"])) < 38.0:
+		goal = Vector2(sd_dict["pos"])
 		has_goal = true
-	elif str(host.get("game_mode")) == "capture" and p.distance_to(Vector2(host.capture_zone_pos)) > 7.5 and (enemy_id == -1 or enemy_dist > 22.0):
+	elif mode_str == "lts" and p.distance_to(Vector2(host.capture_zone_pos)) > maxf(4.0, float(host.lts_ring_radius) - 5.0):
 		goal = Vector2(host.capture_zone_pos)
 		has_goal = true
+	elif bubble_pos != null:
+		goal = Vector2(bubble_pos)
+		has_goal = true
+	elif (mode_str == "capture" or mode_str == "koth") and p.distance_to(Vector2(host.capture_zone_pos)) > 7.5 and (enemy_id == -1 or enemy_dist > 22.0):
+		goal = Vector2(host.capture_zone_pos)
+		has_goal = true
+	elif mode_str == "ctf" and not (host.ctf_cores as Dictionary).is_empty():
+		var my_tm: int = int(s.get("team", 1))
+		var en_tm: int = 2 if my_tm == 1 else 1
+		if host.ctf_cores.has(en_tm) and int(host.ctf_cores[en_tm].get("carrier", 0)) == bot_id:
+			goal = Vector2(host.ctf_cores[my_tm]["home"])
+			has_goal = true
+		elif host.ctf_cores.has(en_tm) and (enemy_id == -1 or enemy_dist > 20.0):
+			goal = Vector2(host.ctf_cores[en_tm]["pos"])
+			has_goal = true
 	elif enemy_id != -1 and enemy_dist < 52.0:
 		var ep: Vector2 = Vector2(host.players[enemy_id]["p"])
 		var to_enemy: Vector2 = ep - p
@@ -246,14 +263,8 @@ static func _tick_bot(host: Node, bot_id: int, s: Dictionary, brain: Dictionary,
 	_aim_and_fire(host, bot_id, s, brain, delta, enemy_id, enemy_dist, enemy_los)
 
 
-static func _is_hostile(host: Node, a: Dictionary, b: Dictionary) -> bool:
-	var mode: String = str(host.get("game_mode"))
-	if mode == "tdm" or mode == "capture":
-		var ta: int = int(a.get("team", 0))
-		var tb: int = int(b.get("team", 0))
-		if ta > 0 and tb > 0:
-			return ta != tb
-	return true
+static func _is_hostile(host: Node, id_a: int, id_b: int) -> bool:
+	return host.ModeSystem.are_hostile(host, id_a, id_b, false)
 
 
 static func _find_bubble_goal(host: Node, p: Vector2, urgent_heal: bool) -> Variant:

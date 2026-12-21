@@ -6,6 +6,27 @@ const ACTIVE_BUBBLE_COUNT: int = 8
 const MYSTERY_BUBBLE_COUNT: int = 2
 const BUFF_RESPAWN_SECONDS: float = 12.0
 const MYSTERY_RESPAWN_SECONDS: float = 14.0
+const POWERUP_FREQS: Array[String] = ["off", "low", "normal", "high"]
+const FREQ_PRESETS: Dictionary = {
+	"off": {"count": 0, "mystery": 0, "buff_cd": 99.0, "mystery_cd": 99.0, "label": "OFF"},
+	"low": {"count": 4, "mystery": 1, "buff_cd": 20.0, "mystery_cd": 24.0, "label": "LOW"},
+	"normal": {"count": 8, "mystery": 2, "buff_cd": 12.0, "mystery_cd": 14.0, "label": "NORMAL"},
+	"high": {"count": 12, "mystery": 3, "buff_cd": 7.0, "mystery_cd": 8.0, "label": "HIGH"}
+}
+
+
+static func sanitize_freq(raw: String) -> String:
+	var k: String = raw.strip_edges().to_lower()
+	return k if FREQ_PRESETS.has(k) else "normal"
+
+
+static func freq_label(freq: String) -> String:
+	var k: String = sanitize_freq(freq)
+	return str(FREQ_PRESETS[k]["label"])
+
+
+static func get_preset(freq: String) -> Dictionary:
+	return FREQ_PRESETS[sanitize_freq(freq)]
 
 
 static func pick_random_bubble_pos(host: Node, exclude_bubble: Dictionary = {}) -> Vector2:
@@ -54,8 +75,11 @@ static func pick_random_bubble_pos(host: Node, exclude_bubble: Dictionary = {}) 
 
 static func reset_bubbles(host: Node) -> void:
 	host.bubbles.clear()
-	for idx in range(ACTIVE_BUBBLE_COUNT):
-		var is_mystery: bool = idx < MYSTERY_BUBBLE_COUNT
+	var preset: Dictionary = get_preset(str(host.get("powerup_freq")))
+	var active_cnt: int = int(preset["count"])
+	var mystery_cnt: int = int(preset["mystery"])
+	for idx in range(active_cnt):
+		var is_mystery: bool = idx < mystery_cnt
 		var kind: String = "mystery" if is_mystery else str(host.SIDE_BUFF_KINDS[host.bubble_rng.randi_range(0, host.SIDE_BUFF_KINDS.size() - 1)])
 		var pos: Vector2 = pick_random_bubble_pos(host)
 		host.bubbles.append({
@@ -66,9 +90,16 @@ static func reset_bubbles(host: Node) -> void:
 
 
 static func update_bubbles(host: Node, delta: float) -> void:
+	var preset: Dictionary = get_preset(str(host.get("powerup_freq")))
+	if int(preset["count"]) <= 0:
+		if not host.bubbles.is_empty():
+			host.bubbles.clear()
+		return
 	if host.bubbles.is_empty():
 		reset_bubbles(host)
 	var pickup_dist_sq: float = pow(host.TANK_RADIUS + host.BUBBLE_RADIUS, 2.0)
+	var buff_cd: float = float(preset["buff_cd"])
+	var mystery_cd: float = float(preset["mystery_cd"])
 	for b in host.bubbles:
 		if not bool(b["active"]):
 			b["respawn"] = maxf(0.0, float(b["respawn"]) - delta)
@@ -92,7 +123,7 @@ static func update_bubbles(host: Node, delta: float) -> void:
 					chosen = str(host.MYSTERY_OUTCOMES[host.bubble_rng.randi_range(0, host.MYSTERY_OUTCOMES.size() - 1)])
 				apply_bubble_effect(host, id, chosen)
 				b["active"] = false
-				b["respawn"] = MYSTERY_RESPAWN_SECONDS if bool(b["mystery"]) else BUFF_RESPAWN_SECONDS
+				b["respawn"] = mystery_cd if bool(b["mystery"]) else buff_cd
 				host._room_combat_event(3, bpos, id)
 				host._announce_bubble(id, chosen)
 				host._send_lifecycle()

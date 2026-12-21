@@ -11,3 +11,10 @@ tests/*-result.json
 tests/android-*.png
 
 tests/android-*.png.import
+
+# Local builds, export config, and Python cache
+build/
+*.exe
+*.pck
+export_presets.cfg
+tools/__pycache__/
