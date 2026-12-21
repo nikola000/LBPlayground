@@ -3,7 +3,7 @@
 > **Start here before searching the codebase.** Every subsystem, stat table, protocol layout, and ops command is documented in the focused files below.
 
 - **Product:** LBPlayground (platform) / **LBTanks** (3D multiplayer tank game, Godot 4.7.2 / GDScript)
-- **Current Version:** `v1.0.19` (`version/code=39`, branch `main`)
+- **Current Version:** `v1.0.20` (`version/code=40`, branch `main`)
 - **Repository & Releases:** https://github.com/nikola000/LBPlayground (`releases/latest`)
 - **Live Server:** `87.106.165.69:2456` (ENet UDP, 30 Hz authoritative physics, ~15 Hz snapshots)
 
