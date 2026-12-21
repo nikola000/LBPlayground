@@ -23,7 +23,8 @@
 | `combat_hud_overlay.gd` | 2D overlay: scope optic ring + vertical pitch offset, hitmarker, directional damage arcs, low-HP vignette |
 | `minimap_overlay.gd` | Corner radar minimap & tap-to-expand tactical map |
 | `virtual_stick.gd` | Multi-touch virtual sticks with independent finger IDs, deadzone & focus-loss reset |
-| `settings_store.gd` | `user://settings.cfg` persistence (schema v3), audio bus volume, HUD layout application |
+| `settings_store.gd` | `user://settings.cfg` persistence (schema v3), audio bus volume, HUD layout & custom offset application |
+| `hud_layout_editor.gd` | Interactive drag-to-reposition HUD editor overlay (touch + mouse) for `DASH`, `SCOPE`, `CHAT`, and `MINIMAP` |
 | `update_manager.gd` | GitHub Releases auto-updater (semver check, Android browser APK link, Windows EXE download & self-replace) |
 | `sound_synth.gd` | Procedural 16-bit PCM WAV SFX + WAV asset loader (class-specific cannons, kill confirm, engine loop) |
 | `leaderboard_store.gd` | Persistent server-side leaderboard & player profile stats |

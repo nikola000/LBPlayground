@@ -16,6 +16,5 @@
 - **VPS Disk Space:** `/dev/vda1` is at `87%` (`1.2 GB` free) on `87.106.165.69`; keep only `/opt/terrace-tanks/backup-prev/` as rollback.
 
 ## 3. Future Ideas (Not Scheduled Yet)
-- Interactive drag-to-reposition HUD editor overlay (beyond size/opacity/handedness/minimap presets)
 - Additional map layouts / real Yellow-sector geographic assets (`ROADMAP.md` v0.5)
 - Expanded match history / seasonal leaderboard

@@ -28,6 +28,13 @@ static func load_settings(host: Node) -> void:
 	host.hud_scale = clampf(float(cfg.get_value("hud", "scale", 1.0)), 0.75, 1.30)
 	host.hud_opacity = clampf(float(cfg.get_value("hud", "opacity", 0.92)), 0.45, 1.0)
 	host.left_handed_hud = bool(cfg.get_value("hud", "left_handed", false))
+	var raw_offs: Variant = cfg.get_value("hud", "custom_offsets", {})
+	host.hud_custom_offsets = {}
+	if raw_offs is Dictionary:
+		for ok in raw_offs.keys():
+			var ov: Variant = raw_offs[ok]
+			if ov is Vector2:
+				host.hud_custom_offsets[str(ok)] = Vector2(clampf(ov.x, -600.0, 600.0), clampf(ov.y, -420.0, 420.0))
 	host.camera_shake_enabled = bool(cfg.get_value("visuals", "camera_shake_enabled", true))
 	host.time_of_day_idx = clampi(int(cfg.get_value("visuals", "time_of_day", 0)), 0, host.ArenaVisuals.TIME_OF_DAY_NAMES.size() - 1)
 	host.dev_mode_enabled = bool(cfg.get_value("dev", "dev_mode_enabled", false))
@@ -54,6 +61,7 @@ static func save_settings(host: Node) -> void:
 	cfg.set_value("hud", "scale", host.hud_scale)
 	cfg.set_value("hud", "opacity", host.hud_opacity)
 	cfg.set_value("hud", "left_handed", host.left_handed_hud)
+	cfg.set_value("hud", "custom_offsets", host.hud_custom_offsets)
 	cfg.set_value("visuals", "aim_guide_enabled", host.aim_guide_enabled)
 	cfg.set_value("visuals", "camera_shake_enabled", host.camera_shake_enabled)
 	cfg.set_value("visuals", "time_of_day", host.time_of_day_idx)
@@ -168,6 +176,11 @@ static func apply_hud_layout(host: Node) -> void:
 		host.hud_opacity_label.text = "OPACITY: %d%%" % int(round(op * 100.0))
 
 	var allow_mm: bool = host._is_minimap_allowed() if host.has_method("_is_minimap_allowed") else true
+	var custom_offs: Dictionary = host.hud_custom_offsets if host.get("hud_custom_offsets") is Dictionary else {}
+	var mm_off: Vector2 = Vector2(custom_offs.get("minimap", Vector2.ZERO))
+	var chat_off: Vector2 = Vector2(custom_offs.get("chat", Vector2.ZERO))
+	var dash_off: Vector2 = Vector2(custom_offs.get("dash", Vector2.ZERO))
+	var scope_off: Vector2 = Vector2(custom_offs.get("scope", Vector2.ZERO))
 	var mm_sz: float = round(148.0 * sc)
 	if is_instance_valid(host.minimap):
 		host.minimap.visible = allow_mm
@@ -177,28 +190,28 @@ static func apply_hud_layout(host: Node) -> void:
 			host.minimap.anchor_right = 0.0
 			host.minimap.anchor_top = 0.0
 			host.minimap.anchor_bottom = 0.0
-			host.minimap.offset_left = 20.0
-			host.minimap.offset_right = 20.0 + mm_sz
-			host.minimap.offset_top = 160.0
-			host.minimap.offset_bottom = 160.0 + mm_sz
+			host.minimap.offset_left = 20.0 + mm_off.x
+			host.minimap.offset_right = 20.0 + mm_sz + mm_off.x
+			host.minimap.offset_top = 160.0 + mm_off.y
+			host.minimap.offset_bottom = 160.0 + mm_sz + mm_off.y
 		elif mp == 1:
 			host.minimap.anchor_left = 1.0
 			host.minimap.anchor_right = 1.0
 			host.minimap.anchor_top = 0.0
 			host.minimap.anchor_bottom = 0.0
-			host.minimap.offset_left = -20.0 - mm_sz
-			host.minimap.offset_right = -20.0
-			host.minimap.offset_top = 86.0
-			host.minimap.offset_bottom = 86.0 + mm_sz
+			host.minimap.offset_left = -20.0 - mm_sz + mm_off.x
+			host.minimap.offset_right = -20.0 + mm_off.x
+			host.minimap.offset_top = 86.0 + mm_off.y
+			host.minimap.offset_bottom = 86.0 + mm_sz + mm_off.y
 		else:
 			host.minimap.anchor_left = 0.5
 			host.minimap.anchor_right = 0.5
 			host.minimap.anchor_top = 1.0
 			host.minimap.anchor_bottom = 1.0
-			host.minimap.offset_left = -mm_sz * 0.5
-			host.minimap.offset_right = mm_sz * 0.5
-			host.minimap.offset_top = -14.0 - mm_sz
-			host.minimap.offset_bottom = -14.0
+			host.minimap.offset_left = -mm_sz * 0.5 + mm_off.x
+			host.minimap.offset_right = mm_sz * 0.5 + mm_off.x
+			host.minimap.offset_top = -14.0 - mm_sz + mm_off.y
+			host.minimap.offset_bottom = -14.0 + mm_off.y
 		if host.minimap.has_method("_rebuild_cache"):
 			host.minimap.call("_rebuild_cache")
 		host.minimap.queue_redraw()
@@ -249,10 +262,10 @@ static func apply_hud_layout(host: Node) -> void:
 		host.chat_button.anchor_right = 1.0
 		host.chat_button.anchor_top = 0.0
 		host.chat_button.anchor_bottom = 0.0
-		host.chat_button.offset_left = chat_right - 104.0
-		host.chat_button.offset_right = chat_right
-		host.chat_button.offset_top = 84.0
-		host.chat_button.offset_bottom = 136.0
+		host.chat_button.offset_left = chat_right - 104.0 + chat_off.x
+		host.chat_button.offset_right = chat_right + chat_off.x
+		host.chat_button.offset_top = 84.0 + chat_off.y
+		host.chat_button.offset_bottom = 136.0 + chat_off.y
 	if is_instance_valid(host.quick_chat_bar):
 		host.quick_chat_bar.anchor_left = 0.5
 		host.quick_chat_bar.anchor_right = 0.5
@@ -268,17 +281,17 @@ static func apply_hud_layout(host: Node) -> void:
 		host.dash_button.anchor_right = 0.0 if lh else 1.0
 		host.dash_button.anchor_top = 0.0
 		host.dash_button.anchor_bottom = 0.0
-		host.dash_button.offset_left = 20.0 if lh else (-20.0 - btn_w)
-		host.dash_button.offset_right = (20.0 + btn_w) if lh else -20.0
-		host.dash_button.offset_top = mm_clash_y
-		host.dash_button.offset_bottom = mm_clash_y + btn_h
+		host.dash_button.offset_left = (20.0 if lh else (-20.0 - btn_w)) + dash_off.x
+		host.dash_button.offset_right = ((20.0 + btn_w) if lh else -20.0) + dash_off.x
+		host.dash_button.offset_top = mm_clash_y + dash_off.y
+		host.dash_button.offset_bottom = mm_clash_y + btn_h + dash_off.y
 	if is_instance_valid(host.scope_button):
 		host.scope_button.modulate.a = op
 		host.scope_button.anchor_left = 0.0 if lh else 1.0
 		host.scope_button.anchor_right = 0.0 if lh else 1.0
 		host.scope_button.anchor_top = 0.0
 		host.scope_button.anchor_bottom = 0.0
-		host.scope_button.offset_left = 20.0 if lh else (-20.0 - btn_w)
-		host.scope_button.offset_right = (20.0 + btn_w) if lh else -20.0
-		host.scope_button.offset_top = mm_clash_y + btn_h + 8.0
-		host.scope_button.offset_bottom = mm_clash_y + btn_h * 2.0 + 8.0
+		host.scope_button.offset_left = (20.0 if lh else (-20.0 - btn_w)) + scope_off.x
+		host.scope_button.offset_right = ((20.0 + btn_w) if lh else -20.0) + scope_off.x
+		host.scope_button.offset_top = mm_clash_y + btn_h + 8.0 + scope_off.y
+		host.scope_button.offset_bottom = mm_clash_y + btn_h * 2.0 + 8.0 + scope_off.y

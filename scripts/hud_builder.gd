@@ -1093,6 +1093,9 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	host.combat_overlay.set_script(combat_script)
 	host.hud.add_child(host.combat_overlay)
 	host.combat_overlay.call("setup", host)
+	host.hud_editor_overlay = host.HudLayoutEditor.new()
+	host.hud.add_child(host.hud_editor_overlay)
+	host.hud_editor_overlay.call("setup", host)
 	host.hud_safe = Control.new()
 	host.hud_safe.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	host.hud_safe.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2109,6 +2112,13 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	host.hud_opacity_slider.focus_mode = Control.FOCUS_NONE
 	host.hud_opacity_slider.value_changed.connect(host._on_hud_opacity_changed)
 	hud_row3.add_child(host.hud_opacity_slider)
+	var hud_edit_btn := Button.new()
+	hud_edit_btn.text = "EDIT HUD"
+	hud_edit_btn.custom_minimum_size = Vector2(124 if is_mob else 104, 42 if is_mob else 36)
+	hud_edit_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(hud_edit_btn, "btn_cyan", "btn_cyan_hover", bold_font, 16 if is_mob else 13)
+	hud_edit_btn.pressed.connect(host._open_hud_editor)
+	hud_row3.add_child(hud_edit_btn)
 	var hud_reset_btn := Button.new()
 	hud_reset_btn.text = "RESET HUD"
 	hud_reset_btn.custom_minimum_size = Vector2(130 if is_mob else 112, 42 if is_mob else 36)

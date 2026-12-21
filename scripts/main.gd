@@ -19,6 +19,7 @@ const LeaderboardStore = preload("res://scripts/leaderboard_store.gd")
 const RoomState = preload("res://scripts/room_state.gd")
 const UpdateManager = preload("res://scripts/update_manager.gd")
 const MenuController = preload("res://scripts/menu_controller.gd")
+const HudLayoutEditor = preload("res://scripts/hud_layout_editor.gd")
 const JOYSTICK_SCRIPT: Script = preload("res://scripts/virtual_stick.gd")
 
 const PORT: int = 2456
@@ -446,6 +447,8 @@ var minimap_pos_idx: int = 0
 var hud_scale: float = 1.0
 var hud_opacity: float = 0.92
 var left_handed_hud: bool = false
+var hud_custom_offsets: Dictionary = {}
+var hud_editor_overlay: Control
 var stick_deadzone: float = 0.12
 var aim_guide_enabled: bool = false
 var camera_shake_enabled: bool = true
@@ -4922,9 +4925,15 @@ func _reset_hud_layout() -> void:
 	hud_scale = 1.0
 	hud_opacity = 0.92
 	left_handed_hud = false
+	hud_custom_offsets.clear()
 	_apply_settings()
 	_save_settings()
 	_play_sound("ui_click", 0.04)
+
+func _open_hud_editor() -> void:
+	if is_instance_valid(hud_editor_overlay) and hud_editor_overlay.has_method("open_editor"):
+		hud_editor_overlay.call("open_editor")
+	_play_sound("ui_click", 0.02)
 
 func _toggle_aim_guide() -> void:
 	aim_guide_enabled = not aim_guide_enabled

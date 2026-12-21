@@ -18,6 +18,7 @@
 | `hud/scale` | `hud_scale` | `1.0` | `0.75..1.30` (slider `75%–130%`) |
 | `hud/opacity` | `hud_opacity` | `0.92` | `0.45..1.0` (slider `45%–100%`) |
 | `hud/left_handed` | `left_handed_hud` | `false` | `false=RIGHT-HAND`, `true=LEFT-HAND` |
+| `hud/custom_offsets` | `hud_custom_offsets` | `{}` | Dictionary of `Vector2` pixel offsets for `dash`, `scope`, `chat`, `minimap` |
 | `player/name`, `color_idx`, `class_idx` | `player_name`, `preferred_*` | `""`, `-1`, `0` | Player identity |
 | `match/powerup_freq` | `preferred_powerup_freq` | `"normal"` | `off`/`low`/`normal`/`high` |
 | `dev/dev_mode_enabled` | `dev_mode_enabled` | `false` | Shows FPS / ping / network debug panel |
@@ -33,6 +34,7 @@
   - `TOP-RIGHT` or `BOTTOM` selectable in *Settings → Display*; `DASH` & `SCOPE` auto-offset below minimap if on the same side.
   - Can be disabled per room by the Lobby Host via `MAP: ON/OFF` (`mmap` snapshot flag); hides both the corner radar and expanded tactical map overlay.
 - **Left-Handed Mode:** Swaps `local_drive` ↔ `local_aim` and moves `dash_button` & `scope_button` to the left edge.
+- **Interactive HUD Editor (`scripts/hud_layout_editor.gd`):** Opened via `EDIT HUD` in Settings. Lets touch or mouse users drag `DASH`, `SCOPE`, `CHAT`, and `MINIMAP` to custom offsets (`hud_custom_offsets`), persisted on `SAVE & DONE` and cleared by `RESET` or `RESET HUD`.
 - **Touch Controls (`scripts/virtual_stick.gd`):** Independent finger IDs; reset on release outside bounds or focus loss.
 
 ---
