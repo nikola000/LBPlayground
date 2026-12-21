@@ -3077,8 +3077,18 @@ func _refresh_color_picker_ui() -> void:
 			continue
 		var idx_val: int = i - 1
 		var selected: bool = (preferred_color_idx == idx_val)
+		if idx_val < 0:
+			HudBuilder._apply_slice_btn_styles(
+				btn,
+				"chip_selected" if selected else "chip_default",
+				"chip_selected_hover" if selected else "chip_hover",
+				10.0, 6.0, 2.0
+			)
+			btn.add_theme_color_override("font_color", Color("e4fff0") if selected else Color("d4e6f5"))
+			continue
+		var base_col: Color = COLORS[idx_val]
 		var st := StyleBoxFlat.new()
-		st.bg_color = Color("243647") if idx_val < 0 else COLORS[idx_val]
+		st.bg_color = base_col
 		st.corner_radius_top_left = 7
 		st.corner_radius_top_right = 7
 		st.corner_radius_bottom_left = 7
@@ -3086,11 +3096,18 @@ func _refresh_color_picker_ui() -> void:
 		st.border_width_left = 3 if selected else 1
 		st.border_width_top = 3 if selected else 1
 		st.border_width_right = 3 if selected else 1
-		st.border_width_bottom = 3 if selected else 1
-		st.border_color = Color("ffffff") if selected else Color(0.15, 0.22, 0.30, 0.9)
+		st.border_width_bottom = 3 if selected else 2
+		st.border_color = Color("ffffff") if selected else base_col.darkened(0.42)
+		st.shadow_color = Color(0.0, 0.0, 0.0, 0.45 if selected else 0.25)
+		st.shadow_size = 3 if selected else 1
+		var st_hover := st.duplicate() as StyleBoxFlat
+		st_hover.bg_color = base_col.lightened(0.12)
+		st_hover.border_color = Color("ffffff") if selected else Color(0.85, 0.94, 1.0, 0.75)
+		var st_press := st.duplicate() as StyleBoxFlat
+		st_press.bg_color = base_col.darkened(0.12)
 		btn.add_theme_stylebox_override("normal", st)
-		btn.add_theme_stylebox_override("hover", st)
-		btn.add_theme_stylebox_override("pressed", st)
+		btn.add_theme_stylebox_override("hover", st_hover)
+		btn.add_theme_stylebox_override("pressed", st_press)
 	if is_instance_valid(menu_tank_preview):
 		var preview_col: Color = COLORS[preferred_color_idx] if (preferred_color_idx >= 0 and preferred_color_idx < COLORS.size()) else COLORS[0]
 		menu_tank_preview.call("set_tank_color", preview_col)
@@ -3113,20 +3130,12 @@ func _refresh_respawn_class_ui() -> void:
 		if not is_instance_valid(btn):
 			continue
 		var selected: bool = (i == preferred_class_idx)
-		var st := StyleBoxFlat.new()
-		st.bg_color = Color(0.18, 0.30, 0.42, 0.98) if selected else Color(0.08, 0.14, 0.21, 0.92)
-		st.corner_radius_top_left = 8
-		st.corner_radius_top_right = 8
-		st.corner_radius_bottom_left = 8
-		st.corner_radius_bottom_right = 8
-		st.border_width_left = 2 if selected else 1
-		st.border_width_top = 2 if selected else 1
-		st.border_width_right = 2 if selected else 1
-		st.border_width_bottom = 2 if selected else 1
-		st.border_color = Color("ffcf70") if selected else Color(0.32, 0.48, 0.60, 0.55)
-		btn.add_theme_stylebox_override("normal", st)
-		btn.add_theme_stylebox_override("hover", st)
-		btn.add_theme_stylebox_override("pressed", st)
+		HudBuilder._apply_slice_btn_styles(
+			btn,
+			"card_selected" if selected else "chip_default",
+			"card_selected_hover" if selected else "chip_hover",
+			12.0, 8.0, 4.0
+		)
 		btn.add_theme_color_override("font_color", Color("fff0b8") if selected else Color("d6e6f0"))
 
 func _quick_add_bot() -> void:
@@ -3206,20 +3215,13 @@ func _select_settings_tab(tab_idx: int) -> void:
 		if not is_instance_valid(btn):
 			continue
 		var selected: bool = (i == settings_active_tab)
-		var st := StyleBoxFlat.new()
-		st.bg_color = Color(0.15, 0.26, 0.36, 0.98) if selected else Color(0.07, 0.12, 0.19, 0.92)
-		st.corner_radius_top_left = 8
-		st.corner_radius_top_right = 8
-		st.corner_radius_bottom_left = 8
-		st.corner_radius_bottom_right = 8
-		st.border_width_left = 2 if selected else 1
-		st.border_width_top = 2 if selected else 1
-		st.border_width_right = 2 if selected else 1
-		st.border_width_bottom = 2 if selected else 1
-		st.border_color = Color("ffcf70") if selected else Color(0.28, 0.38, 0.48, 0.65)
-		btn.add_theme_stylebox_override("normal", st)
-		btn.add_theme_stylebox_override("hover", st)
-		btn.add_theme_stylebox_override("pressed", st)
+		HudBuilder._apply_slice_btn_styles(
+			btn,
+			"btn_amber" if selected else "btn_steel",
+			"btn_amber_hover" if selected else "btn_steel_hover",
+			12.0, 10.0, 4.0
+		)
+		btn.add_theme_color_override("font_color", Color("fff6dc") if selected else Color("cde2f2"))
 	if is_instance_valid(lobby_open_btn):
 		lobby_open_btn.disabled = not connected
 

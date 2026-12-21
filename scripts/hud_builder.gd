@@ -97,6 +97,52 @@ static func _apply_slice_btn_styles(btn: Button, base_name: String, hover_name: 
 	btn.add_theme_stylebox_override("disabled", _make_slice_box(base_name, margin, pad_h, pad_v, Color(0.55, 0.58, 0.62, 0.72)))
 
 
+static func _style_ui_btn(btn: Button, base_name: String, hover_name: String, bold_font: Font, font_size: int = 15, text_col: Color = Color("eef7ff"), margin: float = 14.0, pad_h: float = 12.0, pad_v: float = 5.0, feel: float = 1.02) -> void:
+	_apply_slice_btn_styles(btn, base_name, hover_name, margin, pad_h, pad_v)
+	btn.add_theme_font_override("font", bold_font)
+	btn.add_theme_font_size_override("font_size", font_size)
+	btn.add_theme_color_override("font_color", text_col)
+	btn.add_theme_color_override("font_hover_color", Color.WHITE)
+	btn.add_theme_color_override("font_pressed_color", text_col)
+	btn.add_theme_constant_override("outline_size", 2)
+	btn.add_theme_color_override("font_outline_color", Color(0.03, 0.07, 0.12, 0.90))
+	if feel > 1.0:
+		_wire_btn_feel(btn, feel)
+
+
+static func _make_htp_card(title_text: String, body_text: String, accent_col: Color, bold_font: Font, body_font: Font) -> PanelContainer:
+	var card := PanelContainer.new()
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color(0.04, 0.08, 0.135, 0.88)
+	st.border_width_left = 3
+	st.border_width_top = 1
+	st.border_width_right = 1
+	st.border_width_bottom = 1
+	st.border_color = accent_col
+	st.corner_radius_top_left = 10
+	st.corner_radius_top_right = 10
+	st.corner_radius_bottom_left = 10
+	st.corner_radius_bottom_right = 10
+	st.content_margin_left = 14
+	st.content_margin_right = 14
+	st.content_margin_top = 9
+	st.content_margin_bottom = 9
+	card.add_theme_stylebox_override("panel", st)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 4)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(vb)
+	var tl := make_label(title_text, 15, accent_col)
+	tl.add_theme_font_override("font", bold_font)
+	vb.add_child(tl)
+	var bl := make_label(body_text, 13, Color("dce7ec"))
+	bl.add_theme_font_override("font", body_font)
+	bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(bl)
+	return card
+
+
 static func _wire_btn_feel(btn: Button, hover_scale: float = 1.024) -> void:
 	btn.resized.connect(func() -> void:
 		btn.pivot_offset = btn.size * 0.5
@@ -499,6 +545,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	auto_btn.focus_mode = Control.FOCUS_NONE
 	auto_btn.add_theme_font_override("font", bold_font)
 	auto_btn.add_theme_font_size_override("font_size", 13)
+	_wire_btn_feel(auto_btn, 1.04)
 	auto_btn.pressed.connect(host._select_tank_color.bind(-1))
 	color_row.add_child(auto_btn)
 	host.color_picker_btns.append(auto_btn)
@@ -508,6 +555,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 		cbtn.custom_minimum_size = Vector2(26, 34)
 		cbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cbtn.focus_mode = Control.FOCUS_NONE
+		_wire_btn_feel(cbtn, 1.07)
 		cbtn.pressed.connect(host._select_tank_color.bind(ci))
 		color_row.add_child(cbtn)
 		host.color_picker_btns.append(cbtn)
@@ -654,9 +702,55 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 		bbtn.add_theme_font_size_override("font_size", 15)
 		bbtn.add_theme_constant_override("outline_size", 2)
 		bbtn.add_theme_color_override("font_outline_color", Color(0.03, 0.07, 0.12, 0.9))
+		_wire_btn_feel(bbtn, 1.025)
 		bbtn.pressed.connect(host._select_menu_bots.bind(bi))
 		bots_row.add_child(bbtn)
 		host.bot_picker_btns.append(bbtn)
+
+	# Compact Arena Info Strip (balances Left/Right glass panel height & shows active arena metadata)
+	var arena_pill := PanelContainer.new()
+	arena_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var arena_pill_st := StyleBoxFlat.new()
+	arena_pill_st.bg_color = Color(0.04, 0.08, 0.135, 0.80)
+	arena_pill_st.border_width_left = 1
+	arena_pill_st.border_width_top = 1
+	arena_pill_st.border_width_right = 1
+	arena_pill_st.border_width_bottom = 1
+	arena_pill_st.border_color = Color(0.22, 0.40, 0.56, 0.52)
+	arena_pill_st.corner_radius_top_left = 8
+	arena_pill_st.corner_radius_top_right = 8
+	arena_pill_st.corner_radius_bottom_left = 8
+	arena_pill_st.corner_radius_bottom_right = 8
+	arena_pill_st.content_margin_left = 12
+	arena_pill_st.content_margin_right = 12
+	arena_pill_st.content_margin_top = 8
+	arena_pill_st.content_margin_bottom = 8
+	arena_pill.add_theme_stylebox_override("panel", arena_pill_st)
+	right_col.add_child(arena_pill)
+	var arena_row := HBoxContainer.new()
+	arena_row.add_theme_constant_override("separation", 8)
+	arena_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	arena_pill.add_child(arena_row)
+	var arena_dot := Panel.new()
+	arena_dot.custom_minimum_size = Vector2(8, 8)
+	arena_dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	arena_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var dot_st := StyleBoxFlat.new()
+	dot_st.bg_color = Color("42e88a")
+	dot_st.corner_radius_top_left = 4
+	dot_st.corner_radius_top_right = 4
+	dot_st.corner_radius_bottom_left = 4
+	dot_st.corner_radius_bottom_right = 4
+	arena_dot.add_theme_stylebox_override("panel", dot_st)
+	arena_row.add_child(arena_dot)
+	var arena_lbl := make_label("ARENA: LABUDOVO BRDO", 13, Color("e4f3ff"))
+	arena_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	arena_lbl.add_theme_font_override("font", bold_font)
+	arena_row.add_child(arena_lbl)
+	var arena_meta := make_label("30 HZ • ENET", 11, Color("7fa5c4"))
+	arena_meta.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	arena_meta.add_theme_font_override("font", body_font)
+	arena_row.add_child(arena_meta)
 
 	# Initialize picker visuals & 3D preview state
 	host._refresh_color_picker_ui()
@@ -713,9 +807,27 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.browse_rooms_btn.pressed.connect(host._open_rooms_browser)
 	action_row.add_child(host.browse_rooms_btn)
 
+	var code_bar := PanelContainer.new()
+	var code_bar_st := StyleBoxFlat.new()
+	code_bar_st.bg_color = Color(0.04, 0.075, 0.13, 0.72)
+	code_bar_st.border_width_left = 1
+	code_bar_st.border_width_top = 1
+	code_bar_st.border_width_right = 1
+	code_bar_st.border_width_bottom = 1
+	code_bar_st.border_color = Color(0.22, 0.38, 0.54, 0.45)
+	code_bar_st.corner_radius_top_left = 10
+	code_bar_st.corner_radius_top_right = 10
+	code_bar_st.corner_radius_bottom_left = 10
+	code_bar_st.corner_radius_bottom_right = 10
+	code_bar_st.content_margin_left = 12
+	code_bar_st.content_margin_right = 8
+	code_bar_st.content_margin_top = 5
+	code_bar_st.content_margin_bottom = 5
+	code_bar.add_theme_stylebox_override("panel", code_bar_st)
+	dock.add_child(code_bar)
 	var code_row := HBoxContainer.new()
 	code_row.add_theme_constant_override("separation", 10)
-	dock.add_child(code_row)
+	code_bar.add_child(code_row)
 	var code_lbl := make_label("JOIN BY CODE:", 14, Color("d4e6f5"))
 	code_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	code_lbl.add_theme_font_override("font", bold_font)
@@ -850,6 +962,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	left_info.add_theme_constant_override("separation", 5)
 	top.add_child(left_info)
 	host.health_label = make_label("100 HP", 24, Color("9bf3bd"))
+	host.health_label.add_theme_font_override("font", bold_font)
 	left_info.add_child(host.health_label)
 	host.health_bar = ProgressBar.new()
 	host.health_bar.custom_minimum_size = Vector2(0, 14)
@@ -912,6 +1025,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.dash_bar.add_theme_stylebox_override("fill", dbar_fill)
 	left_info.add_child(host.dash_bar)
 	host.effect_label = make_label("", 15, Color("ffd859"))
+	host.effect_label.add_theme_font_override("font", bold_font)
 	host.effect_label.visible = false
 	left_info.add_child(host.effect_label)
 	host.match_label = make_label("", 13, Color("b9ced8"))
@@ -953,9 +1067,11 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	scores.add_child(score_info)
 	host.timer_label = make_label("05:00  |  FIRST TO 5", 20, Color("ffcf70"))
 	host.timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	host.timer_label.add_theme_font_override("font", bold_font)
 	score_info.add_child(host.timer_label)
 	host.scoreboard = make_label("", 15, Color("eff5f5"))
 	host.scoreboard.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	host.scoreboard.add_theme_font_override("font", body_font)
 	score_info.add_child(host.scoreboard)
 
 	# Full game-style Scoreboard overlay (hold TAB on PC or tap top score bar on mobile)
@@ -1005,11 +1121,13 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	var sb_top := HBoxContainer.new()
 	sb_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sb_stack.add_child(sb_top)
-	var sb_title := make_label("MATCH SCOREBOARD", 22, Color("ffcf70"))
+	var sb_title := make_label("MATCH SCOREBOARD", 24, Color("ffcf70"))
 	sb_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sb_title.add_theme_font_override("font", bold_font)
 	sb_top.add_child(sb_title)
 	host.scoreboard_header_meta = make_label("FIRST TO 5  |  0/8 PLAYERS", 14, Color("9fc1d6"))
 	host.scoreboard_header_meta.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	host.scoreboard_header_meta.add_theme_font_override("font", body_font)
 	sb_top.add_child(host.scoreboard_header_meta)
 
 	var sb_divider := ColorRect.new()
@@ -1129,6 +1247,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 
 	var sb_hint := make_label("Hold TAB (PC)  •  Tap top score bar or anywhere to close", 13, Color("8da8b8"))
 	sb_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sb_hint.add_theme_font_override("font", body_font)
 	sb_stack.add_child(sb_hint)
 
 	host.settings_button = Button.new()
@@ -1140,6 +1259,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.settings_button.offset_top = 84
 	host.settings_button.offset_bottom = 136
 	host.settings_button.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.settings_button, "btn_steel", "btn_steel_hover", bold_font, 15, Color("f0f8ff"), 14.0, 10.0, 4.0)
 	host.hud_safe.add_child(host.settings_button)
 
 	host.debug_button = Button.new()
@@ -1152,6 +1272,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.debug_button.offset_top = 218
 	host.debug_button.offset_bottom = 266
 	host.debug_button.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.debug_button, "btn_steel", "btn_steel_hover", bold_font, 14, Color("cde2f2"), 12.0, 10.0, 4.0)
 	host.hud_safe.add_child(host.debug_button)
 	host.debug_panel = PanelContainer.new()
 	host.debug_panel.position = Vector2(18, 224)
@@ -1174,6 +1295,8 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.disconnect_btn.offset_right = -20.0
 	host.disconnect_btn.offset_top = 20.0
 	host.disconnect_btn.offset_bottom = 72.0
+	host.disconnect_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.disconnect_btn, "btn_amber", "btn_amber_hover", bold_font, 15, Color("fff6dc"), 14.0, 10.0, 4.0)
 	host.disconnect_btn.pressed.connect(host._connect_or_disconnect)
 	host.hud_safe.add_child(host.disconnect_btn)
 
@@ -1185,20 +1308,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.room_badge_btn.offset_top = 146.0
 	host.room_badge_btn.offset_bottom = 186.0
 	host.room_badge_btn.focus_mode = Control.FOCUS_NONE
-	var rbadge_st := StyleBoxFlat.new()
-	rbadge_st.bg_color = Color(0.06, 0.13, 0.20, 0.88)
-	rbadge_st.corner_radius_top_left = 8
-	rbadge_st.corner_radius_top_right = 8
-	rbadge_st.corner_radius_bottom_left = 8
-	rbadge_st.corner_radius_bottom_right = 8
-	rbadge_st.border_width_left = 1
-	rbadge_st.border_width_top = 1
-	rbadge_st.border_width_right = 1
-	rbadge_st.border_width_bottom = 1
-	rbadge_st.border_color = Color("52e5ff")
-	host.room_badge_btn.add_theme_stylebox_override("normal", rbadge_st)
-	host.room_badge_btn.add_theme_font_size_override("font_size", 13)
-	host.room_badge_btn.add_theme_color_override("font_color", Color("d8f6ff"))
+	_style_ui_btn(host.room_badge_btn, "btn_cyan", "btn_cyan_hover", bold_font, 14, Color("e8fbff"), 12.0, 8.0, 4.0)
 	host.room_badge_btn.pressed.connect(host._copy_room_code)
 	host.hud_safe.add_child(host.room_badge_btn)
 
@@ -1213,6 +1323,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.hud_safe.add_child(host.feed_label)
 
 	host.hit_marker_label = make_label("HIT", 24, Color("fff0a6"))
+	host.hit_marker_label.add_theme_font_override("font", bold_font)
 	host.hit_marker_label.set_anchors_preset(Control.PRESET_CENTER)
 	host.hit_marker_label.offset_left = -120
 	host.hit_marker_label.offset_right = 120
@@ -1223,6 +1334,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.hud_safe.add_child(host.hit_marker_label)
 
 	host.streak_banner_label = make_label("", 32, Color("ffcf70"))
+	host.streak_banner_label.add_theme_font_override("font", bold_font)
 	host.streak_banner_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	host.streak_banner_label.offset_left = -280
 	host.streak_banner_label.offset_right = 280
@@ -1252,6 +1364,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.killer_banner.visible = false
 	host.hud_safe.add_child(host.killer_banner)
 	host.killer_banner_label = make_label("", 17, Color("ffd6dc"))
+	host.killer_banner_label.add_theme_font_override("font", bold_font)
 	host.killer_banner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	host.killer_banner_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	host.killer_banner.add_child(host.killer_banner_label)
@@ -1281,7 +1394,8 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	var rcb_row := HBoxContainer.new()
 	rcb_row.add_theme_constant_override("separation", 8)
 	host.respawn_class_bar.add_child(rcb_row)
-	var rcb_lbl := make_label("SWITCH:", 13, Color("ffcf70"))
+	var rcb_lbl := make_label("SWITCH:", 14, Color("ffcf70"))
+	rcb_lbl.add_theme_font_override("font", bold_font)
 	rcb_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	rcb_row.add_child(rcb_lbl)
 	host.respawn_class_btns.clear()
@@ -1292,7 +1406,8 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 		rbtn.custom_minimum_size = Vector2(116, 38)
 		rbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		rbtn.focus_mode = Control.FOCUS_NONE
-		rbtn.add_theme_font_size_override("font_size", 13)
+		rbtn.add_theme_font_override("font", bold_font)
+		rbtn.add_theme_font_size_override("font_size", 14)
 		rbtn.pressed.connect(host._select_respawn_class.bind(rcls_i))
 		rcb_row.add_child(rbtn)
 		host.respawn_class_btns.append(rbtn)
@@ -1306,20 +1421,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.solo_bot_btn.offset_top = 108
 	host.solo_bot_btn.offset_bottom = 148
 	host.solo_bot_btn.focus_mode = Control.FOCUS_NONE
-	var sbot_st := StyleBoxFlat.new()
-	sbot_st.bg_color = Color(0.08, 0.28, 0.40, 0.90)
-	sbot_st.corner_radius_top_left = 12
-	sbot_st.corner_radius_top_right = 12
-	sbot_st.corner_radius_bottom_left = 12
-	sbot_st.corner_radius_bottom_right = 12
-	sbot_st.border_width_left = 2
-	sbot_st.border_width_top = 2
-	sbot_st.border_width_right = 2
-	sbot_st.border_width_bottom = 2
-	sbot_st.border_color = Color("52e5ff")
-	host.solo_bot_btn.add_theme_stylebox_override("normal", sbot_st)
-	host.solo_bot_btn.add_theme_font_size_override("font_size", 14)
-	host.solo_bot_btn.add_theme_color_override("font_color", Color("e8fbff"))
+	_style_ui_btn(host.solo_bot_btn, "btn_cyan", "btn_cyan_hover", bold_font, 15, Color("e8fbff"), 14.0, 10.0, 4.0)
 	host.solo_bot_btn.visible = false
 	host.solo_bot_btn.pressed.connect(host._quick_add_bot)
 	host.hud_safe.add_child(host.solo_bot_btn)
@@ -1425,19 +1527,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.dash_button.offset_top = 150.0
 	host.dash_button.offset_bottom = 208.0
 	host.dash_button.focus_mode = Control.FOCUS_NONE
-	var dash_st := StyleBoxFlat.new()
-	dash_st.bg_color = Color(0.08, 0.36, 0.48, 0.88)
-	dash_st.corner_radius_top_left = 16
-	dash_st.corner_radius_top_right = 16
-	dash_st.corner_radius_bottom_left = 16
-	dash_st.corner_radius_bottom_right = 16
-	dash_st.border_width_left = 2
-	dash_st.border_width_top = 2
-	dash_st.border_width_right = 2
-	dash_st.border_width_bottom = 2
-	dash_st.border_color = Color("52e5ff")
-	host.dash_button.add_theme_stylebox_override("normal", dash_st)
-	host.dash_button.add_theme_font_size_override("font_size", 15)
+	_style_ui_btn(host.dash_button, "btn_cyan", "btn_cyan_hover", bold_font, 17, Color("f0fcff"), 14.0, 10.0, 4.0)
 	host.dash_button.pressed.connect(host._trigger_dash)
 	host.hud_safe.add_child(host.dash_button)
 
@@ -1453,19 +1543,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.chat_button.offset_top = 154.0
 	host.chat_button.offset_bottom = 210.0
 	host.chat_button.focus_mode = Control.FOCUS_NONE
-	var chat_st := StyleBoxFlat.new()
-	chat_st.bg_color = Color(0.10, 0.22, 0.34, 0.88)
-	chat_st.corner_radius_top_left = 16
-	chat_st.corner_radius_top_right = 16
-	chat_st.corner_radius_bottom_left = 16
-	chat_st.corner_radius_bottom_right = 16
-	chat_st.border_width_left = 2
-	chat_st.border_width_top = 2
-	chat_st.border_width_right = 2
-	chat_st.border_width_bottom = 2
-	chat_st.border_color = Color("ffd166")
-	host.chat_button.add_theme_stylebox_override("normal", chat_st)
-	host.chat_button.add_theme_font_size_override("font_size", 15)
+	_style_ui_btn(host.chat_button, "btn_steel", "btn_steel_hover", bold_font, 16, Color("ffe59e"), 14.0, 10.0, 4.0)
 	host.hud_safe.add_child(host.chat_button)
 
 	host.quick_chat_bar = PanelContainer.new()
@@ -1495,8 +1573,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 		qb.text = "[%d] %s" % [qidx + 1, str(qdef["label"])]
 		qb.custom_minimum_size = Vector2(88, 36)
 		qb.focus_mode = Control.FOCUS_NONE
-		qb.add_theme_font_size_override("font_size", 13)
-		qb.add_theme_color_override("font_color", Color(str(qdef["color"])))
+		_style_ui_btn(qb, "chip_default", "chip_hover", bold_font, 13, Color(str(qdef["color"])), 10.0, 6.0, 2.0, 1.02)
 		var captured_qidx: int = qidx
 		qb.pressed.connect(func() -> void:
 			host._send_quick_chat(captured_qidx)
@@ -1542,8 +1619,9 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	var settings_stack := VBoxContainer.new()
 	settings_stack.add_theme_constant_override("separation", 12)
 	host.settings_panel.add_child(settings_stack)
-	var settings_title := make_label("SETTINGS", 22, Color("ffcf70"))
+	var settings_title := make_label("SETTINGS", 26, Color("ffcf70"))
 	settings_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	settings_title.add_theme_font_override("font", bold_font)
 	settings_stack.add_child(settings_title)
 
 	# Tab bar: MATCH | GAMEPLAY | DISPLAY
@@ -1559,7 +1637,9 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 		tbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tbtn.custom_minimum_size.y = 40
 		tbtn.focus_mode = Control.FOCUS_NONE
-		tbtn.add_theme_font_size_override("font_size", 14)
+		tbtn.add_theme_font_override("font", bold_font)
+		tbtn.add_theme_font_size_override("font_size", 15)
+		_wire_btn_feel(tbtn, 1.02)
 		tbtn.pressed.connect(host._select_settings_tab.bind(ti))
 		tab_bar.add_child(tbtn)
 		host.settings_tab_btns.append(tbtn)
@@ -1583,6 +1663,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.mode_toggle_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	host.mode_toggle_btn.custom_minimum_size.y = 46
 	host.mode_toggle_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.mode_toggle_btn, "btn_steel", "btn_steel_hover", bold_font, 15)
 	host.mode_toggle_btn.pressed.connect(host._cycle_game_mode)
 	match_row1.add_child(host.mode_toggle_btn)
 	host.bots_toggle_btn = Button.new()
@@ -1590,12 +1671,14 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.bots_toggle_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	host.bots_toggle_btn.custom_minimum_size.y = 46
 	host.bots_toggle_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.bots_toggle_btn, "btn_steel", "btn_steel_hover", bold_font, 15)
 	host.bots_toggle_btn.pressed.connect(host._cycle_bot_count)
 	match_row1.add_child(host.bots_toggle_btn)
 	host.class_toggle_btn = Button.new()
 	host.class_toggle_btn.text = "TANK CLASS: MEDIUM"
 	host.class_toggle_btn.custom_minimum_size.y = 46
 	host.class_toggle_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.class_toggle_btn, "btn_steel", "btn_steel_hover", bold_font, 15)
 	host.class_toggle_btn.pressed.connect(host._cycle_tank_class)
 	tab_match.add_child(host.class_toggle_btn)
 	var match_row2 := HBoxContainer.new()
@@ -1606,6 +1689,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.lobby_open_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	host.lobby_open_btn.custom_minimum_size.y = 46
 	host.lobby_open_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.lobby_open_btn, "btn_cyan", "btn_cyan_hover", bold_font, 15, Color("f0fcff"))
 	host.lobby_open_btn.pressed.connect(host._request_open_lobby)
 	match_row2.add_child(host.lobby_open_btn)
 	var lb_settings_btn := Button.new()
@@ -1613,12 +1697,14 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	lb_settings_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lb_settings_btn.custom_minimum_size.y = 46
 	lb_settings_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(lb_settings_btn, "btn_cyan", "btn_cyan_hover", bold_font, 15, Color("f0fcff"))
 	lb_settings_btn.pressed.connect(host._open_leaderboard)
 	match_row2.add_child(lb_settings_btn)
 	var htp_settings_btn := Button.new()
 	htp_settings_btn.text = "HOW TO PLAY"
 	htp_settings_btn.custom_minimum_size.y = 44
 	htp_settings_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(htp_settings_btn, "btn_steel", "btn_steel_hover", bold_font, 15)
 	htp_settings_btn.pressed.connect(host._open_how_to_play)
 	tab_match.add_child(htp_settings_btn)
 
@@ -1630,6 +1716,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.camera_mode_btn = Button.new()
 	host.camera_mode_btn.custom_minimum_size.y = 46
 	host.camera_mode_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.camera_mode_btn, "btn_steel", "btn_steel_hover", bold_font, 15)
 	host.camera_mode_btn.pressed.connect(host._cycle_camera_preset)
 	tab_game.add_child(host.camera_mode_btn)
 	var game_row1 := HBoxContainer.new()
@@ -1639,12 +1726,14 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.aim_guide_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	host.aim_guide_btn.custom_minimum_size.y = 46
 	host.aim_guide_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.aim_guide_btn, "btn_steel", "btn_steel_hover", bold_font, 15)
 	host.aim_guide_btn.pressed.connect(host._toggle_aim_guide)
 	game_row1.add_child(host.aim_guide_btn)
 	host.deadzone_btn = Button.new()
 	host.deadzone_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	host.deadzone_btn.custom_minimum_size.y = 46
 	host.deadzone_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.deadzone_btn, "btn_steel", "btn_steel_hover", bold_font, 15)
 	host.deadzone_btn.pressed.connect(host._cycle_deadzone)
 	game_row1.add_child(host.deadzone_btn)
 	var game_row2 := HBoxContainer.new()
@@ -1654,12 +1743,14 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.sound_toggle_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	host.sound_toggle_btn.custom_minimum_size.y = 46
 	host.sound_toggle_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.sound_toggle_btn, "btn_steel", "btn_steel_hover", bold_font, 15)
 	host.sound_toggle_btn.pressed.connect(host._toggle_sound)
 	game_row2.add_child(host.sound_toggle_btn)
 	host.shake_toggle_btn = Button.new()
 	host.shake_toggle_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	host.shake_toggle_btn.custom_minimum_size.y = 46
 	host.shake_toggle_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.shake_toggle_btn, "btn_steel", "btn_steel_hover", bold_font, 15)
 	host.shake_toggle_btn.pressed.connect(host._toggle_shake)
 	game_row2.add_child(host.shake_toggle_btn)
 
@@ -1672,15 +1763,18 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.time_of_day_btn.text = "TIME OF DAY: DAY"
 	host.time_of_day_btn.custom_minimum_size.y = 46
 	host.time_of_day_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.time_of_day_btn, "btn_steel", "btn_steel_hover", bold_font, 15)
 	host.time_of_day_btn.pressed.connect(host._cycle_time_of_day)
 	tab_disp.add_child(host.time_of_day_btn)
 	host.dev_mode_btn = Button.new()
 	host.dev_mode_btn.custom_minimum_size.y = 46
 	host.dev_mode_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.dev_mode_btn, "btn_steel", "btn_steel_hover", bold_font, 15)
 	host.dev_mode_btn.pressed.connect(host._toggle_dev_mode)
 	tab_disp.add_child(host.dev_mode_btn)
 	var disp_hint := make_label("Enable Dev Mode to show live FPS / ping / network debug panel.", 12, Color("8da8b8"))
 	disp_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	disp_hint.add_theme_font_override("font", body_font)
 	tab_disp.add_child(disp_hint)
 
 	host._select_settings_tab(0)
@@ -1689,6 +1783,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	close_settings_btn.text = "CLOSE"
 	close_settings_btn.custom_minimum_size.y = 46
 	close_settings_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(close_settings_btn, "btn_green", "btn_green_hover", bold_font, 16, Color.WHITE, 14.0, 14.0, 5.0)
 	close_settings_btn.pressed.connect(host._close_settings_panel)
 	settings_stack.add_child(close_settings_btn)
 	host.settings_button.toggled.connect(func(enabled: bool) -> void:
@@ -1728,11 +1823,13 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	var end_stack := VBoxContainer.new()
 	end_stack.add_theme_constant_override("separation", 10)
 	host.end_panel.add_child(end_stack)
-	host.result_label = make_label("ROUND OVER", 28, Color("ffcf70"))
+	host.result_label = make_label("ROUND OVER", 30, Color("ffcf70"))
 	host.result_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	host.result_label.add_theme_font_override("font", bold_font)
 	end_stack.add_child(host.result_label)
 	host.end_subtitle_label = make_label("", 14, Color("9fc1d6"))
 	host.end_subtitle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	host.end_subtitle_label.add_theme_font_override("font", body_font)
 	end_stack.add_child(host.end_subtitle_label)
 	var end_div := ColorRect.new()
 	end_div.custom_minimum_size = Vector2(0, 2)
@@ -1828,15 +1925,15 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.rematch_btn.text = "READY FOR REMATCH"
 	host.rematch_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	host.rematch_btn.custom_minimum_size.y = 50
-	_apply_slice_btn_styles(host.rematch_btn, "btn_green", "btn_green_hover", 16.0, 14.0, 6.0)
-	host.rematch_btn.add_theme_font_override("font", bold_font)
-	host.rematch_btn.add_theme_font_size_override("font_size", 18)
+	host.rematch_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.rematch_btn, "btn_green", "btn_green_hover", bold_font, 18, Color.WHITE, 16.0, 14.0, 6.0)
 	host.rematch_btn.pressed.connect(host._vote_rematch)
 	end_btns.add_child(host.rematch_btn)
 	var end_lb_btn := Button.new()
 	end_lb_btn.text = "LEADERBOARD"
 	end_lb_btn.custom_minimum_size = Vector2(168, 50)
 	end_lb_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(end_lb_btn, "btn_cyan", "btn_cyan_hover", bold_font, 16, Color("f0fcff"), 14.0, 12.0, 5.0)
 	end_lb_btn.pressed.connect(host._open_leaderboard)
 	end_btns.add_child(end_lb_btn)
 
@@ -1858,29 +1955,32 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.lobby_panel.add_child(lobby_stack)
 	var lobby_title := make_label("MATCH LOBBY", 28, Color("ffcf70"))
 	lobby_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lobby_title.add_theme_font_override("font", bold_font)
 	lobby_stack.add_child(lobby_title)
 	host.lobby_meta_label = make_label("MODE: FREE FOR ALL  •  WAITING FOR READY", 14, Color("9fc1d6"))
 	host.lobby_meta_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	host.lobby_meta_label.add_theme_font_override("font", body_font)
 	lobby_stack.add_child(host.lobby_meta_label)
 	var lobby_room_row := HBoxContainer.new()
 	lobby_room_row.add_theme_constant_override("separation", 8)
 	lobby_stack.add_child(lobby_room_row)
-	host.lobby_room_label = make_label("ROOM #----  •  PUBLIC", 14, Color("ffd166"))
+	host.lobby_room_label = make_label("ROOM #----  •  PUBLIC", 15, Color("ffd166"))
 	host.lobby_room_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	host.lobby_room_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	host.lobby_room_label.add_theme_font_override("font", bold_font)
 	lobby_room_row.add_child(host.lobby_room_label)
 	host.lobby_copy_btn = Button.new()
 	host.lobby_copy_btn.text = "COPY CODE"
 	host.lobby_copy_btn.custom_minimum_size = Vector2(114, 36)
 	host.lobby_copy_btn.focus_mode = Control.FOCUS_NONE
-	host.lobby_copy_btn.add_theme_font_size_override("font_size", 13)
+	_style_ui_btn(host.lobby_copy_btn, "btn_cyan", "btn_cyan_hover", bold_font, 13, Color("f0fcff"), 12.0, 8.0, 3.0)
 	host.lobby_copy_btn.pressed.connect(host._copy_room_code)
 	lobby_room_row.add_child(host.lobby_copy_btn)
 	host.lobby_privacy_btn = Button.new()
 	host.lobby_privacy_btn.text = "PUBLIC"
 	host.lobby_privacy_btn.custom_minimum_size = Vector2(114, 36)
 	host.lobby_privacy_btn.focus_mode = Control.FOCUS_NONE
-	host.lobby_privacy_btn.add_theme_font_size_override("font_size", 13)
+	_style_ui_btn(host.lobby_privacy_btn, "btn_amber", "btn_amber_hover", bold_font, 13, Color("fff6dc"), 12.0, 8.0, 3.0)
 	host.lobby_privacy_btn.pressed.connect(host._toggle_room_privacy)
 	lobby_room_row.add_child(host.lobby_privacy_btn)
 	var lobby_controls := HBoxContainer.new()
@@ -1891,36 +1991,39 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.lobby_mode_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	host.lobby_mode_btn.custom_minimum_size.y = 42
 	host.lobby_mode_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.lobby_mode_btn, "btn_steel", "btn_steel_hover", bold_font, 14)
 	host.lobby_mode_btn.pressed.connect(host._cycle_game_mode)
 	lobby_controls.add_child(host.lobby_mode_btn)
 	host.lobby_bots_btn = Button.new()
 	host.lobby_bots_btn.text = "BOTS: OFF"
 	host.lobby_bots_btn.custom_minimum_size = Vector2(120, 42)
 	host.lobby_bots_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.lobby_bots_btn, "btn_steel", "btn_steel_hover", bold_font, 14)
 	host.lobby_bots_btn.pressed.connect(host._cycle_bot_count)
 	lobby_controls.add_child(host.lobby_bots_btn)
 	host.lobby_class_btn = Button.new()
 	host.lobby_class_btn.text = "CLASS: MEDIUM"
 	host.lobby_class_btn.custom_minimum_size = Vector2(142, 42)
 	host.lobby_class_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.lobby_class_btn, "btn_steel", "btn_steel_hover", bold_font, 14)
 	host.lobby_class_btn.pressed.connect(host._cycle_tank_class)
 	lobby_controls.add_child(host.lobby_class_btn)
 	host.lobby_swap_btn = Button.new()
 	host.lobby_swap_btn.text = "SWAP TEAM"
 	host.lobby_swap_btn.custom_minimum_size = Vector2(116, 42)
 	host.lobby_swap_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.lobby_swap_btn, "btn_steel", "btn_steel_hover", bold_font, 14)
 	host.lobby_swap_btn.pressed.connect(host._request_swap_team)
 	lobby_controls.add_child(host.lobby_swap_btn)
 	host.lobby_players_label = make_label("", 15, Color("edf5fa"))
 	host.lobby_players_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	host.lobby_players_label.add_theme_font_override("font", body_font)
 	lobby_stack.add_child(host.lobby_players_label)
 	host.lobby_ready_btn = Button.new()
 	host.lobby_ready_btn.text = "READY TO START"
 	host.lobby_ready_btn.custom_minimum_size.y = 50
 	host.lobby_ready_btn.focus_mode = Control.FOCUS_NONE
-	_apply_slice_btn_styles(host.lobby_ready_btn, "btn_green", "btn_green_hover", 16.0, 14.0, 6.0)
-	host.lobby_ready_btn.add_theme_font_override("font", bold_font)
-	host.lobby_ready_btn.add_theme_font_size_override("font_size", 18)
+	_style_ui_btn(host.lobby_ready_btn, "btn_green", "btn_green_hover", bold_font, 18, Color.WHITE, 16.0, 14.0, 6.0)
 	host.lobby_ready_btn.pressed.connect(host._toggle_lobby_ready)
 	lobby_stack.add_child(host.lobby_ready_btn)
 
@@ -1943,9 +2046,11 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.leaderboard_panel.add_child(lb_stack)
 	var lb_title := make_label("LABUDOVO BRDO LEADERBOARD", 26, Color("ffcf70"))
 	lb_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lb_title.add_theme_font_override("font", bold_font)
 	lb_stack.add_child(lb_title)
 	var lb_sub := make_label("TOP 10 COMMANDERS  •  SET A PLAYER NAME TO RANK", 13, Color("9fc1d6"))
 	lb_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lb_sub.add_theme_font_override("font", body_font)
 	lb_stack.add_child(lb_sub)
 	var lb_head := HBoxContainer.new()
 	lb_head.add_theme_constant_override("separation", 8)
@@ -1998,6 +2103,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	lb_refresh.text = "REFRESH"
 	lb_refresh.custom_minimum_size = Vector2(140, 44)
 	lb_refresh.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(lb_refresh, "btn_cyan", "btn_cyan_hover", bold_font, 15, Color("f0fcff"))
 	lb_refresh.pressed.connect(func() -> void:
 		if host.connected:
 			host.request_leaderboard.rpc_id(1)
@@ -2008,6 +2114,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	lb_close.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lb_close.custom_minimum_size.y = 44
 	lb_close.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(lb_close, "btn_steel", "btn_steel_hover", bold_font, 15)
 	lb_close.pressed.connect(host._close_leaderboard)
 	lb_btns.add_child(lb_close)
 	host.hud_safe.move_child(host.scoreboard_overlay, host.hud_safe.get_child_count() - 2)
@@ -2028,40 +2135,47 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	htp_style.corner_radius_top_right = 18
 	htp_style.corner_radius_bottom_left = 18
 	htp_style.corner_radius_bottom_right = 18
-	htp_style.border_color = Color("6ef0a8")
+	htp_style.border_width_left = 2
+	htp_style.border_width_top = 2
+	htp_style.border_width_right = 2
+	htp_style.border_width_bottom = 2
+	htp_style.border_color = Color(0.43, 0.94, 0.66, 0.58)
 	host.how_to_play_panel.add_theme_stylebox_override("panel", htp_style)
 	host.how_to_play_panel.visible = false
 	screen.add_child(host.how_to_play_panel)
 	var htp_stack := VBoxContainer.new()
 	htp_stack.add_theme_constant_override("separation", 10)
 	host.how_to_play_panel.add_child(htp_stack)
-	var htp_title := make_label("WELCOME TO LBTANKS — HOW TO PLAY", 21, Color("ffcf70"))
+	var htp_title := make_label("HOW TO PLAY — LBTANKS", 26, Color("ffcf70"))
 	htp_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	htp_title.add_theme_font_override("font", bold_font)
 	htp_stack.add_child(htp_title)
-	var htp_body := make_label(
-		"CONTROLS\n"
-		+ "• Mobile: Left stick moves, right stick aims & fires, drag screen to look around.\n"
+	htp_stack.add_child(_make_htp_card(
+		"CONTROLS",
+		"• Mobile: Left stick moves, right stick aims & fires, drag screen to look around.\n"
 		+ "• PC: W/S drive, A/D turn, Mouse aims, Left-Click/Space fires, Right-Click looks around.\n"
-		+ "• Actions: DASH (Shift), CHAT (1–5), Scoreboard (TAB / tap top bar), Tap minimap to expand.\n\n"
-		+ "TANK CLASSES\n"
-		+ "• MEDIUM: Balanced speed, armor (100 HP) and reload.\n"
-		+ "• SCOUT: Fast flanker (80 HP), rapid fire and quick 3s dash.\n"
-		+ "• HEAVY: 140 HP juggernaut with high-damage AoE splash shells.\n\n"
-		+ "ARENA TACTICS\n"
-		+ "• Grab glowing Buff Bubbles (Shield, Overdrive, Power, Repair) — watch out for Nerfs!\n"
+		+ "• Actions: DASH (Shift), CHAT (1–5), Scoreboard (TAB / tap top bar), Tap minimap to expand.",
+		Color("52e5ff"), bold_font, body_font
+	))
+	htp_stack.add_child(_make_htp_card(
+		"TANK CLASSES",
+		"• MEDIUM: Balanced speed, armor (100 HP) and reload.\n"
+		+ "• SCOUT: Fast flanker (85 HP), rapid fire and quick dash.\n"
+		+ "• HEAVY: 140 HP juggernaut with high-damage AoE splash shells.",
+		Color("ffbe3b"), bold_font, body_font
+	))
+	htp_stack.add_child(_make_htp_card(
+		"ARENA TACTICS",
+		"• Grab glowing Buff Bubbles (Shield, Overdrive, Power, Repair) — watch out for Nerfs!\n"
 		+ "• Shoot red explosive barrels near enemies for massive splash damage.\n"
-		+ "• Switch between FFA, Team Deathmatch (TDM) and Capture Zone in Settings / Lobby.",
-		14, Color("dce7ec")
-	)
-	htp_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	htp_stack.add_child(htp_body)
+		+ "• Switch between FFA, Team Deathmatch (TDM) and Capture Zone in Menu or Lobby.",
+		Color("42e88a"), bold_font, body_font
+	))
 	var htp_ok := Button.new()
 	htp_ok.text = "GOT IT — LET'S PLAY!"
 	htp_ok.custom_minimum_size.y = 48
 	htp_ok.focus_mode = Control.FOCUS_NONE
-	_apply_slice_btn_styles(htp_ok, "btn_green", "btn_green_hover", 16.0, 14.0, 6.0)
-	htp_ok.add_theme_font_override("font", bold_font)
-	htp_ok.add_theme_font_size_override("font_size", 18)
+	_style_ui_btn(htp_ok, "btn_green", "btn_green_hover", bold_font, 18, Color.WHITE, 16.0, 14.0, 6.0)
 	htp_ok.pressed.connect(host._close_how_to_play)
 	htp_stack.add_child(htp_ok)
 
@@ -2081,6 +2195,10 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	upd_style.corner_radius_top_right = 18
 	upd_style.corner_radius_bottom_left = 18
 	upd_style.corner_radius_bottom_right = 18
+	upd_style.border_width_left = 2
+	upd_style.border_width_top = 2
+	upd_style.border_width_right = 2
+	upd_style.border_width_bottom = 2
 	upd_style.border_color = Color("ff738a")
 	host.update_modal.add_theme_stylebox_override("panel", upd_style)
 	host.update_modal.visible = false
@@ -2088,17 +2206,20 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	var upd_stack := VBoxContainer.new()
 	upd_stack.add_theme_constant_override("separation", 12)
 	host.update_modal.add_child(upd_stack)
-	var upd_title := make_label("UPDATE REQUIRED", 22, Color("ff8a9b"))
+	var upd_title := make_label("UPDATE REQUIRED", 24, Color("ff8a9b"))
 	upd_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	upd_title.add_theme_font_override("font", bold_font)
 	upd_stack.add_child(upd_title)
 	host.update_modal_body = make_label("", 15, Color("f3e5e7"))
 	host.update_modal_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	host.update_modal_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	host.update_modal_body.add_theme_font_override("font", body_font)
 	upd_stack.add_child(host.update_modal_body)
 	var upd_close := Button.new()
 	upd_close.text = "OK"
 	upd_close.custom_minimum_size.y = 46
 	upd_close.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(upd_close, "btn_amber", "btn_amber_hover", bold_font, 16, Color("fff6dc"))
 	upd_close.pressed.connect(host._close_update_modal)
 	upd_stack.add_child(upd_close)
 
@@ -2139,8 +2260,9 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	load_box.add_theme_constant_override("separation", 8)
 	load_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	host.loading_overlay.add_child(load_box)
-	host.loading_status_label = make_label("LOADING LABUDOVO BRDO...", 15, Color("ffcf70"))
+	host.loading_status_label = make_label("LOADING LABUDOVO BRDO...", 16, Color("ffcf70"))
 	host.loading_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	host.loading_status_label.add_theme_font_override("font", bold_font)
 	load_box.add_child(host.loading_status_label)
 	host.loading_bar = ProgressBar.new()
 	host.loading_bar.min_value = 0.0

@@ -79,10 +79,10 @@ func _ready() -> void:
 	stage.add_child(rim_light)
 
 	var pad_glow := OmniLight3D.new()
-	pad_glow.position = Vector3(0.0, 0.28, 0.0)
+	pad_glow.position = Vector3(0.0, 0.34, 0.0)
 	pad_glow.light_color = Color("ff9e22")
-	pad_glow.light_energy = 0.52
-	pad_glow.omni_range = 5.2
+	pad_glow.light_energy = 0.22
+	pad_glow.omni_range = 3.6
 	stage.add_child(pad_glow)
 
 	_build_pedestal(stage)
@@ -143,19 +143,19 @@ func _build_pedestal(parent: Node3D) -> void:
 	outer.rotation_degrees = Vector3(0.0, 22.5, 0.0)
 	ped.add_child(outer)
 
-	# Refined warm amber-gold octagonal rim trim (controlled glow, zero neon blowout)
+	# Refined brushed amber-bronze octagonal rim trim (crisp metallic edge, zero neon blowout)
 	var ring_mesh := CylinderMesh.new()
 	ring_mesh.top_radius = 2.38
 	ring_mesh.bottom_radius = 2.41
 	ring_mesh.height = 0.032
 	ring_mesh.radial_segments = 8
 	glow_ring_mat = StandardMaterial3D.new()
-	glow_ring_mat.albedo_color = Color("d98a1e")
-	glow_ring_mat.metallic = 0.35
+	glow_ring_mat.albedo_color = Color("8e5a16")
+	glow_ring_mat.metallic = 0.55
 	glow_ring_mat.emission_enabled = true
-	glow_ring_mat.emission = Color("e07b10")
-	glow_ring_mat.emission_energy_multiplier = 0.58
-	glow_ring_mat.roughness = 0.30
+	glow_ring_mat.emission = Color("d87d14")
+	glow_ring_mat.emission_energy_multiplier = 0.24
+	glow_ring_mat.roughness = 0.28
 	var ring := MeshInstance3D.new()
 	ring.mesh = ring_mesh
 	ring.material_override = glow_ring_mat
@@ -180,12 +180,41 @@ func _build_pedestal(parent: Node3D) -> void:
 	deck.rotation_degrees = Vector3(0.0, 22.5, 0.0)
 	ped.add_child(deck)
 
+	# Subtle machined steel inner inlay ring on the deck
+	var inlay_mesh := CylinderMesh.new()
+	inlay_mesh.top_radius = 1.66
+	inlay_mesh.bottom_radius = 1.68
+	inlay_mesh.height = 0.064
+	inlay_mesh.radial_segments = 8
+	var inlay_mat := StandardMaterial3D.new()
+	inlay_mat.albedo_color = Color("243446")
+	inlay_mat.metallic = 0.68
+	inlay_mat.roughness = 0.30
+	var inlay := MeshInstance3D.new()
+	inlay.mesh = inlay_mesh
+	inlay.material_override = inlay_mat
+	inlay.position = Vector3(0.0, 0.004, 0.0)
+	inlay.rotation_degrees = Vector3(0.0, 22.5, 0.0)
+	ped.add_child(inlay)
+
+	var center_mesh := CylinderMesh.new()
+	center_mesh.top_radius = 1.56
+	center_mesh.bottom_radius = 1.58
+	center_mesh.height = 0.066
+	center_mesh.radial_segments = 8
+	var center_disc := MeshInstance3D.new()
+	center_disc.mesh = center_mesh
+	center_disc.material_override = deck_mat
+	center_disc.position = Vector3(0.0, 0.005, 0.0)
+	center_disc.rotation_degrees = Vector3(0.0, 22.5, 0.0)
+	ped.add_child(center_disc)
+
 	# Side LED accent bars around the pedestal bevel
 	side_glow_mat = StandardMaterial3D.new()
-	side_glow_mat.albedo_color = Color("d98a1e")
+	side_glow_mat.albedo_color = Color("b5731a")
 	side_glow_mat.emission_enabled = true
-	side_glow_mat.emission = Color("e07b10")
-	side_glow_mat.emission_energy_multiplier = 0.62
+	side_glow_mat.emission = Color("d87d14")
+	side_glow_mat.emission_energy_multiplier = 0.34
 	var bar_mesh := BoxMesh.new()
 	bar_mesh.size = Vector3(0.86, 0.04, 0.08)
 	for i in range(4):
@@ -201,13 +230,23 @@ func set_tank_class(class_idx: int) -> void:
 	if tank_visual.is_empty():
 		return
 	ArenaVisuals.set_tank_class(tank_visual, class_idx)
+	_trigger_pop(1.35)
 
 func set_tank_color(color: Color) -> void:
 	if tank_visual.is_empty():
 		return
 	ArenaVisuals.set_tank_color(tank_visual, color)
 	if glow_ring_mat != null:
-		glow_ring_mat.emission = Color("ff9e1b").lerp(color, 0.18)
+		glow_ring_mat.emission = Color("d87d14").lerp(color, 0.22)
+	_trigger_pop(0.55)
+
+func _trigger_pop(spin_impulse: float) -> void:
+	if is_headless or anim_time < 0.25 or not is_instance_valid(tank_root):
+		return
+	orbit_vel_x = clampf(orbit_vel_x + spin_impulse, -2.5, 2.5)
+	tank_root.scale = Vector3(0.92, 0.92, 0.92)
+	var tw := create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(tank_root, "scale", Vector3.ONE, 0.20)
 
 func set_active(enabled: bool) -> void:
 	preview_active = enabled
