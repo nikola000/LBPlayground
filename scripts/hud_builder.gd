@@ -180,6 +180,83 @@ static func _wire_btn_feel(btn: Button, hover_scale: float = 1.024) -> void:
 	)
 
 
+static func _animate_modal_in(panel: Control) -> void:
+	if not is_instance_valid(panel) or not panel.visible:
+		return
+	panel.pivot_offset = panel.size * 0.5
+	panel.scale = Vector2(0.94, 0.94)
+	panel.modulate.a = 0.0
+	var tw := panel.create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(panel, "scale", Vector2.ONE, 0.16)
+	tw.tween_property(panel, "modulate:a", 1.0, 0.14)
+
+
+static func _make_stat_bar_row(stat_name: String, val_text: String, ratio: float, bar_col: Color, bold_font: Font, body_font: Font, is_mob: bool) -> VBoxContainer:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 3)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var top := HBoxContainer.new()
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(top)
+	var k_lbl := make_label(stat_name, 14 if is_mob else 12, Color("9ec1d8"))
+	k_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	k_lbl.add_theme_font_override("font", bold_font)
+	top.add_child(k_lbl)
+	var v_lbl := make_label(val_text, 15 if is_mob else 13, Color("f3f9ff"))
+	v_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	v_lbl.add_theme_font_override("font", body_font)
+	top.add_child(v_lbl)
+	var bar := ProgressBar.new()
+	bar.min_value = 0.0
+	bar.max_value = 100.0
+	bar.value = clampf(ratio * 100.0, 6.0, 100.0)
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(0, 9 if is_mob else 8)
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bg_st := StyleBoxFlat.new()
+	bg_st.bg_color = Color(0.08, 0.14, 0.22, 0.95)
+	bg_st.corner_radius_top_left = 4
+	bg_st.corner_radius_top_right = 4
+	bg_st.corner_radius_bottom_left = 4
+	bg_st.corner_radius_bottom_right = 4
+	var fill_st := StyleBoxFlat.new()
+	fill_st.bg_color = bar_col
+	fill_st.corner_radius_top_left = 4
+	fill_st.corner_radius_top_right = 4
+	fill_st.corner_radius_bottom_left = 4
+	fill_st.corner_radius_bottom_right = 4
+	bar.add_theme_stylebox_override("background", bg_st)
+	bar.add_theme_stylebox_override("fill", fill_st)
+	box.add_child(bar)
+	return box
+
+
+static func _build_tank_classes_htp_text(tank_classes: Script) -> String:
+	var lines: Array[String] = []
+	for ci in range(tank_classes.CLASS_COUNT):
+		var d: Dictionary = tank_classes.get_def(ci)
+		var cname: String = str(d["name"])
+		var hp: int = int(d["max_hp"])
+		var dmg: int = int(d["shell_dmg"])
+		var cd: float = float(d["fire_cd"])
+		var dps: int = int(round(float(dmg) / maxf(cd, 0.01)))
+		var spd: float = float(d["move_speed"])
+		var dash_cd: float = float(d["dash_cd"])
+		var splash: float = float(d.get("splash_radius", 0.0))
+		var t_turn: float = float(d.get("turret_turn_speed", 0.0))
+		var extra: String = ""
+		if splash > 0.0:
+			extra += ", %.1fm AoE splash" % splash
+		if t_turn > 0.0:
+			extra += ", slower turret"
+		elif float(d.get("hitbox_radius", 1.03)) < 0.95:
+			extra += ", small hitbox"
+		lines.append("• %s: %d HP • %d DMG (%.2fs reload, %d DPS) • %.1f speed • %.1fs dash%s." % [
+			cname, hp, dmg, cd, dps, spd, dash_cd, extra
+		])
+	return "\n\n".join(lines)
+
+
 static func _make_selected_pill(bold_font: Font) -> PanelContainer:
 	var sel_pill := PanelContainer.new()
 	sel_pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -593,6 +670,9 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	var stats_center := CenterContainer.new()
 	stats_center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	center_col.add_child(stats_center)
+	var stats_bar_row := HBoxContainer.new()
+	stats_bar_row.add_theme_constant_override("separation", 8)
+	stats_center.add_child(stats_bar_row)
 	var stats_pill := PanelContainer.new()
 	stats_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var stats_pill_st := StyleBoxFlat.new()
@@ -606,15 +686,22 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	stats_pill_st.corner_radius_top_right = 14
 	stats_pill_st.corner_radius_bottom_left = 14
 	stats_pill_st.corner_radius_bottom_right = 14
-	stats_pill_st.content_margin_left = 16
-	stats_pill_st.content_margin_right = 16
+	stats_pill_st.content_margin_left = 14
+	stats_pill_st.content_margin_right = 14
 	stats_pill_st.content_margin_top = 5
 	stats_pill_st.content_margin_bottom = 5
 	stats_pill.add_theme_stylebox_override("panel", stats_pill_st)
-	stats_center.add_child(stats_pill)
+	stats_bar_row.add_child(stats_pill)
 	host.class_stats_row = HBoxContainer.new()
-	host.class_stats_row.add_theme_constant_override("separation", 10)
+	host.class_stats_row.add_theme_constant_override("separation", 8)
 	stats_pill.add_child(host.class_stats_row)
+	var pc_stats_btn := Button.new()
+	pc_stats_btn.text = "STATS ▸"
+	pc_stats_btn.custom_minimum_size = Vector2(84, 30)
+	pc_stats_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(pc_stats_btn, "btn_cyan", "btn_cyan_hover", bold_font, 12, Color("f0fcff"), 10.0, 8.0, 2.0)
+	pc_stats_btn.pressed.connect(host._open_tank_stats)
+	stats_bar_row.add_child(pc_stats_btn)
 
 	# Hidden plain-text mirror kept for test compatibility
 	host.class_desc_label = make_label(host.TankClasses.class_desc(host.preferred_class_idx), 12, Color("ffe08a"))
@@ -2203,9 +2290,7 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 		],
 		[
 			"TANK CLASSES",
-			"• MEDIUM: Balanced speed, 100 HP armor and steady reload.\n\n"
-			+ "• SCOUT: Fast flanker (85 HP), rapid fire and quick dash.\n\n"
-			+ "• HEAVY: 140 HP juggernaut with high-damage AoE splash.",
+			_build_tank_classes_htp_text(host.TankClasses),
 			Color("ffbe3b"),
 		],
 		[
@@ -2267,13 +2352,171 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 		htp_stack.add_child(htp_cols)
 		for sec in htp_sections:
 			htp_cols.add_child(_make_htp_card(str(sec[0]), str(sec[1]), sec[2], bold_font, body_font))
+	var htp_btn_row := HBoxContainer.new()
+	htp_btn_row.add_theme_constant_override("separation", 12)
+	htp_stack.add_child(htp_btn_row)
+	var htp_stats_btn := Button.new()
+	htp_stats_btn.text = "COMPARE TANK STATS"
+	htp_stats_btn.custom_minimum_size = Vector2(280 if is_mob else 230, 64 if is_mob else 56)
+	htp_stats_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(htp_stats_btn, "btn_cyan", "btn_cyan_hover", bold_font, 21 if is_mob else 18, Color("f0fcff"), 16.0, 14.0, 6.0)
+	htp_stats_btn.pressed.connect(func() -> void:
+		host._close_how_to_play()
+		host._open_tank_stats()
+	)
+	htp_btn_row.add_child(htp_stats_btn)
 	var htp_ok := Button.new()
 	htp_ok.text = "GOT IT — LET'S PLAY!"
+	htp_ok.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	htp_ok.custom_minimum_size.y = 64 if is_mob else 56
 	htp_ok.focus_mode = Control.FOCUS_NONE
 	_style_ui_btn(htp_ok, "btn_green", "btn_green_hover", bold_font, 24 if is_mob else 21, Color.WHITE, 16.0, 14.0, 6.0)
 	htp_ok.pressed.connect(host._close_how_to_play)
-	htp_stack.add_child(htp_ok)
+	htp_btn_row.add_child(htp_ok)
+
+	# Detailed Tank Classes Comparison Modal (100% data-driven from TankClasses.DEFINITIONS)
+	var ts_w: float = 1080.0 if is_mob else 980.0
+	host.tank_stats_panel = PanelContainer.new()
+	host.tank_stats_panel.set_anchors_preset(Control.PRESET_CENTER)
+	host.tank_stats_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	host.tank_stats_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	host.tank_stats_panel.offset_left = -ts_w * 0.5
+	host.tank_stats_panel.offset_right = ts_w * 0.5
+	host.tank_stats_panel.offset_top = 0
+	host.tank_stats_panel.offset_bottom = 0
+	host.tank_stats_panel.custom_minimum_size = Vector2(ts_w, 0)
+	host.tank_stats_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	var ts_style := panel_style(Color(0.045, 0.088, 0.148, 0.985))
+	ts_style.corner_radius_top_left = 18
+	ts_style.corner_radius_top_right = 18
+	ts_style.corner_radius_bottom_left = 18
+	ts_style.corner_radius_bottom_right = 18
+	ts_style.border_width_left = 2
+	ts_style.border_width_top = 2
+	ts_style.border_width_right = 2
+	ts_style.border_width_bottom = 2
+	ts_style.border_color = Color("5cc8ff")
+	ts_style.content_margin_left = 22
+	ts_style.content_margin_right = 22
+	ts_style.content_margin_top = 16
+	ts_style.content_margin_bottom = 18
+	host.tank_stats_panel.add_theme_stylebox_override("panel", ts_style)
+	host.tank_stats_panel.visible = false
+	screen.add_child(host.tank_stats_panel)
+	var ts_stack := VBoxContainer.new()
+	ts_stack.add_theme_constant_override("separation", 12)
+	host.tank_stats_panel.add_child(ts_stack)
+	var ts_hdr := HBoxContainer.new()
+	ts_hdr.add_theme_constant_override("separation", 12)
+	ts_stack.add_child(ts_hdr)
+	var ts_title := make_label("TANK CLASSES — DETAILED STATS", 30 if is_mob else 25, Color("ffd86b"))
+	ts_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ts_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	ts_title.add_theme_font_override("font", bold_font)
+	ts_hdr.add_child(ts_title)
+	var ts_close := Button.new()
+	ts_close.text = "CLOSE"
+	ts_close.custom_minimum_size = Vector2(146 if is_mob else 120, 48 if is_mob else 40)
+	ts_close.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(ts_close, "btn_steel", "btn_steel_hover", bold_font, 19 if is_mob else 15)
+	ts_close.pressed.connect(host._close_tank_stats)
+	ts_hdr.add_child(ts_close)
+	var ts_cols := HBoxContainer.new()
+	ts_cols.add_theme_constant_override("separation", 14)
+	ts_stack.add_child(ts_cols)
+	host.tank_stats_select_btns.clear()
+	host.tank_stats_cards.clear()
+	var ts_icons: Array[String] = [
+		"res://assets/ui/tank_thumb_medium.png",
+		"res://assets/ui/tank_thumb_scout.png",
+		"res://assets/ui/tank_thumb_heavy.png",
+	]
+	var ts_roles: Array[String] = ["ALL-ROUNDER", "FAST FLANKER", "ARMORED JUGGERNAUT"]
+	for ci in range(host.TankClasses.CLASS_COUNT):
+		var d: Dictionary = host.TankClasses.get_def(ci)
+		var accent: Color = d.get("accent", Color("ffd166"))
+		var card := PanelContainer.new()
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var cst := StyleBoxFlat.new()
+		cst.bg_color = Color(0.06, 0.115, 0.19, 0.96)
+		cst.corner_radius_top_left = 14
+		cst.corner_radius_top_right = 14
+		cst.corner_radius_bottom_left = 14
+		cst.corner_radius_bottom_right = 14
+		cst.border_width_left = 2
+		cst.border_width_top = 4
+		cst.border_width_right = 2
+		cst.border_width_bottom = 2
+		cst.border_color = Color(accent.r, accent.g, accent.b, 0.55)
+		cst.content_margin_left = 14
+		cst.content_margin_right = 14
+		cst.content_margin_top = 12
+		cst.content_margin_bottom = 12
+		card.add_theme_stylebox_override("panel", cst)
+		ts_cols.add_child(card)
+		host.tank_stats_cards.append(card)
+		var cvb := VBoxContainer.new()
+		cvb.add_theme_constant_override("separation", 8 if is_mob else 7)
+		card.add_child(cvb)
+		var head_row := HBoxContainer.new()
+		head_row.add_theme_constant_override("separation", 10)
+		cvb.add_child(head_row)
+		var ico := TextureRect.new()
+		ico.texture = load(ts_icons[ci]) as Texture2D
+		ico.custom_minimum_size = Vector2(68, 46) if is_mob else Vector2(58, 40)
+		ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		head_row.add_child(ico)
+		var name_col := VBoxContainer.new()
+		name_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		name_col.add_theme_constant_override("separation", 0)
+		head_row.add_child(name_col)
+		var n_lbl := make_label(str(d["name"]), 24 if is_mob else 20, accent)
+		n_lbl.add_theme_font_override("font", bold_font)
+		name_col.add_child(n_lbl)
+		var r_lbl := make_label(ts_roles[ci], 13 if is_mob else 11, Color("b4cfe3"))
+		r_lbl.add_theme_font_override("font", body_font)
+		name_col.add_child(r_lbl)
+		var hp_v: int = int(d["max_hp"])
+		var dmg_v: int = int(d["shell_dmg"])
+		var pwr_v: int = int(d["power_dmg"])
+		var cd_v: float = float(d["fire_cd"])
+		var dps_v: int = int(round(float(dmg_v) / maxf(cd_v, 0.01)))
+		var spd_v: float = float(d["move_speed"])
+		var sh_spd: float = float(d["shell_speed"])
+		var dash_v: float = float(d["dash_cd"])
+		var splash_v: float = float(d.get("splash_radius", 0.0))
+		var hbox_v: float = float(d.get("hitbox_radius", 1.03))
+		var t_turn_v: float = float(d.get("turret_turn_speed", 0.0))
+		cvb.add_child(_make_stat_bar_row("HEALTH", "%d HP" % hp_v, float(hp_v) / 125.0, Color("42e88a"), bold_font, body_font, is_mob))
+		cvb.add_child(_make_stat_bar_row("SHELL DAMAGE", "%d  (PWR %d)" % [dmg_v, pwr_v], float(dmg_v) / 45.0, Color("ff8c5a"), bold_font, body_font, is_mob))
+		cvb.add_child(_make_stat_bar_row("FIRE RATE / DPS", "%.2fs  •  %d DPS" % [cd_v, dps_v], float(dps_v) / 62.0, Color("ffd166"), bold_font, body_font, is_mob))
+		cvb.add_child(_make_stat_bar_row("MOVE SPEED", "%.1f m/s" % spd_v, spd_v / 10.2, Color("52e5ff"), bold_font, body_font, is_mob))
+		cvb.add_child(_make_stat_bar_row("SHELL SPEED", "%.1f m/s" % sh_spd, sh_spd / 30.0, Color("7cc6ff"), bold_font, body_font, is_mob))
+		cvb.add_child(_make_stat_bar_row("DASH COOLDOWN", "%.1fs" % dash_v, (8.2 - dash_v) / 5.5, Color("b794ff"), bold_font, body_font, is_mob))
+		var trait_parts: Array[String] = []
+		trait_parts.append("Splash: %.1fm AoE" % splash_v if splash_v > 0.0 else "Direct hit (no splash)")
+		trait_parts.append("Turret: %.1f rad/s" % t_turn_v if t_turn_v > 0.0 else "Turret: Instant aim")
+		trait_parts.append("Hitbox: %.2fm" % hbox_v)
+		var trait_lbl := make_label(" • ".join(trait_parts), 13 if is_mob else 11, Color("c4dceb"))
+		trait_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		trait_lbl.add_theme_font_override("font", body_font)
+		cvb.add_child(trait_lbl)
+		var btn_spacer := Control.new()
+		btn_spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		btn_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cvb.add_child(btn_spacer)
+		var sel_btn := Button.new()
+		sel_btn.text = "SELECT %s" % str(d["name"])
+		sel_btn.custom_minimum_size.y = 48 if is_mob else 40
+		sel_btn.focus_mode = Control.FOCUS_NONE
+		_style_ui_btn(sel_btn, "btn_steel", "btn_steel_hover", bold_font, 18 if is_mob else 14)
+		sel_btn.pressed.connect(host._select_tank_class.bind(ci))
+		cvb.add_child(sel_btn)
+		host.tank_stats_select_btns.append(sel_btn)
+	host._refresh_tank_stats_ui()
 
 	# Version Mismatch / Update Required Modal
 	var upd_w: float = 780.0 if is_mob else 640.0
@@ -2332,42 +2575,42 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	modal_scrim.mouse_filter = Control.MOUSE_FILTER_STOP
 	modal_scrim.visible = false
 	screen.add_child(modal_scrim)
-	# Keep scrim strictly above menu/hud and strictly below all screen-level modals & mobile sheets
-	if is_instance_valid(host.mobile_loadout_sheet):
-		screen.move_child(host.mobile_loadout_sheet, screen.get_child_count() - 1)
-	if is_instance_valid(host.mobile_match_sheet):
-		screen.move_child(host.mobile_match_sheet, screen.get_child_count() - 1)
+	# Keep scrim strictly above menu/hud and strictly below centered modals (drawers stay live without scrim)
 	if is_instance_valid(host.mobile_code_sheet):
 		screen.move_child(host.mobile_code_sheet, screen.get_child_count() - 1)
 	screen.move_child(host.rooms_panel, screen.get_child_count() - 1)
 	screen.move_child(host.settings_panel, screen.get_child_count() - 1)
 	screen.move_child(host.how_to_play_panel, screen.get_child_count() - 1)
+	screen.move_child(host.tank_stats_panel, screen.get_child_count() - 1)
 	screen.move_child(host.update_modal, screen.get_child_count() - 1)
 	var sync_modal_scrim := func() -> void:
 		var any_open: bool = (
-			(is_instance_valid(host.mobile_loadout_sheet) and host.mobile_loadout_sheet.visible)
-			or (is_instance_valid(host.mobile_match_sheet) and host.mobile_match_sheet.visible)
-			or (is_instance_valid(host.mobile_code_sheet) and host.mobile_code_sheet.visible)
+			(is_instance_valid(host.mobile_code_sheet) and host.mobile_code_sheet.visible)
 			or (is_instance_valid(host.rooms_panel) and host.rooms_panel.visible)
 			or (is_instance_valid(host.settings_panel) and host.settings_panel.visible)
 			or (is_instance_valid(host.how_to_play_panel) and host.how_to_play_panel.visible)
+			or (is_instance_valid(host.tank_stats_panel) and host.tank_stats_panel.visible)
 			or (is_instance_valid(host.update_modal) and host.update_modal.visible)
 		)
 		modal_scrim.visible = any_open
-	if is_instance_valid(host.mobile_loadout_sheet):
-		host.mobile_loadout_sheet.visibility_changed.connect(sync_modal_scrim)
-	if is_instance_valid(host.mobile_match_sheet):
-		host.mobile_match_sheet.visibility_changed.connect(sync_modal_scrim)
+	var modal_nodes: Array[Control] = [
+		host.rooms_panel, host.settings_panel, host.how_to_play_panel, host.tank_stats_panel, host.update_modal
+	]
 	if is_instance_valid(host.mobile_code_sheet):
-		host.mobile_code_sheet.visibility_changed.connect(sync_modal_scrim)
-	host.rooms_panel.visibility_changed.connect(sync_modal_scrim)
-	host.settings_panel.visibility_changed.connect(sync_modal_scrim)
-	host.how_to_play_panel.visibility_changed.connect(sync_modal_scrim)
-	host.update_modal.visibility_changed.connect(sync_modal_scrim)
+		modal_nodes.append(host.mobile_code_sheet)
+	for mn in modal_nodes:
+		var cap_mn: Control = mn
+		cap_mn.visibility_changed.connect(func() -> void:
+			sync_modal_scrim.call()
+			if cap_mn.visible:
+				_animate_modal_in(cap_mn)
+		)
 	modal_scrim.gui_input.connect(func(ev: InputEvent) -> void:
 		if (ev is InputEventMouseButton and ev.device != InputEvent.DEVICE_ID_EMULATION and ev.button_index == MOUSE_BUTTON_LEFT and ev.pressed) or (ev is InputEventScreenTouch and ev.pressed):
 			modal_scrim.accept_event()
-			if host.how_to_play_panel.visible:
+			if host.tank_stats_panel.visible:
+				host._close_tank_stats()
+			elif host.how_to_play_panel.visible:
 				host._close_how_to_play()
 			elif host.rooms_panel.visible:
 				host._close_rooms_browser()
@@ -2375,8 +2618,8 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 				host._close_settings_panel()
 			elif host.update_modal.visible:
 				host._close_update_modal()
-			else:
-				host._close_mobile_sheets()
+			elif is_instance_valid(host.mobile_code_sheet) and host.mobile_code_sheet.visible:
+				host.mobile_code_sheet.visible = false
 	)
 
 	# Fullscreen startup loading screen (seamless continuation of boot_splash)

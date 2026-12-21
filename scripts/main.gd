@@ -279,12 +279,16 @@ var rooms_panel: PanelContainer
 var rooms_list_box: VBoxContainer
 var rooms_empty_label: Label
 var menu_tank_preview: Control
+var mobile_home_stack: Control
 var mobile_loadout_sheet: PanelContainer
 var mobile_match_sheet: PanelContainer
 var mobile_code_sheet: PanelContainer
 var mobile_loadout_summary: Label
 var mobile_match_summary: Label
 var mobile_color_dot: Panel
+var tank_stats_panel: PanelContainer
+var tank_stats_select_btns: Array[Button] = []
+var tank_stats_cards: Array[PanelContainer] = []
 var leaderboard_panel: PanelContainer
 var leaderboard_rows: Array[Dictionary] = []
 var leaderboard_empty_label: Label
@@ -818,6 +822,8 @@ func room_joined(code: String, is_private: bool, host_id: int) -> void:
 		rooms_panel.visible = false
 	if is_instance_valid(settings_panel):
 		settings_panel.visible = false
+	if is_instance_valid(tank_stats_panel):
+		tank_stats_panel.visible = false
 	_close_mobile_sheets()
 	if is_instance_valid(settings_button):
 		settings_button.button_pressed = false
@@ -1862,6 +1868,8 @@ func _reset_connection(message: String) -> void:
 	end_panel.visible = false
 	if is_instance_valid(settings_panel):
 		settings_panel.visible = false
+	if is_instance_valid(tank_stats_panel):
+		tank_stats_panel.visible = false
 	_close_mobile_sheets()
 	if is_instance_valid(settings_button):
 		settings_button.button_pressed = false
@@ -2867,6 +2875,42 @@ func _close_how_to_play() -> void:
 		_save_settings()
 	_play_sound("ui_click", 0.02)
 
+func _open_tank_stats() -> void:
+	_refresh_tank_stats_ui()
+	if is_instance_valid(tank_stats_panel):
+		tank_stats_panel.visible = true
+	_play_sound("ui_click", 0.02)
+
+func _close_tank_stats() -> void:
+	if is_instance_valid(tank_stats_panel):
+		tank_stats_panel.visible = false
+	_play_sound("ui_click", 0.02)
+
+func _refresh_tank_stats_ui() -> void:
+	for i in range(tank_stats_select_btns.size()):
+		var btn: Button = tank_stats_select_btns[i]
+		if not is_instance_valid(btn):
+			continue
+		var selected: bool = (preferred_class_idx == i)
+		btn.text = "EQUIPPED" if selected else ("SELECT %s" % TankClasses.class_name_str(i))
+		HudBuilder._apply_slice_btn_styles(
+			btn,
+			"btn_green" if selected else "btn_steel",
+			"btn_green_hover" if selected else "btn_steel_hover",
+			14.0, 12.0, 4.0
+		)
+		btn.add_theme_color_override("font_color", Color.WHITE if selected else Color("e4eff8"))
+	for i in range(tank_stats_cards.size()):
+		var card: PanelContainer = tank_stats_cards[i]
+		if not is_instance_valid(card):
+			continue
+		var st := card.get_theme_stylebox("panel") as StyleBoxFlat
+		if st != null:
+			var accent: Color = TankClasses.get_def(i).get("accent", Color("ffd166"))
+			var selected: bool = (preferred_class_idx == i)
+			st.border_color = Color("ffd86b") if selected else Color(accent.r, accent.g, accent.b, 0.45)
+			st.bg_color = Color(0.08, 0.155, 0.25, 0.98) if selected else Color(0.055, 0.105, 0.175, 0.94)
+
 @rpc("any_peer", "call_remote", "reliable", 4)
 func set_player_name(raw_name: String) -> void:
 	if not is_dedicated or not multiplayer.is_server():
@@ -3118,6 +3162,10 @@ func _refresh_color_picker_ui() -> void:
 		btn.add_theme_stylebox_override("normal", st)
 		btn.add_theme_stylebox_override("hover", st_hover)
 		btn.add_theme_stylebox_override("pressed", st_press)
+		btn.text = "✓" if selected else ""
+		btn.add_theme_color_override("font_color", Color.WHITE)
+		btn.add_theme_constant_override("outline_size", 3)
+		btn.add_theme_color_override("font_outline_color", Color(0.03, 0.06, 0.10, 0.92))
 	if is_instance_valid(menu_tank_preview):
 		var preview_col: Color = COLORS[preferred_color_idx] if (preferred_color_idx >= 0 and preferred_color_idx < COLORS.size()) else COLORS[0]
 		menu_tank_preview.call("set_tank_color", preview_col)
@@ -3279,35 +3327,28 @@ func _refresh_class_picker_ui() -> void:
 			if is_instance_valid(badge):
 				badge.modulate.a = 1.0 if selected else 0.0
 	_refresh_mobile_summaries()
+	_refresh_tank_stats_ui()
 	if is_instance_valid(class_stats_row):
 		for child in class_stats_row.get_children():
 			child.queue_free()
 		var stat_bold: Font = HudBuilder._make_body_font()
-		var stat_specs: Array = []
-		if preferred_class_idx == 1:
-			stat_specs = [
-				["res://assets/ui/icon_heart.svg", "85 HP"],
-				["res://assets/ui/icon_speed.svg", "FAST"],
-				["res://assets/ui/icon_flame.svg", "RAPID FIRE"],
-				["res://assets/ui/icon_turret.svg", "AGILE"],
-			]
-		elif preferred_class_idx == 2:
-			stat_specs = [
-				["res://assets/ui/icon_heart.svg", "125 HP"],
-				["res://assets/ui/icon_shield.svg", "ARMORED"],
-				["res://assets/ui/icon_flame.svg", "SPLASH"],
-				["res://assets/ui/icon_turret.svg", "SLOW TURRET"],
-			]
-		else:
-			stat_specs = [
-				["res://assets/ui/icon_heart.svg", "100 HP"],
-				["res://assets/ui/icon_shield.svg", "BALANCED"],
-				["res://assets/ui/icon_flame.svg", "RELIABLE"],
-				["res://assets/ui/icon_turret.svg", "VERSATILE"],
-			]
+		var cdef: Dictionary = TankClasses.get_def(preferred_class_idx)
+		var hp_val: int = int(cdef["max_hp"])
+		var dmg_val: int = int(cdef["shell_dmg"])
+		var spd_val: float = float(cdef["move_speed"])
+		var cd_val: float = float(cdef["fire_cd"])
+		var dps_val: int = int(round(float(dmg_val) / maxf(cd_val, 0.01)))
+		var splash_val: float = float(cdef.get("splash_radius", 0.0))
+		var fourth_txt: String = ("%.1fm AOE" % splash_val) if splash_val > 0.0 else ("%d DPS" % dps_val)
+		var stat_specs: Array = [
+			["res://assets/ui/icon_heart.svg", "%d HP" % hp_val],
+			["res://assets/ui/icon_flame.svg", "%d DMG" % dmg_val],
+			["res://assets/ui/icon_speed.svg", "%.1f SPD" % spd_val],
+			["res://assets/ui/icon_turret.svg", fourth_txt],
+		]
 		var is_mob_stats: bool = _is_touch_ui()
-		var stat_ico_px: int = 20 if is_mob_stats else 15
-		var stat_font_px: int = 17 if is_mob_stats else 12
+		var stat_ico_px: int = 18 if is_mob_stats else 14
+		var stat_font_px: int = 15 if is_mob_stats else 12
 		for si in range(stat_specs.size()):
 			if si > 0:
 				var dot := HudBuilder.make_label("•", stat_font_px, Color(0.65, 0.78, 0.88, 0.65))
@@ -3347,13 +3388,38 @@ func _refresh_mobile_summaries() -> void:
 		var btxt: String = "NO BOTS" if preferred_bots == 0 else ("%d BOT%s" % [preferred_bots, "" if preferred_bots == 1 else "S"])
 		mobile_match_summary.text = "%s  •  %s" % [mshort, btxt]
 
+func _open_mobile_drawer(target: Control) -> void:
+	if is_instance_valid(mobile_home_stack):
+		mobile_home_stack.visible = false
+	if is_instance_valid(mobile_loadout_sheet):
+		mobile_loadout_sheet.visible = (target == mobile_loadout_sheet)
+	if is_instance_valid(mobile_match_sheet):
+		mobile_match_sheet.visible = (target == mobile_match_sheet)
+	if is_instance_valid(mobile_code_sheet):
+		mobile_code_sheet.visible = false
+	if is_instance_valid(target):
+		target.modulate.a = 0.0
+		var tw := target.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_property(target, "modulate:a", 1.0, 0.16)
+	_play_sound("ui_click", 0.02)
+
 func _close_mobile_sheets() -> void:
+	var was_drawer: bool = (
+		(is_instance_valid(mobile_loadout_sheet) and mobile_loadout_sheet.visible)
+		or (is_instance_valid(mobile_match_sheet) and mobile_match_sheet.visible)
+	)
 	if is_instance_valid(mobile_loadout_sheet):
 		mobile_loadout_sheet.visible = false
 	if is_instance_valid(mobile_match_sheet):
 		mobile_match_sheet.visible = false
 	if is_instance_valid(mobile_code_sheet):
 		mobile_code_sheet.visible = false
+	if is_instance_valid(mobile_home_stack):
+		mobile_home_stack.visible = true
+		if was_drawer:
+			mobile_home_stack.modulate.a = 0.0
+			var tw := mobile_home_stack.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			tw.tween_property(mobile_home_stack, "modulate:a", 1.0, 0.14)
 
 func _maybe_place_tread(id: int, pos: Vector2, ground_y: float, hull_yaw: float) -> void:
 	if tread_pool.is_empty():

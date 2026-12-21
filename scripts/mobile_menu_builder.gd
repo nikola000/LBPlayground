@@ -1,10 +1,10 @@
 extends RefCounted
-## Dedicated Mobile-First Hangar & Full-Screen Sheet builder for touch phones (20:9 / 16:9 landscape).
+## Dedicated Mobile-First Hangar & Live Right-Side Drawers for touch phones (20:9 / 16:9 landscape).
 
 const HudBuilder = preload("res://scripts/hud_builder.gd")
 
 
-static func _make_sheet_panel(border_col: Color, width_px: float = 1040.0) -> PanelContainer:
+static func _make_sheet_panel(border_col: Color, width_px: float = 740.0) -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -34,25 +34,51 @@ static func _make_sheet_panel(border_col: Color, width_px: float = 1040.0) -> Pa
 	return panel
 
 
-static func _make_sheet_header(title_text: String, accent_col: Color, bold_font: Font, on_done: Callable) -> HBoxContainer:
+static func _make_drawer_panel(border_col: Color) -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	var st := HudBuilder.panel_style(Color(0.042, 0.084, 0.144, 0.96))
+	st.corner_radius_top_left = 20
+	st.corner_radius_top_right = 20
+	st.corner_radius_bottom_left = 20
+	st.corner_radius_bottom_right = 20
+	st.border_width_left = 2
+	st.border_width_top = 2
+	st.border_width_right = 2
+	st.border_width_bottom = 2
+	st.border_color = border_col
+	st.content_margin_left = 22
+	st.content_margin_right = 22
+	st.content_margin_top = 16
+	st.content_margin_bottom = 18
+	panel.add_theme_stylebox_override("panel", st)
+	panel.visible = false
+	return panel
+
+
+static func _make_drawer_header(title_text: String, accent_col: Color, bold_font: Font, on_done: Callable, extra_btn: Button = null) -> HBoxContainer:
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
-	var title := HudBuilder.make_label(title_text, 34, accent_col)
+	row.add_theme_constant_override("separation", 10)
+	var title := HudBuilder.make_label(title_text, 28, accent_col)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title.add_theme_font_override("font", bold_font)
 	row.add_child(title)
+	if extra_btn != null:
+		row.add_child(extra_btn)
 	var done_btn := Button.new()
 	done_btn.text = "DONE"
-	done_btn.custom_minimum_size = Vector2(168, 56)
+	done_btn.custom_minimum_size = Vector2(132, 48)
 	done_btn.focus_mode = Control.FOCUS_NONE
-	HudBuilder._style_ui_btn(done_btn, "btn_green", "btn_green_hover", bold_font, 22, Color.WHITE, 14.0, 14.0, 5.0)
+	HudBuilder._style_ui_btn(done_btn, "btn_green", "btn_green_hover", bold_font, 20, Color.WHITE, 12.0, 12.0, 4.0)
 	done_btn.pressed.connect(on_done)
 	row.add_child(done_btn)
 	return row
 
 
-static func _make_summary_card(icon_path: String, kicker_text: String, initial_val: String, bold_font: Font, body_font: Font, with_color_dot: bool = false) -> Dictionary:
+static func _make_summary_card(icon_path: String, kicker_text: String, initial_val: String, bold_font: Font, _body_font: Font, with_color_dot: bool = false) -> Dictionary:
 	var btn := Button.new()
 	btn.text = ""
 	btn.custom_minimum_size = Vector2(0, 86)
@@ -149,7 +175,7 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 	logo_rect.texture = load("res://assets/lb_logo.png") as Texture2D
 	logo_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	logo_rect.stretch_mode = TextureRect.STRETCH_SCALE
-	logo_rect.custom_minimum_size = Vector2(68, 68)
+	logo_rect.custom_minimum_size = Vector2(64, 64)
 	logo_rect.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	logo_rect.material = HudBuilder._make_circle_logo_shader()
 	logo_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -159,34 +185,34 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 	brand_text.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	brand_text.add_theme_constant_override("separation", 0)
 	brand_row.add_child(brand_text)
-	var brand_title := HudBuilder.make_label("LBPLAYGROUND", 38, Color("ffd86b"))
+	var brand_title := HudBuilder.make_label("LBPLAYGROUND", 36, Color("ffd86b"))
 	brand_title.add_theme_font_override("font", title_font)
 	brand_title.add_theme_constant_override("outline_size", 5)
 	brand_title.add_theme_color_override("font_outline_color", Color("160c02"))
 	brand_text.add_child(brand_title)
-	var brand_sub := HudBuilder.make_label("LBTANKS  •  LABUDOVO BRDO  •  v%s" % host.APP_VERSION, 15, Color("cde4f5"))
+	var brand_sub := HudBuilder.make_label("LBTANKS  •  LABUDOVO BRDO  •  v%s" % host.APP_VERSION, 14, Color("cde4f5"))
 	brand_sub.add_theme_font_override("font", body_font)
 	brand_text.add_child(brand_sub)
 
 	var header_actions := HBoxContainer.new()
 	header_actions.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	header_actions.add_theme_constant_override("separation", 12)
+	header_actions.add_theme_constant_override("separation", 10)
 	header_row.add_child(header_actions)
 
 	var menu_settings_btn := Button.new()
-	menu_settings_btn.custom_minimum_size = Vector2(188, 56)
+	menu_settings_btn.custom_minimum_size = Vector2(180, 54)
 	menu_settings_btn.focus_mode = Control.FOCUS_NONE
 	HudBuilder._apply_slice_btn_styles(menu_settings_btn, "btn_steel", "btn_steel_hover", 14.0, 12.0, 6.0)
-	HudBuilder._populate_centered_icon_btn(menu_settings_btn, "res://assets/ui/icon_settings.svg", "SETTINGS", 21, 24, Color("f4faff"), Color(0.04, 0.09, 0.15, 0.92), bold_font)
+	HudBuilder._populate_centered_icon_btn(menu_settings_btn, "res://assets/ui/icon_settings.svg", "SETTINGS", 20, 22, Color("f4faff"), Color(0.04, 0.09, 0.15, 0.92), bold_font)
 	HudBuilder._wire_btn_feel(menu_settings_btn, 1.02)
 	menu_settings_btn.pressed.connect(host._open_menu_settings)
 	header_actions.add_child(menu_settings_btn)
 
 	var how_to_btn := Button.new()
-	how_to_btn.custom_minimum_size = Vector2(158, 56)
+	how_to_btn.custom_minimum_size = Vector2(148, 54)
 	how_to_btn.focus_mode = Control.FOCUS_NONE
 	HudBuilder._apply_slice_btn_styles(how_to_btn, "btn_steel", "btn_steel_hover", 14.0, 12.0, 6.0)
-	HudBuilder._populate_centered_icon_btn(how_to_btn, "res://assets/ui/icon_gamepad.svg", "HELP", 21, 26, Color("f4faff"), Color(0.04, 0.09, 0.15, 0.92), bold_font)
+	HudBuilder._populate_centered_icon_btn(how_to_btn, "res://assets/ui/icon_gamepad.svg", "HELP", 20, 24, Color("f4faff"), Color(0.04, 0.09, 0.15, 0.92), bold_font)
 	HudBuilder._wire_btn_feel(how_to_btn, 1.02)
 	how_to_btn.pressed.connect(host._open_how_to_play)
 	header_actions.add_child(how_to_btn)
@@ -197,17 +223,19 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 	menu_div.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	menu.add_child(menu_div)
 
-	# 2-Column Mobile Hero Hangar: Left = Big 3D Tank Showcase + Stat Pill, Right = Giant Thumb Action Stack
+	# 2-Column Mobile Hero Hangar:
+	# Left = Always-visible live 3D Tank Showcase + Stat Pill + Stats Button
+	# Right = Swappable Slot (Home Action Stack <-> Live Loadout Drawer <-> Live Match Setup Drawer)
 	var body_cols := HBoxContainer.new()
 	body_cols.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body_cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body_cols.add_theme_constant_override("separation", 22)
+	body_cols.add_theme_constant_override("separation", 18)
 	menu.add_child(body_cols)
 
-	# LEFT HERO — 3D Tank Turntable + Big Stat Strip
+	# LEFT HERO — Live 3D Tank Turntable + Data-Driven Stat Strip + STATS button
 	var hero_col := VBoxContainer.new()
 	hero_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hero_col.size_flags_stretch_ratio = 1.25
+	hero_col.size_flags_stretch_ratio = 1.0
 	hero_col.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	hero_col.add_theme_constant_override("separation", 6)
 	body_cols.add_child(hero_col)
@@ -221,63 +249,78 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 	host.menu_tank_preview.custom_minimum_size = Vector2(360, 260)
 	hero_col.add_child(host.menu_tank_preview)
 
-	var stats_center := CenterContainer.new()
-	stats_center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hero_col.add_child(stats_center)
+	var stats_bar_center := CenterContainer.new()
+	stats_bar_center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hero_col.add_child(stats_bar_center)
+
+	var stats_bar_row := HBoxContainer.new()
+	stats_bar_row.add_theme_constant_override("separation", 8)
+	stats_bar_center.add_child(stats_bar_row)
+
 	var stats_pill := PanelContainer.new()
 	stats_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var stats_pill_st := StyleBoxFlat.new()
-	stats_pill_st.bg_color = Color(0.045, 0.085, 0.14, 0.88)
+	stats_pill_st.bg_color = Color(0.045, 0.085, 0.14, 0.90)
 	stats_pill_st.border_width_left = 1
 	stats_pill_st.border_width_top = 1
 	stats_pill_st.border_width_right = 1
 	stats_pill_st.border_width_bottom = 1
 	stats_pill_st.border_color = Color(0.24, 0.42, 0.58, 0.72)
-	stats_pill_st.corner_radius_top_left = 16
-	stats_pill_st.corner_radius_top_right = 16
-	stats_pill_st.corner_radius_bottom_left = 16
-	stats_pill_st.corner_radius_bottom_right = 16
-	stats_pill_st.content_margin_left = 20
-	stats_pill_st.content_margin_right = 20
-	stats_pill_st.content_margin_top = 8
-	stats_pill_st.content_margin_bottom = 8
+	stats_pill_st.corner_radius_top_left = 14
+	stats_pill_st.corner_radius_top_right = 14
+	stats_pill_st.corner_radius_bottom_left = 14
+	stats_pill_st.corner_radius_bottom_right = 14
+	stats_pill_st.content_margin_left = 14
+	stats_pill_st.content_margin_right = 14
+	stats_pill_st.content_margin_top = 7
+	stats_pill_st.content_margin_bottom = 7
 	stats_pill.add_theme_stylebox_override("panel", stats_pill_st)
-	stats_center.add_child(stats_pill)
+	stats_bar_row.add_child(stats_pill)
 	host.class_stats_row = HBoxContainer.new()
-	host.class_stats_row.add_theme_constant_override("separation", 12)
+	host.class_stats_row.add_theme_constant_override("separation", 8)
 	stats_pill.add_child(host.class_stats_row)
+
+	var stats_info_btn := Button.new()
+	stats_info_btn.text = "STATS ▸"
+	stats_info_btn.custom_minimum_size = Vector2(106, 40)
+	stats_info_btn.focus_mode = Control.FOCUS_NONE
+	HudBuilder._style_ui_btn(stats_info_btn, "btn_cyan", "btn_cyan_hover", bold_font, 16, Color("f0fcff"), 12.0, 10.0, 4.0)
+	stats_info_btn.pressed.connect(host._open_tank_stats)
+	stats_bar_row.add_child(stats_info_btn)
 
 	host.class_desc_label = HudBuilder.make_label(host.TankClasses.class_desc(host.preferred_class_idx), 14, Color("ffe08a"))
 	host.class_desc_label.visible = false
 	hero_col.add_child(host.class_desc_label)
 
-	# RIGHT ACTION STACK — Spacious Thumb-First Controls
+	# RIGHT SWAPPABLE SLOT — Holds Home Action Stack OR Live Loadout Drawer OR Live Match Drawer
+	var right_slot := VBoxContainer.new()
+	right_slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_slot.size_flags_stretch_ratio = 1.15
+	right_slot.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right_slot.alignment = BoxContainer.ALIGNMENT_CENTER
+	right_slot.custom_minimum_size = Vector2(540, 0)
+	body_cols.add_child(right_slot)
+
+	# VIEW A: HOME ACTION STACK
 	var right_stack := VBoxContainer.new()
 	right_stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right_stack.size_flags_stretch_ratio = 1.0
 	right_stack.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	right_stack.custom_minimum_size = Vector2(480, 0)
 	right_stack.add_theme_constant_override("separation", 14)
-	body_cols.add_child(right_stack)
+	right_slot.add_child(right_stack)
+	host.mobile_home_stack = right_stack
 
 	var loadout_card := _make_summary_card("res://assets/ui/icon_badge_loadout.svg", "TANK LOADOUT", "MEDIUM  •  AUTO NAME", bold_font, body_font, true)
 	host.mobile_loadout_summary = loadout_card["label"]
 	host.mobile_color_dot = loadout_card["dot"]
 	loadout_card["btn"].pressed.connect(func() -> void:
-		host._close_mobile_sheets()
-		if is_instance_valid(host.mobile_loadout_sheet):
-			host.mobile_loadout_sheet.visible = true
-		host._play_sound("ui_click", 0.02)
+		host._open_mobile_drawer(host.mobile_loadout_sheet)
 	)
 	right_stack.add_child(loadout_card["btn"])
 
 	var match_card := _make_summary_card("res://assets/ui/icon_badge_match.svg", "MATCH SETUP", "FFA  •  NO BOTS", bold_font, body_font, false)
 	host.mobile_match_summary = match_card["label"]
 	match_card["btn"].pressed.connect(func() -> void:
-		host._close_mobile_sheets()
-		if is_instance_valid(host.mobile_match_sheet):
-			host.mobile_match_sheet.visible = true
-		host._play_sound("ui_click", 0.02)
+		host._open_mobile_drawer(host.mobile_match_sheet)
 	)
 	right_stack.add_child(match_card["btn"])
 
@@ -335,58 +378,59 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 	host.menu_status.add_theme_font_override("font", body_font)
 	right_stack.add_child(host.menu_status)
 
-	# Hidden server field kept for harness compatibility
-	host.server_field = LineEdit.new()
-	host.server_field.text = host._resolve_server_address()
-	host.server_field.visible = false
-	menu.add_child(host.server_field)
-
 	# ------------------------------------------------------------------
-	# FULL-SCREEN SHEET 1: TANK LOADOUT (Name, Class, Color)
+	# VIEW B: LIVE RIGHT-SIDE DRAWER — TANK LOADOUT (3D tank stays 100% visible left!)
 	# ------------------------------------------------------------------
-	host.mobile_loadout_sheet = _make_sheet_panel(Color("5cc8ff"), 1040.0)
-	screen.add_child(host.mobile_loadout_sheet)
+	host.mobile_loadout_sheet = _make_drawer_panel(Color("5cc8ff"))
+	right_slot.add_child(host.mobile_loadout_sheet)
 	var lo_stack := VBoxContainer.new()
-	lo_stack.add_theme_constant_override("separation", 14)
+	lo_stack.add_theme_constant_override("separation", 11)
 	host.mobile_loadout_sheet.add_child(lo_stack)
-	lo_stack.add_child(_make_sheet_header("TANK LOADOUT", Color("ffd86b"), bold_font, func() -> void:
-		host.mobile_loadout_sheet.visible = false
+
+	var lo_stats_btn := Button.new()
+	lo_stats_btn.text = "STATS"
+	lo_stats_btn.custom_minimum_size = Vector2(114, 48)
+	lo_stats_btn.focus_mode = Control.FOCUS_NONE
+	HudBuilder._style_ui_btn(lo_stats_btn, "btn_cyan", "btn_cyan_hover", bold_font, 18, Color("f0fcff"), 12.0, 10.0, 4.0)
+	lo_stats_btn.pressed.connect(host._open_tank_stats)
+	lo_stack.add_child(_make_drawer_header("TANK LOADOUT", Color("ffd86b"), bold_font, func() -> void:
+		host._close_mobile_sheets()
 		host._refresh_mobile_summaries()
 		host._play_sound("ui_click", 0.02)
-	))
+	, lo_stats_btn))
 
 	var inp_st := HudBuilder._make_input_style()
 	var inp_focus := inp_st.duplicate() as StyleBoxFlat
 	inp_focus.border_color = Color("5cc8ff")
 
 	var name_row := HBoxContainer.new()
-	name_row.add_theme_constant_override("separation", 14)
+	name_row.add_theme_constant_override("separation", 12)
 	lo_stack.add_child(name_row)
-	var name_lbl := HudBuilder.make_label("PLAYER NAME:", 20, Color("cde2f2"))
+	var name_lbl := HudBuilder.make_label("NAME:", 18, Color("cde2f2"))
 	name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	name_lbl.add_theme_font_override("font", bold_font)
 	name_row.add_child(name_lbl)
 	host.name_field = LineEdit.new()
 	host.name_field.text = host.player_name
-	host.name_field.placeholder_text = "Enter nickname (optional, max 14)"
+	host.name_field.placeholder_text = "Enter nickname (max 14)"
 	host.name_field.max_length = host.NAME_MAX_LEN
 	host.name_field.virtual_keyboard_enabled = true
 	host.name_field.select_all_on_focus = true
 	host.name_field.clear_button_enabled = true
 	host.name_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host.name_field.custom_minimum_size = Vector2(0, 56)
+	host.name_field.custom_minimum_size = Vector2(0, 48)
 	host.name_field.add_theme_font_override("font", body_font)
-	host.name_field.add_theme_font_size_override("font_size", 22)
+	host.name_field.add_theme_font_size_override("font_size", 20)
 	host.name_field.add_theme_stylebox_override("normal", inp_st)
 	host.name_field.add_theme_stylebox_override("focus", inp_focus)
 	host.name_field.text_changed.connect(func(_t: String) -> void: host._refresh_mobile_summaries())
 	name_row.add_child(host.name_field)
 
-	var cls_hdr := HudBuilder.make_label("TANK CLASS", 19, Color("cde2f2"))
+	var cls_hdr := HudBuilder.make_label("TANK CLASS", 17, Color("cde2f2"))
 	cls_hdr.add_theme_font_override("font", bold_font)
 	lo_stack.add_child(cls_hdr)
 	var class_row := HBoxContainer.new()
-	class_row.add_theme_constant_override("separation", 14)
+	class_row.add_theme_constant_override("separation", 10)
 	lo_stack.add_child(class_row)
 	host.class_picker_btns.clear()
 	var tank_icon_paths: Array[String] = [
@@ -394,10 +438,11 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 		"res://assets/ui/tank_thumb_scout.png",
 		"res://assets/ui/tank_thumb_heavy.png",
 	]
+	var tank_role_tags: Array[String] = ["ALL-ROUNDER", "FAST FLANKER", "ARMORED AOE"]
 	for cls_i in range(host.TankClasses.CLASS_COUNT):
 		var cls_btn := Button.new()
 		cls_btn.text = ""
-		cls_btn.custom_minimum_size = Vector2(180, 152)
+		cls_btn.custom_minimum_size = Vector2(140, 146)
 		cls_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cls_btn.focus_mode = Control.FOCUS_NONE
 		HudBuilder._wire_btn_feel(cls_btn, 1.02)
@@ -405,21 +450,25 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 		var card_vb := VBoxContainer.new()
 		card_vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		card_vb.alignment = BoxContainer.ALIGNMENT_CENTER
-		card_vb.add_theme_constant_override("separation", 4)
+		card_vb.add_theme_constant_override("separation", 2)
 		card_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cls_btn.add_child(card_vb)
 		var t_ico := TextureRect.new()
 		t_ico.texture = load(tank_icon_paths[cls_i]) as Texture2D
-		t_ico.custom_minimum_size = Vector2(104, 72)
+		t_ico.custom_minimum_size = Vector2(88, 60)
 		t_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		t_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		t_ico.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		t_ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card_vb.add_child(t_ico)
-		var t_lbl := HudBuilder.make_label(host.TankClasses.class_name_str(cls_i), 22, Color("eef6ff"))
+		var t_lbl := HudBuilder.make_label(host.TankClasses.class_name_str(cls_i), 20, Color("eef6ff"))
 		t_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		t_lbl.add_theme_font_override("font", bold_font)
 		card_vb.add_child(t_lbl)
+		var r_lbl := HudBuilder.make_label(tank_role_tags[cls_i], 12, Color("9ec5de"))
+		r_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		r_lbl.add_theme_font_override("font", body_font)
+		card_vb.add_child(r_lbl)
 		var sel_pill := HudBuilder._make_selected_pill(bold_font)
 		card_vb.add_child(sel_pill)
 		cls_btn.set_meta("card_label", t_lbl)
@@ -427,53 +476,58 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 		class_row.add_child(cls_btn)
 		host.class_picker_btns.append(cls_btn)
 
-	var col_hdr := HudBuilder.make_label("TANK COLOR", 19, Color("cde2f2"))
+	var col_hdr := HudBuilder.make_label("TANK COLOR", 17, Color("cde2f2"))
 	col_hdr.add_theme_font_override("font", bold_font)
 	lo_stack.add_child(col_hdr)
-	var color_row := HBoxContainer.new()
-	color_row.add_theme_constant_override("separation", 10)
-	lo_stack.add_child(color_row)
+	var color_grid := GridContainer.new()
+	color_grid.columns = 5
+	color_grid.add_theme_constant_override("h_separation", 10)
+	color_grid.add_theme_constant_override("v_separation", 10)
+	lo_stack.add_child(color_grid)
 	host.color_picker_btns.clear()
 	var auto_btn := Button.new()
 	auto_btn.text = "AUTO"
-	auto_btn.custom_minimum_size = Vector2(96, 56)
+	auto_btn.custom_minimum_size = Vector2(0, 50)
+	auto_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	auto_btn.focus_mode = Control.FOCUS_NONE
 	auto_btn.add_theme_font_override("font", bold_font)
-	auto_btn.add_theme_font_size_override("font_size", 20)
+	auto_btn.add_theme_font_size_override("font_size", 18)
 	HudBuilder._wire_btn_feel(auto_btn, 1.04)
 	auto_btn.pressed.connect(host._select_tank_color.bind(-1))
-	color_row.add_child(auto_btn)
+	color_grid.add_child(auto_btn)
 	host.color_picker_btns.append(auto_btn)
 	for ci in range(host.COLORS.size()):
 		var cbtn := Button.new()
 		cbtn.text = ""
-		cbtn.custom_minimum_size = Vector2(56, 56)
+		cbtn.custom_minimum_size = Vector2(0, 50)
 		cbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cbtn.focus_mode = Control.FOCUS_NONE
-		HudBuilder._wire_btn_feel(cbtn, 1.06)
+		cbtn.add_theme_font_override("font", bold_font)
+		cbtn.add_theme_font_size_override("font_size", 22)
+		HudBuilder._wire_btn_feel(cbtn, 1.05)
 		cbtn.pressed.connect(host._select_tank_color.bind(ci))
-		color_row.add_child(cbtn)
+		color_grid.add_child(cbtn)
 		host.color_picker_btns.append(cbtn)
 
 	# ------------------------------------------------------------------
-	# FULL-SCREEN SHEET 2: MATCH SETUP (Mode + AI Bots)
+	# VIEW C: LIVE RIGHT-SIDE DRAWER — MATCH SETUP (Mode + AI Bots)
 	# ------------------------------------------------------------------
-	host.mobile_match_sheet = _make_sheet_panel(Color("5cc8ff"), 1040.0)
-	screen.add_child(host.mobile_match_sheet)
+	host.mobile_match_sheet = _make_drawer_panel(Color("5cc8ff"))
+	right_slot.add_child(host.mobile_match_sheet)
 	var ms_stack := VBoxContainer.new()
-	ms_stack.add_theme_constant_override("separation", 16)
+	ms_stack.add_theme_constant_override("separation", 14)
 	host.mobile_match_sheet.add_child(ms_stack)
-	ms_stack.add_child(_make_sheet_header("MATCH SETUP", Color("ffd86b"), bold_font, func() -> void:
-		host.mobile_match_sheet.visible = false
+	ms_stack.add_child(_make_drawer_header("MATCH SETUP", Color("ffd86b"), bold_font, func() -> void:
+		host._close_mobile_sheets()
 		host._refresh_mobile_summaries()
 		host._play_sound("ui_click", 0.02)
 	))
 
-	var gm_hdr := HudBuilder.make_label("GAME MODE", 19, Color("cde2f2"))
+	var gm_hdr := HudBuilder.make_label("GAME MODE", 18, Color("cde2f2"))
 	gm_hdr.add_theme_font_override("font", bold_font)
 	ms_stack.add_child(gm_hdr)
 	var mode_row := HBoxContainer.new()
-	mode_row.add_theme_constant_override("separation", 14)
+	mode_row.add_theme_constant_override("separation", 12)
 	ms_stack.add_child(mode_row)
 	host.mode_picker_btns.clear()
 	var mode_names: Array[String] = ["FFA", "TDM", "CAPTURE"]
@@ -486,7 +540,7 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 		var mid: String = host.ModeSystem.MODES[mi]
 		var mbtn := Button.new()
 		mbtn.text = ""
-		mbtn.custom_minimum_size = Vector2(180, 158)
+		mbtn.custom_minimum_size = Vector2(140, 150)
 		mbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		mbtn.focus_mode = Control.FOCUS_NONE
 		HudBuilder._wire_btn_feel(mbtn, 1.02)
@@ -499,13 +553,13 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 		mbtn.add_child(m_vb)
 		var m_ico := TextureRect.new()
 		m_ico.texture = load(mode_icon_paths[mi]) as Texture2D
-		m_ico.custom_minimum_size = Vector2(68, 68)
+		m_ico.custom_minimum_size = Vector2(62, 62)
 		m_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		m_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		m_ico.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		m_ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		m_vb.add_child(m_ico)
-		var m_lbl := HudBuilder.make_label(mode_names[mi] if mi < mode_names.size() else mid.to_upper(), 23, Color("eef6ff"))
+		var m_lbl := HudBuilder.make_label(mode_names[mi] if mi < mode_names.size() else mid.to_upper(), 21, Color("eef6ff"))
 		m_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		m_lbl.add_theme_font_override("font", bold_font)
 		m_vb.add_child(m_lbl)
@@ -516,33 +570,40 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 		mode_row.add_child(mbtn)
 		host.mode_picker_btns.append(mbtn)
 
-	host.mode_desc_label = HudBuilder.make_label("", 19, Color("d4eaf7"))
+	host.mode_desc_label = HudBuilder.make_label("", 18, Color("d4eaf7"))
 	host.mode_desc_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	host.mode_desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	host.mode_desc_label.add_theme_font_override("font", body_font)
 	ms_stack.add_child(host.mode_desc_label)
 
-	var bots_hdr := HudBuilder.make_label("AI BOTS (PRACTICE / FILL)", 19, Color("cde2f2"))
+	var bots_hdr := HudBuilder.make_label("AI BOTS (PRACTICE / FILL)", 18, Color("cde2f2"))
 	bots_hdr.add_theme_font_override("font", bold_font)
 	ms_stack.add_child(bots_hdr)
 	var bots_row := HBoxContainer.new()
-	bots_row.add_theme_constant_override("separation", 12)
+	bots_row.add_theme_constant_override("separation", 10)
 	ms_stack.add_child(bots_row)
 	host.bot_picker_btns.clear()
 	for bi in range(4):
 		var bbtn := Button.new()
 		bbtn.text = "OFF" if bi == 0 else "%d BOT%s" % [bi, "" if bi == 1 else "S"]
-		bbtn.custom_minimum_size = Vector2(0, 64)
+		bbtn.custom_minimum_size = Vector2(0, 60)
 		bbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		bbtn.focus_mode = Control.FOCUS_NONE
 		bbtn.add_theme_font_override("font", bold_font)
-		bbtn.add_theme_font_size_override("font_size", 22)
+		bbtn.add_theme_font_size_override("font_size", 20)
 		HudBuilder._wire_btn_feel(bbtn, 1.02)
 		bbtn.pressed.connect(host._select_menu_bots.bind(bi))
 		bots_row.add_child(bbtn)
 		host.bot_picker_btns.append(bbtn)
 
+	# Hidden server field kept for harness compatibility
+	host.server_field = LineEdit.new()
+	host.server_field.text = host._resolve_server_address()
+	host.server_field.visible = false
+	menu.add_child(host.server_field)
+
 	# ------------------------------------------------------------------
-	# FULL-SCREEN SHEET 3: JOIN BY CODE
+	# CENTERED MODAL: JOIN BY CODE (uses virtual numpad, doesn't need 3D tank)
 	# ------------------------------------------------------------------
 	host.mobile_code_sheet = _make_sheet_panel(Color("52e5ff"), 740.0)
 	screen.add_child(host.mobile_code_sheet)
