@@ -112,9 +112,11 @@ if (-not $SkipPush) {
         $Notes = "LBTanks / LBPlayground $Tag`n`n### Downloads`n- **Android:** ``LBTanks-$Tag-Android.apk`` (or permanent link ``LBTanks-latest-Android.apk``)`n- **Windows:** ``LBTanks-$Tag-Windows.exe`` (standalone, or permanent link ``LBTanks-latest-Windows.exe``)"
     }
 
-    $ReleaseExists = $true
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
     & $Gh release view $Tag 2>&1 | Out-Null
-    if ($LASTEXITCODE -ne 0) { $ReleaseExists = $false }
+    $ReleaseExists = ($LASTEXITCODE -eq 0)
+    $ErrorActionPreference = $prevEap
 
     if ($ReleaseExists) {
         Write-Host "[Release] Updating existing GitHub Release $Tag..."
