@@ -1748,18 +1748,53 @@ static func create_scorch_pool(world_root: Node3D, count: int = 64) -> Array[Mes
 	return pool
 
 
-static func create_shell_view(world_root: Node3D, p: Vector2, powered: bool) -> Node3D:
+static func create_shell_view(world_root: Node3D, p: Vector2, powered: bool, owner_cls: int = 0) -> Node3D:
 	var shot := Node3D.new()
 	var core_color: Color = Color("ff7a29") if powered else Color("fff4c2")
 	var glow_color: Color = Color(1.0, 0.45, 0.14, 0.58) if powered else Color(1.0, 0.78, 0.32, 0.52)
 	var tail_color: Color = Color(1.0, 0.55, 0.20, 0.34) if powered else Color(1.0, 0.86, 0.52, 0.28)
+	var core_scale := Vector3(0.42, 0.42, 1.15) if powered else Vector3(0.32, 0.32, 0.92)
+	var aura_scale := Vector3(0.75, 0.75, 1.65) if powered else Vector3(0.56, 0.56, 1.35)
+	var inner_w: float = 0.11 if powered else 0.08
+	var inner_len: float = 1.55 if powered else 1.15
+	var outer_w: float = 0.22 if powered else 0.16
+	var outer_len: float = 2.35 if powered else 1.75
+	if not powered:
+		if owner_cls == 3:  # Sniper: bright electric-cyan rail tracer
+			core_color = Color("b8f4ff")
+			glow_color = Color(0.28, 0.86, 1.0, 0.62)
+			tail_color = Color(0.24, 0.78, 1.0, 0.36)
+			core_scale = Vector3(0.24, 0.24, 1.45)
+			aura_scale = Vector3(0.44, 0.44, 2.10)
+			inner_w = 0.07
+			inner_len = 2.65
+			outer_w = 0.14
+			outer_len = 3.80
+		elif owner_cls == 5:  # Artillery: heavy glowing mortar shell
+			core_color = Color("ff9a3c")
+			glow_color = Color(1.0, 0.34, 0.12, 0.68)
+			tail_color = Color(0.95, 0.44, 0.18, 0.38)
+			core_scale = Vector3(0.48, 0.48, 0.95)
+			aura_scale = Vector3(0.84, 0.84, 1.35)
+			inner_w = 0.14
+			inner_len = 1.45
+			outer_w = 0.28
+			outer_len = 2.40
+		elif owner_cls == 6:  # Ricochet: neon-lime plasma bolt
+			core_color = Color("b5ff70")
+			glow_color = Color(0.38, 0.98, 0.48, 0.62)
+			tail_color = Color(0.30, 0.92, 0.56, 0.34)
+			core_scale = Vector3(0.30, 0.30, 1.08)
+			aura_scale = Vector3(0.56, 0.56, 1.50)
+			inner_len = 1.50
+			outer_len = 2.20
 	# White-hot elongated projectile tip
 	var core := MeshInstance3D.new()
 	core.mesh = _get_vfx_sphere()
 	var m_core: StandardMaterial3D = material(Color("fffdf2"))
 	m_core.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	core.material_override = m_core
-	core.scale = Vector3(0.42, 0.42, 1.15) if powered else Vector3(0.32, 0.32, 0.92)
+	core.scale = core_scale
 	shot.add_child(core)
 	# Outer glowing plasma/tracer jacket
 	var aura := MeshInstance3D.new()
@@ -1768,21 +1803,52 @@ static func create_shell_view(world_root: Node3D, p: Vector2, powered: bool) -> 
 	m_aura.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m_aura.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	aura.material_override = m_aura
-	aura.scale = Vector3(0.75, 0.75, 1.65) if powered else Vector3(0.56, 0.56, 1.35)
+	aura.scale = aura_scale
 	shot.add_child(aura)
 	# Inner hot tracer streak
 	var inner_tail_mat: StandardMaterial3D = material(Color(core_color.r, core_color.g, core_color.b, 0.78))
 	inner_tail_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	inner_tail_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	make_cube(shot, Vector3(0.11 if powered else 0.08, 0.11 if powered else 0.08, 1.55 if powered else 1.15), Vector3(0.0, 0.0, 0.78 if powered else 0.58), inner_tail_mat)
+	make_cube(shot, Vector3(inner_w, inner_w, inner_len), Vector3(0.0, 0.0, inner_len * 0.50), inner_tail_mat)
 	# Outer smoky heat trail
 	var outer_tail_mat: StandardMaterial3D = material(tail_color)
 	outer_tail_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	outer_tail_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	make_cube(shot, Vector3(0.22 if powered else 0.16, 0.22 if powered else 0.16, 2.35 if powered else 1.75), Vector3(0.0, 0.0, 1.18 if powered else 0.88), outer_tail_mat)
+	make_cube(shot, Vector3(outer_w, outer_w, outer_len), Vector3(0.0, 0.0, outer_len * 0.50), outer_tail_mat)
 	shot.position = Vector3(p.x, 0.9, p.y)
 	world_root.add_child(shot)
 	return shot
+
+
+static func create_artillery_ring(world_root: Node3D, p: Vector2, ground_y: float, radius: float) -> Node3D:
+	var root := Node3D.new()
+	root.position = Vector3(p.x, ground_y + 0.09, p.y)
+	var ring := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = maxf(0.4, radius - 0.16)
+	torus.outer_radius = radius
+	torus.rings = 28
+	torus.ring_segments = 8
+	ring.mesh = torus
+	var rmat: StandardMaterial3D = material(Color(1.0, 0.24, 0.16, 0.72))
+	rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ring.material_override = rmat
+	root.add_child(ring)
+	var fill := MeshInstance3D.new()
+	var disc := CylinderMesh.new()
+	disc.top_radius = maxf(0.3, radius - 0.12)
+	disc.bottom_radius = maxf(0.3, radius - 0.12)
+	disc.height = 0.02
+	disc.radial_segments = 24
+	fill.mesh = disc
+	var fmat: StandardMaterial3D = material(Color(1.0, 0.22, 0.14, 0.16))
+	fmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fill.material_override = fmat
+	root.add_child(fill)
+	world_root.add_child(root)
+	return root
 
 
 static func create_bubble_view(world_root: Node3D, id: int, p: Vector2, kind: String, is_mystery: bool, bubble_meta: Dictionary) -> Dictionary:

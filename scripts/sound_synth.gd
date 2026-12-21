@@ -32,6 +32,8 @@ static func build_all() -> Dictionary:
 		"ui_click": _make_click(),
 		"streak": _make_streak_fanfare(),
 		"dash": _make_dash_whoosh(),
+		"ability_ready": _make_ability_ready(),
+		"ricochet": _make_ricochet_ping(),
 		"engine": _make_engine_loop()
 	}
 
@@ -257,4 +259,33 @@ static func _make_kill_confirm() -> AudioStreamWAV:
 		var lt2: float = maxf(0.0, t - 0.065)
 		var note2: float = (sin(TAU * 1174.66 * lt2) * 0.65 + sin(TAU * 1568.0 * lt2) * 0.25) * exp(-lt2 * 22.0) if t >= 0.065 else 0.0
 		out[i] = clampf((note1 + note2) * 0.78, -0.92, 0.92)
+	return _to_wav(out)
+
+
+static func _make_ability_ready() -> AudioStreamWAV:
+	var dur: float = 0.16
+	var n: int = int(dur * SAMPLE_RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	for i in range(n):
+		var t: float = float(i) / float(SAMPLE_RATE)
+		var a: float = sin(TAU * 880.0 * t) * exp(-t * 36.0) * 0.45
+		var lt: float = maxf(0.0, t - 0.045)
+		var b: float = sin(TAU * 1318.5 * lt) * exp(-lt * 26.0) * 0.50 if t >= 0.045 else 0.0
+		out[i] = clampf((a + b) * 0.70, -0.85, 0.85)
+	return _to_wav(out)
+
+
+static func _make_ricochet_ping() -> AudioStreamWAV:
+	var dur: float = 0.18
+	var n: int = int(dur * SAMPLE_RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var phase: float = 0.0
+	for i in range(n):
+		var t: float = float(i) / float(SAMPLE_RATE)
+		var freq: float = lerpf(2400.0, 920.0, minf(1.0, t * 6.5))
+		phase += TAU * freq / float(SAMPLE_RATE)
+		var s: float = (sin(phase) * 0.65 + sin(phase * 1.97) * 0.35) * exp(-t * 24.0)
+		out[i] = clampf(s * 0.75, -0.9, 0.9)
 	return _to_wav(out)

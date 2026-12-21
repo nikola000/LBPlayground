@@ -192,6 +192,10 @@ var public_rooms_cache: Array = []
 var tank_pool: Array[Dictionary] = []
 var visual_tanks: Dictionary = {}   # peer -> {root,turret,barrel,health,tag,shield,aim_guide,peer}
 var visual_shells: Dictionary = {}  # shell_id -> Node3D
+var visual_arty_rings: Dictionary = {}  # shell_id -> Node3D (Artillery landing telegraph ring)
+var damage_popups: Array = []       # Floating 2D damage/heal numbers projected from 3D
+var dash_was_cooling: bool = false
+var dash_ready_pulse: float = 0.0
 var visual_bubbles: Dictionary = {} # bubble_id -> {root,orb,ring,label,base_y}
 var visual_barrels: Dictionary = {} # barrel_id -> Node3D
 var visual_covers: Dictionary = {} # cover_id -> Dictionary view
@@ -778,6 +782,12 @@ func _room_human_peers() -> Array[int]:
 func _room_combat_event(kind: int, pos: Vector2, owner: int = 0) -> void:
 	for pid in _room_human_peers():
 		combat_event.rpc_id(pid, kind, pos, owner)
+
+func _room_damage_number_event(pos: Vector2, amount: int, kind: int, shooter_id: int) -> void:
+	if amount <= 0:
+		return
+	for pid in _room_human_peers():
+		damage_number_event.rpc_id(pid, pos, amount, kind, shooter_id)
 
 func _room_feed_event(text: String, color_hex: String = "f0f4ec") -> void:
 	for pid in _room_human_peers():
@@ -1386,6 +1396,7 @@ func _trigger_engineer_heal(owner_id: int, center: Vector2) -> void:
 		if delta_hp > 0:
 			ts["hp"] = after_hp
 			players[owner_id]["healed"] = int(players[owner_id].get("healed", 0)) + delta_hp
+			_room_damage_number_event(Vector2(ts["p"]), delta_hp, 3, owner_id)
 			healed_any = true
 	_room_combat_event(3, center, owner_id)
 	if healed_any:
@@ -1422,7 +1433,7 @@ func _update_mines(delta: float) -> void:
 			mines.remove_at(i)
 			var my_y: float = MapData.get_ground_height(map_data, mpos) + 0.65
 			_room_combat_event(2, mpos, owner_id)
-			_damage_tank(triggered_id, owner_id, mpos, 45)
+			_damage_tank(triggered_id, owner_id, mpos, 45, 2)
 			if finished_match:
 				return
 			_apply_shell_splash(mpos, my_y, owner_id, 45, 2.4, triggered_id)
@@ -1899,7 +1910,7 @@ func _apply_shell_splash(center: Vector2, shell_y: float, shooter_id: int, base_
 		if absf(shell_y - (tgy + 0.65)) > 1.8:
 			continue
 		var splash_dmg: int = maxi(8, int(round(float(base_dmg) * lerpf(0.55, 0.22, clampf(dist / radius, 0.0, 1.0)))))
-		_damage_tank(int(target_id), shooter_id, Vector2(target["p"]), splash_dmg)
+		_damage_tank(int(target_id), shooter_id, Vector2(target["p"]), splash_dmg, 2)
 		if finished_match:
 			return
 
@@ -1938,10 +1949,11 @@ func _update_shells(delta: float) -> void:
 						new_d = -new_d
 					shell["dir"] = new_d.normalized()
 					shell["bounces"] = rem_bounces - 1
+					shell["bounced_count"] = int(shell.get("bounced_count", 0)) + 1
 					shell["dmg"] = int(shell.get("dmg", SHELL_DAMAGE)) + int(shell.get("bounce_bonus", 0))
 					shell["p"] = prev_pt + shell["dir"] * 0.14
 					shell["y"] = shell_y
-					_room_combat_event(1, point, 0)
+					_room_combat_event(5, point, int(shell["owner"]))
 					bounced = true
 					break
 				_room_combat_event(2 if splash > 0.0 else 1, point, 0)
@@ -1972,7 +1984,9 @@ func _update_shells(delta: float) -> void:
 						continue
 					direct_target_id = int(target_id)
 					hit_point = point
-					_damage_tank(target_id, int(shell["owner"]), point, int(shell.get("dmg", SHELL_DAMAGE)))
+					var shooter_id_h: int = int(shell["owner"])
+					var is_crit_hit: bool = int(shell.get("bounced_count", 0)) > 0 or (players.has(shooter_id_h) and str(players[shooter_id_h].get("fx", "")) == "power")
+					_damage_tank(target_id, shooter_id_h, point, int(shell.get("dmg", SHELL_DAMAGE)), 1 if is_crit_hit else 0)
 					hit = true
 					break
 			if hit:
@@ -1989,13 +2003,16 @@ func _update_shells(delta: float) -> void:
 			shell["p"] = old + d * sp * delta
 			shell["y"] = shell_y
 
-func _damage_tank(target_id: int, shooter_id: int, point: Vector2, damage: int = SHELL_DAMAGE) -> void:
+func _damage_tank(target_id: int, shooter_id: int, point: Vector2, damage: int = SHELL_DAMAGE, dmg_kind: int = 0) -> void:
 	var t: Dictionary = players[target_id]
 	var old_hp: int = int(t["hp"])
 	var new_hp: int = maxi(0, old_hp - damage)
 	var actual_dmg: int = maxi(0, old_hp - new_hp)
 	t["hp"] = new_hp
 	t["dmg_taken"] = int(t.get("dmg_taken", 0)) + actual_dmg
+	if actual_dmg > 0:
+		var pop_kind: int = 2 if shooter_id == 0 else dmg_kind
+		_room_damage_number_event(Vector2(t["p"]), actual_dmg, pop_kind, shooter_id)
 	if players.has(shooter_id) and shooter_id != target_id:
 		players[shooter_id]["dmg_dealt"] = int(players[shooter_id].get("dmg_dealt", 0)) + actual_dmg
 		players[shooter_id]["shots_hit"] = int(players[shooter_id].get("shots_hit", 0)) + 1
@@ -2465,6 +2482,13 @@ func _reset_connection(message: String) -> void:
 		if is_instance_valid(shot):
 			shot.queue_free()
 	visual_shells.clear()
+	for ring in visual_arty_rings.values():
+		if is_instance_valid(ring):
+			ring.queue_free()
+	visual_arty_rings.clear()
+	damage_popups.clear()
+	dash_was_cooling = false
+	dash_ready_pulse = 0.0
 	for b in visual_bubbles.values():
 		if is_instance_valid(b["root"]):
 			b["root"].queue_free()
@@ -2782,6 +2806,10 @@ func _apply_state(snapshot: Dictionary) -> void:
 		if not seen_shells.has(shell_id):
 			visual_shells[shell_id].queue_free()
 			visual_shells.erase(shell_id)
+			if visual_arty_rings.has(shell_id):
+				if is_instance_valid(visual_arty_rings[shell_id]):
+					visual_arty_rings[shell_id].queue_free()
+				visual_arty_rings.erase(shell_id)
 			shell_targets.erase(shell_id)
 			shell_motion.erase(shell_id)
 			shell_launches.erase(shell_id)
@@ -2929,6 +2957,36 @@ func combat_event(kind: int, pos: Vector2, owner: int = 0) -> void:
 			_add_camera_shake(0.10)
 			var my_cls2: int = int(targets[my_id][24]) if targets.has(my_id) and targets[my_id].size() > 24 else preferred_class_idx
 			local_dash_cd = float(TankClasses.get_def(my_cls2)["dash_cd"])
+	elif kind == 5:
+		ArenaVisuals.spawn_sparks(self, world_root, pos, Color("b5ff70"), 9, ground_y + 0.86)
+		ArenaVisuals.spawn_flash(self, world_root, pos, Color("b5ff70"), 1.05, ground_y + 0.86)
+		_play_sound_at("ricochet", pos, 0.08, -2.0, owner == my_id and my_id != 0)
+
+@rpc("authority", "call_remote", "reliable")
+func damage_number_event(pos: Vector2, amount: int, kind: int, shooter_id: int) -> void:
+	if is_dedicated or amount <= 0:
+		return
+	var my_id: int = multiplayer.get_unique_id() if connected else 0
+	var gy: float = MapData.get_ground_height(map_data, pos)
+	var is_heal: bool = kind == 3
+	var is_crit: bool = kind == 1
+	var is_aoe: bool = kind == 2
+	var txt: String = ("+%d" % amount) if is_heal else (("-%d!" % amount) if is_crit else ("-%d" % amount))
+	var col: Color = Color("6effb0") if is_heal else (Color("ffd84d") if is_crit else (Color("ff9447") if is_aoe else Color("ffffff")))
+	var big: bool = is_crit or (shooter_id == my_id and my_id != 0 and amount >= 35)
+	damage_popups.append({
+		"world": Vector3(pos.x, gy + 1.65, pos.y),
+		"text": txt,
+		"color": col,
+		"ttl": 0.95 if is_crit else 0.82,
+		"max_ttl": 0.95 if is_crit else 0.82,
+		"big": big,
+		"drift_x": randf_range(-24.0, 24.0)
+	})
+	while damage_popups.size() > 18:
+		damage_popups.remove_at(0)
+	if is_instance_valid(combat_overlay):
+		combat_overlay.queue_redraw()
 
 func _step_tank_2d(pos: Vector2, yaw: float, throttle: float, steer: float, cidx: int, fx_s: String, dashing: bool, dt: float) -> Array:
 	var cdef: Dictionary = TankClasses.get_def(cidx)
@@ -3465,6 +3523,30 @@ func _process(delta: float) -> void:
 			var s_lead: float = clampf(float(now_frame_ms - int(sm["recv_ms"])) / 1000.0, 0.0, max_shell_lead)
 			p = Vector2(sm["pos"]) + Vector2(sm["vel"]) * s_lead
 		var shell_y: float = MapData.get_ground_height(map_data, p) + 0.85
+		var s_cls: int = int(shot.get_meta("owner_cls", 0))
+		if s_cls == 5:
+			var s_age: float = float(shot.get_meta("shell_age", 0.0)) + delta
+			shot.set_meta("shell_age", s_age)
+			var arc_u: float = clampf(s_age / 1.45, 0.0, 1.0)
+			shell_y += sin(arc_u * PI) * 2.1
+			if visual_arty_rings.has(shell_id) and is_instance_valid(visual_arty_rings[shell_id]):
+				var ring_n: Node3D = visual_arty_rings[shell_id]
+				var lead_p: Vector2 = p
+				if shell_motion.has(shell_id):
+					var sv: Vector2 = Vector2(shell_motion[shell_id]["vel"])
+					if sv.length_squared() > 1.0:
+						var probe: Vector2 = p
+						var step_v: Vector2 = sv * 0.08
+						for _k in range(5):
+							var nxt: Vector2 = probe + step_v
+							if MapData.circle_hits_map(map_data, nxt, SHELL_RADIUS):
+								break
+							probe = nxt
+						lead_p = probe
+				var rgy: float = MapData.get_ground_height(map_data, lead_p)
+				ring_n.position = Vector3(lead_p.x, rgy + 0.09, lead_p.y)
+				var pulse: float = 0.94 + 0.08 * sin(bubble_anim_time * 12.0)
+				ring_n.scale = Vector3(pulse, 1.0, pulse)
 		var destination := Vector3(p.x, shell_y, p.y)
 		var prev_pos: Vector3 = shot.position
 		if shell_launches.has(shell_id):
@@ -3731,7 +3813,8 @@ func _rendered_muzzle(owner: int, fallback: Vector3) -> Vector3:
 	return turret.global_transform * Vector3(0, 0, -1.90)
 
 func _create_shell(id: int, p: Vector2, owner: int = 0, age: float = 2.1, powered: bool = false) -> void:
-	var shot: Node3D = ArenaVisuals.create_shell_view(world_root, p, powered)
+	var owner_cls: int = int(targets[owner][24]) if targets.has(owner) and targets[owner].size() > 24 else 0
+	var shot: Node3D = ArenaVisuals.create_shell_view(world_root, p, powered, owner_cls)
 	var sy: float = MapData.get_ground_height(map_data, p) + 0.9
 	# Older shells seen on join/reconnect already belong along their path.
 	if age <= 0.20 and visual_tanks.has(owner) and targets.has(owner) and int(targets[owner][3]) > 0:
@@ -3741,7 +3824,13 @@ func _create_shell(id: int, p: Vector2, owner: int = 0, age: float = 2.1, powere
 	else:
 		shot.position.y = sy
 	shot.set_meta("shell_y", sy)
+	shot.set_meta("owner_cls", owner_cls)
+	shot.set_meta("shell_age", age)
 	visual_shells[id] = shot
+	if owner_cls == 5:
+		var splash_r: float = float(TankClasses.get_def(5).get("splash_radius", 4.2))
+		var gy: float = MapData.get_ground_height(map_data, p)
+		visual_arty_rings[id] = ArenaVisuals.create_artillery_ring(world_root, p, gy, splash_r)
 
 func _create_bubble(id: int, p: Vector2, kind: String, is_mystery: bool) -> void:
 	var b: Dictionary = ArenaVisuals.create_bubble_view(world_root, id, p, kind, is_mystery, BUBBLE_META)
@@ -4390,6 +4479,17 @@ func _update_feed_and_markers(delta: float) -> void:
 		reload_timer = maxf(0.0, reload_timer - delta)
 	if local_dash_cd > 0.0:
 		local_dash_cd = maxf(0.0, local_dash_cd - delta)
+	var ready_dash_now: bool = local_dash_cd <= 0.05
+	if not ready_dash_now:
+		dash_was_cooling = true
+	elif dash_was_cooling:
+		dash_was_cooling = false
+		var my_id_r: int = multiplayer.get_unique_id() if connected else 0
+		if connected and targets.has(my_id_r) and int(targets[my_id_r][3]) > 0:
+			dash_ready_pulse = 0.55
+			_play_sound("ability_ready", 0.02, -10.0)
+	if dash_ready_pulse > 0.0:
+		dash_ready_pulse = maxf(0.0, dash_ready_pulse - delta)
 	if is_instance_valid(dash_bar):
 		var my_id_d: int = multiplayer.get_unique_id() if connected else 0
 		var my_cls_d: int = int(targets[my_id_d][24]) if targets.has(my_id_d) and targets[my_id_d].size() > 24 else preferred_class_idx
@@ -4400,9 +4500,16 @@ func _update_feed_and_markers(delta: float) -> void:
 		if dfill != null:
 			dfill.bg_color = Color("52e5ff") if dratio >= 0.999 else Color("3b6a7d")
 	if is_instance_valid(dash_button):
-		var ready_dash: bool = local_dash_cd <= 0.05
-		dash_button.text = "DASH" if ready_dash else "%.1fs" % local_dash_cd
-		dash_button.modulate = Color(1.0, 1.0, 1.0, 0.96) if ready_dash else Color(0.65, 0.72, 0.78, 0.72)
+		dash_button.text = "DASH" if ready_dash_now else "%.1fs" % local_dash_cd
+		if dash_ready_pulse > 0.0 and ready_dash_now:
+			var pw: float = sin((dash_ready_pulse / 0.55) * PI)
+			dash_button.pivot_offset = dash_button.size * 0.5
+			var sc_d: float = 1.0 + pw * 0.14
+			dash_button.scale = Vector2(sc_d, sc_d)
+			dash_button.modulate = Color(1.0 + pw * 0.25, 1.0 + pw * 0.35, 1.0 + pw * 0.40, 1.0)
+		else:
+			dash_button.scale = Vector2.ONE
+			dash_button.modulate = Color(1.0, 1.0, 1.0, 0.96) if ready_dash_now else Color(0.65, 0.72, 0.78, 0.72)
 	if is_instance_valid(reload_bar):
 		var ratio: float = 1.0 if reload_timer <= 0.0 or reload_duration <= 0.001 else clampf(1.0 - reload_timer / reload_duration, 0.0, 1.0)
 		reload_bar.value = ratio * 100.0
@@ -4436,6 +4543,12 @@ func _update_feed_and_markers(delta: float) -> void:
 			hit_indicators[i]["ttl"] = float(hit_indicators[i]["ttl"]) - delta
 			if float(hit_indicators[i]["ttl"]) <= 0.0:
 				hit_indicators.remove_at(i)
+		redraw_combat = true
+	if not damage_popups.is_empty():
+		for i in range(damage_popups.size() - 1, -1, -1):
+			damage_popups[i]["ttl"] = float(damage_popups[i]["ttl"]) - delta
+			if float(damage_popups[i]["ttl"]) <= 0.0:
+				damage_popups.remove_at(i)
 		redraw_combat = true
 	if not minimap_pings.is_empty():
 		for i in range(minimap_pings.size() - 1, -1, -1):

@@ -37,7 +37,12 @@
 - Active when local player `hp <= 0` (eliminated / LTS / respawning) and at least one living tank exists.
 - Bottom-center bar: `< PREV | CAM: <NAME> (<CLASS>) | NEXT >` (`_cycle_spectate(-1 / +1)`).
 
-## 8. Quick Chat, Leave Confirmation & Auto-Updater (`scripts/main.gd`)
+## 8. Quick Chat, Leave Confirmation & Auto-Updater (`scripts/main.gd`, `scripts/update_manager.gd`)
 - **Quick Chat:** `quick_chat_bar` (1.8s cooldown, keyboard `1..6` or HUD toggle).
 - **Leave Confirmation:** Clicking `LEAVE ROOM` opens centered `LEAVE ROOM?` (`STAY` / `LEAVE ROOM`) dialog.
 - **Startup Auto-Updater:** Checks GitHub `releases/latest` against `APP_VERSION` on startup and offers one-click download/update when a newer release exists.
+
+## 9. Combat Juice & Visual/Audio Feedback (`scripts/main.gd`, `scripts/arena_visuals.gd`, `scripts/combat_hud_overlay.gd`, `scripts/sound_synth.gd`)
+- **Floating Damage & Heal Numbers:** Reliable server RPC `damage_number_event(pos, amount, kind, shooter_id)` projected from 3D into `combat_hud_overlay.gd` (`kind=0` normal white, `1` crit/powered/bounce gold `!`, `2` splash/mine/barrel orange, `3` Engineer heal green `+`).
+- **Class-Distinct Shell Visuals & Trails:** Sniper (`class 3`) fires long electric-cyan rail tracers; Artillery (`class 5`) fires heavy orange mortar shells with a visual parabolic arc and a pulsing red ground **landing danger ring** (`visual_arty_rings`) matching its splash radius; Ricochet (`class 6`) fires neon-lime plasma bolts with lime bounce sparks and a metallic `"ricochet"` ping (`combat_event kind=5`).
+- **Dash/Ability Ready Feedback:** When `local_dash_cd` finishes while alive, plays a subtle `"ability_ready"` chime and animates a `0.55s` scale/glow pulse on the `DASH` button. (Synthetic buzzing engine loop remains intentionally disabled.)
