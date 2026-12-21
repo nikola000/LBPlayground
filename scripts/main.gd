@@ -22,6 +22,7 @@ const MenuController = preload("res://scripts/menu_controller.gd")
 const HudLayoutEditor = preload("res://scripts/hud_layout_editor.gd")
 const CombatSim = preload("res://scripts/combat_sim.gd")
 const RoomManager = preload("res://scripts/room_manager.gd")
+const UpgradeSystem = preload("res://scripts/upgrade_system.gd")
 const JOYSTICK_SCRIPT: Script = preload("res://scripts/virtual_stick.gd")
 
 const PORT: int = 2456
@@ -464,6 +465,15 @@ var free_look_rmb: bool = false
 var bubble_anim_time: float = 0.0
 var connection_label: Label
 var health_bar: ProgressBar
+var shield_bar: ProgressBar
+var forge_states: Dictionary = {}
+var forge_upgrade_btn: Button
+var forge_drawer: PanelContainer
+var forge_rows: Array[Dictionary] = []
+var forge_points_label: Label
+var forge_practice_row: HBoxContainer
+var forge_drawer_open: bool = false
+var forge_auto_opened_dead: bool = false
 var input_sequence: int = 0
 var last_input: Vector2 = Vector2.ZERO
 var last_snapshot_ms: int = 0
@@ -698,8 +708,10 @@ func _admit_peer_to_room(id: int, room: RoomState, req_name: String = "", req_co
 		fresh["name"] = clean_name
 	if req_color >= 0 and req_color < COLORS.size():
 		fresh["color_idx"] = req_color
-	if ModeSystem.is_team_mode(game_mode):
+	if ModeSystem.is_team_active(game_mode, team_count):
 		fresh["team"] = ModeSystem.assign_team(self, id)
+	if UpgradeSystem.is_forge(self):
+		UpgradeSystem.init_player(fresh, true)
 	if not _place_player_at_free_spawn(fresh, id):
 		_unbind_room(room)
 		return false
@@ -1025,7 +1037,9 @@ func _start_round(keep_positions: bool = false) -> void:
 		elif class_rule != "all":
 			cidx = ModeSystem.forced_class_for_rule(class_rule, bubble_rng, cidx)
 		var fresh: Dictionary = _initial_player(slot, cidx)
-		if game_mode == "instagib":
+		if UpgradeSystem.is_forge(self):
+			UpgradeSystem.init_player(fresh, true)
+		elif game_mode == "instagib":
 			fresh["hp"] = 1
 			fresh["max_hp"] = 1
 		else:
@@ -1053,6 +1067,8 @@ func _start_round(keep_positions: bool = false) -> void:
 			continue
 		players[id] = fresh
 		if int(id) < 0:
+			if UpgradeSystem.is_forge(self):
+				UpgradeSystem.bot_spend_points(self, int(id))
 			bot_brains[id] = BotAI._new_brain(Vector2(fresh["p"]), float(fresh["turret"]), int(id))
 	ModeSystem.rebalance_teams(self)
 	ModeSystem.init_round_mode_state(self)
@@ -1229,13 +1245,18 @@ func request_dash() -> void:
 	var cidx: int = int(s.get("class_idx", 0))
 	var cdef: Dictionary = TankClasses.get_def(cidx)
 	s["dash_t"] = DASH_DURATION
-	s["dash_cd"] = float(cdef["dash_cd"])
+	if UpgradeSystem.is_forge(self):
+		s["dash_cd"] = UpgradeSystem.dash_cooldown(s)
+		UpgradeSystem.on_dash_triggered(s)
+	else:
+		s["dash_cd"] = float(cdef["dash_cd"])
 	_room_combat_event(4, s["p"], id)
-	var dash_sp: String = str(cdef.get("dash_special", ""))
-	if dash_sp == "mine":
-		_drop_sapper_mine(id, Vector2(s["p"]))
-	elif dash_sp == "heal":
-		_trigger_engineer_heal(id, Vector2(s["p"]))
+	if not UpgradeSystem.is_forge(self):
+		var dash_sp: String = str(cdef.get("dash_special", ""))
+		if dash_sp == "mine":
+			_drop_sapper_mine(id, Vector2(s["p"]))
+		elif dash_sp == "heal":
+			_trigger_engineer_heal(id, Vector2(s["p"]))
 	_unbind_room(room)
 
 func _drop_sapper_mine(owner_id: int, pos: Vector2) -> void:
@@ -1348,6 +1369,14 @@ func set_game_mode(mode_name: String) -> void:
 		_unbind_room(room)
 		return
 	game_mode = mode_name
+	if game_mode == "forge":
+		team_count = 0
+		for pid in players.keys():
+			UpgradeSystem.init_player(players[pid], true)
+			if int(pid) < 0:
+				UpgradeSystem.bot_spend_points(self, int(pid))
+	elif ModeSystem.is_team_mode(game_mode) and team_count < 2:
+		team_count = 2
 	ModeSystem.rebalance_teams(self)
 	team_scores = {1: 0.0, 2: 0.0, 3: 0.0, 4: 0.0}
 	capture_owner = 0
@@ -1618,7 +1647,7 @@ func swap_team() -> void:
 	if room == null:
 		return
 	_bind_room(room)
-	if not ModeSystem.is_team_mode(game_mode) or not players.has(sender_id):
+	if not ModeSystem.is_team_active(game_mode, team_count) or not players.has(sender_id):
 		_unbind_room(room)
 		return
 	var cur: int = int(players[sender_id].get("team", 1))
@@ -1639,12 +1668,13 @@ func set_team_count(count: int) -> void:
 	if active_room_host_id != 0 and sender_id != active_room_host_id:
 		_unbind_room(room)
 		return
-	var next_tc: int = clampi(count, 2, ModeSystem.MAX_TEAMS)
+	var next_tc: int = (0 if count < 2 else clampi(count, 2, ModeSystem.MAX_TEAMS)) if game_mode == "forge" else clampi(count, 2, ModeSystem.MAX_TEAMS)
 	if team_count != next_tc:
 		team_count = next_tc
 		ModeSystem.rebalance_teams(self)
 		var pname: String = str(players.get(sender_id, {}).get("name", "Host"))
-		_room_feed_event("%s set Teams: %d" % [pname, team_count], "74f2ce")
+		var lbl_tc: String = "FFA" if team_count < 2 else str(team_count)
+		_room_feed_event("%s set Teams: %s" % [pname, lbl_tc], "74f2ce")
 		_send_lifecycle()
 	_unbind_room(room)
 
@@ -1682,7 +1712,7 @@ func set_player_team(target_id: int, team_id: int) -> void:
 	if room == null:
 		return
 	_bind_room(room)
-	if not ModeSystem.is_team_mode(game_mode) or not players.has(target_id):
+	if not ModeSystem.is_team_active(game_mode, team_count) or not players.has(target_id):
 		_unbind_room(room)
 		return
 	var is_host_req: bool = (active_room_host_id == 0 or sender_id == active_room_host_id)
@@ -1722,6 +1752,45 @@ func kick_player(target_id: int) -> void:
 		_room_feed_event("Host removed %s from the room." % kicked_name, "ff8a8a")
 		_send_lifecycle()
 		_unbind_room(room_after)
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_upgrade(stat_idx: int) -> void:
+	if not is_dedicated or not multiplayer.is_server():
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var room: RoomState = _get_peer_room(sender_id)
+	if room == null:
+		return
+	_bind_room(room)
+	if UpgradeSystem.spend_point(self, sender_id, stat_idx):
+		_send_lifecycle()
+	_unbind_room(room)
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_reset_upgrades() -> void:
+	if not is_dedicated or not multiplayer.is_server():
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var room: RoomState = _get_peer_room(sender_id)
+	if room == null:
+		return
+	_bind_room(room)
+	if UpgradeSystem.reset_build(self, sender_id):
+		_send_lifecycle()
+	_unbind_room(room)
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_practice_up() -> void:
+	if not is_dedicated or not multiplayer.is_server():
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var room: RoomState = _get_peer_room(sender_id)
+	if room == null:
+		return
+	_bind_room(room)
+	if UpgradeSystem.grant_practice_points(self, sender_id, 5):
+		_send_lifecycle()
+	_unbind_room(room)
 
 func _physics_process(delta: float) -> void:
 	if is_dedicated:
@@ -1777,6 +1846,10 @@ func _server_tick_active_room(delta: float) -> void:
 			s["cd"] = maxf(0.0, float(s["cd"]) - delta)
 			s["dash_cd"] = maxf(0.0, float(s.get("dash_cd", 0.0)) - delta)
 			s["dash_t"] = maxf(0.0, float(s.get("dash_t", 0.0)) - delta)
+			if UpgradeSystem.is_forge(self):
+				UpgradeSystem.tick_player(self, int(id), delta)
+				if int(id) < 0 and int(s.get("up", 0)) > 0:
+					UpgradeSystem.bot_spend_points(self, int(id))
 			if int(s["hp"]) <= 0:
 				if game_mode == "lts":
 					continue
@@ -1799,7 +1872,7 @@ func _server_tick_active_room(delta: float) -> void:
 						break
 			var dashing: bool = float(s.get("dash_t", 0.0)) > 0.0
 			if dashing:
-				speed_mult *= float(cdef["dash_mult"])
+				speed_mult *= UpgradeSystem.dash_mult(s) if UpgradeSystem.is_forge(self) else float(cdef["dash_mult"])
 			var steer: float = float(s["steer"])
 			var throttle: float = float(s["throttle"])
 			if dashing and absf(throttle) < 0.25:
@@ -1807,7 +1880,8 @@ func _server_tick_active_room(delta: float) -> void:
 			var yaw: float = wrapf(float(s["yaw"]) - steer * float(cdef["turn_speed"]) * delta, -PI, PI)
 			s["yaw"] = yaw
 			var heading: Vector2 = Vector2(-sin(yaw), -cos(yaw))
-			var move: Vector2 = heading * throttle * float(cdef["move_speed"]) * speed_mult * delta
+			var base_spd: float = UpgradeSystem.move_speed(s) if UpgradeSystem.is_forge(self) else float(cdef["move_speed"])
+			var move: Vector2 = heading * throttle * base_spd * speed_mult * delta
 			var p: Vector2 = s["p"]
 			var candidate: Vector2 = Vector2(p.x + move.x, p.y)
 			if not _position_blocked(candidate, id, true) and not MapData.step_blocked(map_data, p, candidate):
@@ -1997,7 +2071,7 @@ func _make_snapshot(include_static: bool = true, include_player_meta: bool = tru
 	var shell_data: Array = []
 	for s in shells:
 		var ml: float = float(s.get("max_life", 2.1))
-		shell_data.append([s["id"], s["p"], s["owner"], ml - float(s["life"]), int(s.get("dmg", SHELL_DAMAGE)) > SHELL_DAMAGE])
+		shell_data.append([s["id"], s["p"], s["owner"], ml - float(s["life"]), int(s.get("dmg", SHELL_DAMAGE)) > SHELL_DAMAGE, bool(s.get("rail", false)), bool(s.get("he", false))])
 	var out: Dictionary = {
 		"proto": PROTOCOL_VERSION,
 		"serial": state_serial, "round": round_id,
@@ -2021,11 +2095,23 @@ func _make_snapshot(include_static: bool = true, include_player_meta: bool = tru
 		out["mmap"] = minimap_enabled
 		out["lay"] = arena_layout
 		out["rpad"] = repair_pads_enabled
-		out["tc"] = ModeSystem.effective_team_count(game_mode, team_count) if ModeSystem.is_team_mode(game_mode) else 2
+		out["tc"] = ModeSystem.effective_team_count(game_mode, team_count) if ModeSystem.is_team_active(game_mode, team_count) else (0 if game_mode == "forge" else 2)
 		out["tcol"] = team_colors.duplicate()
 		out["room"] = active_room_code
 		out["priv"] = active_room_private
 		out["host"] = active_room_host_id
+	if game_mode == "forge":
+		var fg_data: Dictionary = {}
+		for id in players.keys():
+			var s_fg: Dictionary = players[id]
+			fg_data[id] = [
+				int(s_fg.get("up", 0)),
+				UpgradeSystem.get_levels(s_fg),
+				int(round(float(s_fg.get("es", 0.0)))),
+				int(s_fg.get("esm", 0)),
+				int(s_fg.get("max_hp", UpgradeSystem.BASE_HP))
+			]
+		out["fg"] = fg_data
 	if sudden_death_active:
 		out["sda"] = true
 	if not mines.is_empty():
@@ -2035,7 +2121,7 @@ func _make_snapshot(include_static: bool = true, include_player_meta: bool = tru
 		out["mn"] = mine_data
 	if in_lobby:
 		out["lvotes"] = lobby_ready.size()
-	if ModeSystem.is_team_mode(game_mode):
+	if ModeSystem.is_team_active(game_mode, team_count):
 		out["ts1"] = float(team_scores.get(1, 0.0))
 		out["ts2"] = float(team_scores.get(2, 0.0))
 		out["ts"] = [
@@ -2452,6 +2538,11 @@ func _apply_state(snapshot: Dictionary) -> void:
 				snapshot[rk] = current_result[rk]
 	var prev_mmap: bool = bool(current_result.get("mmap", true))
 	current_result = snapshot
+	if str(current_result.get("mode", "ffa")) == "forge" and snapshot.has("fg"):
+		forge_states = snapshot.get("fg", {})
+	elif str(current_result.get("mode", "ffa")) != "forge":
+		forge_states.clear()
+		forge_drawer_open = false
 	var next_mmap: bool = bool(current_result.get("mmap", true))
 	if is_instance_valid(minimap) and minimap.visible != next_mmap:
 		minimap.visible = next_mmap
@@ -2597,7 +2688,14 @@ func _apply_state(snapshot: Dictionary) -> void:
 			shell_motion[shell_id] = {"pos": p, "vel": Vector2.ZERO, "recv_ms": now_snap_ms}
 		shell_targets[shell_id] = p
 		if not visual_shells.has(shell_id):
-			_create_shell(shell_id, p, int(entry[2]) if entry.size() > 2 else 0, float(entry[3]) if entry.size() > 3 else 2.1, bool(entry[4]) if entry.size() > 4 else false)
+			_create_shell(
+				shell_id, p,
+				int(entry[2]) if entry.size() > 2 else 0,
+				float(entry[3]) if entry.size() > 3 else 2.1,
+				bool(entry[4]) if entry.size() > 4 else false,
+				bool(entry[5]) if entry.size() > 5 else false,
+				bool(entry[6]) if entry.size() > 6 else false
+			)
 	for rp in visual_repair_pads.values():
 		ArenaVisuals.update_repair_pad_view(rp, float(rp.get("cd_ratio", 0.0)), bubble_anim_time)
 	for shell_id in visual_shells.keys():
@@ -2786,8 +2884,9 @@ func damage_number_event(pos: Vector2, amount: int, kind: int, shooter_id: int) 
 	var is_heal: bool = kind == 3
 	var is_crit: bool = kind == 1
 	var is_aoe: bool = kind == 2
+	var is_shield: bool = kind == 4
 	var txt: String = ("+%d" % amount) if is_heal else (("-%d!" % amount) if is_crit else ("-%d" % amount))
-	var col: Color = Color("6effb0") if is_heal else (Color("ffd84d") if is_crit else (Color("ff9447") if is_aoe else Color("ffffff")))
+	var col: Color = Color("6effb0") if is_heal else (Color("59c8ff") if is_shield else (Color("ffd84d") if is_crit else (Color("ff9447") if is_aoe else Color("ffffff"))))
 	var big: bool = is_crit or (shooter_id == my_id and my_id != 0 and amount >= 35)
 	damage_popups.append({
 		"world": Vector3(pos.x, gy + 1.65, pos.y),
@@ -2806,14 +2905,26 @@ func damage_number_event(pos: Vector2, amount: int, kind: int, shooter_id: int) 
 func _step_tank_2d(pos: Vector2, yaw: float, throttle: float, steer: float, cidx: int, fx_s: String, dashing: bool, dt: float) -> Array:
 	var cdef: Dictionary = TankClasses.get_def(cidx)
 	var spd_m: float = 1.35 if fx_s == "overdrive" else (0.60 if fx_s == "slow" else 1.0)
+	var base_spd: float = float(cdef["move_speed"])
+	var d_mult: float = float(cdef["dash_mult"])
+	if str(current_result.get("mode", "ffa")) == "forge":
+		var my_id_p: int = multiplayer.get_unique_id() if connected else 0
+		var fg_me: Variant = forge_states.get(my_id_p, null)
+		var mob_lv: int = 0
+		if fg_me is Array and (fg_me as Array).size() > 1 and (fg_me as Array)[1] is Array:
+			var lv_a: Array = (fg_me as Array)[1]
+			if lv_a.size() > UpgradeSystem.STAT_MOBILITY:
+				mob_lv = clampi(int(lv_a[UpgradeSystem.STAT_MOBILITY]), 0, UpgradeSystem.MAX_LEVEL)
+		base_spd = UpgradeSystem.BASE_SPEED * (1.0 + 0.08 * float(mob_lv))
+		d_mult = UpgradeSystem.BASE_DASH_MULT * (UpgradeSystem.MOBILITY_CAPSTONE_DASH_BONUS if mob_lv >= UpgradeSystem.MAX_LEVEL else 1.0)
 	var thr: float = throttle
 	if dashing:
-		spd_m *= float(cdef["dash_mult"])
+		spd_m *= d_mult
 		if absf(thr) < 0.25:
 			thr = 1.0
 	var next_yaw: float = wrapf(yaw - steer * float(cdef["turn_speed"]) * dt, -PI, PI)
 	var hdg := Vector2(-sin(next_yaw), -cos(next_yaw))
-	var step: Vector2 = hdg * thr * float(cdef["move_speed"]) * spd_m * dt
+	var step: Vector2 = hdg * thr * base_spd * spd_m * dt
 	var my_r: float = TankClasses.hitbox_radius(cidx)
 	var next_pos: Vector2 = pos
 	var cand := Vector2(next_pos.x + step.x, next_pos.y)
@@ -3012,6 +3123,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				or (is_instance_valid(spectate_bar) and spectate_bar.visible and spectate_bar.get_global_rect().has_point(event.position))
 				or (is_instance_valid(solo_practice_bar) and solo_practice_bar.visible and solo_practice_bar.get_global_rect().has_point(event.position))
 				or (is_instance_valid(solo_bot_btn) and solo_bot_btn.visible and solo_bot_btn.get_global_rect().has_point(event.position))
+				or (is_instance_valid(forge_upgrade_btn) and forge_upgrade_btn.visible and forge_upgrade_btn.get_global_rect().has_point(event.position))
+				or (is_instance_valid(forge_drawer) and forge_drawer.visible and forge_drawer.get_global_rect().has_point(event.position))
 			)
 			if not on_hud_control:
 				free_look_touch_id = event.index
@@ -3044,6 +3157,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		free_look_rmb = event.pressed
 	elif event is InputEventMouseMotion and free_look_rmb:
 		free_look_offset = wrapf(free_look_offset - event.relative.x * 0.0058, -PI, PI)
+	elif event is InputEventKey and event.pressed and not event.echo and str(current_result.get("mode", "ffa")) == "forge" and not bool(current_result.get("lobby", false)):
+		var k: Key = event.keycode
+		if k == KEY_U:
+			_toggle_forge_drawer()
+		elif k >= KEY_1 and k <= KEY_6:
+			_request_forge_upgrade(int(k) - int(KEY_1))
 
 func _update_local_aim(delta: float, my_id: int) -> void:
 	if not connected or not targets.has(my_id):
@@ -3269,18 +3388,28 @@ func _process(delta: float) -> void:
 		var bar: Label3D = v["health"]
 		var alive: bool = int(data[3]) > 0
 		var has_shield: bool = float(data[8]) > 0.0 and alive
-		var hp_txt: String = ("%d HP SHIELD" % int(data[3])) if (alive and has_shield) else (("%d HP" % int(data[3])) if alive else "RESPAWNING")
+		var fg_es: int = 0
+		var fg_aegis: bool = false
+		if str(current_result.get("mode", "ffa")) == "forge" and forge_states.has(id):
+			var fg_e: Variant = forge_states[id]
+			if fg_e is Array and (fg_e as Array).size() >= 4:
+				fg_es = int((fg_e as Array)[2])
+				var ulv_e: Variant = (fg_e as Array)[1]
+				if ulv_e is Array and (ulv_e as Array).size() > UpgradeSystem.STAT_SHIELD:
+					fg_aegis = int((ulv_e as Array)[UpgradeSystem.STAT_SHIELD]) >= UpgradeSystem.MAX_LEVEL and fg_es > 0
+		var hp_txt: String = ("%d HP SHIELD" % int(data[3])) if (alive and has_shield) else (("%d HP +%d SHD" % [int(data[3]), fg_es]) if (alive and fg_es > 0) else (("%d HP" % int(data[3])) if alive else "RESPAWNING"))
 		if bar.text != hp_txt:
 			bar.text = hp_txt
-		var hp_col: Color = Color("a2f3bd") if int(data[3]) > 35 else Color("ff8b79")
+		var hp_col: Color = Color("59c8ff") if (alive and fg_es > 0) else (Color("a2f3bd") if int(data[3]) > 35 else Color("ff8b79"))
 		if bar.modulate != hp_col:
 			bar.modulate = hp_col
 		root.visible = alive
 		TankVisuals.animate(v, delta, cur_hull_yaw, alive, int(data[3]))
 		var shield_ring: MeshInstance3D = v["shield"]
-		shield_ring.visible = has_shield
-		if has_shield:
-			shield_ring.rotation.y = wrapf(shield_ring.rotation.y + delta * 2.2, -PI, PI)
+		var show_ring: bool = has_shield or (alive and fg_aegis)
+		shield_ring.visible = show_ring
+		if show_ring:
+			shield_ring.rotation.y = wrapf(shield_ring.rotation.y + delta * (2.2 if has_shield else 1.2), -PI, PI)
 		var aim_guide: Node3D = v["aim_guide"]
 		aim_guide.visible = aim_guide_enabled and alive and id == my_id
 		if v.has("barrel"):
@@ -3629,9 +3758,14 @@ func _rendered_muzzle(owner: int, fallback: Vector3) -> Vector3:
 	var turret: Node3D = visual_tanks[owner]["turret"]
 	return turret.global_transform * Vector3(0, 0, -1.90)
 
-func _create_shell(id: int, p: Vector2, owner: int = 0, age: float = 2.1, powered: bool = false) -> void:
+func _create_shell(id: int, p: Vector2, owner: int = 0, age: float = 2.1, powered: bool = false, is_rail: bool = false, is_he: bool = false) -> void:
 	var owner_cls: int = int(targets[owner][24]) if targets.has(owner) and targets[owner].size() > 24 else 0
-	var shot: Node3D = ArenaVisuals.create_shell_view(world_root, p, powered, owner_cls)
+	var visual_cls: int = owner_cls
+	if is_rail:
+		visual_cls = TankClasses.CLASS_SNIPER
+	elif is_he:
+		visual_cls = TankClasses.CLASS_HEAVY
+	var shot: Node3D = ArenaVisuals.create_shell_view(world_root, p, powered or is_he, visual_cls)
 	var sy: float = MapData.get_ground_height(map_data, p) + 0.9
 	# Older shells seen on join/reconnect already belong along their path.
 	if age <= 0.20 and visual_tanks.has(owner) and targets.has(owner) and int(targets[owner][3]) > 0:
@@ -4312,6 +4446,12 @@ func _update_feed_and_markers(delta: float) -> void:
 		var my_id_d: int = multiplayer.get_unique_id() if connected else 0
 		var my_cls_d: int = int(targets[my_id_d][24]) if targets.has(my_id_d) and targets[my_id_d].size() > 24 else preferred_class_idx
 		var max_dash_cd: float = float(TankClasses.get_def(my_cls_d)["dash_cd"])
+		if str(current_result.get("mode", "ffa")) == "forge" and forge_states.has(my_id_d):
+			var fg_d: Variant = forge_states[my_id_d]
+			if fg_d is Array and (fg_d as Array).size() > 1 and (fg_d as Array)[1] is Array:
+				var lv_d: Array = (fg_d as Array)[1]
+				if lv_d.size() > UpgradeSystem.STAT_MOBILITY:
+					max_dash_cd = maxf(1.6, UpgradeSystem.BASE_DASH_CD * (1.0 - 0.10 * float(clampi(int(lv_d[UpgradeSystem.STAT_MOBILITY]), 0, UpgradeSystem.MAX_LEVEL))))
 		var dratio: float = clampf(1.0 - local_dash_cd / maxf(0.1, max_dash_cd), 0.0, 1.0)
 		dash_bar.value = dratio * 100.0
 		var dfill: StyleBoxFlat = dash_bar.get_theme_stylebox("fill") as StyleBoxFlat
@@ -4702,11 +4842,50 @@ func _toggle_repair_pads() -> void:
 	_play_sound("ui_click", 0.02)
 
 func _cycle_team_count() -> void:
-	var cur: int = clampi(int(current_result.get("tc", 2)), 2, ModeSystem.MAX_TEAMS)
-	var next_tc: int = 2 if cur >= ModeSystem.MAX_TEAMS else (cur + 1)
+	var cur_mode: String = str(current_result.get("mode", "ffa"))
+	var next_tc: int = 2
+	if cur_mode == "forge":
+		var cur_f: int = int(current_result.get("tc", 0))
+		if cur_f < 2:
+			next_tc = 2
+		elif cur_f >= ModeSystem.MAX_TEAMS:
+			next_tc = 0
+		else:
+			next_tc = cur_f + 1
+	else:
+		var cur: int = clampi(int(current_result.get("tc", 2)), 2, ModeSystem.MAX_TEAMS)
+		next_tc = 2 if cur >= ModeSystem.MAX_TEAMS else (cur + 1)
 	if connected:
 		set_team_count.rpc_id(1, next_tc)
 	_play_sound("ui_click", 0.02)
+
+func _toggle_forge_drawer() -> void:
+	forge_drawer_open = not forge_drawer_open
+	if is_instance_valid(forge_drawer):
+		forge_drawer.visible = forge_drawer_open
+	_play_sound("ui_click", 0.02)
+
+func _request_forge_upgrade(stat_idx: int) -> void:
+	if not connected or str(current_result.get("mode", "ffa")) != "forge":
+		return
+	var my_id: int = multiplayer.get_unique_id()
+	var fg: Variant = forge_states.get(my_id, null)
+	if fg is Array and int((fg as Array)[0]) <= 0:
+		return
+	request_upgrade.rpc_id(1, stat_idx)
+	_play_sound("buff", 0.02, -6.0)
+
+func _request_forge_reset() -> void:
+	if not connected or str(current_result.get("mode", "ffa")) != "forge":
+		return
+	request_reset_upgrades.rpc_id(1)
+	_play_sound("ui_click", 0.02)
+
+func _request_forge_practice_up() -> void:
+	if not connected or str(current_result.get("mode", "ffa")) != "forge":
+		return
+	request_practice_up.rpc_id(1)
+	_play_sound("buff", 0.02, -6.0)
 
 func _cycle_team_color(team_id: int) -> void:
 	var tcols: Array = current_result.get("tcol", ModeSystem.DEFAULT_TEAM_COLORS)

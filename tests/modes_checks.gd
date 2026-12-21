@@ -21,9 +21,9 @@ func run_checks() -> void:
 	check(game.is_dedicated, "modes test must run with -- --server")
 	var MS = game.ModeSystem
 	var TC = game.TankClasses
-	check(MS.MODES.size() == 10, "expected 10 modes, got %d" % MS.MODES.size())
+	check(MS.MODES.size() == 11, "expected 11 modes, got %d" % MS.MODES.size())
 
-	# 1. Verify all 10 modes initialize, tick, and serialize snapshots cleanly
+	# 1. Verify all 11 modes initialize, tick, and serialize snapshots cleanly
 	var room = game._create_room_internal(101, true, "ffa", 0, "normal", true)
 	check(room != null and room.in_lobby, "custom room with start_in_lobby=true must open in lobby")
 	for pid in [101, 102, 103, 104]:
@@ -42,6 +42,8 @@ func run_checks() -> void:
 		check(is_equal_approx(game.time_left, 120.0), "short match length should be 120s in %s" % m)
 		if m == "instagib":
 			check(int(game.players[101]["hp"]) == 1, "instagib must set hp=1")
+		elif m == "forge":
+			check(int(game.players[101].get("up", 0)) == game.UpgradeSystem.START_POINTS, "forge must start with 5 UP")
 		elif m == "evolution":
 			check(int(game.players[101]["class_idx"]) == 0, "evolution must start at class 0")
 		elif m == "juggernaut":
@@ -60,6 +62,10 @@ func run_checks() -> void:
 		var slim_snap: Dictionary = game._make_snapshot(false, false)
 		check(str(full_snap.get("mode", "")) == m, "full snapshot mode mismatch for %s" % m)
 		check(slim_snap.has("p"), "slim snapshot missing players for %s" % m)
+		if m == "forge":
+			check(full_snap.has("fg") and full_snap["fg"].has(101), "forge snapshot must include fg upgrade state")
+		else:
+			check(not full_snap.has("fg"), "non-forge snapshot should not include fg key for %s" % m)
 		game._unbind_room(room)
 
 	# 2. Verify Evolution upgrade on kill

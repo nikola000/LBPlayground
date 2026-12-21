@@ -15,7 +15,7 @@
 | --- | --- | --- |
 | Scripts overview, ENet protocol, snapshot fields, RPCs | [ARCHITECTURE.md](ARCHITECTURE.md) | `scripts/main.gd`, `scripts/room_state.gd` |
 | 9 Tank classes, HP, DPS, range, specials, balance | [TANK_CLASSES.md](TANK_CLASSES.md) | `scripts/tank_classes.gd`, `scripts/tank_visuals.gd` |
-| 10 Game modes, mutators, teams, lobby & rooms | [GAME_MODES.md](GAME_MODES.md) | `scripts/mode_system.gd`, `scripts/room_state.gd` |
+| 11 Game modes (incl. Tank Forge), mutators, teams, lobby & rooms | [GAME_MODES.md](GAME_MODES.md) | `scripts/mode_system.gd`, `scripts/room_state.gd`, `scripts/upgrade_system.gd` |
 | Bots (4 difficulties), Solo Practice, Destructible Cover, Barrels, Bubbles, Scope, Spectator, Auto-Updater | [FEATURES_AND_SYSTEMS.md](FEATURES_AND_SYSTEMS.md) | `scripts/bot_ai.gd`, `scripts/cover_system.gd`, `scripts/barrel_system.gd`, `scripts/bubble_system.gd` |
 | UI, HUD layout, Minimap, Touch controls, Settings schema, Audio & SFX | [UI_AND_SETTINGS.md](UI_AND_SETTINGS.md) | `scripts/hud_builder.gd`, `scripts/settings_store.gd`, `scripts/sound_synth.gd`, `scripts/virtual_stick.gd` |
 | Map bounds, Labudovo Brdo heightmap, tank colors, Time of Day, VFX & cover visuals | [MAP_AND_VISUALS.md](MAP_AND_VISUALS.md) | `scripts/map_data.gd`, `scripts/arena_visuals.gd`, `scripts/tank_visuals.gd` |

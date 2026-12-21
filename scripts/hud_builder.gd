@@ -1123,6 +1123,27 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	host.health_label = make_label("100 HP", 24, Color("9bf3bd"))
 	host.health_label.add_theme_font_override("font", bold_font)
 	left_info.add_child(host.health_label)
+	host.shield_bar = ProgressBar.new()
+	host.shield_bar.custom_minimum_size = Vector2(0, 8)
+	host.shield_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	host.shield_bar.show_percentage = false
+	host.shield_bar.value = 0
+	host.shield_bar.visible = false
+	var sbar_bg := StyleBoxFlat.new()
+	sbar_bg.bg_color = Color("162634")
+	sbar_bg.corner_radius_top_left = 4
+	sbar_bg.corner_radius_top_right = 4
+	sbar_bg.corner_radius_bottom_left = 4
+	sbar_bg.corner_radius_bottom_right = 4
+	host.shield_bar.add_theme_stylebox_override("background", sbar_bg)
+	var sbar_fill := StyleBoxFlat.new()
+	sbar_fill.bg_color = Color("59c8ff")
+	sbar_fill.corner_radius_top_left = 4
+	sbar_fill.corner_radius_top_right = 4
+	sbar_fill.corner_radius_bottom_left = 4
+	sbar_fill.corner_radius_bottom_right = 4
+	host.shield_bar.add_theme_stylebox_override("fill", sbar_fill)
+	left_info.add_child(host.shield_bar)
 	host.health_bar = ProgressBar.new()
 	host.health_bar.custom_minimum_size = Vector2(0, 14)
 	host.health_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1612,6 +1633,128 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	host.solo_stats_label.add_theme_font_override("font", bold_font)
 	host.solo_stats_label.visible = false
 	host.solo_practice_bar.add_child(host.solo_stats_label)
+
+	# --- Tank Forge Upgrade Button & Drawer ---
+	host.forge_upgrade_btn = Button.new()
+	host.forge_upgrade_btn.text = "UPGRADE (+5)"
+	host.forge_upgrade_btn.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	host.forge_upgrade_btn.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	host.forge_upgrade_btn.offset_left = -88.0
+	host.forge_upgrade_btn.offset_right = 88.0
+	host.forge_upgrade_btn.offset_top = 148.0
+	host.forge_upgrade_btn.offset_bottom = 188.0
+	host.forge_upgrade_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.forge_upgrade_btn, "btn_amber", "btn_amber_hover", bold_font, 15, Color("fff8dc"), 12.0, 12.0, 4.0)
+	host.forge_upgrade_btn.visible = false
+	host.forge_upgrade_btn.pressed.connect(host._toggle_forge_drawer)
+	host.hud_safe.add_child(host.forge_upgrade_btn)
+
+	host.forge_drawer = PanelContainer.new()
+	host.forge_drawer.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	host.forge_drawer.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	host.forge_drawer.offset_left = -196.0
+	host.forge_drawer.offset_right = 196.0
+	host.forge_drawer.offset_top = 194.0
+	host.forge_drawer.offset_bottom = 468.0
+	host.forge_drawer.mouse_filter = Control.MOUSE_FILTER_STOP
+	var fg_style := StyleBoxFlat.new()
+	fg_style.bg_color = Color(0.05, 0.09, 0.14, 0.92)
+	fg_style.border_width_left = 2
+	fg_style.border_width_top = 2
+	fg_style.border_width_right = 2
+	fg_style.border_width_bottom = 2
+	fg_style.border_color = Color("ffd859")
+	fg_style.corner_radius_top_left = 12
+	fg_style.corner_radius_top_right = 12
+	fg_style.corner_radius_bottom_left = 12
+	fg_style.corner_radius_bottom_right = 12
+	fg_style.content_margin_left = 12
+	fg_style.content_margin_right = 12
+	fg_style.content_margin_top = 10
+	fg_style.content_margin_bottom = 10
+	host.forge_drawer.add_theme_stylebox_override("panel", fg_style)
+	host.forge_drawer.visible = false
+	host.hud_safe.add_child(host.forge_drawer)
+
+	var fg_vbox := VBoxContainer.new()
+	fg_vbox.add_theme_constant_override("separation", 5)
+	host.forge_drawer.add_child(fg_vbox)
+
+	var fg_hdr := HBoxContainer.new()
+	fg_hdr.add_theme_constant_override("separation", 8)
+	fg_vbox.add_child(fg_hdr)
+	host.forge_points_label = make_label("TANK FORGE  •  5 UP", 16, Color("ffd859"))
+	host.forge_points_label.add_theme_font_override("font", bold_font)
+	host.forge_points_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fg_hdr.add_child(host.forge_points_label)
+	var fg_close_btn := Button.new()
+	fg_close_btn.text = "X"
+	fg_close_btn.custom_minimum_size = Vector2(30, 26)
+	fg_close_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(fg_close_btn, "btn_steel", "btn_steel_hover", bold_font, 13, Color("dce7ef"), 8.0, 6.0, 2.0, 1.0)
+	fg_close_btn.pressed.connect(host._toggle_forge_drawer)
+	fg_hdr.add_child(fg_close_btn)
+
+	host.forge_rows.clear()
+	for si in range(host.UpgradeSystem.STAT_COUNT):
+		var smeta: Dictionary = host.UpgradeSystem.STAT_META[si]
+		var scol: Color = Color(str(smeta["color"]))
+		var rbox := HBoxContainer.new()
+		rbox.add_theme_constant_override("separation", 6)
+		fg_vbox.add_child(rbox)
+		var lbl_col := VBoxContainer.new()
+		lbl_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lbl_col.add_theme_constant_override("separation", 0)
+		rbox.add_child(lbl_col)
+		var name_l := make_label("[%s] %s" % [str(smeta["key"]), str(smeta["label"])], 14, scol)
+		name_l.add_theme_font_override("font", bold_font)
+		lbl_col.add_child(name_l)
+		var desc_l := make_label(str(smeta["desc"]), 11, Color("b9cad6"))
+		desc_l.add_theme_font_override("font", body_font)
+		lbl_col.add_child(desc_l)
+		var pips_row := HBoxContainer.new()
+		pips_row.add_theme_constant_override("separation", 3)
+		pips_row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		rbox.add_child(pips_row)
+		var pips: Array[ColorRect] = []
+		for _pi in range(host.UpgradeSystem.MAX_LEVEL):
+			var pip := ColorRect.new()
+			pip.custom_minimum_size = Vector2(14, 14)
+			pip.color = Color(0.16, 0.22, 0.28, 0.85)
+			pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			pips_row.add_child(pip)
+			pips.append(pip)
+		var plus_btn := Button.new()
+		plus_btn.text = "+"
+		plus_btn.custom_minimum_size = Vector2(36, 30)
+		plus_btn.focus_mode = Control.FOCUS_NONE
+		_style_ui_btn(plus_btn, "btn_cyan", "btn_cyan_hover", bold_font, 16, Color("f0fcff"), 8.0, 6.0, 2.0, 1.0)
+		var stat_cap: int = si
+		plus_btn.pressed.connect(func() -> void:
+			host._request_forge_upgrade(stat_cap)
+		)
+		rbox.add_child(plus_btn)
+		host.forge_rows.append({
+			"name": name_l, "desc": desc_l, "pips": pips, "btn": plus_btn, "color": scol
+		})
+
+	host.forge_practice_row = HBoxContainer.new()
+	host.forge_practice_row.add_theme_constant_override("separation", 8)
+	host.forge_practice_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	host.forge_practice_row.visible = false
+	fg_vbox.add_child(host.forge_practice_row)
+	var fg_add_btn := Button.new()
+	fg_add_btn.text = "+5 UP (TEST)"
+	fg_add_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(fg_add_btn, "btn_amber", "btn_amber_hover", bold_font, 12, Color("fff8dc"), 8.0, 10.0, 3.0, 1.0)
+	fg_add_btn.pressed.connect(host._request_forge_practice_up)
+	host.forge_practice_row.add_child(fg_add_btn)
+	var fg_rst_btn := Button.new()
+	fg_rst_btn.text = "RESET BUILD"
+	fg_rst_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(fg_rst_btn, "btn_steel", "btn_steel_hover", bold_font, 12, Color("ff9d91"), 8.0, 10.0, 3.0, 1.0)
+	fg_rst_btn.pressed.connect(host._request_forge_reset)
+	host.forge_practice_row.add_child(fg_rst_btn)
 
 	# Spectator camera bar (shown when local player is eliminated / waiting to respawn)
 	host.spectate_bar = HBoxContainer.new()
@@ -3288,7 +3431,10 @@ static func update_hud(host: Node) -> void:
 	var cur_mode: String = str(host.current_result.get("mode", "ffa"))
 	var in_lobby: bool = bool(host.current_result.get("lobby", false))
 	var ts_arr: Array = host.current_result.get("ts", [float(host.current_result.get("ts1", 0.0)), float(host.current_result.get("ts2", 0.0)), 0.0, 0.0])
-	var tc_hud: int = clampi(int(host.current_result.get("tc", 2)), 2, host.ModeSystem.MAX_TEAMS)
+	var raw_tc_hud: int = int(host.current_result.get("tc", 0 if cur_mode == "forge" else 2))
+	var tc_hud: int = clampi(raw_tc_hud, 2, host.ModeSystem.MAX_TEAMS)
+	var is_tm_active_hud: bool = host.ModeSystem.is_team_active(cur_mode, raw_tc_hud)
+	var is_forge_mode: bool = (cur_mode == "forge")
 	var tcols_hud: Array = host.current_result.get("tcol", host.ModeSystem.DEFAULT_TEAM_COLORS)
 	var team_score_parts: Array[String] = []
 	for ti in range(1, tc_hud + 1):
@@ -3302,27 +3448,51 @@ static func update_hud(host: Node) -> void:
 	elif in_lobby:
 		host.timer_label.text = "MATCH LOBBY  |  %s" % mode_short
 	elif not is_active:
-		host.timer_label.text = "SOLO PRACTICE  |  FIRST TO %d" % host.SCORE_TO_WIN
-	elif cur_mode == "tdm" or cur_mode == "ctf" or cur_mode == "vip":
+		host.timer_label.text = "SOLO PRACTICE  |  %s" % (mode_short if is_forge_mode else ("FIRST TO %d" % host.SCORE_TO_WIN))
+	elif cur_mode == "tdm" or cur_mode == "ctf" or cur_mode == "vip" or (is_forge_mode and is_tm_active_hud):
 		host.timer_label.text = "%02d:%02d  |  %s" % [floori(float(remain) / 60.0), remain % 60, team_score_str]
 	elif cur_mode == "capture":
 		var ztxt: String = "NEUTRAL" if cz_own == 0 else ("CONTESTED" if cz_own < 0 else host.ModeSystem.team_sector_name(cz_own, tcols_hud))
 		host.timer_label.text = "%02d:%02d  |  %s  •  %s" % [floori(float(remain) / 60.0), remain % 60, team_score_str, ztxt]
+	elif is_forge_mode:
+		host.timer_label.text = "%02d:%02d  |  FORGE  •  FIRST TO %d" % [floori(float(remain) / 60.0), remain % 60, host.ModeSystem.FORGE_FFA_SCORE_TO_WIN]
 	else:
 		host.timer_label.text = "%02d:%02d  |  FIRST TO %d" % [floori(float(remain) / 60.0), remain % 60, host.SCORE_TO_WIN]
 	var my_id: int = host.multiplayer.get_unique_id()
+	var my_fg_up: int = 0
+	var my_fg_lvls: Array = [0, 0, 0, 0, 0, 0]
+	var my_fg_es: int = 0
+	var my_fg_esm: int = 0
+	var my_fg_mhp: int = host.UpgradeSystem.BASE_HP
+	if is_forge_mode and host.forge_states.has(my_id):
+		var fg_rec: Variant = host.forge_states[my_id]
+		if fg_rec is Array and (fg_rec as Array).size() >= 5:
+			my_fg_up = int((fg_rec as Array)[0])
+			if (fg_rec as Array)[1] is Array:
+				my_fg_lvls = (fg_rec as Array)[1]
+			my_fg_es = int((fg_rec as Array)[2])
+			my_fg_esm = int((fg_rec as Array)[3])
+			my_fg_mhp = maxi(1, int((fg_rec as Array)[4]))
 	if players_data.has(my_id):
 		var mine: Array = players_data[my_id]
 		var my_cls: int = int(mine[24]) if mine.size() > 24 else 0
-		var my_max_hp: int = host.TankClasses.max_hp(my_cls)
+		var my_max_hp: int = my_fg_mhp if is_forge_mode else host.TankClasses.max_hp(my_cls)
 		var low_hp_cut: int = int(round(float(my_max_hp) * 0.35))
-		host.health_label.text = "%d / %d HP  •  %s" % [int(mine[3]), my_max_hp, host.TankClasses.class_short(my_cls)]
+		var tag_str: String = "FORGE" if is_forge_mode else host.TankClasses.class_short(my_cls)
+		var shd_str: String = ("  +%d SHD" % my_fg_es) if (is_forge_mode and my_fg_es > 0) else ""
+		host.health_label.text = "%d / %d HP%s  •  %s" % [int(mine[3]), my_max_hp, shd_str, tag_str]
 		if int(mine[3]) <= 0 and not is_done:
 			host.health_label.text = "RESPAWN IN %.1f s" % maxf(float(mine[7]), 0.0)
 		elif int(mine[3]) > 0 and float(mine[8]) > 0:
 			host.health_label.text += " | SHIELD"
 		host.health_bar.max_value = my_max_hp
 		host.health_bar.value = int(mine[3])
+		if is_instance_valid(host.shield_bar):
+			var show_sbar: bool = is_forge_mode and my_fg_esm > 0 and int(mine[3]) > 0
+			host.shield_bar.visible = show_sbar
+			if show_sbar:
+				host.shield_bar.max_value = my_fg_esm
+				host.shield_bar.value = my_fg_es
 		var fill: StyleBoxFlat = host.health_bar.get_theme_stylebox("fill") as StyleBoxFlat
 		fill.bg_color = Color("9bf3bd") if int(mine[3]) > low_hp_cut else Color("ff9d91")
 		host.health_label.add_theme_color_override("font_color", Color("9bf3bd") if int(mine[3]) > low_hp_cut else Color("ff9d91"))
@@ -3347,10 +3517,17 @@ static func update_hud(host: Node) -> void:
 			else:
 				host.killer_banner.visible = false
 		if is_instance_valid(host.respawn_class_bar):
-			var show_rcb: bool = int(mine[3]) <= 0 and not is_done and not in_lobby
+			var show_rcb: bool = (not is_forge_mode) and int(mine[3]) <= 0 and not is_done and not in_lobby
 			host.respawn_class_bar.visible = show_rcb
 			if show_rcb:
 				host._refresh_respawn_class_ui()
+		if is_forge_mode and not is_done and not in_lobby:
+			if int(mine[3]) <= 0:
+				if my_fg_up > 0 and not host.forge_auto_opened_dead:
+					host.forge_auto_opened_dead = true
+					host.forge_drawer_open = true
+			else:
+				host.forge_auto_opened_dead = false
 		if is_instance_valid(host.spectate_bar):
 			var spec_id: int = host._resolve_spectate_target(my_id) if (int(mine[3]) <= 0 and not is_done and not in_lobby) else 0
 			var show_spec: bool = spec_id != 0 and players_data.has(spec_id)
@@ -3362,6 +3539,8 @@ static func update_hud(host: Node) -> void:
 	else:
 		host.health_label.text = "Joining the arena..."
 		host.health_bar.value = 0
+		if is_instance_valid(host.shield_bar):
+			host.shield_bar.visible = false
 		host.effect_label.visible = false
 		if is_instance_valid(host.killer_banner):
 			host.killer_banner.visible = false
@@ -3379,6 +3558,7 @@ static func update_hud(host: Node) -> void:
 			host.solo_diff_btn.text = "AI: %s" % bdiff_lbl
 			var my_cls_now: int = int(players_data[my_id][24]) if players_data.has(my_id) and players_data[my_id].size() > 24 else host.preferred_class_idx
 			host.solo_class_btn.text = "CLASS: %s" % host.TankClasses.class_name_str(my_cls_now)
+			host.solo_class_btn.visible = not is_forge_mode
 			if is_instance_valid(host.solo_stats_label):
 				if host.practice_last_dmg > 0:
 					var now_s: float = float(Time.get_ticks_msec()) * 0.001
@@ -3618,7 +3798,7 @@ static func update_hud(host: Node) -> void:
 			host.match_label.text = "%s  •  %s" % [live_mode_lbl, "SUPPLY DROP LANDED!" if sd_st == "active" else "SUPPLY DROP INCOMING!"]
 		elif cur_mode == "lts":
 			host.match_label.text = "LAST TANK STANDING  •  SAFE RING: %dm" % int(round(float(host.current_result.get("lts_r", 95.0))))
-		elif host.ModeSystem.is_team_mode(cur_mode):
+		elif is_tm_active_hud:
 			host.match_label.text = "%s  •  %s" % [live_mode_lbl, team_score_str]
 		else:
 			host.match_label.text = live_mode_lbl
@@ -3628,6 +3808,39 @@ static func update_hud(host: Node) -> void:
 		host.match_label.text = "SOLO PRACTICE (%d/%d)" % [players_data.size(), host.MAX_CLIENTS]
 		host.end_panel.visible = false
 		host.my_vote = false
+	var show_forge_ui: bool = is_forge_mode and not in_lobby and not is_done and players_data.has(my_id)
+	if is_instance_valid(host.forge_upgrade_btn):
+		host.forge_upgrade_btn.visible = show_forge_ui
+		if show_forge_ui:
+			host.forge_upgrade_btn.text = ("UPGRADE (+%d)" % my_fg_up) if my_fg_up > 0 else "BUILD [U]"
+			var pulse_up: float = 0.5 + 0.5 * sin(float(Time.get_ticks_msec()) * 0.007)
+			host.forge_upgrade_btn.modulate = Color(1.0 + 0.16 * pulse_up, 1.0 + 0.14 * pulse_up, 0.92, 1.0) if my_fg_up > 0 else Color(0.76, 0.84, 0.90, 0.85)
+	if is_instance_valid(host.forge_drawer):
+		if not show_forge_ui:
+			host.forge_drawer.visible = false
+		else:
+			host.forge_drawer.visible = host.forge_drawer_open
+			if host.forge_drawer.visible:
+				if is_instance_valid(host.forge_points_label):
+					host.forge_points_label.text = "TANK FORGE  •  %d UP AVAILABLE" % my_fg_up
+				if is_instance_valid(host.forge_practice_row):
+					host.forge_practice_row.visible = (human_cnt <= 1)
+				for si in range(mini(host.forge_rows.size(), host.UpgradeSystem.STAT_COUNT)):
+					var r: Dictionary = host.forge_rows[si]
+					var smeta: Dictionary = host.UpgradeSystem.STAT_META[si]
+					var lv: int = clampi(int(my_fg_lvls[si]) if si < my_fg_lvls.size() else 0, 0, host.UpgradeSystem.MAX_LEVEL)
+					var is_max: bool = lv >= host.UpgradeSystem.MAX_LEVEL
+					var d_lbl: Label = r["desc"]
+					d_lbl.text = ("MAX: %s — %s" % [str(smeta["capstone"]), str(smeta["cap_desc"])]) if is_max else ("%s  (Lv %d/5)" % [str(smeta["desc"]), lv])
+					d_lbl.add_theme_color_override("font_color", Color("ffd859") if is_max else Color("b9cad6"))
+					var pips: Array = r["pips"]
+					var scol: Color = r["color"]
+					for pi in range(pips.size()):
+						var pip: ColorRect = pips[pi]
+						pip.color = (Color("ffd859") if (is_max and pi == host.UpgradeSystem.MAX_LEVEL - 1) else scol) if pi < lv else Color(0.16, 0.22, 0.28, 0.85)
+					var pbtn: Button = r["btn"]
+					pbtn.disabled = (my_fg_up <= 0) or is_max
+					pbtn.text = "★" if is_max else "+"
 	var cur_pfreq: String = host.BubbleSystem.sanitize_freq(str(host.current_result.get("pfreq", host.preferred_powerup_freq)))
 	var pfreq_lbl: String = host.BubbleSystem.freq_label(cur_pfreq)
 	var is_host: bool = (host.current_room_host_id == 0 or host.current_room_host_id == my_id)
@@ -3711,10 +3924,11 @@ static func update_hud(host: Node) -> void:
 			if is_instance_valid(host.lobby_crule_btn):
 				host.lobby_crule_btn.text = "CLASS: %s" % host.ModeSystem.class_rule_label(str(host.current_result.get("crule", "all")))
 				host.lobby_crule_btn.disabled = not is_host
+				host.lobby_crule_btn.visible = not is_forge_mode
 			if is_instance_valid(host.lobby_ff_btn):
 				host.lobby_ff_btn.text = "FF: ON" if bool(host.current_result.get("ff", false)) else "FF: OFF"
 				host.lobby_ff_btn.disabled = not is_host
-				host.lobby_ff_btn.visible = host.ModeSystem.is_team_mode(cur_mode)
+				host.lobby_ff_btn.visible = is_tm_active_hud
 			if is_instance_valid(host.lobby_sd_btn):
 				host.lobby_sd_btn.text = "SD: ON" if bool(host.current_result.get("sd", true)) else "SD: OFF"
 				host.lobby_sd_btn.disabled = not is_host
@@ -3731,11 +3945,11 @@ static func update_hud(host: Node) -> void:
 			if is_instance_valid(host.lobby_repair_btn):
 				host.lobby_repair_btn.text = "REPAIR: ON" if bool(host.current_result.get("rpad", false)) else "REPAIR: OFF"
 				host.lobby_repair_btn.disabled = not is_host
-			var is_tm_mode: bool = host.ModeSystem.is_team_mode(cur_mode)
-			var can_multi_team: bool = cur_mode == "tdm" or cur_mode == "capture"
+			var is_tm_mode: bool = is_tm_active_hud
+			var can_multi_team: bool = cur_mode == "tdm" or cur_mode == "capture" or is_forge_mode
 			if is_instance_valid(host.lobby_teams_btn):
-				host.lobby_teams_btn.visible = is_tm_mode
-				host.lobby_teams_btn.text = "TEAMS: %d" % tc_hud
+				host.lobby_teams_btn.visible = is_tm_mode or is_forge_mode
+				host.lobby_teams_btn.text = "TEAMS: FFA" if (is_forge_mode and raw_tc_hud < 2) else ("TEAMS: %d" % tc_hud)
 				host.lobby_teams_btn.disabled = (not is_host) or (not can_multi_team)
 			if is_instance_valid(host.lobby_team_colors_row):
 				host.lobby_team_colors_row.visible = is_tm_mode
