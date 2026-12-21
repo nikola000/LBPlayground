@@ -1447,22 +1447,22 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	host.disconnect_btn.text = "LEAVE ROOM"
 	host.disconnect_btn.anchor_left = 1.0
 	host.disconnect_btn.anchor_right = 1.0
-	host.disconnect_btn.offset_left = -190.0
+	host.disconnect_btn.offset_left = -168.0
 	host.disconnect_btn.offset_right = -20.0
 	host.disconnect_btn.offset_top = 20.0
 	host.disconnect_btn.offset_bottom = 72.0
 	host.disconnect_btn.focus_mode = Control.FOCUS_NONE
 	_style_ui_btn(host.disconnect_btn, "btn_amber", "btn_amber_hover", bold_font, 15, Color("fff6dc"), 14.0, 10.0, 4.0)
-	host.disconnect_btn.pressed.connect(host._connect_or_disconnect)
+	host.disconnect_btn.pressed.connect(host._request_leave_room)
 	host.hud_safe.add_child(host.disconnect_btn)
 
 	host.room_badge_btn = Button.new()
 	host.room_badge_btn.text = "ROOM #----"
 	host.room_badge_btn.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	host.room_badge_btn.offset_left = -190.0
-	host.room_badge_btn.offset_right = -20.0
-	host.room_badge_btn.offset_top = 146.0
-	host.room_badge_btn.offset_bottom = 186.0
+	host.room_badge_btn.offset_left = -336.0
+	host.room_badge_btn.offset_right = -178.0
+	host.room_badge_btn.offset_top = 20.0
+	host.room_badge_btn.offset_bottom = 72.0
 	host.room_badge_btn.focus_mode = Control.FOCUS_NONE
 	_style_ui_btn(host.room_badge_btn, "btn_cyan", "btn_cyan_hover", bold_font, 14, Color("e8fbff"), 12.0, 8.0, 4.0)
 	host.room_badge_btn.pressed.connect(host._copy_room_code)
@@ -2295,11 +2295,18 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	lobby_rules_row.add_child(host.lobby_ff_btn)
 	host.lobby_sd_btn = Button.new()
 	host.lobby_sd_btn.text = "SD: ON"
-	host.lobby_sd_btn.custom_minimum_size = Vector2(104, 42)
+	host.lobby_sd_btn.custom_minimum_size = Vector2(96, 42)
 	host.lobby_sd_btn.focus_mode = Control.FOCUS_NONE
 	_style_ui_btn(host.lobby_sd_btn, "btn_steel", "btn_steel_hover", bold_font, 14)
 	host.lobby_sd_btn.pressed.connect(host._toggle_sudden_death)
 	lobby_rules_row.add_child(host.lobby_sd_btn)
+	host.lobby_tod_btn = Button.new()
+	host.lobby_tod_btn.text = "SKY: DAY"
+	host.lobby_tod_btn.custom_minimum_size = Vector2(126, 42)
+	host.lobby_tod_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.lobby_tod_btn, "btn_steel", "btn_steel_hover", bold_font, 14)
+	host.lobby_tod_btn.pressed.connect(host._cycle_room_time_of_day)
+	lobby_rules_row.add_child(host.lobby_tod_btn)
 	host.lobby_fill_bots_btn = Button.new()
 	host.lobby_fill_bots_btn.text = "FILL BOTS"
 	host.lobby_fill_bots_btn.custom_minimum_size = Vector2(128, 42)
@@ -2328,8 +2335,54 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	lobby_leave_btn.custom_minimum_size = Vector2(138, 56)
 	lobby_leave_btn.focus_mode = Control.FOCUS_NONE
 	_style_ui_btn(lobby_leave_btn, "btn_steel", "btn_steel_hover", bold_font, 18, Color("ffb3b3"), 12.0, 10.0, 4.0)
-	lobby_leave_btn.pressed.connect(host._connect_or_disconnect)
+	lobby_leave_btn.pressed.connect(host._request_leave_room)
 	lobby_action_row.add_child(lobby_leave_btn)
+
+	# Leave Room confirmation modal
+	host.leave_confirm_panel = PanelContainer.new()
+	host.leave_confirm_panel.set_anchors_preset(Control.PRESET_CENTER)
+	host.leave_confirm_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	host.leave_confirm_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	host.leave_confirm_panel.offset_left = -240
+	host.leave_confirm_panel.offset_right = 240
+	host.leave_confirm_panel.offset_top = 0
+	host.leave_confirm_panel.offset_bottom = 0
+	host.leave_confirm_panel.custom_minimum_size = Vector2(480, 0)
+	host.leave_confirm_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	host.leave_confirm_panel.add_theme_stylebox_override("panel", end_style.duplicate())
+	host.leave_confirm_panel.visible = false
+	host.hud_safe.add_child(host.leave_confirm_panel)
+	var lc_stack := VBoxContainer.new()
+	lc_stack.add_theme_constant_override("separation", 14)
+	host.leave_confirm_panel.add_child(lc_stack)
+	var lc_title := make_label("LEAVE ROOM?", 26, Color("ffcf70"))
+	lc_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lc_title.add_theme_font_override("font", bold_font)
+	lc_stack.add_child(lc_title)
+	var lc_body := make_label("Are you sure you want to leave the current room and return to the main menu?", 16, Color("dceaf5"))
+	lc_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lc_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lc_body.add_theme_font_override("font", body_font)
+	lc_stack.add_child(lc_body)
+	var lc_row := HBoxContainer.new()
+	lc_row.add_theme_constant_override("separation", 12)
+	lc_stack.add_child(lc_row)
+	var lc_stay_btn := Button.new()
+	lc_stay_btn.text = "STAY"
+	lc_stay_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lc_stay_btn.custom_minimum_size.y = 52
+	lc_stay_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(lc_stay_btn, "btn_steel", "btn_steel_hover", bold_font, 17, Color("f0f8ff"), 14.0, 10.0, 4.0)
+	lc_stay_btn.pressed.connect(host._cancel_leave_room)
+	lc_row.add_child(lc_stay_btn)
+	var lc_confirm_btn := Button.new()
+	lc_confirm_btn.text = "LEAVE ROOM"
+	lc_confirm_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lc_confirm_btn.custom_minimum_size.y = 52
+	lc_confirm_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(lc_confirm_btn, "btn_amber", "btn_amber_hover", bold_font, 17, Color("fff6dc"), 14.0, 10.0, 4.0)
+	lc_confirm_btn.pressed.connect(host._confirm_leave_room)
+	lc_row.add_child(lc_confirm_btn)
 
 	# Persistent Server Leaderboard overlay (Top 10 + player profile)
 	host.leaderboard_panel = PanelContainer.new()
@@ -3264,8 +3317,13 @@ static func update_hud(host: Node) -> void:
 	if is_instance_valid(host.room_badge_btn):
 		var rcode: String = host.current_room_code if not host.current_room_code.is_empty() else "----"
 		var rtag: String = "PRIV" if host.current_room_private else "PUB"
-		host.room_badge_btn.text = "ROOM #%s • %s" % [rcode, rtag]
+		host.room_badge_btn.text = "#%s • %s" % [rcode, rtag]
 		host.room_badge_btn.visible = not host.current_room_code.is_empty()
+	var tod_idx: int = clampi(int(host.current_result.get("tod", host.time_of_day_idx)), 0, host.ArenaVisuals.TIME_OF_DAY_NAMES.size() - 1)
+	var tod_name: String = host.ArenaVisuals.TIME_OF_DAY_NAMES[tod_idx]
+	if is_instance_valid(host.time_of_day_btn):
+		host.time_of_day_btn.text = "TIME OF DAY: %s (LOBBY)" % tod_name
+		host.time_of_day_btn.disabled = not is_host
 	var bcnt: int = int(host.current_result.get("bots", 0))
 	if is_instance_valid(host.bots_toggle_btn):
 		host.bots_toggle_btn.text = "AI BOTS: OFF" if bcnt == 0 else "AI BOTS: %d" % bcnt
@@ -3337,6 +3395,9 @@ static func update_hud(host: Node) -> void:
 			if is_instance_valid(host.lobby_sd_btn):
 				host.lobby_sd_btn.text = "SD: ON" if bool(host.current_result.get("sd", true)) else "SD: OFF"
 				host.lobby_sd_btn.disabled = not is_host
+			if is_instance_valid(host.lobby_tod_btn):
+				host.lobby_tod_btn.text = "SKY: %s" % tod_name
+				host.lobby_tod_btn.disabled = not is_host
 			host.lobby_swap_btn.visible = host.ModeSystem.is_team_mode(cur_mode)
 			var llines: Array[String] = []
 			var my_ready: bool = false

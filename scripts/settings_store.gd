@@ -77,6 +77,8 @@ static func apply_settings(host: Node) -> void:
 		host.camera_mode_btn.text = "CAMERA: %s" % str(cam_preset["name"])
 	if is_instance_valid(host.time_of_day_btn):
 		host.time_of_day_btn.text = "TIME OF DAY: %s" % host.ArenaVisuals.TIME_OF_DAY_NAMES[clampi(host.time_of_day_idx, 0, host.ArenaVisuals.TIME_OF_DAY_NAMES.size() - 1)]
+		if not host.connected:
+			host.time_of_day_btn.disabled = false
 	var local_id: int = host.multiplayer.get_unique_id() if host.connected else 0
 	host.ArenaVisuals.apply_time_of_day(host.world_root, host.tank_pool, host.time_of_day_idx, local_id)
 	if is_instance_valid(host.sound_toggle_btn):

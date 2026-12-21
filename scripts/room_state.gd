@@ -34,6 +34,7 @@ var class_rule: String = "all"
 var friendly_fire: bool = false
 var sudden_death_enabled: bool = true
 var sudden_death_active: bool = false
+var time_of_day: int = 0
 
 var in_lobby: bool = false
 var lobby_ready: Dictionary = {}

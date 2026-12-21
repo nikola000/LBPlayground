@@ -147,6 +147,7 @@ var class_rule: String = "all"
 var friendly_fire: bool = false
 var sudden_death_enabled: bool = true
 var sudden_death_active: bool = false
+var room_time_of_day: int = 0
 var in_lobby: bool = false
 var lobby_ready: Dictionary = {}
 var team_scores: Dictionary = {1: 0.0, 2: 0.0}
@@ -256,6 +257,8 @@ var lobby_len_btn: Button
 var lobby_crule_btn: Button
 var lobby_ff_btn: Button
 var lobby_sd_btn: Button
+var lobby_tod_btn: Button
+var leave_confirm_panel: PanelContainer
 var end_mvp_label: Label
 var end_mode_btn: Button
 var end_bots_btn: Button
@@ -374,6 +377,7 @@ var dash_button: Button
 var scope_button: Button
 var scope_active: bool = false
 var scope_blend: float = 0.0
+var scope_pitch_offset: float = 0.0
 var local_dash_cd: float = 0.0
 var combat_overlay: Control
 var damage_flash: float = 0.0
@@ -546,6 +550,7 @@ func _bind_room(room: RoomState) -> void:
 	friendly_fire = room.friendly_fire
 	sudden_death_enabled = room.sudden_death_enabled
 	sudden_death_active = room.sudden_death_active
+	room_time_of_day = room.time_of_day
 	in_lobby = room.in_lobby
 	lobby_ready = room.lobby_ready
 	team_scores = room.team_scores
@@ -592,6 +597,7 @@ func _unbind_room(room: RoomState) -> void:
 	room.friendly_fire = friendly_fire
 	room.sudden_death_enabled = sudden_death_enabled
 	room.sudden_death_active = sudden_death_active
+	room.time_of_day = room_time_of_day
 	room.in_lobby = in_lobby
 	room.lobby_ready = lobby_ready
 	room.team_scores = team_scores
@@ -933,6 +939,8 @@ func room_joined(code: String, is_private: bool, host_id: int) -> void:
 		rooms_panel.visible = false
 	if is_instance_valid(settings_panel):
 		settings_panel.visible = false
+	if is_instance_valid(leave_confirm_panel):
+		leave_confirm_panel.visible = false
 	if is_instance_valid(tank_stats_panel):
 		tank_stats_panel.visible = false
 	_close_mobile_sheets()
@@ -1528,6 +1536,26 @@ func set_sudden_death(sd: bool) -> void:
 	_unbind_room(room)
 
 @rpc("any_peer", "call_remote", "reliable")
+func set_time_of_day(tod_idx: int) -> void:
+	if not is_dedicated or not multiplayer.is_server():
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var room: RoomState = _get_peer_room(sender_id)
+	if room == null:
+		return
+	_bind_room(room)
+	if active_room_host_id != 0 and sender_id != active_room_host_id:
+		_unbind_room(room)
+		return
+	var valid: int = clampi(tod_idx, 0, ArenaVisuals.TIME_OF_DAY_NAMES.size() - 1)
+	if room_time_of_day != valid:
+		room_time_of_day = valid
+		var pname: String = str(players.get(sender_id, {}).get("name", "Host"))
+		_room_feed_event("%s set Time of Day: %s" % [pname, ArenaVisuals.TIME_OF_DAY_NAMES[valid]], "ffd166")
+		_send_lifecycle()
+	_unbind_room(room)
+
+@rpc("any_peer", "call_remote", "reliable")
 func fill_bots_for_mode() -> void:
 	if not is_dedicated or not multiplayer.is_server():
 		return
@@ -2080,6 +2108,7 @@ func _make_snapshot(include_static: bool = true, include_player_meta: bool = tru
 		out["crule"] = class_rule
 		out["ff"] = friendly_fire
 		out["sd"] = sudden_death_enabled
+		out["tod"] = room_time_of_day
 		out["room"] = active_room_code
 		out["priv"] = active_room_private
 		out["host"] = active_room_host_id
@@ -2402,6 +2431,8 @@ func _reset_connection(message: String) -> void:
 	end_panel.visible = false
 	if is_instance_valid(settings_panel):
 		settings_panel.visible = false
+	if is_instance_valid(leave_confirm_panel):
+		leave_confirm_panel.visible = false
 	if is_instance_valid(tank_stats_panel):
 		tank_stats_panel.visible = false
 	_close_mobile_sheets()
@@ -2456,10 +2487,18 @@ func _apply_state(snapshot: Dictionary) -> void:
 	last_state_serial = serial
 	# Carry forward cached static room metadata when receiving slim 15 Hz snapshots.
 	if not current_result.is_empty():
-		for rk in ["mode", "bots", "humans", "room", "priv", "host", "pfreq", "mlen", "crule", "ff", "sd"]:
+		for rk in ["mode", "bots", "humans", "room", "priv", "host", "pfreq", "mlen", "crule", "ff", "sd", "tod"]:
 			if not snapshot.has(rk) and current_result.has(rk):
 				snapshot[rk] = current_result[rk]
 	current_result = snapshot
+	if snapshot.has("tod"):
+		var snap_tod: int = clampi(int(snapshot.get("tod", 0)), 0, ArenaVisuals.TIME_OF_DAY_NAMES.size() - 1)
+		if snap_tod != time_of_day_idx:
+			time_of_day_idx = snap_tod
+			var loc_id: int = multiplayer.get_unique_id() if connected else 0
+			ArenaVisuals.apply_time_of_day(world_root, tank_pool, time_of_day_idx, loc_id)
+			if is_instance_valid(time_of_day_btn):
+				time_of_day_btn.text = "TIME OF DAY: %s" % ArenaVisuals.TIME_OF_DAY_NAMES[time_of_day_idx]
 	if snapshot.has("room"):
 		current_room_code = str(snapshot.get("room", current_room_code))
 	if snapshot.has("priv"):
@@ -2859,6 +2898,10 @@ func _camera_relative_stick(stick: Vector2, cam_yaw: float) -> Vector2:
 func _input(event: InputEvent) -> void:
 	if is_dedicated or not connected or not input_focused:
 		return
+	if event is InputEventKey and event.physical_keycode == KEY_ESCAPE and event.pressed and not event.echo:
+		if is_instance_valid(leave_confirm_panel) and leave_confirm_panel.visible:
+			_cancel_leave_room()
+			return
 	if event is InputEventKey and event.physical_keycode == KEY_TAB and not event.echo:
 		scoreboard_tab_held = event.pressed
 		if is_instance_valid(scoreboard_overlay):
@@ -2868,12 +2911,12 @@ func _input(event: InputEvent) -> void:
 		_trigger_dash()
 		return
 	if event is InputEventKey and (event.physical_keycode == KEY_Z or event.physical_keycode == KEY_Q) and event.pressed and not event.echo:
-		var scope_ui_open: bool = (is_instance_valid(settings_panel) and settings_panel.visible) or (is_instance_valid(end_panel) and end_panel.visible) or (is_instance_valid(leaderboard_panel) and leaderboard_panel.visible) or (is_instance_valid(lobby_panel) and lobby_panel.visible) or (is_instance_valid(how_to_play_panel) and how_to_play_panel.visible) or (is_instance_valid(update_modal) and update_modal.visible)
+		var scope_ui_open: bool = (is_instance_valid(settings_panel) and settings_panel.visible) or (is_instance_valid(end_panel) and end_panel.visible) or (is_instance_valid(leaderboard_panel) and leaderboard_panel.visible) or (is_instance_valid(lobby_panel) and lobby_panel.visible) or (is_instance_valid(how_to_play_panel) and how_to_play_panel.visible) or (is_instance_valid(update_modal) and update_modal.visible) or (is_instance_valid(leave_confirm_panel) and leave_confirm_panel.visible)
 		if not scope_ui_open:
 			_toggle_scope()
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
-		var qc_ui_open: bool = (is_instance_valid(settings_panel) and settings_panel.visible) or (is_instance_valid(end_panel) and end_panel.visible) or (is_instance_valid(leaderboard_panel) and leaderboard_panel.visible) or (is_instance_valid(lobby_panel) and lobby_panel.visible) or (is_instance_valid(how_to_play_panel) and how_to_play_panel.visible) or (is_instance_valid(update_modal) and update_modal.visible)
+		var qc_ui_open: bool = (is_instance_valid(settings_panel) and settings_panel.visible) or (is_instance_valid(end_panel) and end_panel.visible) or (is_instance_valid(leaderboard_panel) and leaderboard_panel.visible) or (is_instance_valid(lobby_panel) and lobby_panel.visible) or (is_instance_valid(how_to_play_panel) and how_to_play_panel.visible) or (is_instance_valid(update_modal) and update_modal.visible) or (is_instance_valid(leave_confirm_panel) and leave_confirm_panel.visible)
 		if not qc_ui_open:
 			var kc: int = event.physical_keycode
 			if is_instance_valid(respawn_class_bar) and respawn_class_bar.visible and kc >= KEY_1 and kc < KEY_1 + TankClasses.CLASS_COUNT:
@@ -2890,7 +2933,7 @@ func _input(event: InputEvent) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if is_dedicated or not connected or not input_focused:
 		return
-	var ui_open: bool = (is_instance_valid(settings_panel) and settings_panel.visible) or (is_instance_valid(end_panel) and end_panel.visible) or (is_instance_valid(minimap_overlay) and minimap_overlay.visible) or (is_instance_valid(scoreboard_overlay) and scoreboard_overlay.visible) or (is_instance_valid(how_to_play_panel) and how_to_play_panel.visible) or (is_instance_valid(update_modal) and update_modal.visible)
+	var ui_open: bool = (is_instance_valid(settings_panel) and settings_panel.visible) or (is_instance_valid(end_panel) and end_panel.visible) or (is_instance_valid(minimap_overlay) and minimap_overlay.visible) or (is_instance_valid(scoreboard_overlay) and scoreboard_overlay.visible) or (is_instance_valid(how_to_play_panel) and how_to_play_panel.visible) or (is_instance_valid(update_modal) and update_modal.visible) or (is_instance_valid(leave_confirm_panel) and leave_confirm_panel.visible)
 	if ui_open:
 		free_look_touch_id = -1
 		free_look_rmb = false
@@ -2927,9 +2970,22 @@ func _unhandled_input(event: InputEvent) -> void:
 			if not local_turret_initialized and targets.has(my_id):
 				local_turret_yaw = float(targets[my_id][2])
 			local_turret_initialized = true
-			local_turret_yaw = wrapf(local_turret_yaw - event.relative.x * 0.0062, -PI, PI)
+			var drag_sens: float = lerpf(0.0062, 0.0034, scope_blend)
+			local_turret_yaw = wrapf(local_turret_yaw - event.relative.x * drag_sens, -PI, PI)
+			if scope_active:
+				scope_pitch_offset = clampf(scope_pitch_offset - event.relative.y * 0.0045, -1.0, 1.0)
+				if is_instance_valid(combat_overlay):
+					combat_overlay.queue_redraw()
 			local_aim_active = true
 			last_aim = Vector2(-sin(local_turret_yaw), -cos(local_turret_yaw))
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed and scope_active:
+		scope_pitch_offset = clampf(scope_pitch_offset + 0.16, -1.0, 1.0)
+		if is_instance_valid(combat_overlay):
+			combat_overlay.queue_redraw()
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed and scope_active:
+		scope_pitch_offset = clampf(scope_pitch_offset - 0.16, -1.0, 1.0)
+		if is_instance_valid(combat_overlay):
+			combat_overlay.queue_redraw()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
 		free_look_rmb = event.pressed
 	elif event is InputEventMouseMotion and free_look_rmb:
@@ -2954,12 +3010,13 @@ func _update_local_aim(delta: float, my_id: int) -> void:
 		float(int(Input.is_physical_key_pressed(KEY_RIGHT)) - int(Input.is_physical_key_pressed(KEY_LEFT))),
 		float(int(Input.is_physical_key_pressed(KEY_DOWN)) - int(Input.is_physical_key_pressed(KEY_UP)))
 	)
-	var ui_open: bool = (is_instance_valid(settings_panel) and settings_panel.visible) or (is_instance_valid(end_panel) and end_panel.visible) or (is_instance_valid(minimap_overlay) and minimap_overlay.visible) or (is_instance_valid(how_to_play_panel) and how_to_play_panel.visible) or (is_instance_valid(update_modal) and update_modal.visible)
+	var ui_open: bool = (is_instance_valid(settings_panel) and settings_panel.visible) or (is_instance_valid(end_panel) and end_panel.visible) or (is_instance_valid(minimap_overlay) and minimap_overlay.visible) or (is_instance_valid(how_to_play_panel) and how_to_play_panel.visible) or (is_instance_valid(update_modal) and update_modal.visible) or (is_instance_valid(leave_confirm_panel) and leave_confirm_panel.visible)
 	var can_mouse_aim: bool = not OS.has_feature("mobile") and mouse_aim_used and not free_look_rmb and not ui_open and not local_drive.get("mouse_active") and not local_aim.get("mouse_active")
 	var active_aim: bool = false
 	var my_cls: int = int(my_data[24]) if my_data.size() > 24 else preferred_class_idx
 	var slew: float = TankClasses.turret_turn_speed(my_cls)
 	var prev_yaw: float = local_turret_yaw
+	var prev_pitch: float = scope_pitch_offset
 	if _is_turret_camera():
 		var turn_input: float = analog_aim.x if absf(analog_aim.x) > stick_deadzone else arrows.x
 		if absf(turn_input) > 0.01:
@@ -2971,6 +3028,14 @@ func _update_local_aim(delta: float, my_id: int) -> void:
 			if mouse_dir.length_squared() > 0.01:
 				local_turret_yaw = lerp_angle(local_turret_yaw, atan2(-mouse_dir.x, -mouse_dir.y), 1.0 - exp(-8.0 * delta))
 				active_aim = true
+		if scope_active:
+			var pitch_input: float = analog_aim.y if absf(analog_aim.y) > stick_deadzone else arrows.y
+			if absf(pitch_input) > 0.01:
+				scope_pitch_offset = clampf(scope_pitch_offset - pitch_input * 1.45 * delta, -1.0, 1.0)
+			elif can_mouse_aim:
+				var vp_h: float = maxf(1.0, get_viewport().get_visible_rect().size.y)
+				var norm_y: float = clampf((vp_h * 0.5 - get_viewport().get_mouse_position().y) / (vp_h * 0.42), -1.0, 1.0)
+				scope_pitch_offset = lerpf(scope_pitch_offset, norm_y, 1.0 - exp(-10.0 * delta))
 	else:
 		var desired_aim := Vector2.ZERO
 		if analog_aim.length_squared() > stick_deadzone * stick_deadzone:
@@ -2982,6 +3047,16 @@ func _update_local_aim(delta: float, my_id: int) -> void:
 		if desired_aim.length_squared() > 0.01:
 			local_turret_yaw = lerp_angle(local_turret_yaw, atan2(-desired_aim.x, -desired_aim.y), 1.0 - exp(-18.0 * delta))
 			active_aim = true
+		if scope_active and can_mouse_aim:
+			var vp_h2: float = maxf(1.0, get_viewport().get_visible_rect().size.y)
+			var norm_y2: float = clampf((vp_h2 * 0.5 - get_viewport().get_mouse_position().y) / (vp_h2 * 0.42), -1.0, 1.0)
+			scope_pitch_offset = lerpf(scope_pitch_offset, norm_y2, 1.0 - exp(-10.0 * delta))
+	if not scope_active:
+		scope_pitch_offset = lerpf(scope_pitch_offset, 0.0, 1.0 - exp(-10.0 * delta))
+		if absf(scope_pitch_offset) < 0.002:
+			scope_pitch_offset = 0.0
+	if absf(scope_pitch_offset - prev_pitch) > 0.001 and is_instance_valid(combat_overlay):
+		combat_overlay.queue_redraw()
 	if active_aim and slew > 0.0:
 		var d_yaw: float = angle_difference(prev_yaw, local_turret_yaw)
 		var max_yaw: float = slew * delta
@@ -3255,7 +3330,7 @@ func _process(delta: float) -> void:
 				camera_anchor.y = lerpf(camera_anchor.y, rendered_tank.position.y, cam_y_w)
 			var cam_preset: Dictionary = CAMERA_PRESETS[camera_preset_index]
 			var cam_mode: String = str(cam_preset.get("mode", "fixed"))
-			var ui_blocks_scope: bool = (is_instance_valid(settings_panel) and settings_panel.visible) or (is_instance_valid(end_panel) and end_panel.visible) or (is_instance_valid(lobby_panel) and lobby_panel.visible)
+			var ui_blocks_scope: bool = (is_instance_valid(settings_panel) and settings_panel.visible) or (is_instance_valid(end_panel) and end_panel.visible) or (is_instance_valid(lobby_panel) and lobby_panel.visible) or (is_instance_valid(leave_confirm_panel) and leave_confirm_panel.visible)
 			var want_scope: bool = scope_active and my_alive_cam and not is_match_done and not ui_blocks_scope
 			if not my_alive_cam or is_match_done:
 				if scope_active:
@@ -3286,17 +3361,19 @@ func _process(delta: float) -> void:
 							var edge_yaw: float = wrapf(turret_world_yaw - signf(diff) * TURRET_CAM_DEADZONE, -PI, PI)
 							camera_yaw = lerp_angle(camera_yaw, edge_yaw, 1.0 - exp(-7.5 * delta))
 				var forward := Vector3(-sin(camera_yaw), 0.0, -cos(camera_yaw))
-				var eff_look: float = lerpf(float(cam_preset["look_ahead"]), 18.5, scope_blend)
+				var pitch_look_delta: float = (12.0 if scope_pitch_offset >= 0.0 else 8.0) * scope_pitch_offset * scope_blend
+				var eff_look: float = lerpf(float(cam_preset["look_ahead"]), 18.5, scope_blend) + pitch_look_delta
 				var eff_back: float = lerpf(float(cam_preset["back"]), 5.0, scope_blend)
 				var eff_height: float = lerpf(float(cam_preset["height"]), 5.2, scope_blend)
-				camera_follow_target = camera_anchor + forward * eff_look + Vector3(0.0, 0.7, 0.0)
+				var pitch_y_delta: float = scope_pitch_offset * 1.6 * scope_blend
+				camera_follow_target = camera_anchor + forward * eff_look + Vector3(0.0, 0.7 + pitch_y_delta, 0.0)
 				var desired_pos: Vector3 = camera_anchor - forward * eff_back + Vector3(0.0, eff_height, 0.0)
 				camera.position = desired_pos + shake_vec
 				camera.look_at(camera_follow_target)
 			elif cam_mode == "top_down":
 				camera_yaw = 0.0
 				var aim_forward := Vector3(-sin(turret_world_yaw), 0.0, -cos(turret_world_yaw))
-				var td_look: float = float(cam_preset["look_ahead"]) + 11.5 * scope_blend
+				var td_look: float = float(cam_preset["look_ahead"]) + (11.5 + scope_pitch_offset * 9.0) * scope_blend
 				camera_look_offset = camera_look_offset.lerp(aim_forward * td_look, minf(1.0, delta * 7.0))
 				camera_follow_target = camera_anchor + camera_look_offset
 				camera.position = camera_follow_target + Vector3(cam_preset["offset"]) + shake_vec
@@ -3304,7 +3381,7 @@ func _process(delta: float) -> void:
 			else:
 				camera_yaw = 0.0
 				var aim_fwd_f := Vector3(-sin(turret_world_yaw), 0.0, -cos(turret_world_yaw))
-				camera_look_offset = camera_look_offset.lerp(aim_fwd_f * (11.5 * scope_blend), minf(1.0, delta * 7.0))
+				camera_look_offset = camera_look_offset.lerp(aim_fwd_f * ((11.5 + scope_pitch_offset * 9.0) * scope_blend), minf(1.0, delta * 7.0))
 				camera_follow_target = camera_anchor + camera_look_offset
 				camera.position = camera_follow_target + Vector3(cam_preset["offset"]) + shake_vec
 				camera.look_at(camera_follow_target)
@@ -3576,6 +3653,8 @@ func _update_hud() -> void:
 
 func _set_scope(enabled: bool) -> void:
 	scope_active = enabled
+	if not enabled:
+		scope_pitch_offset = 0.0
 	if is_instance_valid(scope_button):
 		scope_button.set_pressed_no_signal(scope_active)
 		scope_button.text = "SCOPE 2x" if scope_active else "SCOPE"
@@ -3599,6 +3678,7 @@ func _clear_controls() -> void:
 	free_look_offset = 0.0
 	_set_scope(false)
 	scope_blend = 0.0
+	scope_pitch_offset = 0.0
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
@@ -4685,10 +4765,41 @@ func _cycle_camera_preset() -> void:
 	_save_settings()
 
 func _cycle_time_of_day() -> void:
+	if connected:
+		_cycle_room_time_of_day()
+		return
 	time_of_day_idx = (time_of_day_idx + 1) % ArenaVisuals.TIME_OF_DAY_NAMES.size()
 	_apply_settings()
 	_save_settings()
 	_play_sound("ui_click", 0.02)
+
+func _cycle_room_time_of_day() -> void:
+	var cur: int = int(current_result.get("tod", time_of_day_idx))
+	var nxt: int = (cur + 1) % ArenaVisuals.TIME_OF_DAY_NAMES.size()
+	if connected:
+		set_time_of_day.rpc_id(1, nxt)
+	_play_sound("ui_click", 0.02)
+
+func _request_leave_room() -> void:
+	if not connected:
+		_connect_or_disconnect()
+		return
+	if is_instance_valid(leave_confirm_panel):
+		leave_confirm_panel.visible = true
+		_play_sound("ui_click", 0.0)
+	else:
+		_connect_or_disconnect()
+
+func _cancel_leave_room() -> void:
+	if is_instance_valid(leave_confirm_panel):
+		leave_confirm_panel.visible = false
+	_play_sound("ui_click", -0.04)
+
+func _confirm_leave_room() -> void:
+	if is_instance_valid(leave_confirm_panel):
+		leave_confirm_panel.visible = false
+	_play_sound("ui_click", -0.06)
+	_connect_or_disconnect()
 
 func _toggle_sound() -> void:
 	sound_enabled = not sound_enabled

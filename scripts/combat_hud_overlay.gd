@@ -33,7 +33,9 @@ func _draw() -> void:
 	var scope_b: float = float(host.get("scope_blend"))
 	if scope_b > 0.01:
 		var a: float = clampf(scope_b, 0.0, 1.0)
-		var ring_r: float = minf(size.x, size.y) * 0.42
+		var scope_pitch: float = clampf(float(host.get("scope_pitch_offset")), -1.0, 1.0)
+		var ret_center := center + Vector2(0.0, -scope_pitch * size.y * 0.14 * a)
+		var ring_r: float = minf(size.x, size.y) * 0.40
 		# Subtle dark optic border framing (light enough to keep peripheral awareness)
 		var vig_col := Color(0.02, 0.04, 0.06, 0.34 * a)
 		var border_t: float = maxf(24.0, minf(size.x, size.y) * 0.08)
@@ -42,28 +44,28 @@ func _draw() -> void:
 		draw_rect(Rect2(0.0, border_t, border_t * 1.4, maxf(0.0, size.y - border_t * 2.0)), vig_col, true)
 		draw_rect(Rect2(size.x - border_t * 1.4, border_t, border_t * 1.4, maxf(0.0, size.y - border_t * 2.0)), vig_col, true)
 		# Outer optic ring + inner tactical ring
-		draw_arc(center, ring_r, 0.0, TAU, 64, Color(0.75, 0.92, 1.0, 0.48 * a), 2.2, true)
-		draw_arc(center, ring_r + 3.0, 0.0, TAU, 64, Color(0.02, 0.05, 0.08, 0.55 * a), 3.0, true)
+		draw_arc(ret_center, ring_r, 0.0, TAU, 64, Color(0.75, 0.92, 1.0, 0.48 * a), 2.2, true)
+		draw_arc(ret_center, ring_r + 3.0, 0.0, TAU, 64, Color(0.02, 0.05, 0.08, 0.55 * a), 3.0, true)
 		# Fine crosshair stadia lines with open center gap
 		var line_col := Color(0.86, 0.96, 1.0, 0.62 * a)
 		var sh_line := Color(0.02, 0.05, 0.08, 0.52 * a)
 		var gap: float = 16.0
 		for dir in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
-			var p0: Vector2 = center + dir * gap
-			var p1: Vector2 = center + dir * ring_r
+			var p0: Vector2 = ret_center + dir * gap
+			var p1: Vector2 = ret_center + dir * ring_r
 			draw_line(p0, p1, sh_line, 3.0, true)
 			draw_line(p0, p1, line_col, 1.5, true)
 		# Mil-dot range ticks along horizontal and vertical axes
 		for step in range(1, 5):
 			var d: float = gap + float(step) * (ring_r - gap) * 0.20
 			var tick: float = 7.0 if step % 2 == 0 else 4.0
-			draw_line(center + Vector2(-d, -tick), center + Vector2(-d, tick), line_col, 1.5, true)
-			draw_line(center + Vector2(d, -tick), center + Vector2(d, tick), line_col, 1.5, true)
-			draw_line(center + Vector2(-tick, -d), center + Vector2(tick, -d), line_col, 1.5, true)
-			draw_line(center + Vector2(-tick, d), center + Vector2(tick, d), line_col, 1.5, true)
+			draw_line(ret_center + Vector2(-d, -tick), ret_center + Vector2(-d, tick), line_col, 1.5, true)
+			draw_line(ret_center + Vector2(d, -tick), ret_center + Vector2(d, tick), line_col, 1.5, true)
+			draw_line(ret_center + Vector2(-tick, -d), ret_center + Vector2(tick, -d), line_col, 1.5, true)
+			draw_line(ret_center + Vector2(-tick, d), ret_center + Vector2(tick, d), line_col, 1.5, true)
 		# Crisp glowing center dot
-		draw_circle(center, 3.2, Color(0.02, 0.05, 0.08, 0.70 * a))
-		draw_circle(center, 2.0, Color(1.0, 0.86, 0.40, 0.92 * a))
+		draw_circle(ret_center, 3.2, Color(0.02, 0.05, 0.08, 0.70 * a))
+		draw_circle(ret_center, 2.0, Color(1.0, 0.86, 0.40, 0.92 * a))
 
 	var hm_t: float = float(host.get("hit_marker_timer"))
 	if hm_t > 0.005:
