@@ -1,0 +1,52 @@
+# LBTanks — Architecture & Network Protocol
+
+## 1. Script Map (`scripts/`)
+
+| File | Responsibility |
+| --- | --- |
+| `main.gd` | Core entry point (dedicated server & client), ENet setup, multi-room management (`rooms: Dictionary`), 30 Hz physics tick, shell/mine simulation, snapshot packing & client interpolation/prediction, camera & input |
+| `room_state.gd` | Isolated per-room authoritative state (`code`, `is_private`, `host_id`, `players`, `shells`, `mines`, `bubbles`, `barrels`, `covers`, `bot_brains`, `bot_difficulty`, `time_of_day`, mode state) |
+| `tank_classes.gd` | Single source of truth for all 9 tank classes (stats, scaling, cooldowns, range, thumbnails) |
+| `mode_system.gd` | 10 game modes, player-count gating, team balancing, mutators, Supply Drop, MVP awards |
+| `bot_ai.gd` | Server-authoritative AI bots (negative IDs `-1..-4`), 4 difficulty profiles, LOS & obstacle/cover avoidance |
+| `cover_system.gd` | Server-authoritative destructible cover (crates & barriers, reset per round, dash-ram & Artillery lob-over) |
+| `barrel_system.gd` | Server-authoritative explosive barrels (6 spots, AoE chain reactions, 18s respawn) |
+| `bubble_system.gd` | Buff & `?` Mystery Nerf powerup bubbles + frequency presets |
+| `map_data.gd` | Arena geometry, ground height, obstacle/terrain collision, spawn points |
+| `arena_visuals.gd` | 3D arena meshes, Time of Day lighting (`DAY`/`SUNSET`/`NIGHT`), VFX, barrel & cover 3D views |
+| `tank_visuals.gd` | 3D tank models, recoil, shield ring, class proportions, building-matched color palette |
+| `hud_builder.gd` | All 2D UI: main menu, modals, lobby, HUD, solo practice bar, spectator bar, end-match table, room browser, settings |
+| `mobile_menu_builder.gd` | Mobile-optimized menu & modal layout helpers |
+| `menu_tank_preview.gd` | Live 3D tank preview behind main menu / class & color pickers |
+| `combat_hud_overlay.gd` | 2D overlay: scope optic ring + vertical pitch offset, hitmarker, directional damage arcs, low-HP vignette |
+| `minimap_overlay.gd` | Corner radar minimap & tap-to-expand tactical map |
+| `virtual_stick.gd` | Multi-touch virtual sticks with independent finger IDs, deadzone & focus-loss reset |
+| `settings_store.gd` | `user://settings.cfg` persistence (schema v3), audio bus volume, HUD layout application |
+| `sound_synth.gd` | Procedural 16-bit PCM WAV SFX + WAV asset loader (class-specific cannons, kill confirm, engine loop) |
+| `leaderboard_store.gd` | Persistent server-side leaderboard & player profile stats |
+
+---
+
+## 2. Authoritative Networking
+
+- **Transport:** ENet UDP port `2456` (`MAX_CLIENTS = 8` per room, `MAX_ROOMS = 8`)
+- **Simulation:** `30 Hz` server physics (`_physics_process`); server alone decides movement, collision, shells, cover/barrel hits, damage, score, and match state.
+- **Snapshots:** `~15 Hz` unreliable-ordered (`receive_snapshot`) + reliable lifecycle events (`receive_lifecycle`) on join/leave/kill/round/cover/room-setting changes.
+- **Startup Marker:** `LBPLAYGROUND_READY udp=2456 ...`
+
+### Player Snapshot Tuple
+- **Full record (26 fields, indices `0..25`):**
+  `[0:pos, 1:yaw, 2:turret, 3:hp, 4:kills, 5:deaths, 6:slot, 7:respawn, 8:shield, 9:seq, 10:throttle, 11:steer, 12:fx, 13:fx_t, 14:name, 15:rematch_ready, 16:dmg_dealt, 17:dmg_taken, 18:healed, 19:ping_ms, 20:color_idx, 21:dash_cd, 22:team, 23:lobby_ready, 24:class_idx, 25:acc_pct]`
+- **Slim 15 Hz tuple (15 fields):**
+  `[0..13]` + `[14:dash_cd]` → client merges into cached 26-field `targets[id]` record.
+- **Static room metadata keys carried forward on slim ticks:**
+  `mode`, `bots`, `bdiff`, `humans`, `room`, `priv`, `host`, `pfreq`, `mlen`, `crule`, `ff`, `sd`, `tod`.
+- **Static world arrays (on `include_static`):**
+  - `b`: active bubbles `[id, pos, kind, mystery]`
+  - `br`: active barrels `[id, pos]`
+  - `cv`: living destructible covers `[id, pos, kind, hp, max_hp]`
+
+### Key Client → Server RPCs (`main.gd`)
+- **Rooms:** `request_quick_play`, `request_create_room`, `request_join_room`, `request_room_list`, `request_set_room_privacy`
+- **Lobby / Host Settings:** `set_game_mode`, `set_bot_count`, `set_bot_difficulty`, `set_powerup_freq`, `set_match_length`, `set_class_rule`, `set_friendly_fire`, `set_sudden_death`, `set_time_of_day`, `set_lobby_ready`, `request_start_match`, `request_return_to_lobby`
+- **Gameplay:** `submit_input`, `request_dash`, `set_player_class`, `set_player_color`, `send_quick_chat`, `request_rematch`, `request_leaderboard`

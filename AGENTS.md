@@ -1,6 +1,10 @@
 # LBPlayground / LBTanks project rules
 
-Read ROADMAP.md, SPRINT_01.md, README.md, project.godot, scripts/main.gd,
+Read docs/INDEX.md first for fast routing to architecture, tank stats, game modes,
+features, UI/settings, map/visuals, backlog, and release ops (saves tokens vs grepping large scripts).
+Keep the corresponding docs/*.md files updated whenever you change tank stats, game modes,
+snapshot fields, settings schema, features, or release versions.
+Also read ROADMAP.md, SPRINT_01.md, README.md, project.godot, scripts/main.gd,
 scripts/virtual_stick.gd and affected scenes before changing behavior.
 The complete source plan is Labudovo_Brdo_Playground_Complete_Development_Plan.md.
 

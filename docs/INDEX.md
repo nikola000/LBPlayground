@@ -1,0 +1,39 @@
+# LBPlayground / LBTanks — Master Documentation Index
+
+> **Start here before searching the codebase.** Every subsystem, stat table, protocol layout, and ops command is documented in the focused files below.
+
+- **Product:** LBPlayground (platform) / **LBTanks** (3D multiplayer tank game, Godot 4.7.2 / GDScript)
+- **Current Version:** `v1.0.18` (`version/code=38`, branch `feat/nine-tank-classes`)
+- **Repository & Releases:** https://github.com/nikola000/LBPlayground (`releases/latest`)
+- **Live Server:** `87.106.165.69:2456` (ENet UDP, 30 Hz authoritative physics, ~15 Hz snapshots)
+
+---
+
+## Quick Routing Table
+
+| If you are working on… | Read this file | Primary code files |
+| --- | --- | --- |
+| Scripts overview, ENet protocol, snapshot fields, RPCs | [ARCHITECTURE.md](ARCHITECTURE.md) | `scripts/main.gd`, `scripts/room_state.gd` |
+| 9 Tank classes, HP, DPS, range, specials, balance | [TANK_CLASSES.md](TANK_CLASSES.md) | `scripts/tank_classes.gd`, `scripts/tank_visuals.gd` |
+| 10 Game modes, mutators, teams, lobby & rooms | [GAME_MODES.md](GAME_MODES.md) | `scripts/mode_system.gd`, `scripts/room_state.gd` |
+| Bots (4 difficulties), Solo Practice, Destructible Cover, Barrels, Bubbles, Scope, Spectator, Auto-Updater | [FEATURES_AND_SYSTEMS.md](FEATURES_AND_SYSTEMS.md) | `scripts/bot_ai.gd`, `scripts/cover_system.gd`, `scripts/barrel_system.gd`, `scripts/bubble_system.gd` |
+| UI, HUD layout, Minimap, Touch controls, Settings schema, Audio & SFX | [UI_AND_SETTINGS.md](UI_AND_SETTINGS.md) | `scripts/hud_builder.gd`, `scripts/settings_store.gd`, `scripts/sound_synth.gd`, `scripts/virtual_stick.gd` |
+| Map bounds, Labudovo Brdo heightmap, tank colors, Time of Day, VFX & cover visuals | [MAP_AND_VISUALS.md](MAP_AND_VISUALS.md) | `scripts/map_data.gd`, `scripts/arena_visuals.gd`, `scripts/tank_visuals.gd` |
+| Pending physical Android tests, known issues, tech debt & future backlog | [BACKLOG_AND_KNOWN_ISSUES.md](BACKLOG_AND_KNOWN_ISSUES.md) | — |
+| Tests, Godot export presets, GitHub Releases, ADB, VPS deploy & rollback | [RELEASE_AND_OPS.md](RELEASE_AND_OPS.md) | `tools/publish_release.ps1`, `tools/test_solo.py`, `tools/test_local.py` |
+
+---
+
+## Project Plans, Rules & Historical Docs
+
+- [AGENTS.md](../AGENTS.md) — Mandatory engineering & deployment rules
+- [ROADMAP.md](../ROADMAP.md) & [SPRINT_01.md](../SPRINT_01.md) — Stabilization history & milestones
+- [Labudovo_Brdo_Playground_Complete_Development_Plan.md](../Labudovo_Brdo_Playground_Complete_Development_Plan.md) — Full product design plan
+- [MAIN_MENU_UI_POLISH_PLAN.md](MAIN_MENU_UI_POLISH_PLAN.md) — Main menu & mobile UI design notes
+- [MAP_UPGRADE_PLAN.md](MAP_UPGRADE_PLAN.md) & [REAL_TERRAIN_RESEARCH.md](REAL_TERRAIN_RESEARCH.md) — Map & terrain notes
+- `reports/*.md` — Historical test, Android, and VPS deployment evidence
+
+---
+
+## Maintenance Rule
+Whenever you change tank stats, game modes, snapshot fields, settings schema, or release version, update the matching `docs/*.md` file in the same commit so this index stays 100% trustworthy.
