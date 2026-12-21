@@ -4,12 +4,55 @@ extends RefCounted
 ## the exact same movement, collision, projectile, bubble, damage, and respawn rules.
 
 const MapData = preload("res://scripts/map_data.gd")
+const TankClasses = preload("res://scripts/tank_classes.gd")
+const CoverSystem = preload("res://scripts/cover_system.gd")
 
 const BOT_NAMES: Array[String] = [
 	"BOT Alpha", "BOT Bravo", "BOT Charlie", "BOT Delta", "BOT Echo", "BOT Foxtrot"
 ]
 const MAX_BOTS: int = 4
 const POSITIVE_BUBBLES: Array[String] = ["repair", "overdrive", "power", "shield"]
+
+const DIFF_EASY: int = 0
+const DIFF_NORMAL: int = 1
+const DIFF_HARD: int = 2
+const DIFF_INSANE: int = 3
+const DIFF_NAMES: Array[String] = ["EASY", "NORMAL", "HARD", "INSANE"]
+const DIFF_PROFILES: Array[Dictionary] = [
+	{
+		"aim_rate": 1.9, "wobble": 0.16, "lead_mult": 0.0, "fire_arc": 0.14,
+		"fire_pause_min": 0.45, "fire_pause_max": 0.95, "los_range": 34.0,
+		"throttle_mult": 0.72, "chase_bubbles": false, "use_dash": false
+	},
+	{
+		"aim_rate": 3.0, "wobble": 0.095, "lead_mult": 0.22, "fire_arc": 0.17,
+		"fire_pause_min": 0.14, "fire_pause_max": 0.34, "los_range": 40.0,
+		"throttle_mult": 0.88, "chase_bubbles": true, "use_dash": false
+	},
+	{
+		"aim_rate": 4.0, "wobble": 0.055, "lead_mult": 0.42, "fire_arc": 0.20,
+		"fire_pause_min": 0.0, "fire_pause_max": 0.0, "los_range": 46.0,
+		"throttle_mult": 1.0, "chase_bubbles": true, "use_dash": false
+	},
+	{
+		"aim_rate": 5.8, "wobble": 0.018, "lead_mult": 0.72, "fire_arc": 0.24,
+		"fire_pause_min": 0.0, "fire_pause_max": 0.0, "los_range": 54.0,
+		"throttle_mult": 1.0, "chase_bubbles": true, "use_dash": true
+	}
+]
+
+
+static func clamp_difficulty(diff: int) -> int:
+	return clampi(diff, DIFF_EASY, DIFF_INSANE)
+
+
+static func diff_label(diff: int) -> String:
+	return DIFF_NAMES[clamp_difficulty(diff)]
+
+
+static func get_profile(host: Node) -> Dictionary:
+	var d: int = clamp_difficulty(int(host.get("bot_difficulty"))) if host != null else DIFF_HARD
+	return DIFF_PROFILES[d]
 
 
 static func is_bot(id: int) -> bool:
@@ -76,7 +119,7 @@ static func sync_bots(host: Node) -> bool:
 		var slot: int = host._available_slot()
 		if slot == -1:
 			break
-		var bot_class: int = (absi(next_neg) - 1) % 3
+		var bot_class: int = host.bubble_rng.randi_range(0, TankClasses.CLASS_COUNT - 1) if host.get("bubble_rng") != null else ((absi(next_neg) - 1) % TankClasses.CLASS_COUNT)
 		var fresh: Dictionary = host._initial_player(slot, bot_class)
 		fresh["is_bot"] = true
 		fresh["ping_ms"] = 0
@@ -128,7 +171,8 @@ static func _new_brain(pos: Vector2, turret_yaw: float, seed_id: int) -> Diction
 		"reverse_t": 0.0,
 		"reverse_turn": 1.0,
 		"aim_yaw": turret_yaw,
-		"wobble_t": float(absi(seed_id)) * 1.7
+		"wobble_t": float(absi(seed_id)) * 1.7,
+		"fire_delay_t": 0.0
 	}
 
 
@@ -154,7 +198,13 @@ static func update_bots(host: Node, delta: float) -> void:
 static func _tick_bot(host: Node, bot_id: int, s: Dictionary, brain: Dictionary, delta: float) -> void:
 	var p: Vector2 = Vector2(s["p"])
 	var yaw: float = float(s["yaw"])
+	var prof: Dictionary = get_profile(host)
+	var los_range: float = float(prof["los_range"])
+	var throttle_mult: float = float(prof["throttle_mult"])
+	var chase_bubbles: bool = bool(prof["chase_bubbles"])
+	var use_dash: bool = bool(prof["use_dash"])
 	brain["wobble_t"] = float(brain["wobble_t"]) + delta
+	brain["fire_delay_t"] = maxf(0.0, float(brain.get("fire_delay_t", 0.0)) - delta)
 	brain["strafe_t"] = float(brain["strafe_t"]) - delta
 	if float(brain["strafe_t"]) <= 0.0:
 		brain["strafe_dir"] = -float(brain["strafe_dir"])
@@ -193,11 +243,11 @@ static func _tick_bot(host: Node, bot_id: int, s: Dictionary, brain: Dictionary,
 		if not _is_hostile(host, bot_id, int(oid)):
 			continue
 		var d: float = p.distance_to(Vector2(os["p"]))
-		var los: bool = d < 46.0 and _has_los(host.map_data, p, Vector2(os["p"]))
+		var los: bool = d < los_range and _has_los(host.map_data, p, Vector2(os["p"]))
 		var better: bool = false
 		if enemy_id == -1:
 			better = true
-		elif los and not enemy_los and d < 42.0:
+		elif los and not enemy_los and d < (los_range - 4.0):
 			better = true
 		elif los == enemy_los and d < enemy_dist:
 			better = true
@@ -210,7 +260,7 @@ static func _tick_bot(host: Node, bot_id: int, s: Dictionary, brain: Dictionary,
 	var goal: Vector2 = p
 	var has_goal: bool = false
 	var hp: int = int(s["hp"])
-	var bubble_pos: Variant = _find_bubble_goal(host, p, hp < 55)
+	var bubble_pos: Variant = _find_bubble_goal(host, p, hp < 55) if chase_bubbles else null
 	var mode_str: String = str(host.get("game_mode"))
 	var sd_dict: Dictionary = host.get("supply_drop") if host.get("supply_drop") is Dictionary else {}
 	if not sd_dict.is_empty() and str(sd_dict.get("state", "")) == "active" and p.distance_to(Vector2(sd_dict["pos"])) < 38.0:
@@ -258,9 +308,26 @@ static func _tick_bot(host: Node, bot_id: int, s: Dictionary, brain: Dictionary,
 		has_goal = true
 
 	if has_goal and float(brain["reverse_t"]) <= 0.0:
-		_steer_toward(host, s, p, yaw, goal)
+		_steer_toward(host, s, p, yaw, goal, throttle_mult)
 
-	_aim_and_fire(host, bot_id, s, brain, delta, enemy_id, enemy_dist, enemy_los)
+	if use_dash and float(s.get("dash_cd", 0.0)) <= 0.0 and float(s.get("dash_t", 0.0)) <= 0.0 and enemy_id != -1:
+		var incoming_threat: bool = false
+		for sh in host.shells:
+			if int(sh.get("owner", 0)) == bot_id:
+				continue
+			var sp: Vector2 = Vector2(sh["p"])
+			var sv: Vector2 = Vector2(sh["v"])
+			var to_bot: Vector2 = p - sp
+			if to_bot.length_squared() < 121.0 and sv.length_squared() > 1.0 and to_bot.normalized().dot(sv.normalized()) > 0.85:
+				incoming_threat = true
+				break
+		if incoming_threat or (hp < 45 and enemy_dist < 22.0):
+			var cdef: Dictionary = TankClasses.get_def(int(s.get("class_idx", 0)))
+			s["dash_t"] = host.DASH_DURATION
+			s["dash_cd"] = float(cdef["dash_cd"])
+			host._room_combat_event(4, p, bot_id)
+
+	_aim_and_fire(host, bot_id, s, brain, delta, enemy_id, enemy_dist, enemy_los, prof)
 
 
 static func _is_hostile(host: Node, id_a: int, id_b: int) -> bool:
@@ -311,7 +378,7 @@ static func _pick_waypoint(host: Node, p: Vector2, enemy_id: int) -> Vector2:
 	return best
 
 
-static func _steer_toward(host: Node, s: Dictionary, p: Vector2, yaw: float, goal: Vector2) -> void:
+static func _steer_toward(host: Node, s: Dictionary, p: Vector2, yaw: float, goal: Vector2, throttle_mult: float = 1.0) -> void:
 	var to_goal: Vector2 = goal - p
 	if to_goal.length_squared() < 1.0:
 		s["throttle"] = 0.0
@@ -334,17 +401,19 @@ static func _steer_toward(host: Node, s: Dictionary, p: Vector2, yaw: float, goa
 	s["steer"] = clampf(-diff * 2.2, -1.0, 1.0)
 	var abs_diff: float = absf(diff)
 	if abs_diff < 0.55:
-		s["throttle"] = 1.0
+		s["throttle"] = 1.0 * throttle_mult
 	elif abs_diff < 1.25:
-		s["throttle"] = 0.65
+		s["throttle"] = 0.65 * throttle_mult
 	else:
-		s["throttle"] = 0.25
+		s["throttle"] = 0.25 * throttle_mult
 
 
 static func _feeler_blocked(host: Node, p: Vector2, angle: float, dist: float) -> bool:
 	var heading := Vector2(-sin(angle), -cos(angle))
 	var pt: Vector2 = p + heading * dist
 	if MapData.circle_hits_map(host.map_data, pt, host.TANK_RADIUS * 1.15):
+		return true
+	if CoverSystem.circle_hits_cover(host, pt, host.TANK_RADIUS * 1.15):
 		return true
 	if MapData.step_blocked(host.map_data, p, pt):
 		return true
@@ -377,32 +446,42 @@ static func _has_los(map_data: Dictionary, from_p: Vector2, to_p: Vector2) -> bo
 	return true
 
 
-static func _aim_and_fire(host: Node, _bot_id: int, s: Dictionary, brain: Dictionary, delta: float, enemy_id: int, enemy_dist: float, enemy_los: bool) -> void:
+static func _aim_and_fire(host: Node, _bot_id: int, s: Dictionary, brain: Dictionary, delta: float, enemy_id: int, enemy_dist: float, enemy_los: bool, prof: Dictionary = {}) -> void:
 	var p: Vector2 = Vector2(s["p"])
 	var aim_yaw: float = float(brain["aim_yaw"])
 	var target_yaw: float = float(s["yaw"])
 	var should_fire: bool = false
+	var p_aim_rate: float = float(prof.get("aim_rate", 4.0))
+	var p_wobble: float = float(prof.get("wobble", 0.055))
+	var p_lead: float = float(prof.get("lead_mult", 0.42))
+	var p_fire_arc: float = float(prof.get("fire_arc", 0.20))
+	var p_los_range: float = float(prof.get("los_range", 46.0))
+	var p_pause_min: float = float(prof.get("fire_pause_min", 0.0))
+	var p_pause_max: float = float(prof.get("fire_pause_max", 0.0))
 	if enemy_id != -1 and host.players.has(enemy_id):
 		var target: Dictionary = host.players[enemy_id]
 		var tp: Vector2 = Vector2(target["p"])
-		# Mild lead on moving targets for natural feel.
+		# Lead scaled by difficulty profile (0 on Easy, 0.42 on Hard, 0.72 on Insane).
 		var t_yaw: float = float(target["yaw"])
 		var t_vel: Vector2 = Vector2(-sin(t_yaw), -cos(t_yaw)) * float(target["throttle"]) * host.MOVE_SPEED
-		var lead_t: float = clampf(enemy_dist / host.SHELL_SPEED, 0.0, 1.2) * 0.42
+		var lead_t: float = clampf(enemy_dist / host.SHELL_SPEED, 0.0, 1.2) * p_lead
 		var predicted: Vector2 = tp + t_vel * lead_t
 		var to_target: Vector2 = predicted - p
 		if to_target.length_squared() > 0.01:
-			var wobble: float = sin(float(brain["wobble_t"]) * 3.1) * 0.055
+			var wobble: float = sin(float(brain["wobble_t"]) * 3.1) * p_wobble
 			target_yaw = wrapf(atan2(-to_target.x, -to_target.y) + wobble, -PI, PI)
 		var diff: float = angle_difference(aim_yaw, target_yaw)
-		var max_step: float = 4.0 * delta
+		var max_step: float = p_aim_rate * delta
 		aim_yaw = wrapf(aim_yaw + clampf(diff, -max_step, max_step), -PI, PI)
 		var shield_up: bool = float(target.get("shield", 0.0)) > 0.0
-		if enemy_los and not shield_up and enemy_dist < 44.0 and absf(angle_difference(aim_yaw, target_yaw)) < 0.20:
-			should_fire = true
+		if enemy_los and not shield_up and enemy_dist < (p_los_range - 2.0) and absf(angle_difference(aim_yaw, target_yaw)) < p_fire_arc:
+			if float(brain.get("fire_delay_t", 0.0)) <= 0.0:
+				should_fire = true
+				if p_pause_max > 0.0:
+					brain["fire_delay_t"] = host.bubble_rng.randf_range(p_pause_min, p_pause_max)
 	else:
 		var diff: float = angle_difference(aim_yaw, target_yaw)
-		var max_step: float = 3.2 * delta
+		var max_step: float = maxf(2.0, p_aim_rate * 0.8) * delta
 		aim_yaw = wrapf(aim_yaw + clampf(diff, -max_step, max_step), -PI, PI)
 	brain["aim_yaw"] = aim_yaw
 	s["aim"] = Vector2(-sin(aim_yaw), -cos(aim_yaw))

@@ -2100,6 +2100,90 @@ static func create_barrel_view(world_root: Node3D, p: Vector2, ground_y: float) 
 	return root
 
 
+static func create_cover_view(world_root: Node3D, p: Vector2, ground_y: float, kind: int) -> Dictionary:
+	var root := Node3D.new()
+	root.position = Vector3(p.x, ground_y, p.y)
+	world_root.add_child(root)
+	var body := MeshInstance3D.new()
+	var top := MeshInstance3D.new()
+	var stripe := MeshInstance3D.new()
+	if kind == 0:
+		# Wooden crate stack
+		var bmesh := BoxMesh.new()
+		bmesh.size = Vector3(1.85, 0.96, 1.85)
+		body.mesh = bmesh
+		body.material_override = material(Color("a87442"))
+		body.position = Vector3(0.0, 0.48, 0.0)
+		root.add_child(body)
+		var tmesh := BoxMesh.new()
+		tmesh.size = Vector3(1.12, 0.62, 1.12)
+		top.mesh = tmesh
+		top.material_override = material(Color("c48d55"))
+		top.position = Vector3(0.14, 1.24, -0.10)
+		top.rotation.y = 0.28
+		root.add_child(top)
+		var smesh := BoxMesh.new()
+		smesh.size = Vector3(1.90, 0.14, 1.90)
+		stripe.mesh = smesh
+		stripe.material_override = material(Color("5d3c20"))
+		stripe.position = Vector3(0.0, 0.50, 0.0)
+		root.add_child(stripe)
+	else:
+		# Reinforced concrete / sandbag barrier
+		var bmesh := BoxMesh.new()
+		bmesh.size = Vector3(2.35, 1.08, 1.42)
+		body.mesh = bmesh
+		body.material_override = material(Color("7b858d"))
+		body.position = Vector3(0.0, 0.54, 0.0)
+		root.add_child(body)
+		var tmesh := BoxMesh.new()
+		tmesh.size = Vector3(2.05, 0.34, 1.02)
+		top.mesh = tmesh
+		top.material_override = material(Color("9aa5ad"))
+		top.position = Vector3(0.0, 1.18, 0.0)
+		root.add_child(top)
+		var smesh := BoxMesh.new()
+		smesh.size = Vector3(2.38, 0.18, 1.46)
+		stripe.mesh = smesh
+		stripe.material_override = material(Color("e0a938"))
+		stripe.position = Vector3(0.0, 0.78, 0.0)
+		root.add_child(stripe)
+	return {"root": root, "body": body, "top": top, "stripe": stripe, "kind": kind, "stage": 2}
+
+
+static func update_cover_damage(view: Dictionary, hp: int, max_hp: int) -> void:
+	var ratio: float = clampf(float(hp) / maxf(1.0, float(max_hp)), 0.0, 1.0)
+	var stage: int = 2 if ratio > 0.66 else (1 if ratio > 0.33 else 0)
+	if int(view.get("stage", 2)) == stage:
+		return
+	view["stage"] = stage
+	var root: Node3D = view["root"]
+	var body: MeshInstance3D = view["body"]
+	var top: MeshInstance3D = view["top"]
+	var kind: int = int(view.get("kind", 0))
+	if not is_instance_valid(root):
+		return
+	if stage == 2:
+		root.scale = Vector3.ONE
+		if is_instance_valid(top):
+			top.visible = true
+	elif stage == 1:
+		root.scale = Vector3(1.0, 0.88, 1.0)
+		root.rotation.z = 0.04 if kind == 0 else -0.03
+		if is_instance_valid(top):
+			top.visible = true
+			top.rotation.z = 0.14
+		if is_instance_valid(body):
+			body.material_override = material(Color("7d532d") if kind == 0 else Color("5c656c"))
+	else:
+		root.scale = Vector3(1.04, 0.64, 1.04)
+		root.rotation.z = -0.07 if kind == 0 else 0.06
+		if is_instance_valid(top):
+			top.visible = false
+		if is_instance_valid(body):
+			body.material_override = material(Color("52341c") if kind == 0 else Color("41484d"))
+
+
 static func create_capture_zone_view(world_root: Node3D, p: Vector2, ground_y: float, radius: float) -> Dictionary:
 	var root := Node3D.new()
 	root.position = Vector3(p.x, ground_y + 0.14, p.y)

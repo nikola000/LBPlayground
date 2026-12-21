@@ -1568,19 +1568,82 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 		rcb_row.add_child(rbtn)
 		host.respawn_class_btns.append(rbtn)
 
-	# One-tap "+ ADD AI BOT" button when alone in Solo Practice
+	# Solo Practice quick bar (visible whenever 1 human is in the room, for live testing of classes & 4 bot difficulties)
+	host.solo_practice_bar = HBoxContainer.new()
+	host.solo_practice_bar.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	host.solo_practice_bar.offset_left = -310
+	host.solo_practice_bar.offset_right = 310
+	host.solo_practice_bar.offset_top = 104
+	host.solo_practice_bar.offset_bottom = 144
+	host.solo_practice_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	host.solo_practice_bar.add_theme_constant_override("separation", 8)
+	host.solo_practice_bar.visible = false
+	host.hud_safe.add_child(host.solo_practice_bar)
+
 	host.solo_bot_btn = Button.new()
-	host.solo_bot_btn.text = "+ ADD AI BOT"
-	host.solo_bot_btn.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	host.solo_bot_btn.offset_left = -96
-	host.solo_bot_btn.offset_right = 96
-	host.solo_bot_btn.offset_top = 108
-	host.solo_bot_btn.offset_bottom = 148
+	host.solo_bot_btn.text = "BOTS: OFF"
+	host.solo_bot_btn.custom_minimum_size = Vector2(118, 38)
 	host.solo_bot_btn.focus_mode = Control.FOCUS_NONE
-	_style_ui_btn(host.solo_bot_btn, "btn_cyan", "btn_cyan_hover", bold_font, 15, Color("e8fbff"), 14.0, 10.0, 4.0)
-	host.solo_bot_btn.visible = false
-	host.solo_bot_btn.pressed.connect(host._quick_add_bot)
-	host.hud_safe.add_child(host.solo_bot_btn)
+	_style_ui_btn(host.solo_bot_btn, "btn_cyan", "btn_cyan_hover", bold_font, 14, Color("e8fbff"), 10.0, 8.0, 4.0)
+	host.solo_bot_btn.pressed.connect(host._cycle_bot_count)
+	host.solo_practice_bar.add_child(host.solo_bot_btn)
+
+	host.solo_diff_btn = Button.new()
+	host.solo_diff_btn.text = "AI: HARD"
+	host.solo_diff_btn.custom_minimum_size = Vector2(118, 38)
+	host.solo_diff_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.solo_diff_btn, "btn_amber", "btn_amber_hover", bold_font, 14, Color("fff3cf"), 10.0, 8.0, 4.0)
+	host.solo_diff_btn.pressed.connect(host._cycle_bot_difficulty)
+	host.solo_practice_bar.add_child(host.solo_diff_btn)
+
+	host.solo_class_btn = Button.new()
+	host.solo_class_btn.text = "CLASS: MED"
+	host.solo_class_btn.custom_minimum_size = Vector2(142, 38)
+	host.solo_class_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.solo_class_btn, "btn_steel", "btn_steel_hover", bold_font, 14, Color("e8f4fc"), 10.0, 8.0, 4.0)
+	host.solo_class_btn.pressed.connect(host._cycle_tank_class)
+	host.solo_practice_bar.add_child(host.solo_class_btn)
+
+	host.solo_stats_label = make_label("", 13, Color("ffe082"))
+	host.solo_stats_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	host.solo_stats_label.add_theme_font_override("font", bold_font)
+	host.solo_stats_label.visible = false
+	host.solo_practice_bar.add_child(host.solo_stats_label)
+
+	# Spectator camera bar (shown when local player is eliminated / waiting to respawn)
+	host.spectate_bar = HBoxContainer.new()
+	host.spectate_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	host.spectate_bar.offset_left = -220
+	host.spectate_bar.offset_right = 220
+	host.spectate_bar.offset_top = -142
+	host.spectate_bar.offset_bottom = -102
+	host.spectate_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	host.spectate_bar.add_theme_constant_override("separation", 10)
+	host.spectate_bar.visible = false
+	host.hud_safe.add_child(host.spectate_bar)
+
+	var spec_prev_btn := Button.new()
+	spec_prev_btn.text = "< PREV"
+	spec_prev_btn.custom_minimum_size = Vector2(92, 38)
+	spec_prev_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(spec_prev_btn, "btn_steel", "btn_steel_hover", bold_font, 14)
+	spec_prev_btn.pressed.connect(host._cycle_spectate.bind(-1))
+	host.spectate_bar.add_child(spec_prev_btn)
+
+	host.spectate_label = make_label("SPECTATING", 15, Color("ffd859"))
+	host.spectate_label.custom_minimum_size = Vector2(210, 38)
+	host.spectate_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	host.spectate_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	host.spectate_label.add_theme_font_override("font", bold_font)
+	host.spectate_bar.add_child(host.spectate_label)
+
+	var spec_next_btn := Button.new()
+	spec_next_btn.text = "NEXT >"
+	spec_next_btn.custom_minimum_size = Vector2(92, 38)
+	spec_next_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(spec_next_btn, "btn_steel", "btn_steel_hover", bold_font, 14)
+	spec_next_btn.pressed.connect(host._cycle_spectate.bind(1))
+	host.spectate_bar.add_child(spec_next_btn)
 
 	var minimap_script: Script = preload("res://scripts/minimap_overlay.gd")
 	host.minimap = Control.new()
@@ -1942,6 +2005,36 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	host.shake_toggle_btn.pressed.connect(host._toggle_shake)
 	game_row2.add_child(host.shake_toggle_btn)
 
+	var game_row3 := HBoxContainer.new()
+	game_row3.add_theme_constant_override("separation", 12)
+	tab_game.add_child(game_row3)
+	var vol_box := HBoxContainer.new()
+	vol_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vol_box.add_theme_constant_override("separation", 10)
+	game_row3.add_child(vol_box)
+	host.volume_value_label = make_label("VOLUME: 50%", 20 if is_mob else 17, Color("dcecf7"))
+	host.volume_value_label.custom_minimum_size.x = 148 if is_mob else 124
+	host.volume_value_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	host.volume_value_label.add_theme_font_override("font", bold_font)
+	vol_box.add_child(host.volume_value_label)
+	host.volume_slider = HSlider.new()
+	host.volume_slider.min_value = 0.0
+	host.volume_slider.max_value = 100.0
+	host.volume_slider.step = 5.0
+	host.volume_slider.value = round(host.master_volume * 100.0)
+	host.volume_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.volume_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	host.volume_slider.custom_minimum_size.y = 36 if is_mob else 28
+	host.volume_slider.focus_mode = Control.FOCUS_NONE
+	host.volume_slider.value_changed.connect(host._on_volume_changed)
+	vol_box.add_child(host.volume_slider)
+	host.haptic_toggle_btn = Button.new()
+	host.haptic_toggle_btn.custom_minimum_size = Vector2(180 if is_mob else 150, m_btn_h)
+	host.haptic_toggle_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.haptic_toggle_btn, "btn_steel", "btn_steel_hover", bold_font, m_btn_font)
+	host.haptic_toggle_btn.pressed.connect(host._toggle_haptic)
+	game_row3.add_child(host.haptic_toggle_btn)
+
 	# TAB 2 — DISPLAY & DEV (Time of Day, Dev Mode)
 	var tab_disp := VBoxContainer.new()
 	tab_disp.add_theme_constant_override("separation", 12)
@@ -1960,6 +2053,69 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	_style_ui_btn(host.dev_mode_btn, "btn_steel", "btn_steel_hover", bold_font, m_btn_font)
 	host.dev_mode_btn.pressed.connect(host._toggle_dev_mode)
 	tab_disp.add_child(host.dev_mode_btn)
+
+	var hud_row1 := HBoxContainer.new()
+	hud_row1.add_theme_constant_override("separation", 12)
+	tab_disp.add_child(hud_row1)
+	host.minimap_pos_btn = Button.new()
+	host.minimap_pos_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.minimap_pos_btn.custom_minimum_size.y = m_btn_h
+	host.minimap_pos_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.minimap_pos_btn, "btn_steel", "btn_steel_hover", bold_font, m_btn_font)
+	host.minimap_pos_btn.pressed.connect(host._cycle_minimap_pos)
+	hud_row1.add_child(host.minimap_pos_btn)
+	host.hud_hand_btn = Button.new()
+	host.hud_hand_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.hud_hand_btn.custom_minimum_size.y = m_btn_h
+	host.hud_hand_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.hud_hand_btn, "btn_steel", "btn_steel_hover", bold_font, m_btn_font)
+	host.hud_hand_btn.pressed.connect(host._toggle_left_handed_hud)
+	hud_row1.add_child(host.hud_hand_btn)
+
+	var hud_row2 := HBoxContainer.new()
+	hud_row2.add_theme_constant_override("separation", 10)
+	tab_disp.add_child(hud_row2)
+	host.hud_scale_label = make_label("HUD SIZE: 100%", 18 if is_mob else 15, Color("dcecf7"))
+	host.hud_scale_label.custom_minimum_size.x = 152 if is_mob else 128
+	host.hud_scale_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	host.hud_scale_label.add_theme_font_override("font", bold_font)
+	hud_row2.add_child(host.hud_scale_label)
+	host.hud_scale_slider = HSlider.new()
+	host.hud_scale_slider.min_value = 75.0
+	host.hud_scale_slider.max_value = 130.0
+	host.hud_scale_slider.step = 5.0
+	host.hud_scale_slider.value = round(host.hud_scale * 100.0)
+	host.hud_scale_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.hud_scale_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	host.hud_scale_slider.focus_mode = Control.FOCUS_NONE
+	host.hud_scale_slider.value_changed.connect(host._on_hud_scale_changed)
+	hud_row2.add_child(host.hud_scale_slider)
+
+	var hud_row3 := HBoxContainer.new()
+	hud_row3.add_theme_constant_override("separation", 10)
+	tab_disp.add_child(hud_row3)
+	host.hud_opacity_label = make_label("OPACITY: 92%", 18 if is_mob else 15, Color("dcecf7"))
+	host.hud_opacity_label.custom_minimum_size.x = 152 if is_mob else 128
+	host.hud_opacity_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	host.hud_opacity_label.add_theme_font_override("font", bold_font)
+	hud_row3.add_child(host.hud_opacity_label)
+	host.hud_opacity_slider = HSlider.new()
+	host.hud_opacity_slider.min_value = 45.0
+	host.hud_opacity_slider.max_value = 100.0
+	host.hud_opacity_slider.step = 5.0
+	host.hud_opacity_slider.value = round(host.hud_opacity * 100.0)
+	host.hud_opacity_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.hud_opacity_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	host.hud_opacity_slider.focus_mode = Control.FOCUS_NONE
+	host.hud_opacity_slider.value_changed.connect(host._on_hud_opacity_changed)
+	hud_row3.add_child(host.hud_opacity_slider)
+	var hud_reset_btn := Button.new()
+	hud_reset_btn.text = "RESET HUD"
+	hud_reset_btn.custom_minimum_size = Vector2(130 if is_mob else 112, 42 if is_mob else 36)
+	hud_reset_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(hud_reset_btn, "btn_steel", "btn_steel_hover", bold_font, 16 if is_mob else 13)
+	hud_reset_btn.pressed.connect(host._reset_hud_layout)
+	hud_row3.add_child(hud_reset_btn)
 	var disp_hint := make_label("Enable Dev Mode to show live FPS / ping / network debug panel.", 18 if is_mob else 15, Color("9cb8c9"))
 	disp_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	disp_hint.add_theme_font_override("font", body_font)
@@ -2125,11 +2281,18 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	end_cfg_row.add_child(host.end_mode_btn)
 	host.end_bots_btn = Button.new()
 	host.end_bots_btn.text = "BOTS: OFF"
-	host.end_bots_btn.custom_minimum_size = Vector2(130, 44)
+	host.end_bots_btn.custom_minimum_size = Vector2(120, 44)
 	host.end_bots_btn.focus_mode = Control.FOCUS_NONE
 	_style_ui_btn(host.end_bots_btn, "btn_steel", "btn_steel_hover", bold_font, 15)
 	host.end_bots_btn.pressed.connect(host._cycle_bot_count)
 	end_cfg_row.add_child(host.end_bots_btn)
+	host.end_bdiff_btn = Button.new()
+	host.end_bdiff_btn.text = "AI: HARD"
+	host.end_bdiff_btn.custom_minimum_size = Vector2(124, 44)
+	host.end_bdiff_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.end_bdiff_btn, "btn_steel", "btn_steel_hover", bold_font, 15)
+	host.end_bdiff_btn.pressed.connect(host._cycle_bot_difficulty)
+	end_cfg_row.add_child(host.end_bdiff_btn)
 	host.end_powerup_btn = Button.new()
 	host.end_powerup_btn.text = "PU: NORMAL"
 	host.end_powerup_btn.custom_minimum_size = Vector2(142, 44)
@@ -2241,11 +2404,18 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	lobby_controls.add_child(host.lobby_mode_btn)
 	host.lobby_bots_btn = Button.new()
 	host.lobby_bots_btn.text = "BOTS: OFF"
-	host.lobby_bots_btn.custom_minimum_size = Vector2(124, 50)
+	host.lobby_bots_btn.custom_minimum_size = Vector2(118, 50)
 	host.lobby_bots_btn.focus_mode = Control.FOCUS_NONE
 	_style_ui_btn(host.lobby_bots_btn, "btn_steel", "btn_steel_hover", bold_font, 16)
 	host.lobby_bots_btn.pressed.connect(host._cycle_bot_count)
 	lobby_controls.add_child(host.lobby_bots_btn)
+	host.lobby_bdiff_btn = Button.new()
+	host.lobby_bdiff_btn.text = "AI: HARD"
+	host.lobby_bdiff_btn.custom_minimum_size = Vector2(126, 50)
+	host.lobby_bdiff_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.lobby_bdiff_btn, "btn_steel", "btn_steel_hover", bold_font, 16)
+	host.lobby_bdiff_btn.pressed.connect(host._cycle_bot_difficulty)
+	lobby_controls.add_child(host.lobby_bdiff_btn)
 	host.lobby_powerup_btn = Button.new()
 	host.lobby_powerup_btn.text = "PU: NORMAL"
 	host.lobby_powerup_btn.custom_minimum_size = Vector2(138, 50)
@@ -3067,6 +3237,14 @@ static func update_hud(host: Node) -> void:
 			host.respawn_class_bar.visible = show_rcb
 			if show_rcb:
 				host._refresh_respawn_class_ui()
+		if is_instance_valid(host.spectate_bar):
+			var spec_id: int = host._resolve_spectate_target(my_id) if (int(mine[3]) <= 0 and not is_done and not in_lobby) else 0
+			var show_spec: bool = spec_id != 0 and players_data.has(spec_id)
+			host.spectate_bar.visible = show_spec
+			if show_spec and is_instance_valid(host.spectate_label):
+				var sp_entry: Array = players_data[spec_id]
+				var sp_cls: int = int(sp_entry[24]) if sp_entry.size() > 24 else 0
+				host.spectate_label.text = "CAM: %s (%s)" % [host._display_name(spec_id, sp_entry), host.TankClasses.class_short_str(sp_cls)]
 	else:
 		host.health_label.text = "Joining the arena..."
 		host.health_bar.value = 0
@@ -3075,8 +3253,33 @@ static func update_hud(host: Node) -> void:
 			host.killer_banner.visible = false
 		if is_instance_valid(host.respawn_class_bar):
 			host.respawn_class_bar.visible = false
-	if is_instance_valid(host.solo_bot_btn):
-		host.solo_bot_btn.visible = not is_active and not is_done and not in_lobby and players_data.size() == 1
+	var human_cnt: int = int(host.current_result.get("humans", 1))
+	var bcnt_now: int = int(host.current_result.get("bots", 0))
+	var bdiff_now: int = int(host.current_result.get("bdiff", host.BotAI.DIFF_HARD))
+	var bdiff_lbl: String = host.BotAI.diff_label(bdiff_now)
+	if is_instance_valid(host.solo_practice_bar):
+		var show_practice: bool = human_cnt <= 1 and not is_done and not in_lobby and players_data.size() >= 1
+		host.solo_practice_bar.visible = show_practice
+		if show_practice:
+			host.solo_bot_btn.text = "BOTS: OFF" if bcnt_now == 0 else "BOTS: %d" % bcnt_now
+			host.solo_diff_btn.text = "AI: %s" % bdiff_lbl
+			var my_cls_now: int = int(players_data[my_id][24]) if players_data.has(my_id) and players_data[my_id].size() > 24 else host.preferred_class_idx
+			host.solo_class_btn.text = "CLASS: %s" % host.TankClasses.class_name_str(my_cls_now)
+			if is_instance_valid(host.solo_stats_label):
+				if host.practice_last_dmg > 0:
+					var now_s: float = float(Time.get_ticks_msec()) * 0.001
+					var sum_dmg: int = 0
+					var oldest_t: float = now_s
+					for entry_h in host.practice_hit_log:
+						if now_s - float(entry_h["t"]) <= 5.0:
+							sum_dmg += int(entry_h["dmg"])
+							oldest_t = minf(oldest_t, float(entry_h["t"]))
+					var span: float = maxf(1.0, now_s - oldest_t)
+					var dps_val: int = int(round(float(sum_dmg) / span))
+					host.solo_stats_label.text = "DMG %d • %.0fm • %d DPS" % [host.practice_last_dmg, host.practice_last_dist, dps_val]
+					host.solo_stats_label.visible = true
+				else:
+					host.solo_stats_label.visible = false
 	var sorted_ids: Array = players_data.keys()
 	sorted_ids.sort_custom(func(a, b) -> bool:
 		var ea: Array = players_data[a]
@@ -3264,7 +3467,9 @@ static func update_hud(host: Node) -> void:
 			ename_lbl.text = pname
 			ename_lbl.add_theme_color_override("font_color", Color("ffdf8e") if is_me_end else Color("f3f7fa"))
 			(erow["kd"] as Label).text = "%d / %d" % [int(pentry[4]), int(pentry[5])]
-			(erow["dmg"] as Label).text = "%d" % (int(pentry[16]) if pentry.size() > 16 else 0)
+			var dmg_val_e: int = int(pentry[16]) if pentry.size() > 16 else 0
+			var acc_val_e: int = int(pentry[25]) if pentry.size() > 25 else -1
+			(erow["dmg"] as Label).text = "%d (%d%%)" % [dmg_val_e, acc_val_e] if acc_val_e >= 0 else "%d" % dmg_val_e
 			(erow["taken"] as Label).text = "%d" % (int(pentry[17]) if pentry.size() > 17 else 0)
 			(erow["healed"] as Label).text = "%d" % (int(pentry[18]) if pentry.size() > 18 else 0)
 			var is_ready: bool = bool(pentry[15]) if pentry.size() > 15 else false
@@ -3342,6 +3547,9 @@ static func update_hud(host: Node) -> void:
 	if is_instance_valid(host.end_bots_btn):
 		host.end_bots_btn.text = "BOTS: OFF" if bcnt == 0 else "BOTS: %d" % bcnt
 		host.end_bots_btn.disabled = not is_host
+	if is_instance_valid(host.end_bdiff_btn):
+		host.end_bdiff_btn.text = "AI: %s" % bdiff_lbl
+		host.end_bdiff_btn.disabled = not is_host
 	if is_instance_valid(host.end_powerup_btn):
 		host.end_powerup_btn.text = "PU: %s" % pfreq_lbl
 		host.end_powerup_btn.disabled = not is_host
@@ -3366,6 +3574,9 @@ static func update_hud(host: Node) -> void:
 			host.lobby_mode_btn.disabled = not is_host
 			host.lobby_bots_btn.text = "BOTS: OFF" if bcnt2 == 0 else "BOTS: %d" % bcnt2
 			host.lobby_bots_btn.disabled = not is_host
+			if is_instance_valid(host.lobby_bdiff_btn):
+				host.lobby_bdiff_btn.text = "AI: %s" % bdiff_lbl
+				host.lobby_bdiff_btn.disabled = not is_host
 			if is_instance_valid(host.lobby_powerup_btn):
 				host.lobby_powerup_btn.text = "PU: %s" % pfreq_lbl
 				host.lobby_powerup_btn.disabled = not is_host
@@ -3521,6 +3732,9 @@ static func populate_rooms_list(host: Node, room_list: Array) -> void:
 		var rbots: int = int(item.get("bots", 0))
 		var rmax: int = int(item.get("max", host.MAX_CLIENTS))
 		var rhost: String = str(item.get("host", "Host"))
+		var rtod: int = clampi(int(item.get("tod", 0)), 0, host.ArenaVisuals.TIME_OF_DAY_NAMES.size() - 1)
+		var rtod_lbl: String = host.ArenaVisuals.TIME_OF_DAY_NAMES[rtod]
+		var rbdiff_lbl: String = host.BotAI.diff_label(int(item.get("bdiff", host.BotAI.DIFF_HARD)))
 		var row_panel := PanelContainer.new()
 		var row_st := _make_scoreboard_row_style(Color(0.08, 0.14, 0.22, 0.94), Color("52e5ff"))
 		row_panel.add_theme_stylebox_override("panel", row_st)
@@ -3530,8 +3744,8 @@ static func populate_rooms_list(host: Node, room_list: Array) -> void:
 		row_panel.add_child(hbox)
 		hbox.add_child(_make_col_label("#%s" % rcode, 16, Color("ffd166"), 68.0, HORIZONTAL_ALIGNMENT_CENTER))
 		hbox.add_child(_make_col_label(rmode, 13, Color("52e5ff"), 78.0, HORIZONTAL_ALIGNMENT_CENTER))
-		hbox.add_child(_make_col_label("Host: %s" % rhost, 14, Color("edf5fa"), 0.0, HORIZONTAL_ALIGNMENT_LEFT, true))
-		var pop_txt: String = "%d/%d" % [rhumans, rmax] + (" (+%dB)" % rbots if rbots > 0 else "")
+		hbox.add_child(_make_col_label("Host: %s • %s" % [rhost, rtod_lbl], 14, Color("edf5fa"), 0.0, HORIZONTAL_ALIGNMENT_LEFT, true))
+		var pop_txt: String = "%d/%d" % [rhumans, rmax] + (" (+%d %s)" % [rbots, rbdiff_lbl.left(3)] if rbots > 0 else "")
 		hbox.add_child(_make_col_label(pop_txt, 14, Color("9bf3bd") if rhumans < rmax else Color("ff8590"), 96.0, HORIZONTAL_ALIGNMENT_RIGHT))
 		var jbtn := Button.new()
 		jbtn.text = "FULL" if rhumans >= rmax else "JOIN"

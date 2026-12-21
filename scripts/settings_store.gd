@@ -2,7 +2,7 @@ extends RefCounted
 ## Client settings persistence (user://settings.cfg) and runtime application.
 
 
-const SETTINGS_SCHEMA_VERSION: int = 2
+const SETTINGS_SCHEMA_VERSION: int = 3
 
 
 static func load_settings(host: Node) -> void:
@@ -12,13 +12,22 @@ static func load_settings(host: Node) -> void:
 	if cfg.load(host.SETTINGS_PATH) != OK:
 		return
 	var schema_ver: int = int(cfg.get_value("meta", "version", 1))
-	if schema_ver < SETTINGS_SCHEMA_VERSION:
+	if schema_ver < 2:
 		host.camera_preset_index = 0
 		host.aim_guide_enabled = false
 	else:
 		host.camera_preset_index = clampi(int(cfg.get_value("camera", "preset", 0)), 0, host.CAMERA_PRESETS.size() - 1)
 		host.aim_guide_enabled = bool(cfg.get_value("visuals", "aim_guide_enabled", false))
 	host.sound_enabled = bool(cfg.get_value("audio", "sound_enabled", true))
+	if schema_ver < 3:
+		host.master_volume = 0.50
+	else:
+		host.master_volume = clampf(float(cfg.get_value("audio", "master_volume", 0.50)), 0.0, 1.0)
+	host.haptic_enabled = bool(cfg.get_value("controls", "haptic_enabled", true))
+	host.minimap_pos_idx = clampi(int(cfg.get_value("hud", "minimap_pos", 0)), 0, 2)
+	host.hud_scale = clampf(float(cfg.get_value("hud", "scale", 1.0)), 0.75, 1.30)
+	host.hud_opacity = clampf(float(cfg.get_value("hud", "opacity", 0.92)), 0.45, 1.0)
+	host.left_handed_hud = bool(cfg.get_value("hud", "left_handed", false))
 	host.camera_shake_enabled = bool(cfg.get_value("visuals", "camera_shake_enabled", true))
 	host.time_of_day_idx = clampi(int(cfg.get_value("visuals", "time_of_day", 0)), 0, host.ArenaVisuals.TIME_OF_DAY_NAMES.size() - 1)
 	host.dev_mode_enabled = bool(cfg.get_value("dev", "dev_mode_enabled", false))
@@ -39,6 +48,12 @@ static func save_settings(host: Node) -> void:
 	cfg.set_value("meta", "version", SETTINGS_SCHEMA_VERSION)
 	cfg.set_value("camera", "preset", host.camera_preset_index)
 	cfg.set_value("audio", "sound_enabled", host.sound_enabled)
+	cfg.set_value("audio", "master_volume", host.master_volume)
+	cfg.set_value("controls", "haptic_enabled", host.haptic_enabled)
+	cfg.set_value("hud", "minimap_pos", host.minimap_pos_idx)
+	cfg.set_value("hud", "scale", host.hud_scale)
+	cfg.set_value("hud", "opacity", host.hud_opacity)
+	cfg.set_value("hud", "left_handed", host.left_handed_hud)
 	cfg.set_value("visuals", "aim_guide_enabled", host.aim_guide_enabled)
 	cfg.set_value("visuals", "camera_shake_enabled", host.camera_shake_enabled)
 	cfg.set_value("visuals", "time_of_day", host.time_of_day_idx)
@@ -81,8 +96,19 @@ static func apply_settings(host: Node) -> void:
 			host.time_of_day_btn.disabled = false
 	var local_id: int = host.multiplayer.get_unique_id() if host.connected else 0
 	host.ArenaVisuals.apply_time_of_day(host.world_root, host.tank_pool, host.time_of_day_idx, local_id)
+	var vol_lin: float = clampf(float(host.master_volume), 0.0, 1.0)
+	if not host.is_dedicated and DisplayServer.get_name() != "headless":
+		AudioServer.set_bus_mute(0, not host.sound_enabled or vol_lin <= 0.001)
+		AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, vol_lin)))
 	if is_instance_valid(host.sound_toggle_btn):
 		host.sound_toggle_btn.text = "SOUND: %s" % ("ON" if host.sound_enabled else "OFF")
+	if is_instance_valid(host.volume_slider):
+		host.volume_slider.set_value_no_signal(round(vol_lin * 100.0))
+	if is_instance_valid(host.volume_value_label):
+		host.volume_value_label.text = "VOLUME: %d%%" % int(round(vol_lin * 100.0))
+	if is_instance_valid(host.haptic_toggle_btn):
+		host.haptic_toggle_btn.text = "VIBRATION: %s" % ("ON" if host.haptic_enabled else "OFF")
+	apply_hud_layout(host)
 	if is_instance_valid(host.aim_guide_btn):
 		host.aim_guide_btn.text = "AIM GUIDE: %s" % ("ON" if host.aim_guide_enabled else "OFF")
 	if is_instance_valid(host.deadzone_btn):
@@ -110,3 +136,127 @@ static func deadzone_label(host: Node) -> String:
 		if absf(float(preset["value"]) - host.stick_deadzone) < 0.015:
 			return str(preset["name"])
 	return "%d%%" % int(round(host.stick_deadzone * 100.0))
+
+
+static func minimap_pos_label(idx: int) -> String:
+	match clampi(idx, 0, 2):
+		0:
+			return "TOP-LEFT"
+		1:
+			return "TOP-RIGHT"
+		_:
+			return "BOTTOM"
+
+
+static func apply_hud_layout(host: Node) -> void:
+	var sc: float = clampf(float(host.hud_scale), 0.75, 1.30)
+	var op: float = clampf(float(host.hud_opacity), 0.45, 1.0)
+	var lh: bool = bool(host.left_handed_hud)
+	var mp: int = clampi(int(host.minimap_pos_idx), 0, 2)
+
+	if is_instance_valid(host.minimap_pos_btn):
+		host.minimap_pos_btn.text = "MINIMAP: %s" % minimap_pos_label(mp)
+	if is_instance_valid(host.hud_hand_btn):
+		host.hud_hand_btn.text = "LAYOUT: %s" % ("LEFT-HAND" if lh else "RIGHT-HAND")
+	if is_instance_valid(host.hud_scale_slider):
+		host.hud_scale_slider.set_value_no_signal(round(sc * 100.0))
+	if is_instance_valid(host.hud_scale_label):
+		host.hud_scale_label.text = "HUD SIZE: %d%%" % int(round(sc * 100.0))
+	if is_instance_valid(host.hud_opacity_slider):
+		host.hud_opacity_slider.set_value_no_signal(round(op * 100.0))
+	if is_instance_valid(host.hud_opacity_label):
+		host.hud_opacity_label.text = "OPACITY: %d%%" % int(round(op * 100.0))
+
+	if is_instance_valid(host.minimap):
+		var mm_sz: float = round(148.0 * sc)
+		host.minimap.modulate.a = op
+		if mp == 0:
+			host.minimap.anchor_left = 0.0
+			host.minimap.anchor_right = 0.0
+			host.minimap.anchor_top = 0.0
+			host.minimap.anchor_bottom = 0.0
+			host.minimap.offset_left = 20.0
+			host.minimap.offset_right = 20.0 + mm_sz
+			host.minimap.offset_top = 160.0
+			host.minimap.offset_bottom = 160.0 + mm_sz
+		elif mp == 1:
+			host.minimap.anchor_left = 1.0
+			host.minimap.anchor_right = 1.0
+			host.minimap.anchor_top = 0.0
+			host.minimap.anchor_bottom = 0.0
+			host.minimap.offset_left = -20.0 - mm_sz
+			host.minimap.offset_right = -20.0
+			host.minimap.offset_top = 86.0
+			host.minimap.offset_bottom = 86.0 + mm_sz
+		else:
+			host.minimap.anchor_left = 0.5
+			host.minimap.anchor_right = 0.5
+			host.minimap.anchor_top = 1.0
+			host.minimap.anchor_bottom = 1.0
+			host.minimap.offset_left = -mm_sz * 0.5
+			host.minimap.offset_right = mm_sz * 0.5
+			host.minimap.offset_top = -14.0 - mm_sz
+			host.minimap.offset_bottom = -14.0
+		if host.minimap.has_method("_rebuild_cache"):
+			host.minimap.call("_rebuild_cache")
+		host.minimap.queue_redraw()
+
+	if is_instance_valid(host.local_drive) and is_instance_valid(host.local_aim):
+		var stick_w: float = clampf(0.30 * sc, 0.24, 0.36)
+		var stick_top: float = clampf(1.0 - 0.48 * sc, 0.40, 0.60)
+		host.local_drive.modulate.a = op
+		host.local_aim.modulate.a = op
+		if lh:
+			host.local_drive.set("align_right", true)
+			host.local_drive.anchor_left = 1.0 - stick_w
+			host.local_drive.anchor_right = 1.0
+			host.local_drive.anchor_top = stick_top
+			host.local_drive.anchor_bottom = 1.0
+			host.local_drive.offset_left = 0.0
+			host.local_drive.offset_right = -8.0
+			host.local_aim.set("align_right", false)
+			host.local_aim.anchor_left = 0.0
+			host.local_aim.anchor_right = stick_w
+			host.local_aim.anchor_top = stick_top
+			host.local_aim.anchor_bottom = 1.0
+			host.local_aim.offset_left = 8.0
+			host.local_aim.offset_right = 0.0
+		else:
+			host.local_drive.set("align_right", false)
+			host.local_drive.anchor_left = 0.0
+			host.local_drive.anchor_right = stick_w
+			host.local_drive.anchor_top = stick_top
+			host.local_drive.anchor_bottom = 1.0
+			host.local_drive.offset_left = 8.0
+			host.local_drive.offset_right = 0.0
+			host.local_aim.set("align_right", true)
+			host.local_aim.anchor_left = 1.0 - stick_w
+			host.local_aim.anchor_right = 1.0
+			host.local_aim.anchor_top = stick_top
+			host.local_aim.anchor_bottom = 1.0
+			host.local_aim.offset_left = 0.0
+			host.local_aim.offset_right = -8.0
+
+	var btn_w: float = round(112.0 * sc)
+	var btn_h: float = round(56.0 * sc)
+	var mm_clash_y: float = (160.0 + round(148.0 * sc) + 12.0) if (lh and mp == 0) else ((86.0 + round(148.0 * sc) + 12.0) if (not lh and mp == 1) else 150.0)
+	if is_instance_valid(host.dash_button):
+		host.dash_button.modulate.a = op
+		host.dash_button.anchor_left = 0.0 if lh else 1.0
+		host.dash_button.anchor_right = 0.0 if lh else 1.0
+		host.dash_button.anchor_top = 0.0
+		host.dash_button.anchor_bottom = 0.0
+		host.dash_button.offset_left = 20.0 if lh else (-20.0 - btn_w)
+		host.dash_button.offset_right = (20.0 + btn_w) if lh else -20.0
+		host.dash_button.offset_top = mm_clash_y
+		host.dash_button.offset_bottom = mm_clash_y + btn_h
+	if is_instance_valid(host.scope_button):
+		host.scope_button.modulate.a = op
+		host.scope_button.anchor_left = 0.0 if lh else 1.0
+		host.scope_button.anchor_right = 0.0 if lh else 1.0
+		host.scope_button.anchor_top = 0.0
+		host.scope_button.anchor_bottom = 0.0
+		host.scope_button.offset_left = 20.0 if lh else (-20.0 - btn_w)
+		host.scope_button.offset_right = (20.0 + btn_w) if lh else -20.0
+		host.scope_button.offset_top = mm_clash_y + btn_h + 8.0
+		host.scope_button.offset_bottom = mm_clash_y + btn_h * 2.0 + 8.0

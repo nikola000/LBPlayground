@@ -10,6 +10,7 @@ const MapData = preload("res://scripts/map_data.gd")
 const SoundSynth = preload("res://scripts/sound_synth.gd")
 const BotAI = preload("res://scripts/bot_ai.gd")
 const BarrelSystem = preload("res://scripts/barrel_system.gd")
+const CoverSystem = preload("res://scripts/cover_system.gd")
 const ModeSystem = preload("res://scripts/mode_system.gd")
 const TankClasses = preload("res://scripts/tank_classes.gd")
 const TankVisuals = preload("res://scripts/tank_visuals.gd")
@@ -124,6 +125,7 @@ var shells: Array[Dictionary] = [] # {id,p,dir,owner,life,dmg}
 var mines: Array[Dictionary] = []  # {id,pos,owner,arm,life}
 var bubbles: Array[Dictionary] = [] # {id,spot,pos,kind,mystery,active,respawn}
 var barrels: Array[Dictionary] = [] # {id,pos,active,respawn}
+var covers: Array[Dictionary] = [] # {id,pos,kind,hp,max_hp,r}
 var bubble_rng := RandomNumberGenerator.new()
 var next_shell_id: int = 1
 var next_mine_id: int = 1
@@ -139,6 +141,7 @@ var snapshot_full_counter: int = 0
 var state_serial: int = 0
 var round_id: int = 0
 var bot_target_count: int = 0
+var bot_difficulty: int = 2
 var bot_brains: Dictionary = {}
 var game_mode: String = "ffa"
 var powerup_freq: String = "normal"
@@ -188,6 +191,7 @@ var visual_tanks: Dictionary = {}   # peer -> {root,turret,barrel,health,tag,shi
 var visual_shells: Dictionary = {}  # shell_id -> Node3D
 var visual_bubbles: Dictionary = {} # bubble_id -> {root,orb,ring,label,base_y}
 var visual_barrels: Dictionary = {} # barrel_id -> Node3D
+var visual_covers: Dictionary = {} # cover_id -> Dictionary view
 var visual_mines: Dictionary = {}   # mine_id -> Node3D
 var capture_zone_view: Dictionary = {}
 var targets: Dictionary = {}       # peer -> [Vector2,hull_angle,turret_angle,hp,...]
@@ -262,6 +266,7 @@ var leave_confirm_panel: PanelContainer
 var end_mvp_label: Label
 var end_mode_btn: Button
 var end_bots_btn: Button
+var end_bdiff_btn: Button
 var end_powerup_btn: Button
 var end_class_btn: Button
 var end_lobby_btn: Button
@@ -277,7 +282,17 @@ var killer_banner: PanelContainer
 var killer_banner_label: Label
 var respawn_class_bar: PanelContainer
 var respawn_class_btns: Array[Button] = []
+var solo_practice_bar: HBoxContainer
 var solo_bot_btn: Button
+var solo_diff_btn: Button
+var solo_class_btn: Button
+var solo_stats_label: Label
+var spectate_bar: HBoxContainer
+var spectate_label: Label
+var spectate_target_id: int = 0
+var practice_last_dmg: int = 0
+var practice_last_dist: float = 0.0
+var practice_hit_log: Array[Dictionary] = []
 var chat_button: Button
 var quick_chat_bar: PanelContainer
 var chat_bubble_timers: Dictionary = {}
@@ -295,6 +310,15 @@ var settings_panel: PanelContainer
 var camera_mode_btn: Button
 var time_of_day_btn: Button
 var sound_toggle_btn: Button
+var volume_slider: HSlider
+var volume_value_label: Label
+var haptic_toggle_btn: Button
+var minimap_pos_btn: Button
+var hud_hand_btn: Button
+var hud_scale_slider: HSlider
+var hud_scale_label: Label
+var hud_opacity_slider: HSlider
+var hud_opacity_label: Label
 var aim_guide_btn: Button
 var deadzone_btn: Button
 var shake_toggle_btn: Button
@@ -306,6 +330,7 @@ var lobby_panel: PanelContainer
 var lobby_meta_label: Label
 var lobby_mode_btn: Button
 var lobby_bots_btn: Button
+var lobby_bdiff_btn: Button
 var lobby_swap_btn: Button
 var lobby_players_label: Label
 var lobby_ready_btn: Button
@@ -393,6 +418,12 @@ var player_name: String = ""
 var camera_preset_index: int = 0
 var time_of_day_idx: int = 0
 var sound_enabled: bool = true
+var master_volume: float = 0.50
+var haptic_enabled: bool = true
+var minimap_pos_idx: int = 0
+var hud_scale: float = 1.0
+var hud_opacity: float = 0.92
+var left_handed_hud: bool = false
 var stick_deadzone: float = 0.12
 var aim_guide_enabled: bool = false
 var camera_shake_enabled: bool = true
@@ -518,6 +549,7 @@ func _launch_server() -> void:
 	bubble_rng.randomize()
 	_reset_bubbles()
 	BarrelSystem.reset_barrels(self)
+	CoverSystem.reset_covers(self)
 	print("LBPLAYGROUND_READY udp=%d max_clients=%d max_rooms=%d physics_fps=%d bots=%d" % [PORT, MAX_CLIENTS, MAX_ROOMS, Engine.physics_ticks_per_second, server_default_bots])
 
 func _bind_room(room: RoomState) -> void:
@@ -529,8 +561,10 @@ func _bind_room(room: RoomState) -> void:
 	mines = room.mines
 	bubbles = room.bubbles
 	barrels = room.barrels
+	covers = room.covers
 	bot_brains = room.bot_brains
 	bot_target_count = room.bot_target_count
+	bot_difficulty = room.bot_difficulty
 	next_shell_id = room.next_shell_id
 	next_mine_id = room.next_mine_id
 	next_bubble_id = room.next_bubble_id
@@ -576,8 +610,10 @@ func _unbind_room(room: RoomState) -> void:
 	room.mines = mines
 	room.bubbles = bubbles
 	room.barrels = barrels
+	room.covers = covers
 	room.bot_brains = bot_brains
 	room.bot_target_count = bot_target_count
+	room.bot_difficulty = bot_difficulty
 	room.next_shell_id = next_shell_id
 	room.next_mine_id = next_mine_id
 	room.next_bubble_id = next_bubble_id
@@ -659,6 +695,7 @@ func _create_room_internal(creator_id: int, is_private: bool, mode_name: String,
 	_bind_room(room)
 	_reset_bubbles()
 	BarrelSystem.reset_barrels(self)
+	CoverSystem.reset_covers(self)
 	_unbind_room(room)
 	print("ROOM_CREATED code=%s priv=%s mode=%s bots=%d pfreq=%s host=%d rooms=%d" % [code, str(is_private), valid_mode, clamped_bots, valid_pfreq, creator_id, rooms.size()])
 	return room
@@ -696,7 +733,9 @@ func _build_public_room_list() -> Array:
 			"bots": r.bot_count(),
 			"max": MAX_CLIENTS,
 			"active": r.active_match,
-			"host": r.host_name()
+			"host": r.host_name(),
+			"tod": r.time_of_day,
+			"bdiff": r.bot_difficulty
 		})
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["humans"]) > int(b["humans"]))
 	return out
@@ -997,6 +1036,7 @@ func _initial_player(slot: int, class_idx: int = 0) -> Dictionary:
 		"name": "P%d" % (slot + 1), "last_rpc_ms": 0, "rate_drops": 0,
 		"last_name_ms": 0, "last_ping_ms": 0, "ping_ms": -1,
 		"dmg_dealt": 0, "dmg_taken": 0, "healed": 0,
+		"shots_fired": 0, "shots_hit": 0,
 		"color_idx": -1, "streak": 0, "best_streak": 0,
 		"dash_t": 0.0, "dash_cd": 0.0,
 		"team": 0, "class_idx": cidx, "pending_class_idx": cidx,
@@ -1072,6 +1112,7 @@ func _start_round(keep_positions: bool = false) -> void:
 	mines.clear()
 	_reset_bubbles()
 	BarrelSystem.reset_barrels(self)
+	CoverSystem.reset_covers(self)
 	rematch_votes.clear()
 	rematch_countdown = 0.0
 	in_lobby = false
@@ -1213,6 +1254,35 @@ func set_bot_count(count: int) -> void:
 		_send_lifecycle()
 	var pname: String = str(players[sender_id].get("name", "Player"))
 	_room_feed_event("%s set AI Bots: %s" % [pname, "OFF" if clamped == 0 else str(clamped)], "7fd4ff")
+	_unbind_room(room)
+
+@rpc("any_peer", "call_remote", "reliable")
+func set_bot_difficulty(diff: int) -> void:
+	if not is_dedicated or not multiplayer.is_server():
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var room: RoomState = _get_peer_room(sender_id)
+	if room == null:
+		return
+	_bind_room(room)
+	if not players.has(sender_id):
+		_unbind_room(room)
+		return
+	if active_room_host_id != 0 and sender_id != active_room_host_id:
+		if _is_connected_enet_peer(sender_id):
+			feed_event.rpc_id(sender_id, "Only the Room Host can change AI difficulty.", "ffcf70")
+		_unbind_room(room)
+		return
+	var clamped: int = BotAI.clamp_difficulty(diff)
+	if clamped == bot_difficulty:
+		_unbind_room(room)
+		return
+	bot_difficulty = clamped
+	if finished_match:
+		rematch_countdown = AUTO_REMATCH_SECONDS
+	var pname: String = str(players[sender_id].get("name", "Player"))
+	_room_feed_event("%s set AI Difficulty: %s" % [pname, BotAI.diff_label(bot_difficulty)], "7fd4ff")
+	_send_lifecycle()
 	_unbind_room(room)
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -1690,6 +1760,8 @@ func _server_tick_active_room(delta: float) -> void:
 			candidate = Vector2(p.x, p.y + move.y)
 			if not _position_blocked(candidate, id, true) and not MapData.step_blocked(map_data, p, candidate):
 				p = candidate
+			if dashing:
+				CoverSystem.check_dash_ram(self, p, TankClasses.hitbox_radius(int(s.get("class_idx", 0))))
 			s["p"] = p
 			var aim: Vector2 = s["aim"]
 			if aim.length_squared() > 0.03:
@@ -1724,6 +1796,9 @@ func _position_blocked(p: Vector2, moving_id: int, allow_escape: bool = false) -
 	var my_r: float = TankClasses.hitbox_radius(int(players[moving_id].get("class_idx", 0))) if players.has(moving_id) else TANK_RADIUS
 	if MapData.circle_hits_map(map_data, p, my_r):
 		return true
+	var esc_from: Variant = players[moving_id]["p"] if (allow_escape and players.has(moving_id)) else null
+	if CoverSystem.circle_hits_cover(self, p, my_r, esc_from):
+		return true
 	for other_id in players.keys():
 		if other_id == moving_id:
 			continue
@@ -1754,6 +1829,7 @@ func _fire_shell(id: int) -> void:
 	var base_p: Vector2 = s["p"] + base_dir * 1.34
 	var shell_y: float = MapData.get_ground_height(map_data, s["p"]) + 0.72
 	var pellets: int = maxi(1, int(cdef.get("pellets", 1)))
+	s["shots_fired"] = int(s.get("shots_fired", 0)) + 1
 	var spread_deg: float = float(cdef.get("spread_deg", 0.0))
 	var barrel_off: float = float(cdef.get("barrel_offset", 0.0))
 	var shell_life: float = float(cdef.get("shell_life", 2.1))
@@ -1850,6 +1926,10 @@ func _update_shells(delta: float) -> void:
 				hit = true
 				hit_point = point
 				break
+			if CoverSystem.check_shell_hit(self, point, shell_y, int(shell.get("dmg", SHELL_DAMAGE)), int(shell["owner"])):
+				hit = true
+				hit_point = point
+				break
 			for target_id in players.keys():
 				if target_id == int(shell["owner"]):
 					continue
@@ -1891,6 +1971,7 @@ func _damage_tank(target_id: int, shooter_id: int, point: Vector2, damage: int =
 	t["dmg_taken"] = int(t.get("dmg_taken", 0)) + actual_dmg
 	if players.has(shooter_id) and shooter_id != target_id:
 		players[shooter_id]["dmg_dealt"] = int(players[shooter_id].get("dmg_dealt", 0)) + actual_dmg
+		players[shooter_id]["shots_hit"] = int(players[shooter_id].get("shots_hit", 0)) + 1
 	if int(t["hp"]) > 0:
 		_room_combat_event(1, point, shooter_id)
 		_send_lifecycle()
@@ -1960,6 +2041,8 @@ func _respawn(id: int) -> void:
 	fresh["kills"] = state["kills"]
 	fresh["deaths"] = state["deaths"]
 	fresh["dmg_dealt"] = int(state.get("dmg_dealt", 0))
+	fresh["shots_fired"] = int(state.get("shots_fired", 0))
+	fresh["shots_hit"] = int(state.get("shots_hit", 0))
 	fresh["dmg_taken"] = int(state.get("dmg_taken", 0))
 	fresh["healed"] = int(state.get("healed", 0))
 	fresh["best_streak"] = int(state.get("best_streak", 0))
@@ -2077,7 +2160,8 @@ func _make_snapshot(include_static: bool = true, include_player_meta: bool = tru
 				int(s.get("dmg_dealt", 0)), int(s.get("dmg_taken", 0)), int(s.get("healed", 0)),
 				int(s.get("ping_ms", -1)), int(s.get("color_idx", -1)),
 				float(s.get("dash_cd", 0.0)), int(s.get("team", 0)),
-				lobby_ready.has(id), int(s.get("class_idx", 0))
+				lobby_ready.has(id), int(s.get("class_idx", 0)),
+				(clampi(int(round(100.0 * float(int(s.get("shots_hit", 0))) / float(int(s.get("shots_fired", 0))))), 0, 100) if int(s.get("shots_fired", 0)) > 0 else -1)
 			]
 		else:
 			# Slim 15 Hz dynamic tuple (15 fields); client merges into cached 25-field player record.
@@ -2101,6 +2185,7 @@ func _make_snapshot(include_static: bool = true, include_player_meta: bool = tru
 	}
 	if full_players:
 		out["bots"] = bot_target_count
+		out["bdiff"] = bot_difficulty
 		out["humans"] = BotAI.human_count(self)
 		out["mode"] = game_mode
 		out["pfreq"] = powerup_freq
@@ -2159,8 +2244,13 @@ func _make_snapshot(include_static: bool = true, include_player_meta: bool = tru
 		for br in barrels:
 			if bool(br["active"]):
 				barrel_data.append([br["id"], br["pos"]])
+		var cover_data: Array = []
+		for cv in covers:
+			if int(cv["hp"]) > 0:
+				cover_data.append([cv["id"], cv["pos"], cv["kind"], cv["hp"], cv["max_hp"]])
 		out["b"] = bubble_data
 		out["br"] = barrel_data
+		out["cv"] = cover_data
 	return out
 
 # ----------------------------- CLIENT NETWORK ------------------------------
@@ -2353,6 +2443,11 @@ func _reset_connection(message: String) -> void:
 		if is_instance_valid(br):
 			br.queue_free()
 	visual_barrels.clear()
+	for cv in visual_covers.values():
+		var croot: Node3D = cv.get("root") as Node3D
+		if is_instance_valid(croot):
+			croot.queue_free()
+	visual_covers.clear()
 	for mn in visual_mines.values():
 		if is_instance_valid(mn):
 			mn.queue_free()
@@ -2406,8 +2501,16 @@ func _reset_connection(message: String) -> void:
 		killer_banner.visible = false
 	if is_instance_valid(respawn_class_bar):
 		respawn_class_bar.visible = false
-	if is_instance_valid(solo_bot_btn):
+	if is_instance_valid(solo_practice_bar):
+		solo_practice_bar.visible = false
+	elif is_instance_valid(solo_bot_btn):
 		solo_bot_btn.visible = false
+	if is_instance_valid(spectate_bar):
+		spectate_bar.visible = false
+	spectate_target_id = 0
+	practice_last_dmg = 0
+	practice_last_dist = 0.0
+	practice_hit_log.clear()
 	chat_bubble_timers.clear()
 	if is_instance_valid(chat_button):
 		chat_button.button_pressed = false
@@ -2487,7 +2590,7 @@ func _apply_state(snapshot: Dictionary) -> void:
 	last_state_serial = serial
 	# Carry forward cached static room metadata when receiving slim 15 Hz snapshots.
 	if not current_result.is_empty():
-		for rk in ["mode", "bots", "humans", "room", "priv", "host", "pfreq", "mlen", "crule", "ff", "sd", "tod"]:
+		for rk in ["mode", "bots", "bdiff", "humans", "room", "priv", "host", "pfreq", "mlen", "crule", "ff", "sd", "tod"]:
 			if not snapshot.has(rk) and current_result.has(rk):
 				snapshot[rk] = current_result[rk]
 	current_result = snapshot
@@ -2664,6 +2767,24 @@ func _apply_state(snapshot: Dictionary) -> void:
 				if is_instance_valid(visual_barrels[brid]):
 					visual_barrels[brid].queue_free()
 				visual_barrels.erase(brid)
+		var seen_covers: Dictionary = {}
+		var incoming_covers: Array = snapshot.get("cv", [])
+		for centry in incoming_covers:
+			var cvid: int = int(centry[0])
+			var cvpos: Vector2 = centry[1]
+			var cvkind: int = int(centry[2])
+			var cvhp: int = int(centry[3])
+			var cvmax: int = int(centry[4])
+			seen_covers[cvid] = true
+			if not visual_covers.has(cvid):
+				visual_covers[cvid] = ArenaVisuals.create_cover_view(world_root, cvpos, MapData.get_ground_height(map_data, cvpos), cvkind)
+			ArenaVisuals.update_cover_damage(visual_covers[cvid], cvhp, cvmax)
+		for cvid in visual_covers.keys():
+			if not seen_covers.has(cvid):
+				var croot: Node3D = visual_covers[cvid].get("root") as Node3D
+				if is_instance_valid(croot):
+					croot.queue_free()
+				visual_covers.erase(cvid)
 	var seen_mines: Dictionary = {}
 	var incoming_mines: Array = snapshot.get("mn", [])
 	for entry in incoming_mines:
@@ -2712,8 +2833,11 @@ func combat_event(kind: int, pos: Vector2, owner: int = 0) -> void:
 		var muzzle_yaw: float = float(turret_world_yaws.get(owner, float(targets[owner][2]) if targets.has(owner) else 0.0))
 		var muzzle_dir := Vector2(-sin(muzzle_yaw), -cos(muzzle_yaw))
 		ArenaVisuals.spawn_muzzle_vfx(self, world_root, mp, muzzle.y, powered, muzzle_dir)
-		var shoot_key: String = "power_shoot" if powered else ("shoot_2" if randf() < 0.5 else "shoot")
+		var owner_cls: int = int(targets[owner][24]) if targets.has(owner) and targets[owner].size() > 24 else 0
+		var shoot_key: String = "power_shoot" if powered else _class_shoot_sound(owner_cls)
 		_play_sound_at(shoot_key, pos, 0.045, 0.5 if powered else 0.0, owner == my_id and my_id != 0)
+		if owner == my_id and my_id != 0:
+			_vibrate(14)
 	elif kind == 1:
 		var is_my_hit: bool = owner == my_id and my_id != 0
 		ArenaVisuals.spawn_impact_vfx(self, world_root, pos, ground_y + 0.84, is_my_hit)
@@ -2723,20 +2847,25 @@ func combat_event(kind: int, pos: Vector2, owner: int = 0) -> void:
 		if is_my_hit:
 			_play_sound("hit", 0.03, -5.0)
 			_show_hit_marker("HIT", Color("fff0a6"))
+			_vibrate(22)
+			_record_practice_hit(pos)
 		elif owner != 0 and owner != my_id and targets.has(my_id) and Vector2(targets[my_id][0]).distance_to(pos) < 3.2:
 			var src_pos: Vector2 = Vector2(targets[owner][0]) if targets.has(owner) else pos
 			_add_hit_indicator(src_pos)
+			_vibrate(36)
 	elif kind == 2:
 		ArenaVisuals.spawn_explosion_vfx(self, world_root, pos, ground_y + 0.90)
 		_place_scorch(pos, 3.4)
 		_add_camera_shake(0.36)
 		_play_sound_at("boom", pos, 0.05, 1.0, false)
 		if owner == my_id and my_id != 0:
-			_play_sound("hit", 0.02, -4.5)
+			_play_sound("kill_confirm", 0.02, -4.0)
 			_show_hit_marker("ELIMINATED!", Color("ff8057"), true)
+			_vibrate(55)
 		elif owner != 0 and owner != my_id and targets.has(my_id) and Vector2(targets[my_id][0]).distance_to(pos) < 3.2:
 			var src_pos2: Vector2 = Vector2(targets[owner][0]) if targets.has(owner) else pos
 			_add_hit_indicator(src_pos2)
+			_vibrate(65)
 	elif kind == 3:
 		var b_fx: String = str(targets[owner][12]) if targets.has(owner) and targets[owner].size() > 12 else ""
 		var is_nerf: bool = b_fx in ["slow", "overheat"]
@@ -2957,6 +3086,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				or (is_instance_valid(room_badge_btn) and room_badge_btn.visible and room_badge_btn.get_global_rect().has_point(event.position))
 				or (is_instance_valid(debug_button) and debug_button.visible and debug_button.get_global_rect().has_point(event.position))
 				or (is_instance_valid(respawn_class_bar) and respawn_class_bar.visible and respawn_class_bar.get_global_rect().has_point(event.position))
+				or (is_instance_valid(spectate_bar) and spectate_bar.visible and spectate_bar.get_global_rect().has_point(event.position))
+				or (is_instance_valid(solo_practice_bar) and solo_practice_bar.visible and solo_practice_bar.get_global_rect().has_point(event.position))
 				or (is_instance_valid(solo_bot_btn) and solo_bot_btn.visible and solo_bot_btn.get_global_rect().has_point(event.position))
 			)
 			if not on_hud_control:
@@ -3294,19 +3425,23 @@ func _process(delta: float) -> void:
 		shake_vec = Vector3(sin(bubble_anim_time * 55.0), cos(bubble_anim_time * 63.0), sin(bubble_anim_time * 47.0)) * camera_shake * 0.45
 	if connected and targets.has(my_id) and visual_tanks.has(my_id):
 		var my_alive_cam: bool = int(targets[my_id][3]) > 0
-		if my_alive_cam and killer_cam_id != 0:
+		if my_alive_cam and (killer_cam_id != 0 or spectate_target_id != 0):
 			killer_cam_id = 0
 			killer_cam_name = ""
 			killer_cam_class = -1
+			spectate_target_id = 0
 		var is_match_done: bool = bool(current_result.get("finished", false))
+		var in_lobby_cam: bool = bool(current_result.get("lobby", false))
+		var cam_spec_id: int = 0
+		if not my_alive_cam and not is_match_done and not in_lobby_cam:
+			cam_spec_id = _resolve_spectate_target(my_id)
 		var use_killer_cam: bool = (
-			not my_alive_cam and not is_match_done
-			and killer_cam_id != 0 and killer_cam_id != my_id
-			and visual_tanks.has(killer_cam_id) and targets.has(killer_cam_id)
-			and int(targets[killer_cam_id][3]) > 0
+			cam_spec_id != 0 and cam_spec_id != my_id
+			and visual_tanks.has(cam_spec_id) and targets.has(cam_spec_id)
+			and int(targets[cam_spec_id][3]) > 0
 		)
 		if use_killer_cam:
-			var killer_root: Node3D = visual_tanks[killer_cam_id]["root"]
+			var killer_root: Node3D = visual_tanks[cam_spec_id]["root"]
 			var desired_focus: Vector3 = killer_root.position + Vector3(0.0, 0.75, 0.0)
 			if killer_cam_focus == Vector3.ZERO:
 				killer_cam_focus = camera_follow_target
@@ -4106,7 +4241,7 @@ func set_player_class(class_idx: int) -> void:
 	var cidx: int = TankClasses.clamp_class(class_idx)
 	var s: Dictionary = players[id]
 	s["pending_class_idx"] = cidx
-	if in_lobby or not active_match or int(s["hp"]) <= 0 or float(s.get("shield", 0.0)) > 0.0:
+	if in_lobby or not active_match or BotAI.human_count(self) <= 1 or int(s["hp"]) <= 0 or float(s.get("shield", 0.0)) > 0.0:
 		s["class_idx"] = cidx
 		if int(s["hp"]) > 0:
 			s["hp"] = TankClasses.max_hp(cidx)
@@ -4801,10 +4936,72 @@ func _confirm_leave_room() -> void:
 	_play_sound("ui_click", -0.06)
 	_connect_or_disconnect()
 
+func _class_shoot_sound(cls_idx: int) -> String:
+	match cls_idx:
+		TankClasses.CLASS_HEAVY, TankClasses.CLASS_ARTILLERY, TankClasses.CLASS_SAPPER:
+			return "shoot_heavy"
+		TankClasses.CLASS_SNIPER, TankClasses.CLASS_RICOCHET:
+			return "shoot_sniper"
+		TankClasses.CLASS_SCOUT, TankClasses.CLASS_BRAWLER, TankClasses.CLASS_ENGINEER:
+			return "shoot_light"
+		_:
+			return "shoot_2" if randf() < 0.5 else "shoot"
+
+func _vibrate(duration_ms: int) -> void:
+	if not haptic_enabled or is_dedicated or DisplayServer.get_name() == "headless":
+		return
+	if OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios"):
+		Input.vibrate_handheld(duration_ms)
+
 func _toggle_sound() -> void:
 	sound_enabled = not sound_enabled
 	_apply_settings()
 	_save_settings()
+
+func _on_volume_changed(val: float) -> void:
+	master_volume = clampf(val / 100.0, 0.0, 1.0)
+	if master_volume > 0.001 and not sound_enabled:
+		sound_enabled = true
+	_apply_settings()
+	_save_settings()
+
+func _toggle_haptic() -> void:
+	haptic_enabled = not haptic_enabled
+	_apply_settings()
+	_save_settings()
+	if haptic_enabled:
+		_vibrate(25)
+
+func _cycle_minimap_pos() -> void:
+	minimap_pos_idx = (minimap_pos_idx + 1) % 3
+	_apply_settings()
+	_save_settings()
+	_play_sound("ui_click", 0.02)
+
+func _toggle_left_handed_hud() -> void:
+	left_handed_hud = not left_handed_hud
+	_apply_settings()
+	_save_settings()
+	_play_sound("ui_click", 0.02)
+
+func _on_hud_scale_changed(val: float) -> void:
+	hud_scale = clampf(val / 100.0, 0.75, 1.30)
+	_apply_settings()
+	_save_settings()
+
+func _on_hud_opacity_changed(val: float) -> void:
+	hud_opacity = clampf(val / 100.0, 0.45, 1.0)
+	_apply_settings()
+	_save_settings()
+
+func _reset_hud_layout() -> void:
+	minimap_pos_idx = 0
+	hud_scale = 1.0
+	hud_opacity = 0.92
+	left_handed_hud = false
+	_apply_settings()
+	_save_settings()
+	_play_sound("ui_click", 0.04)
 
 func _toggle_aim_guide() -> void:
 	aim_guide_enabled = not aim_guide_enabled
@@ -4827,10 +5024,71 @@ func _toggle_dev_mode() -> void:
 
 func _cycle_bot_count() -> void:
 	var cur: int = int(current_result.get("bots", 0))
-	var nxt: int = (cur + 1) % 4
+	var nxt: int = (cur + 1) % (BotAI.MAX_BOTS + 1)
 	if connected:
 		set_bot_count.rpc_id(1, nxt)
 	_play_sound("ui_click", 0.02)
+
+func _resolve_spectate_target(my_id: int) -> int:
+	if spectate_target_id != 0 and spectate_target_id != my_id and targets.has(spectate_target_id) and int(targets[spectate_target_id][3]) > 0:
+		return spectate_target_id
+	if killer_cam_id != 0 and killer_cam_id != my_id and targets.has(killer_cam_id) and int(targets[killer_cam_id][3]) > 0:
+		spectate_target_id = killer_cam_id
+		return spectate_target_id
+	var alive_ids: Array[int] = _alive_spectate_ids(my_id)
+	if not alive_ids.is_empty():
+		spectate_target_id = alive_ids[0]
+		return spectate_target_id
+	spectate_target_id = 0
+	return 0
+
+func _alive_spectate_ids(my_id: int) -> Array[int]:
+	var out: Array[int] = []
+	for pid in targets.keys():
+		var ipid: int = int(pid)
+		if ipid != my_id and int(targets[pid][3]) > 0:
+			out.append(ipid)
+	out.sort()
+	return out
+
+func _cycle_spectate(step: int) -> void:
+	if not connected:
+		return
+	var my_id: int = multiplayer.get_unique_id()
+	var alive_ids: Array[int] = _alive_spectate_ids(my_id)
+	if alive_ids.is_empty():
+		spectate_target_id = 0
+		return
+	var idx: int = alive_ids.find(spectate_target_id)
+	if idx == -1:
+		idx = 0
+	else:
+		idx = posmod(idx + step, alive_ids.size())
+	spectate_target_id = alive_ids[idx]
+	_play_sound("ui_click", 0.02)
+
+func _cycle_bot_difficulty() -> void:
+	var cur: int = int(current_result.get("bdiff", BotAI.DIFF_HARD))
+	var nxt: int = (cur + 1) % BotAI.DIFF_NAMES.size()
+	if connected:
+		set_bot_difficulty.rpc_id(1, nxt)
+	_play_sound("ui_click", 0.02)
+
+func _record_practice_hit(hit_world: Vector2) -> void:
+	var my_id: int = multiplayer.get_unique_id() if connected else 0
+	if my_id == 0 or not targets.has(my_id):
+		return
+	var my_pos := Vector2(targets[my_id][0])
+	var my_cls: int = int(targets[my_id][24]) if targets[my_id].size() > 24 else preferred_class_idx
+	var my_fx: String = str(targets[my_id][12]) if targets[my_id].size() > 12 else ""
+	var cdef: Dictionary = TankClasses.get_def(my_cls)
+	var est_dmg: int = int(cdef["power_dmg"]) if my_fx == "power" else int(cdef["shell_dmg"])
+	practice_last_dmg = est_dmg
+	practice_last_dist = my_pos.distance_to(hit_world)
+	var now_s: float = float(Time.get_ticks_msec()) * 0.001
+	practice_hit_log.append({"t": now_s, "dmg": est_dmg})
+	while practice_hit_log.size() > 0 and now_s - float(practice_hit_log[0]["t"]) > 5.0:
+		practice_hit_log.remove_at(0)
 
 func _trigger_dash() -> void:
 	if not connected or not input_focused or local_dash_cd > 0.05:

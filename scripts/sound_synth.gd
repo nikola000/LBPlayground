@@ -18,10 +18,14 @@ static func build_all() -> Dictionary:
 	return {
 		"shoot": _load_wav_asset("res://assets/audio/shoot.wav", shoot_fb),
 		"shoot_2": _load_wav_asset("res://assets/audio/shoot_2.wav", shoot_fb),
+		"shoot_heavy": _make_cannon(0.34, 118.0, 30.0, 0.96),
+		"shoot_sniper": _make_sniper_crack(0.24),
+		"shoot_light": _make_cannon(0.15, 240.0, 78.0, 0.72),
 		"power_shoot": _load_wav_asset("res://assets/audio/power_shoot.wav", _make_cannon(0.32, 130.0, 34.0, 0.95)),
 		"impact": _load_wav_asset("res://assets/audio/impact.wav", impact_fb),
 		"impact_2": _load_wav_asset("res://assets/audio/impact_2.wav", impact_fb),
 		"hit": _load_wav_asset("res://assets/audio/hit.wav", _make_hit_confirm(0.12)),
+		"kill_confirm": _make_kill_confirm(),
 		"boom": _load_wav_asset("res://assets/audio/boom.wav", _make_explosion(0.62)),
 		"buff": _make_chime(true),
 		"nerf": _make_chime(false),
@@ -224,3 +228,33 @@ static func _make_engine_loop() -> AudioStreamWAV:
 	wav.loop_begin = 0
 	wav.loop_end = n
 	return wav
+
+
+static func _make_sniper_crack(dur: float) -> AudioStreamWAV:
+	var n: int = int(dur * SAMPLE_RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var lp: float = 0.0
+	for i in range(n):
+		var t: float = float(i) / float(SAMPLE_RATE)
+		var raw_n: float = _noise(i + 233)
+		lp = lp * 0.35 + raw_n * 0.65
+		var crack: float = lp * exp(-t * 36.0) * 0.95
+		var ping: float = sin(TAU * lerpf(1650.0, 320.0, minf(1.0, t * 7.5)) * t) * exp(-t * 28.0) * 0.45
+		var body: float = sin(TAU * 115.0 * t) * exp(-t * 16.0) * 0.55
+		out[i] = clampf((crack + ping + body) * 0.88, -0.96, 0.96)
+	return _to_wav(out)
+
+
+static func _make_kill_confirm() -> AudioStreamWAV:
+	var dur: float = 0.22
+	var n: int = int(dur * SAMPLE_RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	for i in range(n):
+		var t: float = float(i) / float(SAMPLE_RATE)
+		var note1: float = sin(TAU * 784.0 * t) * exp(-t * 32.0) * 0.55
+		var lt2: float = maxf(0.0, t - 0.065)
+		var note2: float = (sin(TAU * 1174.66 * lt2) * 0.65 + sin(TAU * 1568.0 * lt2) * 0.25) * exp(-lt2 * 22.0) if t >= 0.065 else 0.0
+		out[i] = clampf((note1 + note2) * 0.78, -0.92, 0.92)
+	return _to_wav(out)
