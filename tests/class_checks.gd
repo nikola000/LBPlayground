@@ -22,7 +22,7 @@ func _initialize() -> void:
 	check(TC.max_hp(TC.CLASS_MEDIUM) == 100, "medium max_hp != 100")
 	check(absf(float(TC.get_def(TC.CLASS_MEDIUM)["move_speed"]) - game.MOVE_SPEED) < 0.001, "medium move_speed != MOVE_SPEED")
 	check(TC.max_hp(TC.CLASS_SCOUT) == 85, "scout max_hp != 85")
-	check(TC.max_hp(TC.CLASS_HEAVY) == 125, "heavy max_hp != 125")
+	check(TC.max_hp(TC.CLASS_HEAVY) == 135, "heavy max_hp != 135")
 	check(TC.hitbox_radius(TC.CLASS_SCOUT) < TC.hitbox_radius(TC.CLASS_MEDIUM) and TC.hitbox_radius(TC.CLASS_MEDIUM) < TC.hitbox_radius(TC.CLASS_HEAVY), "hitbox radius order wrong")
 	check(TC.turret_turn_speed(TC.CLASS_HEAVY) > 0.0 and TC.turret_turn_speed(TC.CLASS_MEDIUM) == 0.0, "heavy turret slew cap missing")
 
@@ -55,10 +55,10 @@ func _initialize() -> void:
 	var d_hvy: float = Vector2(game.players[3]["p"]).distance_to(Vector2(4.0, 2.0))
 	check(d_sct > d_med + 0.3 and d_med > d_hvy + 0.3, "speed order wrong: sct=%.2f med=%.2f hvy=%.2f" % [d_sct, d_med, d_hvy])
 
-	# 3. Repair bubble respects class max_hp (Heavy can heal above 100 up to 125; Scout caps at 85)
-	game.players[3]["hp"] = 100
+	# 3. Repair bubble respects class max_hp (Heavy can heal above 100 up to 135; Scout caps at 85)
+	game.players[3]["hp"] = 110
 	game._apply_bubble_effect(3, "repair")
-	check(int(game.players[3]["hp"]) == 125, "heavy repair did not cap at 125 (got %d)" % int(game.players[3]["hp"]))
+	check(int(game.players[3]["hp"]) == 135, "heavy repair did not cap at 135 (got %d)" % int(game.players[3]["hp"]))
 	game.players[2]["hp"] = 60
 	game._apply_bubble_effect(2, "repair")
 	check(int(game.players[2]["hp"]) == 85, "scout repair did not cap at 85 (got %d)" % int(game.players[2]["hp"]))
@@ -69,7 +69,7 @@ func _initialize() -> void:
 	game._fire_shell(2)
 	game._fire_shell(3)
 	check(float(game.players[2]["cd"]) < float(game.players[3]["cd"]), "scout cd should be faster than heavy")
-	check(game.shells.size() == 2 and int(game.shells[0]["dmg"]) == 26 and int(game.shells[1]["dmg"]) == 42, "shell damage mismatch")
+	check(game.shells.size() == 2 and int(game.shells[0]["dmg"]) == 26 and int(game.shells[1]["dmg"]) == 45, "shell damage mismatch")
 
 	# 4b. Heavy turret slew is capped on server tick (cannot snap 180 deg in 1 tick)
 	game.players[3]["turret"] = 0.0
@@ -97,13 +97,13 @@ func _initialize() -> void:
 	game._fire_shell(10)
 	for _i in range(25):
 		game._update_shells(1.0 / 30.0)
-	check(int(game.players[11]["hp"]) == 58, "direct heavy hit should leave 58 HP (got %d)" % int(game.players[11]["hp"]))
+	check(int(game.players[11]["hp"]) == 55, "direct heavy hit should leave 55 HP (got %d)" % int(game.players[11]["hp"]))
 	check(int(game.players[12]["hp"]) < 100, "heavy splash did not damage bystander (hp=%d)" % int(game.players[12]["hp"]))
 
 	# 6. Pending class applies on respawn
 	game.players[11]["pending_class_idx"] = TC.CLASS_HEAVY
 	game._respawn(11)
-	check(int(game.players[11]["class_idx"]) == TC.CLASS_HEAVY and int(game.players[11]["hp"]) == 125, "pending class did not apply on respawn")
+	check(int(game.players[11]["class_idx"]) == TC.CLASS_HEAVY and int(game.players[11]["hp"]) == 135, "pending class did not apply on respawn")
 
 	# 7. Snapshot encodes class_idx at index 24
 	var snap: Dictionary = game._make_snapshot(false)

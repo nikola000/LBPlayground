@@ -2490,7 +2490,7 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 		var splash_v: float = float(d.get("splash_radius", 0.0))
 		var hbox_v: float = float(d.get("hitbox_radius", 1.03))
 		var t_turn_v: float = float(d.get("turret_turn_speed", 0.0))
-		cvb.add_child(_make_stat_bar_row("HEALTH", "%d HP" % hp_v, float(hp_v) / 125.0, Color("42e88a"), bold_font, body_font, is_mob))
+		cvb.add_child(_make_stat_bar_row("HEALTH", "%d HP" % hp_v, float(hp_v) / 135.0, Color("42e88a"), bold_font, body_font, is_mob))
 		cvb.add_child(_make_stat_bar_row("SHELL DAMAGE", "%d  (PWR %d)" % [dmg_v, pwr_v], float(dmg_v) / 45.0, Color("ff8c5a"), bold_font, body_font, is_mob))
 		cvb.add_child(_make_stat_bar_row("FIRE RATE / DPS", "%.2fs  •  %d DPS" % [cd_v, dps_v], float(dps_v) / 62.0, Color("ffd166"), bold_font, body_font, is_mob))
 		cvb.add_child(_make_stat_bar_row("MOVE SPEED", "%.1f m/s" % spd_v, spd_v / 10.2, Color("52e5ff"), bold_font, body_font, is_mob))
