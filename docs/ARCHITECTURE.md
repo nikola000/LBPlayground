@@ -32,6 +32,7 @@
 - **Transport:** ENet UDP port `2456` (`MAX_CLIENTS = 8` per room, `MAX_ROOMS = 8`)
 - **Simulation:** `30 Hz` server physics (`_physics_process`); server alone decides movement, collision, shells, cover/barrel hits, damage, score, and match state.
 - **Snapshots:** `~15 Hz` unreliable-ordered (`receive_snapshot`) + reliable lifecycle events (`receive_lifecycle`) on join/leave/kill/round/cover/room-setting changes.
+- **Client Smoothing & WAN Jitter Handling:** EMA snapshot jitter estimator (`net_jitter_ms`), burst-safe velocity floor (`eff_dt >= 55 ms`) for remote tanks & shells, adaptive lead & interpolation weights (`remote_pos_weight`, `hull_weight`, `s_lead`), and progressive deadband reconciliation (`< 15 cm` gentle, `> 1.35 m` fast) for local movement. Live `jitter XX ms` is shown in the DEV MODE debug overlay.
 - **Startup Marker:** `LBPLAYGROUND_READY udp=2456 ...`
 
 ### Player Snapshot Tuple

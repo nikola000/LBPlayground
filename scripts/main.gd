@@ -466,6 +466,8 @@ var local_aim_active: bool = false
 var mouse_aim_used: bool = false
 var snapshot_count: int = 0
 var peak_snapshot_gap_ms: int = 0
+var net_snap_interval_ms: float = 67.0
+var net_jitter_ms: float = 0.0
 var frame_ms: float = 0.0
 var peak_frame_ms: float = 0.0
 var peak_snapshot_work_us: int = 0
@@ -2283,6 +2285,8 @@ func _connected_to_server() -> void:
 	connected = true
 	peak_frame_ms = 0.0
 	peak_snapshot_gap_ms = 0
+	net_snap_interval_ms = 67.0
+	net_jitter_ms = 0.0
 	peak_snapshot_work_us = 0
 	if is_instance_valid(name_field):
 		player_name = _sanitize_name(name_field.text, -1)
@@ -2588,7 +2592,12 @@ func receive_snapshot(snapshot: Dictionary) -> void:
 	var work_started: int = Time.get_ticks_usec()
 	var received_ms: int = Time.get_ticks_msec()
 	if last_snapshot_ms > 0:
-		peak_snapshot_gap_ms = maxi(peak_snapshot_gap_ms, received_ms - last_snapshot_ms)
+		var snap_gap: int = received_ms - last_snapshot_ms
+		peak_snapshot_gap_ms = maxi(peak_snapshot_gap_ms, snap_gap)
+		if snap_gap > 0 and snap_gap < 600:
+			var dev: float = absf(float(snap_gap) - net_snap_interval_ms)
+			net_jitter_ms = lerpf(net_jitter_ms, dev, 0.14)
+			net_snap_interval_ms = lerpf(net_snap_interval_ms, clampf(float(snap_gap), 40.0, 140.0), 0.10)
 	last_snapshot_ms = received_ms
 	snapshot_count += 1
 	_apply_state(snapshot)
@@ -2679,9 +2688,13 @@ func _apply_state(snapshot: Dictionary) -> void:
 			var dt_s: float = float(now_snap_ms - int(prev_m["recv_ms"])) / 1000.0
 			var dp: Vector2 = new_p - Vector2(prev_m["pos"])
 			if dt_s > 0.015 and dt_s < 0.50 and dp.length_squared() < 36.0:
-				var raw_vel: Vector2 = (dp / dt_s).limit_length(26.0)
-				var raw_yvel: float = clampf(angle_difference(float(prev_m["yaw"]), new_yaw) / dt_s, -6.0, 6.0)
-				var sm_vel: Vector2 = Vector2(prev_m["vel"]).lerp(raw_vel, 0.45)
+				# Guard against WAN packet bursts (two 15 Hz snapshots arriving ~16 ms apart).
+				var eff_dt: float = maxf(dt_s, 0.055)
+				var raw_vel: Vector2 = (dp / eff_dt).limit_length(26.0)
+				var raw_yvel: float = clampf(angle_difference(float(prev_m["yaw"]), new_yaw) / eff_dt, -6.0, 6.0)
+				var stopped_srv: bool = data.size() > 11 and absf(float(data[10])) < 0.04 and dp.length_squared() < 0.01
+				var vel_alpha: float = 0.72 if stopped_srv else 0.45
+				var sm_vel: Vector2 = Vector2(prev_m["vel"]).lerp(Vector2.ZERO if stopped_srv else raw_vel, vel_alpha)
 				var sm_yvel: float = lerpf(float(prev_m["yaw_vel"]), raw_yvel, 0.45)
 				tank_motion[id] = {"pos": new_p, "yaw": new_yaw, "vel": sm_vel, "yaw_vel": sm_yvel, "recv_ms": now_snap_ms}
 			else:
@@ -2748,7 +2761,8 @@ func _apply_state(snapshot: Dictionary) -> void:
 			var prev_sm: Dictionary = shell_motion[shell_id]
 			var s_dt: float = float(now_snap_ms - int(prev_sm["recv_ms"])) / 1000.0
 			if s_dt > 0.015 and s_dt < 0.35:
-				var s_vel: Vector2 = ((p - Vector2(prev_sm["pos"])) / s_dt).limit_length(44.0)
+				var eff_s_dt: float = maxf(s_dt, 0.055)
+				var s_vel: Vector2 = ((p - Vector2(prev_sm["pos"])) / eff_s_dt).limit_length(44.0)
 				var prev_v: Vector2 = Vector2(prev_sm["vel"])
 				shell_motion[shell_id] = {
 					"pos": p,
@@ -3283,9 +3297,11 @@ func _process(delta: float) -> void:
 			minimap_expanded.queue_redraw()
 	var my_id: int = multiplayer.get_unique_id() if connected else 0
 	_update_local_aim(delta, my_id)
+	var jitter_norm: float = clampf(net_jitter_ms / 60.0, 0.0, 1.0)
+	var jitter_s: float = clampf(net_jitter_ms / 1000.0, 0.0, 0.08)
 	var local_pos_weight: float = 1.0 - exp(-24.0 * delta)
-	var remote_pos_weight: float = 1.0 - exp(-12.0 * delta)
-	var hull_weight: float = 1.0 - exp(-15.0 * delta)
+	var remote_pos_weight: float = 1.0 - exp(-lerpf(12.5, 8.5, jitter_norm) * delta)
+	var hull_weight: float = 1.0 - exp(-lerpf(15.0, 11.5, jitter_norm) * delta)
 	var remote_turret_weight: float = 1.0 - exp(-14.0 * delta)
 	var now_frame_ms: int = Time.get_ticks_msec()
 	var can_predict_local: bool = (
@@ -3325,7 +3341,14 @@ func _process(delta: float) -> void:
 					var auth_yaw: float = local_auth_yaw if local_auth_valid else target_yaw
 					var moving_now: bool = absf(thr) > 0.05 or absf(str_v) > 0.05 or local_pred_dash_t > 0.0
 					var err_sq: float = local_pred_pos.distance_squared_to(auth_pos)
-					var corr_rate: float = 14.0 if not moving_now else (18.0 if err_sq > 1.8 else 9.0)
+					var corr_rate: float = 13.0
+					if moving_now:
+						if err_sq < 0.0225:
+							corr_rate = 4.5
+						elif err_sq > 1.8:
+							corr_rate = 18.0
+						else:
+							corr_rate = lerpf(9.5, 6.5, jitter_norm)
 					local_pred_pos = local_pred_pos.lerp(auth_pos, 1.0 - exp(-corr_rate * delta))
 					local_pred_yaw = lerp_angle(local_pred_yaw, auth_yaw, 1.0 - exp(-corr_rate * delta))
 				target_pos = local_pred_pos
@@ -3337,8 +3360,9 @@ func _process(delta: float) -> void:
 		elif int(data[3]) > 0 and tank_motion.has(id):
 			var tm: Dictionary = tank_motion[id]
 			var raw_age: float = maxf(0.0, float(now_frame_ms - int(tm["recv_ms"])) / 1000.0)
-			# Full velocity lead for normal snapshot interval, then damped tail to prevent hard freezes on jitter.
-			var lead_t: float = raw_age if raw_age <= 0.09 else (0.09 + 0.08 * (1.0 - exp(-(raw_age - 0.09) / 0.10)))
+			# Adaptive velocity lead scales gently with measured WAN jitter, with damped tail to prevent freezes.
+			var base_lead: float = clampf(0.08 + jitter_s * 0.65, 0.08, 0.13)
+			var lead_t: float = raw_age if raw_age <= base_lead else (base_lead + 0.075 * (1.0 - exp(-(raw_age - base_lead) / 0.10)))
 			target_pos = Vector2(tm["pos"]) + Vector2(tm["vel"]) * lead_t
 			target_yaw = wrapf(float(tm["yaw"]) + float(tm["yaw_vel"]) * lead_t, -PI, PI)
 		var ground_y: float = MapData.get_ground_height(map_data, target_pos)
@@ -3435,7 +3459,8 @@ func _process(delta: float) -> void:
 		var p: Vector2 = shell_targets[shell_id]
 		if shell_motion.has(shell_id):
 			var sm: Dictionary = shell_motion[shell_id]
-			var s_lead: float = clampf(float(now_frame_ms - int(sm["recv_ms"])) / 1000.0, 0.0, 0.11)
+			var max_shell_lead: float = clampf(0.095 + jitter_s * 0.70, 0.095, 0.15)
+			var s_lead: float = clampf(float(now_frame_ms - int(sm["recv_ms"])) / 1000.0, 0.0, max_shell_lead)
 			p = Vector2(sm["pos"]) + Vector2(sm["vel"]) * s_lead
 		var shell_y: float = MapData.get_ground_height(map_data, p) + 0.85
 		var destination := Vector3(p.x, shell_y, p.y)
