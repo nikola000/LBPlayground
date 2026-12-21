@@ -12,7 +12,6 @@
 - [ ] Lobby Time of Day sync across two clients + Leave Room confirmation dialog
 
 ## 2. Known Limitations & Tech Debt
-- **Branch merge:** All recent work is on `feat/nine-tank-classes`; merge into `main` once `v1.0.18` physical playtest is accepted.
 - **Untracked `.import` / `.uid` files:** Local Godot import metadata remains untracked in git working tree.
 - **WAN Jitter Monitoring:** Older physical Android logs showed occasional WAN snapshot jitter spikes on mobile data; keep monitoring during longer live online matches.
 - **VPS Disk Space:** `/dev/vda1` is at `87%` (`1.2 GB` free) on `87.106.165.69`; keep only `/opt/terrace-tanks/backup-prev/` as rollback.
