@@ -46,7 +46,7 @@ const AUTO_REMATCH_SECONDS: float = 12.0
 const SPAWN_PROTECTION: float = 1.5
 const ROUND_LENGTH: float = 300.0
 const SCORE_TO_WIN: int = 5
-const INPUT_HZ: float = 20.0
+const INPUT_HZ: float = 30.0
 const SNAPSHOT_HZ: float = 15.0
 const BUBBLE_RADIUS: float = 0.95
 const BUBBLE_RESPAWN_SIDE: float = 12.0
@@ -134,6 +134,7 @@ var time_left: float = ROUND_LENGTH
 var rematch_votes: Dictionary = {}
 var rematch_countdown: float = 0.0
 var snapshot_clock: float = 0.0
+var snapshot_full_counter: int = 0
 var state_serial: int = 0
 var round_id: int = 0
 var bot_target_count: int = 0
@@ -173,6 +174,7 @@ var capture_zone_view: Dictionary = {}
 var targets: Dictionary = {}       # peer -> [Vector2,hull_angle,turret_angle,hp,...]
 var tank_motion: Dictionary = {}   # peer -> {pos, yaw, vel, yaw_vel, recv_ms}
 var shell_targets: Dictionary = {}
+var shell_motion: Dictionary = {}   # shell_id -> {pos, vel, recv_ms}
 var shell_launches: Dictionary = {} # Short cosmetic bridge; never used for hits.
 var current_result: Dictionary = {}
 var last_state_serial: int = -1
@@ -367,6 +369,14 @@ var local_turret_initialized: bool = false
 var local_pred_init: bool = false
 var local_pred_pos: Vector2 = Vector2.ZERO
 var local_pred_yaw: float = 0.0
+var local_pred_dash_t: float = 0.0
+var local_auth_valid: bool = false
+var local_auth_pos: Vector2 = Vector2.ZERO
+var local_auth_yaw: float = 0.0
+var pending_inputs: Array[Dictionary] = []
+var minimap_redraw_clock: float = 0.0
+var idle_input_ticks: int = 0
+var last_sent_active: bool = false
 var local_aim_active: bool = false
 var mouse_aim_used: bool = false
 var snapshot_count: int = 0
@@ -442,6 +452,7 @@ func _launch_server() -> void:
 		push_error("Cannot bind UDP %d: %s" % [PORT, error_string(err)])
 		get_tree().quit(1)
 		return
+	enet.host.compress(ENetConnection.COMPRESS_RANGE_CODER)
 	multiplayer.multiplayer_peer = enet
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--bots="):
@@ -1308,10 +1319,23 @@ func _physics_process(delta: float) -> void:
 		return
 	if not connected or not in_room:
 		return
-	input_clock += delta
-	if input_clock >= 1.0 / INPUT_HZ:
-		input_clock -= 1.0 / INPUT_HZ
-		_send_input()
+	# Steady 30 Hz while active (zero beat jitter on 30 Hz physics), 10 Hz heartbeat when idle.
+	var active_now: bool = (
+		absf(last_input.x) > 0.01 or absf(last_input.y) > 0.01
+		or local_aim_active or _wants_fire() or local_pred_dash_t > 0.0
+		or absf(Input.get_axis("tank_left", "tank_right")) > 0.01
+		or absf(Input.get_axis("tank_reverse", "tank_forward")) > 0.01
+		or (is_instance_valid(local_drive) and Vector2(local_drive.get("value")).length_squared() > stick_deadzone * stick_deadzone)
+	)
+	if active_now or last_sent_active:
+		idle_input_ticks = 0
+		_send_input(delta)
+		last_sent_active = active_now
+	else:
+		idle_input_ticks += 1
+		if idle_input_ticks >= 3:
+			idle_input_ticks = 0
+			_send_input(delta * 3.0)
 	ping_clock += delta
 	if ping_clock >= 1.0:
 		ping_clock = 0.0
@@ -1657,7 +1681,11 @@ func _send_snapshot() -> void:
 	var targets_list: Array[int] = _room_human_peers()
 	if targets_list.is_empty():
 		return
-	var snap: Dictionary = _make_snapshot(false)
+	snapshot_full_counter += 1
+	var include_meta: bool = (snapshot_full_counter >= 30)
+	if include_meta:
+		snapshot_full_counter = 0
+	var snap: Dictionary = _make_snapshot(false, include_meta)
 	for peer in targets_list:
 		receive_snapshot.rpc_id(peer, snap)
 
@@ -1712,20 +1740,29 @@ func _display_name(id: int, entry: Array) -> String:
 		return "YOU" if id == multiplayer.get_unique_id() else slot_name
 	return custom
 
-func _make_snapshot(include_static: bool = true) -> Dictionary:
+func _make_snapshot(include_static: bool = true, include_player_meta: bool = true) -> Dictionary:
 	state_serial += 1
+	var full_players: bool = include_static or include_player_meta
 	var player_data: Dictionary = {}
 	for id in players.keys():
 		var s: Dictionary = players[id]
-		player_data[id] = [
-			s["p"], s["yaw"], s["turret"], s["hp"], s["kills"], s["deaths"], s["slot"],
-			s["respawn"], s["shield"], s["seq"], s["throttle"], s["steer"], s["fx"], s["fx_t"],
-			s.get("name", "P%d" % (int(s["slot"]) + 1)), (rematch_votes.has(id) or (int(id) < 0 and finished_match)),
-			int(s.get("dmg_dealt", 0)), int(s.get("dmg_taken", 0)), int(s.get("healed", 0)),
-			int(s.get("ping_ms", -1)), int(s.get("color_idx", -1)),
-			float(s.get("dash_cd", 0.0)), int(s.get("team", 0)),
-			lobby_ready.has(id), int(s.get("class_idx", 0))
-		]
+		if full_players:
+			player_data[id] = [
+				s["p"], s["yaw"], s["turret"], s["hp"], s["kills"], s["deaths"], s["slot"],
+				s["respawn"], s["shield"], s["seq"], s["throttle"], s["steer"], s["fx"], s["fx_t"],
+				s.get("name", "P%d" % (int(s["slot"]) + 1)), (rematch_votes.has(id) or (int(id) < 0 and finished_match)),
+				int(s.get("dmg_dealt", 0)), int(s.get("dmg_taken", 0)), int(s.get("healed", 0)),
+				int(s.get("ping_ms", -1)), int(s.get("color_idx", -1)),
+				float(s.get("dash_cd", 0.0)), int(s.get("team", 0)),
+				lobby_ready.has(id), int(s.get("class_idx", 0))
+			]
+		else:
+			# Slim 15 Hz dynamic tuple (15 fields); client merges into cached 25-field player record.
+			player_data[id] = [
+				s["p"], s["yaw"], s["turret"], s["hp"], s["kills"], s["deaths"], s["slot"],
+				s["respawn"], s["shield"], s["seq"], s["throttle"], s["steer"], s["fx"], s["fx_t"],
+				float(s.get("dash_cd", 0.0))
+			]
 	var shell_data: Array = []
 	for s in shells:
 		var ml: float = float(s.get("max_life", 2.1))
@@ -1737,10 +1774,15 @@ func _make_snapshot(include_static: bool = true) -> Dictionary:
 		"finished": finished_match, "winner": winner_id,
 		"time": time_left, "votes": rematch_votes.size(),
 		"rematch_t": snappedf(rematch_countdown, 0.1) if finished_match else 0.0,
-		"bots": bot_target_count, "humans": BotAI.human_count(self),
-		"mode": game_mode, "lobby": in_lobby,
-		"room": active_room_code, "priv": active_room_private, "host": active_room_host_id
+		"lobby": in_lobby
 	}
+	if full_players:
+		out["bots"] = bot_target_count
+		out["humans"] = BotAI.human_count(self)
+		out["mode"] = game_mode
+		out["room"] = active_room_code
+		out["priv"] = active_room_private
+		out["host"] = active_room_host_id
 	if not mines.is_empty():
 		var mine_data: Array = []
 		for m in mines:
@@ -1855,6 +1897,7 @@ func _start_client_connect() -> void:
 	if err != OK:
 		menu_status.text = "ENet error: %s" % error_string(err)
 		return
+	enet.host.compress(ENetConnection.COMPRESS_RANGE_CODER)
 	multiplayer.multiplayer_peer = enet
 	menu_status.text = "Connecting to %s:%d ..." % [address, port]
 
@@ -1955,9 +1998,15 @@ func _reset_connection(message: String) -> void:
 	camera_anchor_init = false
 	local_turret_initialized = false
 	local_pred_init = false
+	local_pred_dash_t = 0.0
+	local_auth_valid = false
+	pending_inputs.clear()
+	idle_input_ticks = 0
+	last_sent_active = false
 	local_aim_active = false
 	mouse_aim_used = false
 	shell_targets.clear()
+	shell_motion.clear()
 	shell_launches.clear()
 	camera_shake = 0.0
 	reload_timer = 0.0
@@ -2068,6 +2117,11 @@ func _apply_state(snapshot: Dictionary) -> void:
 	if serial <= last_state_serial:
 		return
 	last_state_serial = serial
+	# Carry forward cached static room metadata when receiving slim 15 Hz snapshots.
+	if not current_result.is_empty():
+		for rk in ["mode", "bots", "humans", "room", "priv", "host"]:
+			if not snapshot.has(rk) and current_result.has(rk):
+				snapshot[rk] = current_result[rk]
 	current_result = snapshot
 	if snapshot.has("room"):
 		current_room_code = str(snapshot.get("room", current_room_code))
@@ -2088,15 +2142,23 @@ func _apply_state(snapshot: Dictionary) -> void:
 	var raw_players: Dictionary = snapshot.get("p", {})
 	var visible_now: Dictionary = {}
 	var my_id: int = multiplayer.get_unique_id() if connected else 0
+	var now_snap_ms: int = Time.get_ticks_msec()
 	for key in raw_players.keys():
 		var id: int = int(key)
 		var data: Array = raw_players[key]
 		if data.size() < 9:
 			continue
 		var had_prev: bool = targets.has(id)
+		# Merge slim 15-element dynamic snapshot tuple into cached 25-element player record.
+		if data.size() == 15 and had_prev and targets[id].size() >= 25:
+			var merged: Array = targets[id].duplicate()
+			for mi in range(14):
+				merged[mi] = data[mi]
+			merged[21] = data[14]
+			data = merged
+			raw_players[key] = merged
 		var prev_hp: int = int(targets[id][3]) if had_prev else int(data[3])
 		visible_now[id] = true
-		var now_snap_ms: int = Time.get_ticks_msec()
 		var new_p: Vector2 = data[0]
 		var new_yaw: float = float(data[1])
 		if tank_motion.has(id) and had_prev and prev_hp > 0 and int(data[3]) > 0:
@@ -2114,12 +2176,37 @@ func _apply_state(snapshot: Dictionary) -> void:
 		else:
 			tank_motion[id] = {"pos": new_p, "yaw": new_yaw, "vel": Vector2.ZERO, "yaw_vel": 0.0, "recv_ms": now_snap_ms}
 		targets[id] = data
+		if id == my_id:
+			if int(data[3]) > 0 and not bool(snapshot.get("lobby", false)) and not bool(snapshot.get("finished", false)):
+				var ack_seq: int = int(data[9])
+				while not pending_inputs.is_empty() and int(pending_inputs[0]["seq"]) <= ack_seq:
+					pending_inputs.pop_front()
+				var r_pos: Vector2 = new_p
+				var r_yaw: float = new_yaw
+				var r_cidx: int = int(data[24]) if data.size() > 24 else 0
+				var r_fx: String = str(data[12]) if data.size() > 12 else ""
+				for inp in pending_inputs:
+					var stepped: Array = _step_tank_2d(
+						r_pos, r_yaw, float(inp["thr"]), float(inp["str"]),
+						r_cidx, r_fx, bool(inp["dash"]), float(inp["dt"])
+					)
+					r_pos = stepped[0]
+					r_yaw = float(stepped[1])
+				local_auth_pos = r_pos
+				local_auth_yaw = r_yaw
+				local_auth_valid = true
+			else:
+				pending_inputs.clear()
+				local_auth_valid = false
+				local_pred_dash_t = 0.0
 		if not visual_tanks.has(id):
 			_create_tank(id, int(data[6]), data[0])
 			visual_tanks[id]["root"].rotation.y = float(data[1])
 			turret_world_yaws[id] = float(data[2])
 			visual_tanks[id]["turret"].rotation.y = wrapf(float(data[2]) - float(data[1]), -PI, PI)
-		visual_tanks[id]["tag"].text = _display_name(id, data)
+		var disp_tag: String = _display_name(id, data)
+		if visual_tanks[id]["tag"].text != disp_tag:
+			visual_tanks[id]["tag"].text = disp_tag
 		ArenaVisuals.set_tank_color(visual_tanks[id], _tank_color_for(data))
 		ArenaVisuals.set_tank_class(visual_tanks[id], int(data[24]) if data.size() > 24 else 0)
 		if had_prev and prev_hp > 0:
@@ -2144,6 +2231,21 @@ func _apply_state(snapshot: Dictionary) -> void:
 		var shell_id: int = int(entry[0])
 		var p: Vector2 = entry[1]
 		seen_shells[shell_id] = true
+		if shell_motion.has(shell_id):
+			var prev_sm: Dictionary = shell_motion[shell_id]
+			var s_dt: float = float(now_snap_ms - int(prev_sm["recv_ms"])) / 1000.0
+			if s_dt > 0.015 and s_dt < 0.35:
+				var s_vel: Vector2 = ((p - Vector2(prev_sm["pos"])) / s_dt).limit_length(44.0)
+				var prev_v: Vector2 = Vector2(prev_sm["vel"])
+				shell_motion[shell_id] = {
+					"pos": p,
+					"vel": s_vel if prev_v == Vector2.ZERO else prev_v.lerp(s_vel, 0.65),
+					"recv_ms": now_snap_ms
+				}
+			else:
+				shell_motion[shell_id] = {"pos": p, "vel": Vector2.ZERO, "recv_ms": now_snap_ms}
+		else:
+			shell_motion[shell_id] = {"pos": p, "vel": Vector2.ZERO, "recv_ms": now_snap_ms}
 		shell_targets[shell_id] = p
 		if not visual_shells.has(shell_id):
 			_create_shell(shell_id, p, int(entry[2]) if entry.size() > 2 else 0, float(entry[3]) if entry.size() > 3 else 2.1, bool(entry[4]) if entry.size() > 4 else false)
@@ -2152,6 +2254,7 @@ func _apply_state(snapshot: Dictionary) -> void:
 			visual_shells[shell_id].queue_free()
 			visual_shells.erase(shell_id)
 			shell_targets.erase(shell_id)
+			shell_motion.erase(shell_id)
 			shell_launches.erase(shell_id)
 	if snapshot.has("b"):
 		var seen_bubbles: Dictionary = {}
@@ -2272,7 +2375,28 @@ func combat_event(kind: int, pos: Vector2, owner: int = 0) -> void:
 			var my_cls2: int = int(targets[my_id][24]) if targets.has(my_id) and targets[my_id].size() > 24 else preferred_class_idx
 			local_dash_cd = float(TankClasses.get_def(my_cls2)["dash_cd"])
 
-func _send_input() -> void:
+func _step_tank_2d(pos: Vector2, yaw: float, throttle: float, steer: float, cidx: int, fx_s: String, dashing: bool, dt: float) -> Array:
+	var cdef: Dictionary = TankClasses.get_def(cidx)
+	var spd_m: float = 1.35 if fx_s == "overdrive" else (0.60 if fx_s == "slow" else 1.0)
+	var thr: float = throttle
+	if dashing:
+		spd_m *= float(cdef["dash_mult"])
+		if absf(thr) < 0.25:
+			thr = 1.0
+	var next_yaw: float = wrapf(yaw - steer * float(cdef["turn_speed"]) * dt, -PI, PI)
+	var hdg := Vector2(-sin(next_yaw), -cos(next_yaw))
+	var step: Vector2 = hdg * thr * float(cdef["move_speed"]) * spd_m * dt
+	var my_r: float = TankClasses.hitbox_radius(cidx)
+	var next_pos: Vector2 = pos
+	var cand := Vector2(next_pos.x + step.x, next_pos.y)
+	if not MapData.circle_hits_map(map_data, cand, my_r) and not MapData.step_blocked(map_data, next_pos, cand):
+		next_pos = cand
+	cand = Vector2(next_pos.x, next_pos.y + step.y)
+	if not MapData.circle_hits_map(map_data, cand, my_r) and not MapData.step_blocked(map_data, next_pos, cand):
+		next_pos = cand
+	return [next_pos, next_yaw]
+
+func _send_input(step_dt: float = 1.0 / 30.0) -> void:
 	var keyboard_steer: float = Input.get_axis("tank_left", "tank_right")
 	var keyboard_throttle: float = Input.get_axis("tank_reverse", "tank_forward")
 	var drive: Vector2 = local_drive.get("value")
@@ -2311,6 +2435,23 @@ func _send_input() -> void:
 		fire = false
 	last_input = Vector2(throttle, steer)
 	input_sequence += 1
+	var cl_dt: float = clampf(step_dt, 0.01, 0.12)
+	var is_dashing_pred: bool = local_pred_dash_t > 0.0
+	pending_inputs.append({
+		"seq": input_sequence,
+		"dt": cl_dt,
+		"thr": throttle,
+		"str": steer,
+		"dash": is_dashing_pred
+	})
+	if pending_inputs.size() > 24:
+		pending_inputs.pop_front()
+	if local_auth_valid and targets.has(my_id) and int(targets[my_id][3]) > 0:
+		var a_cidx: int = int(targets[my_id][24]) if targets[my_id].size() > 24 else 0
+		var a_fx: String = str(targets[my_id][12]) if targets[my_id].size() > 12 else ""
+		var a_step: Array = _step_tank_2d(local_auth_pos, local_auth_yaw, throttle, steer, a_cidx, a_fx, is_dashing_pred, cl_dt)
+		local_auth_pos = a_step[0]
+		local_auth_yaw = float(a_step[1])
 	submit_input.rpc_id(1, throttle, steer, aim, fire, input_sequence)
 
 func _wants_fire() -> bool:
@@ -2534,10 +2675,13 @@ func _process(delta: float) -> void:
 	if connected:
 		peak_frame_ms = maxf(peak_frame_ms, frame_ms)
 	_update_debug()
-	if is_instance_valid(minimap) and hud.visible:
-		minimap.queue_redraw()
-	if is_instance_valid(minimap_expanded) and is_instance_valid(minimap_overlay) and minimap_overlay.visible:
-		minimap_expanded.queue_redraw()
+	minimap_redraw_clock += delta
+	if minimap_redraw_clock >= 0.05:
+		minimap_redraw_clock = 0.0
+		if is_instance_valid(minimap) and hud.visible:
+			minimap.queue_redraw()
+		if is_instance_valid(minimap_expanded) and is_instance_valid(minimap_overlay) and minimap_overlay.visible:
+			minimap_expanded.queue_redraw()
 	var my_id: int = multiplayer.get_unique_id() if connected else 0
 	_update_local_aim(delta, my_id)
 	var local_pos_weight: float = 1.0 - exp(-24.0 * delta)
@@ -2562,39 +2706,27 @@ func _process(delta: float) -> void:
 		var pos_weight: float = remote_pos_weight
 		if id == my_id:
 			if int(data[3]) > 0 and can_predict_local:
+				local_pred_dash_t = maxf(0.0, local_pred_dash_t - delta)
 				if not local_pred_init or local_pred_pos.distance_squared_to(target_pos) > 36.0:
 					local_pred_pos = target_pos
 					local_pred_yaw = target_yaw
 					local_pred_init = true
 				else:
 					var cidx: int = int(data[24]) if data.size() > 24 else 0
-					var cdef: Dictionary = TankClasses.get_def(cidx)
 					var fx_s: String = str(data[12]) if data.size() > 12 else ""
-					var spd_m: float = 1.35 if fx_s == "overdrive" else (0.60 if fx_s == "slow" else 1.0)
 					var thr: float = last_input.x if input_focused else 0.0
 					var str_v: float = last_input.y if input_focused else 0.0
-					local_pred_yaw = wrapf(local_pred_yaw - str_v * float(cdef["turn_speed"]) * delta, -PI, PI)
-					var hdg := Vector2(-sin(local_pred_yaw), -cos(local_pred_yaw))
-					var step: Vector2 = hdg * thr * float(cdef["move_speed"]) * spd_m * delta
-					var my_r: float = TankClasses.hitbox_radius(cidx)
-					var cand := Vector2(local_pred_pos.x + step.x, local_pred_pos.y)
-					if not MapData.circle_hits_map(map_data, cand, my_r) and not MapData.step_blocked(map_data, local_pred_pos, cand):
-						local_pred_pos = cand
-					cand = Vector2(local_pred_pos.x, local_pred_pos.y + step.y)
-					if not MapData.circle_hits_map(map_data, cand, my_r) and not MapData.step_blocked(map_data, local_pred_pos, cand):
-						local_pred_pos = cand
-					var auth_pos: Vector2 = target_pos
-					var auth_yaw: float = target_yaw
-					var moving_now: bool = absf(thr) > 0.05 or absf(str_v) > 0.05
-					if moving_now and tank_motion.has(id):
-						var tm_l: Dictionary = tank_motion[id]
-						var age_l: float = clampf(float(now_frame_ms - int(tm_l["recv_ms"])) / 1000.0, 0.0, 0.14)
-						var rtt_lead: float = clampf(float(maxi(ping_ms, 0)) * 0.0005, 0.0, 0.09)
-						var lead_l: float = minf(age_l + rtt_lead, 0.18)
-						auth_pos = Vector2(tm_l["pos"]) + Vector2(tm_l["vel"]) * lead_l
-						auth_yaw = wrapf(float(tm_l["yaw"]) + float(tm_l["yaw_vel"]) * lead_l, -PI, PI)
+					var stepped: Array = _step_tank_2d(
+						local_pred_pos, local_pred_yaw, thr, str_v,
+						cidx, fx_s, local_pred_dash_t > 0.0, delta
+					)
+					local_pred_pos = stepped[0]
+					local_pred_yaw = float(stepped[1])
+					var auth_pos: Vector2 = local_auth_pos if local_auth_valid else target_pos
+					var auth_yaw: float = local_auth_yaw if local_auth_valid else target_yaw
+					var moving_now: bool = absf(thr) > 0.05 or absf(str_v) > 0.05 or local_pred_dash_t > 0.0
 					var err_sq: float = local_pred_pos.distance_squared_to(auth_pos)
-					var corr_rate: float = 12.0 if not moving_now else (14.0 if err_sq > 2.25 else 6.0)
+					var corr_rate: float = 14.0 if not moving_now else (18.0 if err_sq > 1.8 else 9.0)
 					local_pred_pos = local_pred_pos.lerp(auth_pos, 1.0 - exp(-corr_rate * delta))
 					local_pred_yaw = lerp_angle(local_pred_yaw, auth_yaw, 1.0 - exp(-corr_rate * delta))
 				target_pos = local_pred_pos
@@ -2602,6 +2734,7 @@ func _process(delta: float) -> void:
 				pos_weight = local_pos_weight
 			else:
 				local_pred_init = false
+				local_pred_dash_t = 0.0
 		elif int(data[3]) > 0 and tank_motion.has(id):
 			var tm: Dictionary = tank_motion[id]
 			var raw_age: float = maxf(0.0, float(now_frame_ms - int(tm["recv_ms"])) / 1000.0)
@@ -2638,12 +2771,14 @@ func _process(delta: float) -> void:
 		var bar: Label3D = v["health"]
 		var alive: bool = int(data[3]) > 0
 		var has_shield: bool = float(data[8]) > 0.0 and alive
-		bar.text = "%d HP" % int(data[3]) if alive else "RESPAWNING"
-		bar.modulate = Color("a2f3bd") if int(data[3]) > 35 else Color("ff8b79")
+		var hp_txt: String = ("%d HP SHIELD" % int(data[3])) if (alive and has_shield) else (("%d HP" % int(data[3])) if alive else "RESPAWNING")
+		if bar.text != hp_txt:
+			bar.text = hp_txt
+		var hp_col: Color = Color("a2f3bd") if int(data[3]) > 35 else Color("ff8b79")
+		if bar.modulate != hp_col:
+			bar.modulate = hp_col
 		root.visible = alive
 		TankVisuals.animate(v, delta, cur_hull_yaw, alive, int(data[3]))
-		if has_shield:
-			bar.text += " SHIELD"
 		var shield_ring: MeshInstance3D = v["shield"]
 		shield_ring.visible = has_shield
 		if has_shield:
@@ -2680,11 +2815,16 @@ func _process(delta: float) -> void:
 		broot.position.y = float(b["base_y"]) + sin(bubble_anim_time * 3.0 + float(b["phase"])) * 0.16
 		b["ring"].rotation.y = wrapf(b["ring"].rotation.y + delta * 1.9, -PI, PI)
 		b["orb"].rotation.y = wrapf(b["orb"].rotation.y - delta * 1.2, -PI, PI)
+	var shell_lerp_w: float = 1.0 - exp(-26.0 * delta)
 	for shell_id in visual_shells.keys():
 		if not shell_targets.has(shell_id):
 			continue
 		var shot: Node3D = visual_shells[shell_id]
 		var p: Vector2 = shell_targets[shell_id]
+		if shell_motion.has(shell_id):
+			var sm: Dictionary = shell_motion[shell_id]
+			var s_lead: float = clampf(float(now_frame_ms - int(sm["recv_ms"])) / 1000.0, 0.0, 0.11)
+			p = Vector2(sm["pos"]) + Vector2(sm["vel"]) * s_lead
 		var shell_y: float = MapData.get_ground_height(map_data, p) + 0.85
 		var destination := Vector3(p.x, shell_y, p.y)
 		var prev_pos: Vector3 = shot.position
@@ -2696,7 +2836,7 @@ func _process(delta: float) -> void:
 			if float(launch["elapsed"]) >= 0.10:
 				shell_launches.erase(shell_id)
 		else:
-			shot.position = shot.position.lerp(destination, minf(1.0, delta * 22.0))
+			shot.position = shot.position.lerp(destination, shell_lerp_w)
 		var step_dir: Vector3 = shot.position - prev_pos
 		if Vector2(step_dir.x, step_dir.z).length_squared() > 0.0001:
 			shot.rotation.y = atan2(-step_dir.x, -step_dir.z)
@@ -3967,6 +4107,7 @@ func _trigger_dash() -> void:
 	var my_id: int = multiplayer.get_unique_id()
 	if not targets.has(my_id) or int(targets[my_id][3]) <= 0:
 		return
+	local_pred_dash_t = DASH_DURATION
 	request_dash.rpc_id(1)
 
 func _cycle_game_mode() -> void:
