@@ -3541,21 +3541,22 @@ func _refresh_class_picker_ui() -> void:
 		var dmg_val: int = int(cdef["shell_dmg"])
 		var pel_val: int = int(cdef.get("pellets", 1))
 		var spd_val: float = float(cdef["move_speed"])
-		var cd_val: float = float(cdef["fire_cd"])
-		var dps_val: int = int(round(float(dmg_val * pel_val) / maxf(cd_val, 0.01)))
+		var rng_m: int = int(round(TankClasses.shell_range(preferred_class_idx)))
 		var splash_val: float = float(cdef.get("splash_radius", 0.0))
 		var dmg_txt: String = ("%dx%d DMG" % [pel_val, dmg_val]) if pel_val > 1 else ("%d DMG" % dmg_val)
-		var fourth_txt: String = "%d DPS" % dps_val
+		var fourth_txt: String = "%dm RNG" % rng_m
 		if splash_val > 0.0:
-			fourth_txt = "%.1fm AOE" % splash_val
+			fourth_txt = "%dm AOE" % rng_m
 		elif int(cdef.get("max_bounces", 0)) > 0:
-			fourth_txt = "1x BOUNCE"
+			fourth_txt = "%dm BOUNCE" % rng_m
 		elif str(cdef.get("dash_special", "")) == "mine":
-			fourth_txt = "DASH MINE"
+			fourth_txt = "%dm MINE" % rng_m
 		elif str(cdef.get("dash_special", "")) == "heal":
-			fourth_txt = "DASH HEAL"
+			fourth_txt = "%dm HEAL" % rng_m
 		elif float(cdef["shell_speed"]) >= 34.0:
-			fourth_txt = "38m/s RAIL"
+			fourth_txt = "%dm RAIL" % rng_m
+		elif pel_val == 3:
+			fourth_txt = "%dm FLAK" % rng_m
 		var stat_specs: Array = [
 			["res://assets/ui/icon_heart.svg", "%d HP" % hp_val],
 			["res://assets/ui/icon_flame.svg", dmg_txt],

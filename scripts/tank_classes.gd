@@ -390,3 +390,8 @@ static func hitbox_radius(idx: int) -> float:
 
 static func turret_turn_speed(idx: int) -> float:
 	return float(get_def(idx).get("turret_turn_speed", 0.0))
+
+
+static func shell_range(idx: int) -> float:
+	var d: Dictionary = get_def(idx)
+	return float(d["shell_speed"]) * float(d.get("shell_life", 2.1))

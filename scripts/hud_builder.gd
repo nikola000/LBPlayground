@@ -241,6 +241,7 @@ static func _build_tank_classes_htp_text(tank_classes: Script) -> String:
 		var pel: int = int(d.get("pellets", 1))
 		var cd: float = float(d["fire_cd"])
 		var dps: int = int(round(float(dmg * pel) / maxf(cd, 0.01)))
+		var rng_m: int = int(round(tank_classes.shell_range(ci)))
 		var dmg_txt: String = ("%dx%d" % [pel, dmg]) if pel > 1 else ("%d" % dmg)
 		var note: String = ""
 		if float(d.get("splash_radius", 0.0)) > 0.0:
@@ -257,7 +258,7 @@ static func _build_tank_classes_htp_text(tank_classes: Script) -> String:
 			note = " • short-range flak"
 		elif pel == 2:
 			note = " • dual cannon"
-		lines.append("• %s: %d HP, %s DMG (%d DPS)%s" % [cname, hp, dmg_txt, dps, note])
+		lines.append("• %s: %d HP, %s DMG (%d DPS), %dm rng%s" % [cname, hp, dmg_txt, dps, rng_m, note])
 	return "\n".join(lines)
 
 
@@ -2505,6 +2506,7 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 		var dps_v: int = int(round(float(tot_dmg) / maxf(cd_v, 0.01)))
 		var spd_v: float = float(d["move_speed"])
 		var sh_spd: float = float(d["shell_speed"])
+		var sh_rng: float = host.TankClasses.shell_range(ci)
 		var dash_v: float = float(d["dash_cd"])
 		var splash_v: float = float(d.get("splash_radius", 0.0))
 		var hbox_v: float = float(d.get("hitbox_radius", 1.03))
@@ -2514,7 +2516,7 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 		cvb.add_child(_make_stat_bar_row("VOLLEY DAMAGE", dmg_str, float(tot_dmg) / 56.0, Color("ff8c5a"), bold_font, body_font, is_mob))
 		cvb.add_child(_make_stat_bar_row("FIRE RATE / DPS", "%.2fs  •  %d DPS" % [cd_v, dps_v], float(dps_v) / 62.0, Color("ffd166"), bold_font, body_font, is_mob))
 		cvb.add_child(_make_stat_bar_row("MOVE SPEED", "%.1f m/s" % spd_v, spd_v / 10.2, Color("52e5ff"), bold_font, body_font, is_mob))
-		cvb.add_child(_make_stat_bar_row("SHELL SPEED", "%.1f m/s" % sh_spd, sh_spd / 38.0, Color("7cc6ff"), bold_font, body_font, is_mob))
+		cvb.add_child(_make_stat_bar_row("RANGE / SHELL", "%.1fm  •  %.1f m/s" % [sh_rng, sh_spd], sh_rng / 68.4, Color("7cc6ff"), bold_font, body_font, is_mob))
 		cvb.add_child(_make_stat_bar_row("DASH COOLDOWN", "%.1fs" % dash_v, (8.2 - dash_v) / 5.5, Color("b794ff"), bold_font, body_font, is_mob))
 		var trait_parts: Array[String] = []
 		if splash_v > 0.0:
