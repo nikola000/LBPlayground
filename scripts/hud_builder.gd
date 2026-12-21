@@ -2780,22 +2780,47 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	var upd_stack := VBoxContainer.new()
 	upd_stack.add_theme_constant_override("separation", 14)
 	host.update_modal.add_child(upd_stack)
-	var upd_title := make_label("UPDATE REQUIRED", 34 if is_mob else 28, Color("ff8a9b"))
-	upd_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	upd_title.add_theme_font_override("font", bold_font)
-	upd_stack.add_child(upd_title)
+	host.update_modal_title = make_label("UPDATE AVAILABLE", 34 if is_mob else 28, Color("ffd859"))
+	host.update_modal_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	host.update_modal_title.add_theme_font_override("font", bold_font)
+	upd_stack.add_child(host.update_modal_title)
 	host.update_modal_body = make_label("", 22 if is_mob else 17, Color("f3e5e7"))
 	host.update_modal_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	host.update_modal_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	host.update_modal_body.add_theme_font_override("font", body_font)
 	upd_stack.add_child(host.update_modal_body)
-	var upd_close := Button.new()
-	upd_close.text = "OK"
-	upd_close.custom_minimum_size.y = m_btn_h
-	upd_close.focus_mode = Control.FOCUS_NONE
-	_style_ui_btn(upd_close, "btn_amber", "btn_amber_hover", bold_font, m_btn_font, Color("fff6dc"))
-	upd_close.pressed.connect(host._close_update_modal)
-	upd_stack.add_child(upd_close)
+	host.update_progress_bar = ProgressBar.new()
+	host.update_progress_bar.min_value = 0.0
+	host.update_progress_bar.max_value = 100.0
+	host.update_progress_bar.value = 0.0
+	host.update_progress_bar.show_percentage = true
+	host.update_progress_bar.custom_minimum_size.y = 32 if is_mob else 24
+	host.update_progress_bar.visible = false
+	upd_stack.add_child(host.update_progress_bar)
+	host.update_status_label = make_label("", 18 if is_mob else 14, Color("a9cae0"))
+	host.update_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	host.update_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	host.update_status_label.add_theme_font_override("font", body_font)
+	host.update_status_label.visible = false
+	upd_stack.add_child(host.update_status_label)
+	var upd_btn_row := HBoxContainer.new()
+	upd_btn_row.add_theme_constant_override("separation", 12)
+	upd_stack.add_child(upd_btn_row)
+	host.update_download_btn = Button.new()
+	host.update_download_btn.text = "DOWNLOAD & UPDATE"
+	host.update_download_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.update_download_btn.custom_minimum_size.y = m_btn_h
+	host.update_download_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.update_download_btn, "btn_green", "btn_green_hover", bold_font, m_btn_font, Color.WHITE)
+	host.update_download_btn.pressed.connect(host._start_update_download)
+	upd_btn_row.add_child(host.update_download_btn)
+	host.update_close_btn = Button.new()
+	host.update_close_btn.text = "LATER"
+	host.update_close_btn.custom_minimum_size = Vector2(150 if is_mob else 120, m_btn_h)
+	host.update_close_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.update_close_btn, "btn_steel", "btn_steel_hover", bold_font, m_btn_font, Color("e6f2fa"))
+	host.update_close_btn.pressed.connect(host._close_update_modal)
+	upd_btn_row.add_child(host.update_close_btn)
 
 	# Dimmed full-screen backdrop scrim automatically shown behind active screen modals & mobile sheets
 	var modal_scrim := ColorRect.new()

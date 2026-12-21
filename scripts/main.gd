@@ -18,7 +18,8 @@ const RoomState = preload("res://scripts/room_state.gd")
 const JOYSTICK_SCRIPT: Script = preload("res://scripts/virtual_stick.gd")
 
 const PORT: int = 2456
-const APP_VERSION: String = "1.0.0"
+const APP_VERSION: String = "1.0.16"
+const GITHUB_REPO: String = "nikola000/LBPlayground"
 const PROTOCOL_VERSION: int = 8
 const MAX_CLIENTS: int = 8
 const MAX_ROOMS: int = 8
@@ -333,7 +334,18 @@ var leaderboard_empty_label: Label
 var leaderboard_profile_label: Label
 var how_to_play_panel: PanelContainer
 var update_modal: PanelContainer
+var update_modal_title: Label
 var update_modal_body: Label
+var update_progress_bar: ProgressBar
+var update_status_label: Label
+var update_download_btn: Button
+var update_close_btn: Button
+var update_check_http: HTTPRequest
+var update_dl_http: HTTPRequest
+var update_downloading: bool = false
+var update_latest_version: String = ""
+var update_download_url: String = ""
+var update_download_path: String = ""
 var loading_overlay: Control
 var loading_bar: ProgressBar
 var loading_status_label: Label
@@ -468,6 +480,8 @@ func _ready() -> void:
 			loading_bar.value = 18.0
 		if is_instance_valid(loading_status_label):
 			loading_status_label.text = "LOADING LABUDOVO BRDO..."
+	if DisplayServer.get_name() != "headless":
+		call_deferred("_start_update_check")
 
 func _exit_tree() -> void:
 	if is_instance_valid(engine_player):
@@ -3001,6 +3015,21 @@ func _process(delta: float) -> void:
 			if fade_t >= 1.0:
 				loading_overlay.visible = false
 				loading_active = false
+	if update_downloading and is_instance_valid(update_dl_http):
+		var dl_bytes: int = update_dl_http.get_downloaded_bytes()
+		var total_bytes: int = update_dl_http.get_body_size()
+		if is_instance_valid(update_progress_bar):
+			update_progress_bar.visible = true
+			if total_bytes > 0:
+				update_progress_bar.value = clampf(float(dl_bytes) / float(total_bytes) * 100.0, 0.0, 100.0)
+		if is_instance_valid(update_status_label):
+			update_status_label.visible = true
+			var dl_mb: float = float(dl_bytes) / 1048576.0
+			if total_bytes > 0:
+				var tot_mb: float = float(total_bytes) / 1048576.0
+				update_status_label.text = "Downloading update... %.1f / %.1f MB" % [dl_mb, tot_mb]
+			else:
+				update_status_label.text = "Downloading update... %.1f MB" % dl_mb
 	frame_ms = delta * 1000.0
 	if connected:
 		peak_frame_ms = maxf(peak_frame_ms, frame_ms)
@@ -3625,15 +3654,198 @@ func protocol_mismatch(server_proto: int) -> void:
 	_show_update_modal(server_proto)
 
 func _show_update_modal(server_proto: int) -> void:
+	if is_instance_valid(update_modal_title):
+		update_modal_title.text = "UPDATE REQUIRED"
+		update_modal_title.add_theme_color_override("font_color", Color("ff8a9b"))
 	if is_instance_valid(update_modal_body):
-		update_modal_body.text = "Your LBTanks client (v%s, protocol v%d) does not match the server (protocol v%d).\n\nPlease install the latest LBTanks APK / Windows build to continue playing online." % [APP_VERSION, PROTOCOL_VERSION, server_proto]
+		update_modal_body.text = "Your LBTanks client (v%s, protocol v%d) does not match the server (protocol v%d).\n\nTap DOWNLOAD & UPDATE to install the latest version." % [APP_VERSION, PROTOCOL_VERSION, server_proto]
+	if is_instance_valid(update_download_btn):
+		update_download_btn.disabled = false
+		update_download_btn.text = "DOWNLOAD & UPDATE"
+	if is_instance_valid(update_close_btn):
+		update_close_btn.text = "OK"
+	if is_instance_valid(update_progress_bar):
+		update_progress_bar.visible = false
+	if is_instance_valid(update_status_label):
+		update_status_label.visible = false
 	if is_instance_valid(update_modal):
 		update_modal.visible = true
 
 func _close_update_modal() -> void:
+	if update_downloading and is_instance_valid(update_dl_http):
+		update_dl_http.cancel_request()
+		update_downloading = false
 	if is_instance_valid(update_modal):
 		update_modal.visible = false
 	_play_sound("ui_click", 0.02)
+
+func _default_update_url() -> String:
+	var base: String = "https://github.com/%s/releases/latest/download/" % GITHUB_REPO
+	if OS.get_name() == "Android":
+		return base + "LBTanks-latest-Android.apk"
+	if OS.get_name() == "Windows":
+		return base + "LBTanks-latest-Windows.exe"
+	return "https://github.com/%s/releases/latest" % GITHUB_REPO
+
+func _parse_semver(ver: String) -> Array[int]:
+	var clean: String = ver.strip_edges().trim_prefix("v").trim_prefix("V")
+	var parts: PackedStringArray = clean.split(".")
+	var out: Array[int] = [0, 0, 0]
+	for i in range(mini(3, parts.size())):
+		out[i] = int(parts[i])
+	return out
+
+func _is_newer_version(remote_ver: String, local_ver: String) -> bool:
+	var r: Array[int] = _parse_semver(remote_ver)
+	var l: Array[int] = _parse_semver(local_ver)
+	for i in range(3):
+		if r[i] != l[i]:
+			return r[i] > l[i]
+	return false
+
+func _start_update_check() -> void:
+	if is_dedicated or DisplayServer.get_name() == "headless":
+		return
+	if is_instance_valid(update_check_http):
+		update_check_http.queue_free()
+	update_check_http = HTTPRequest.new()
+	update_check_http.timeout = 8.0
+	add_child(update_check_http)
+	update_check_http.request_completed.connect(_on_update_check_completed)
+	var url: String = "https://api.github.com/repos/%s/releases/latest" % GITHUB_REPO
+	var headers: PackedStringArray = ["User-Agent: LBTanks-Updater", "Accept: application/vnd.github+json"]
+	update_check_http.request(url, headers)
+
+func _on_update_check_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if is_instance_valid(update_check_http):
+		update_check_http.queue_free()
+		update_check_http = null
+	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200:
+		return
+	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
+	if not (parsed is Dictionary):
+		return
+	var tag: String = str(parsed.get("tag_name", "")).strip_edges()
+	var remote_ver: String = tag.trim_prefix("v").trim_prefix("V")
+	if remote_ver.is_empty() or not _is_newer_version(remote_ver, APP_VERSION):
+		return
+	update_latest_version = remote_ver
+	update_download_url = _default_update_url()
+	var want_ext: String = ".apk" if OS.get_name() == "Android" else (".exe" if OS.get_name() == "Windows" else "")
+	if not want_ext.is_empty():
+		for asset in parsed.get("assets", []):
+			if asset is Dictionary:
+				var aname: String = str(asset.get("name", ""))
+				if aname.to_lower().ends_with(want_ext) and "latest" in aname.to_lower():
+					update_download_url = str(asset.get("browser_download_url", update_download_url))
+					break
+	if is_instance_valid(update_modal_title):
+		update_modal_title.text = "UPDATE AVAILABLE (v%s)" % remote_ver
+		update_modal_title.add_theme_color_override("font_color", Color("ffd859"))
+	if is_instance_valid(update_modal_body):
+		update_modal_body.text = "A new version of LBTanks is available!\nInstalled: v%s  ->  Latest: v%s\n\nTap DOWNLOAD & UPDATE to get the latest build." % [APP_VERSION, remote_ver]
+	if is_instance_valid(update_download_btn):
+		update_download_btn.disabled = false
+		update_download_btn.text = "DOWNLOAD & UPDATE"
+	if is_instance_valid(update_close_btn):
+		update_close_btn.text = "LATER"
+	if is_instance_valid(update_progress_bar):
+		update_progress_bar.visible = false
+		update_progress_bar.value = 0.0
+	if is_instance_valid(update_status_label):
+		update_status_label.visible = false
+	if is_instance_valid(update_modal):
+		update_modal.visible = true
+
+func _start_update_download() -> void:
+	if update_downloading:
+		return
+	_play_sound("ui_click", 0.02)
+	var url: String = update_download_url if not update_download_url.is_empty() else _default_update_url()
+	# Android: open direct HTTPS APK link so Android Download Manager + Package Installer handles the upgrade cleanly.
+	if OS.get_name() == "Android" or OS.has_feature("editor") or OS.get_name() != "Windows":
+		if is_instance_valid(update_status_label):
+			update_status_label.text = "Opening download in browser... Tap the downloaded file to install."
+			update_status_label.visible = true
+		OS.shell_open(url)
+		return
+	# Standalone Windows EXE: download in-app and self-replace + relaunch!
+	var exe_path: String = OS.get_executable_path()
+	var exe_dir: String = exe_path.get_base_dir()
+	update_download_path = exe_dir.path_join("LBTanks-update.exe")
+	if is_instance_valid(update_dl_http):
+		update_dl_http.queue_free()
+	update_dl_http = HTTPRequest.new()
+	update_dl_http.download_file = update_download_path
+	update_dl_http.use_threads = true
+	add_child(update_dl_http)
+	update_dl_http.request_completed.connect(_on_update_download_completed)
+	update_downloading = true
+	if is_instance_valid(update_download_btn):
+		update_download_btn.disabled = true
+		update_download_btn.text = "DOWNLOADING..."
+	if is_instance_valid(update_progress_bar):
+		update_progress_bar.visible = true
+		update_progress_bar.value = 0.0
+	if is_instance_valid(update_status_label):
+		update_status_label.visible = true
+		update_status_label.text = "Connecting to GitHub Releases..."
+	var headers: PackedStringArray = ["User-Agent: LBTanks-Updater"]
+	var err: Error = update_dl_http.request(url, headers)
+	if err != OK:
+		update_downloading = false
+		if is_instance_valid(update_status_label):
+			update_status_label.text = "Download failed (err %d). Opening in browser..." % err
+		OS.shell_open(url)
+
+func _on_update_download_completed(result: int, response_code: int, _headers: PackedStringArray, _body: PackedByteArray) -> void:
+	update_downloading = false
+	if is_instance_valid(update_dl_http):
+		update_dl_http.queue_free()
+		update_dl_http = null
+	if result != HTTPRequest.RESULT_SUCCESS or response_code < 200 or response_code >= 400 or not FileAccess.file_exists(update_download_path):
+		if is_instance_valid(update_download_btn):
+			update_download_btn.disabled = false
+			update_download_btn.text = "RETRY DOWNLOAD"
+		if is_instance_valid(update_status_label):
+			update_status_label.text = "Download failed (HTTP %d). Opening in browser..." % response_code
+		OS.shell_open(update_download_url if not update_download_url.is_empty() else _default_update_url())
+		return
+	var f: FileAccess = FileAccess.open(update_download_path, FileAccess.READ)
+	var fsize: int = f.get_length() if f != null else 0
+	if f != null:
+		f.close()
+	if fsize < 5000000:
+		if is_instance_valid(update_status_label):
+			update_status_label.text = "Downloaded file too small. Opening GitHub Releases..."
+		OS.shell_open("https://github.com/%s/releases/latest" % GITHUB_REPO)
+		return
+	_apply_windows_self_update()
+
+func _apply_windows_self_update() -> void:
+	var exe_path: String = OS.get_executable_path().replace("/", "\\")
+	var new_path: String = update_download_path.replace("/", "\\")
+	var bat_path: String = OS.get_executable_path().get_base_dir().path_join("lbtanks_apply_update.bat")
+	var bat_win: String = bat_path.replace("/", "\\")
+	var bat_body: String = "@echo off\r\n"
+	bat_body += "timeout /t 2 /nobreak >nul\r\n"
+	bat_body += "move /y \"%s\" \"%s\"\r\n" % [new_path, exe_path]
+	bat_body += "start \"\" \"%s\"\r\n" % exe_path
+	bat_body += "del \"%~f0\"\r\n"
+	var bf: FileAccess = FileAccess.open(bat_path, FileAccess.WRITE)
+	if bf == null:
+		if is_instance_valid(update_status_label):
+			update_status_label.text = "Update saved to: %s" % new_path
+		OS.shell_open(OS.get_executable_path().get_base_dir())
+		return
+	bf.store_string(bat_body)
+	bf.close()
+	if is_instance_valid(update_progress_bar):
+		update_progress_bar.value = 100.0
+	if is_instance_valid(update_status_label):
+		update_status_label.text = "Installing update and restarting..."
+	OS.create_process("cmd.exe", ["/c", bat_win])
+	get_tree().quit()
 
 func _open_how_to_play() -> void:
 	if is_instance_valid(settings_button) and settings_button.button_pressed:

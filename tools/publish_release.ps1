@@ -46,6 +46,16 @@ if ($Code -gt 0) {
     Write-Host "[Release] Updated export_presets.cfg -> version/code=$Code, version/name=$CleanVer"
 }
 
+$MainGdPath = Join-Path $RepoRoot "scripts\main.gd"
+if (Test-Path $MainGdPath) {
+    $MainText = Get-Content $MainGdPath -Raw
+    $UpdatedMain = [regex]::Replace($MainText, 'const APP_VERSION: String = "[^"]+"', "const APP_VERSION: String = `"$CleanVer`"")
+    if ($UpdatedMain -ne $MainText) {
+        Set-Content -Path $MainGdPath -Value $UpdatedMain -NoNewline
+        Write-Host "[Release] Synced scripts/main.gd APP_VERSION -> $CleanVer"
+    }
+}
+
 $OutDir = Join-Path $RepoRoot "build\releases\$Tag"
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 

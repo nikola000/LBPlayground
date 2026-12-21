@@ -22,11 +22,15 @@ func _run() -> void:
 	root.add_child(host)
 	await process_frame
 
-	# 1. Version metadata
-	_check(host.APP_VERSION == "1.0.0", "APP_VERSION should be 1.0.0")
+	# 1. Version metadata & updater helpers
+	_check(host.APP_VERSION.split(".").size() == 3, "APP_VERSION should be semver X.Y.Z")
 	_check(host.PROTOCOL_VERSION == 8, "PROTOCOL_VERSION should be 8")
+	_check(host._is_newer_version("1.0.16", "1.0.15"), "_is_newer_version detects newer patch")
+	_check(not host._is_newer_version("1.0.15", "1.0.15"), "_is_newer_version rejects equal version")
+	_check(not host._is_newer_version("1.0.14", "1.0.15"), "_is_newer_version rejects older version")
 	_check(is_instance_valid(host.how_to_play_panel), "how_to_play_panel should be built")
 	_check(is_instance_valid(host.update_modal), "update_modal should be built")
+	_check(is_instance_valid(host.update_download_btn), "update_download_btn should be built")
 	_check(not host.update_modal.visible, "update_modal starts hidden")
 
 	# 2. How-to-Play open & close marks onboarding_seen
@@ -40,7 +44,7 @@ func _run() -> void:
 	# 3. Protocol mismatch triggers Update Required modal
 	host.protocol_mismatch(99)
 	_check(host.update_modal.visible, "protocol_mismatch shows update_modal")
-	_check(host.update_modal_body.text.find("v1.0.0") != -1 and host.update_modal_body.text.find("v99") != -1, "update_modal displays client and server versions")
+	_check(host.update_modal_body.text.find("v" + host.APP_VERSION) != -1 and host.update_modal_body.text.find("v99") != -1, "update_modal displays client and server versions")
 	host._close_update_modal()
 	_check(not host.update_modal.visible, "update_modal closes cleanly")
 
