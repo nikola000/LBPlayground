@@ -279,6 +279,12 @@ var rooms_panel: PanelContainer
 var rooms_list_box: VBoxContainer
 var rooms_empty_label: Label
 var menu_tank_preview: Control
+var mobile_loadout_sheet: PanelContainer
+var mobile_match_sheet: PanelContainer
+var mobile_code_sheet: PanelContainer
+var mobile_loadout_summary: Label
+var mobile_match_summary: Label
+var mobile_color_dot: Panel
 var leaderboard_panel: PanelContainer
 var leaderboard_rows: Array[Dictionary] = []
 var leaderboard_empty_label: Label
@@ -812,6 +818,7 @@ func room_joined(code: String, is_private: bool, host_id: int) -> void:
 		rooms_panel.visible = false
 	if is_instance_valid(settings_panel):
 		settings_panel.visible = false
+	_close_mobile_sheets()
 	if is_instance_valid(settings_button):
 		settings_button.button_pressed = false
 	if is_instance_valid(hud):
@@ -1855,6 +1862,7 @@ func _reset_connection(message: String) -> void:
 	end_panel.visible = false
 	if is_instance_valid(settings_panel):
 		settings_panel.visible = false
+	_close_mobile_sheets()
 	if is_instance_valid(settings_button):
 		settings_button.button_pressed = false
 	if is_instance_valid(minimap_overlay):
@@ -2178,6 +2186,8 @@ func _mouse_aim() -> Vector2:
 	return Vector2(ground_hit.x - mine.x, ground_hit.z - mine.y).normalized()
 
 func _is_touch_ui() -> bool:
+	if OS.get_environment("LBTANKS_MOBILE_UI") == "1":
+		return true
 	return OS.has_feature("mobile") or DisplayServer.is_touchscreen_available()
 
 
@@ -3111,6 +3121,7 @@ func _refresh_color_picker_ui() -> void:
 	if is_instance_valid(menu_tank_preview):
 		var preview_col: Color = COLORS[preferred_color_idx] if (preferred_color_idx >= 0 and preferred_color_idx < COLORS.size()) else COLORS[0]
 		menu_tank_preview.call("set_tank_color", preview_col)
+	_refresh_mobile_summaries()
 
 func _select_tank_class(idx: int) -> void:
 	preferred_class_idx = TankClasses.clamp_class(idx)
@@ -3182,6 +3193,7 @@ func _refresh_menu_mode_ui() -> void:
 			var badge: Control = btn.get_meta("selected_badge")
 			if is_instance_valid(badge):
 				badge.modulate.a = 1.0 if selected else 0.0
+	_refresh_mobile_summaries()
 
 func _select_menu_bots(cnt: int) -> void:
 	preferred_bots = clampi(cnt, 0, BotAI.MAX_BOTS)
@@ -3204,6 +3216,7 @@ func _refresh_menu_bots_ui() -> void:
 			12.0, 8.0, 4.0
 		)
 		btn.add_theme_color_override("font_color", Color("e4fff0") if selected else Color("d8eaf7"))
+	_refresh_mobile_summaries()
 
 func _select_settings_tab(tab_idx: int) -> void:
 	settings_active_tab = clampi(tab_idx, 0, maxi(0, settings_tab_panels.size() - 1))
@@ -3265,10 +3278,7 @@ func _refresh_class_picker_ui() -> void:
 			var badge: Control = btn.get_meta("selected_badge")
 			if is_instance_valid(badge):
 				badge.modulate.a = 1.0 if selected else 0.0
-		if btn.has_meta("selected_badge"):
-			var badge: Control = btn.get_meta("selected_badge")
-			if is_instance_valid(badge):
-				badge.modulate.a = 1.0 if selected else 0.0
+	_refresh_mobile_summaries()
 	if is_instance_valid(class_stats_row):
 		for child in class_stats_row.get_children():
 			child.queue_free()
@@ -3295,21 +3305,24 @@ func _refresh_class_picker_ui() -> void:
 				["res://assets/ui/icon_flame.svg", "RELIABLE"],
 				["res://assets/ui/icon_turret.svg", "VERSATILE"],
 			]
+		var is_mob_stats: bool = _is_touch_ui()
+		var stat_ico_px: int = 20 if is_mob_stats else 15
+		var stat_font_px: int = 17 if is_mob_stats else 12
 		for si in range(stat_specs.size()):
 			if si > 0:
-				var dot := HudBuilder.make_label("•", 12, Color(0.65, 0.78, 0.88, 0.65))
+				var dot := HudBuilder.make_label("•", stat_font_px, Color(0.65, 0.78, 0.88, 0.65))
 				class_stats_row.add_child(dot)
 			var chip := HBoxContainer.new()
-			chip.add_theme_constant_override("separation", 4)
+			chip.add_theme_constant_override("separation", 5 if is_mob_stats else 4)
 			var ico := TextureRect.new()
 			ico.texture = load(str(stat_specs[si][0])) as Texture2D
-			ico.custom_minimum_size = Vector2(15, 15)
+			ico.custom_minimum_size = Vector2(stat_ico_px, stat_ico_px)
 			ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			ico.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			chip.add_child(ico)
-			var slbl := HudBuilder.make_label(str(stat_specs[si][1]), 12, Color("eef6ff"))
+			var slbl := HudBuilder.make_label(str(stat_specs[si][1]), stat_font_px, Color("eef6ff"))
 			slbl.add_theme_font_override("font", stat_bold)
 			slbl.add_theme_constant_override("outline_size", 2)
 			slbl.add_theme_color_override("font_outline_color", Color(0.02, 0.05, 0.09, 0.92))
@@ -3317,6 +3330,30 @@ func _refresh_class_picker_ui() -> void:
 			class_stats_row.add_child(chip)
 	if is_instance_valid(menu_tank_preview):
 		menu_tank_preview.call("set_tank_class", preferred_class_idx)
+
+func _refresh_mobile_summaries() -> void:
+	if is_instance_valid(mobile_loadout_summary):
+		var cname: String = TankClasses.class_name_str(preferred_class_idx)
+		var nick: String = name_field.text.strip_edges() if is_instance_valid(name_field) else player_name
+		if nick.is_empty():
+			nick = "AUTO NAME"
+		mobile_loadout_summary.text = "%s  •  %s" % [cname, nick]
+	if is_instance_valid(mobile_color_dot):
+		var st := mobile_color_dot.get_theme_stylebox("panel") as StyleBoxFlat
+		if st != null:
+			st.bg_color = COLORS[preferred_color_idx] if (preferred_color_idx >= 0 and preferred_color_idx < COLORS.size()) else Color("5cc8ff")
+	if is_instance_valid(mobile_match_summary):
+		var mshort: String = "FFA" if preferred_mode == "ffa" else ("TDM" if preferred_mode == "tdm" else "CAPTURE")
+		var btxt: String = "NO BOTS" if preferred_bots == 0 else ("%d BOT%s" % [preferred_bots, "" if preferred_bots == 1 else "S"])
+		mobile_match_summary.text = "%s  •  %s" % [mshort, btxt]
+
+func _close_mobile_sheets() -> void:
+	if is_instance_valid(mobile_loadout_sheet):
+		mobile_loadout_sheet.visible = false
+	if is_instance_valid(mobile_match_sheet):
+		mobile_match_sheet.visible = false
+	if is_instance_valid(mobile_code_sheet):
+		mobile_code_sheet.visible = false
 
 func _maybe_place_tread(id: int, pos: Vector2, ground_y: float, hull_yaw: float) -> void:
 	if tread_pool.is_empty():
