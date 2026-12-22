@@ -8,7 +8,7 @@ Source of truth: [scripts/mode_system.gd](../scripts/mode_system.gd), [scripts/r
 | --- | --- | :-: | :-: | :-: | --- |
 | `ffa` | Free For All | FFA | Solo | 2 | First to `5 / 8 / 12` kills (scales with Match Length) |
 | `forge` | Tank Forge | FORGE | FFA / 2–4 Teams | 2 | `12s` Build Phase + Basic tank + Upgrade Points (`5` start, up to `20` earned) across 6 stats + `Lv 5` Capstones. First to `6/8/12` (FFA) or `8/12/18` (Teams) |
-| `evolution` | Tank Evolution | EVO | Solo | 2 | Gun Game: each kill upgrades through all 9 classes (HUD shows `N/9` + next class) |
+| `evolution` | Tank Evolution | EVO | Solo | 2 | Gun Game: each kill upgrades through all 9 classes (manual class switching locked; HP% preserved on promotion; HUD shows `N/9` + next class) |
 | `lts` | Last Tank Standing | LTS | Solo | 2 | 1 life/round + random storm center shrinking (`95m → 9m`). First to `2 / 3 / 5` round wins |
 | `koth` | King of the Hill | KOTH | Solo | 2 | Moving zone rotates every `35s` with `5s` next-hill minimap warning. Hold `30 / 45 / 65s` to win |
 | `juggernaut` | Boss Hunt | BOSS | Solo | 3 | 1 vs All: golden Boss (`3× HP`, `+30% DMG`, announced at start). First to `35 / 50 / 75` pts |
@@ -50,6 +50,10 @@ Source of truth: [scripts/mode_system.gd](../scripts/mode_system.gd), [scripts/r
 
 ## 3. Pre-Round Prep Phase, Team Plateau Bases & Post-Match Systems
 - **Pre-Round Prep Phase (`prep_t`):** Every Lobby/Rematch round begins with a server-authoritative buffer where movement/firing/timer are paused: `12s` **BUILD PHASE** in Tank Forge (auto-opens the Forge drawer + `READY` skip when all humans ready up) and `3s` **GET READY** countdown with role/base briefing in all other modes.
+- **Per-Mode Death Cooldowns & Spawn-Swap Window (`sswap`):**
+  - Mode-tuned respawn timers (`ModeSystem.respawn_seconds_for`): **One-Shot** `3.0s`, **FFA / Evolution** `4.0s`, **TDM / Forge / KOTH / Boss Hunt** `5.0s`, **Capture Zone / CTF / VIP** `6.0s`, **LTS** round-locked (`999s`, spectate until round ends).
+  - During death cooldown, players automatically spectate living tanks (`< PREV` / `NEXT >` with HP & index readout) and can pick their next tank class via the visual icon bar (except in `evolution`, `forge`, or locked `class_rule`).
+  - After spawning, players can still freely hot-swap tank classes until they move `>1.5m` from their spawn point, dash, fire, or take damage (`spawn_swap_ok` / `sswap` snapshot list).
 - **Team Sector Plateau Bases (`tbases`):** In team modes (`TDM`, `ZONE`, `CTF`, `VIP`, `FORGE Teams`), teams spawn in side-by-side formation on their chosen Labudovo Brdo sector plateau (`yellow_upper`, `blue_upper`, `red_upper`, `green_upper`) marked by a glowing 3D ring and minimap indicator. Mid-match respawns prefer the team's upper plateau (falling back to lower plateau or safe spawn if enemies are within `18m`). In `VIP`, escorts flank the VIP; in `CTF`, Flags sit directly on each team's plateau.
 - **Tied-Leader Sudden Death (`sda`, `sdc`):** When time expires in a tie, only the tied 1st-place players or teams enter 1-HP Sudden Death (`sd_contenders`); trailing players spectate until the next hostile kill decides the match.
 - **Supply Drop:** Periodic high-value drop (`sdrop` in snapshot); bots actively contest it.

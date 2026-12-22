@@ -69,6 +69,20 @@ const WIN_RULE_LABELS: Dictionary = {
 const PREP_FORGE_SECONDS: float = 12.0
 const PREP_STANDARD_SECONDS: float = 3.0
 
+const RESPAWN_SECONDS_BY_MODE: Dictionary = {
+	"instagib": 3.0,
+	"ffa": 4.0,
+	"evolution": 4.0,
+	"tdm": 5.0,
+	"forge": 5.0,
+	"koth": 5.0,
+	"juggernaut": 5.0,
+	"capture": 6.0,
+	"ctf": 6.0,
+	"vip": 6.0,
+	"lts": 999.0
+}
+
 const CLASS_RULES: Array[String] = ["all", "random", "sniper", "heavy"]
 const CLASS_RULE_LABELS: Dictionary = {
 	"all": "ALL CLASSES", "random": "RANDOM", "sniper": "SNIPERS ONLY", "heavy": "HEAVIES ONLY"
@@ -188,6 +202,17 @@ static func time_limit_enabled(wr: String) -> bool:
 
 static func prep_duration_for(mode: String) -> float:
 	return PREP_FORGE_SECONDS if sanitize_mode(mode) == "forge" else PREP_STANDARD_SECONDS
+
+
+static func respawn_seconds_for(mode: String) -> float:
+	return float(RESPAWN_SECONDS_BY_MODE.get(sanitize_mode(mode), 4.0))
+
+
+static func can_choose_class(mode: String, class_rule: String = "all") -> bool:
+	var m: String = sanitize_mode(mode)
+	if m == "forge" or m == "evolution":
+		return false
+	return sanitize_class_rule(class_rule) == "all"
 
 
 static func score_target_for(mode: String, ml: String = "normal", requested_teams: int = 2) -> float:
@@ -632,9 +657,11 @@ static func on_kill(host: Node, killer_id: int, victim_id: int = 0) -> bool:
 			return true
 		killer["class_idx"] = next_cls
 		killer["pending_class_idx"] = next_cls
+		var old_max: int = maxi(1, int(killer.get("max_hp", TankClasses.max_hp(cur_cls))))
+		var hp_ratio: float = clampf(float(killer["hp"]) / float(old_max), 0.0, 1.0)
 		var new_max: int = TankClasses.max_hp(next_cls)
 		killer["max_hp"] = new_max
-		killer["hp"] = mini(new_max, int(killer["hp"]) + 30)
+		killer["hp"] = clampi(int(round(float(new_max) * hp_ratio)), 1, new_max)
 		host._room_feed_event("%s evolved to %s (%d/%d)!" % [
 			str(killer.get("name", "Player")), TankClasses.class_name_str(next_cls),
 			next_cls + 1, TankClasses.CLASS_COUNT

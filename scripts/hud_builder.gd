@@ -591,7 +591,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	for cls_i in range(host.TankClasses.CLASS_COUNT):
 		var cls_btn := Button.new()
 		cls_btn.text = ""
-		cls_btn.custom_minimum_size = Vector2(96, 60)
+		cls_btn.custom_minimum_size = Vector2(104, 74)
 		cls_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cls_btn.focus_mode = Control.FOCUS_NONE
 		_wire_btn_feel(cls_btn, 1.022)
@@ -599,12 +599,12 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 		var card_vb := VBoxContainer.new()
 		card_vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		card_vb.alignment = BoxContainer.ALIGNMENT_CENTER
-		card_vb.add_theme_constant_override("separation", 0)
+		card_vb.add_theme_constant_override("separation", 1)
 		card_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cls_btn.add_child(card_vb)
 		var t_ico := TextureRect.new()
 		t_ico.texture = load(host.TankClasses.class_thumb(cls_i)) as Texture2D
-		t_ico.custom_minimum_size = Vector2(54, 34)
+		t_ico.custom_minimum_size = Vector2(74, 48)
 		t_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		t_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		t_ico.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -1575,21 +1575,22 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	host.killer_banner_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	host.killer_banner.add_child(host.killer_banner_label)
 
-	# Quick one-tap class switcher while dead (respawn bar)
+	# Quick visual class switcher while dead (death cooldown) or at spawn before moving
 	host.respawn_class_bar = PanelContainer.new()
 	host.respawn_class_bar.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	host.respawn_class_bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	host.respawn_class_bar.offset_left = -260
-	host.respawn_class_bar.offset_right = 260
-	host.respawn_class_bar.offset_top = 168
-	host.respawn_class_bar.offset_bottom = 224
+	var is_touch_rcb: bool = host._is_touch_ui()
+	host.respawn_class_bar.offset_left = -268 if is_touch_rcb else -418
+	host.respawn_class_bar.offset_right = 268 if is_touch_rcb else 418
+	host.respawn_class_bar.offset_top = 158
+	host.respawn_class_bar.offset_bottom = 342 if is_touch_rcb else 264
 	host.respawn_class_bar.mouse_filter = Control.MOUSE_FILTER_STOP
-	var rcb_style := panel_style(Color(0.05, 0.10, 0.17, 0.92))
-	rcb_style.border_width_left = 1
-	rcb_style.border_width_top = 1
-	rcb_style.border_width_right = 1
-	rcb_style.border_width_bottom = 1
-	rcb_style.border_color = Color(1.0, 0.81, 0.44, 0.55)
+	var rcb_style := panel_style(Color(0.05, 0.10, 0.17, 0.94))
+	rcb_style.border_width_left = 2
+	rcb_style.border_width_top = 2
+	rcb_style.border_width_right = 2
+	rcb_style.border_width_bottom = 2
+	rcb_style.border_color = Color(1.0, 0.81, 0.44, 0.65)
 	rcb_style.content_margin_left = 12
 	rcb_style.content_margin_right = 12
 	rcb_style.content_margin_top = 8
@@ -1597,25 +1598,49 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	host.respawn_class_bar.add_theme_stylebox_override("panel", rcb_style)
 	host.respawn_class_bar.visible = false
 	host.hud_safe.add_child(host.respawn_class_bar)
-	var rcb_row := HBoxContainer.new()
-	rcb_row.add_theme_constant_override("separation", 8)
-	host.respawn_class_bar.add_child(rcb_row)
-	var rcb_lbl := make_label("SWITCH:", 14, Color("ffcf70"))
-	rcb_lbl.add_theme_font_override("font", bold_font)
-	rcb_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	rcb_row.add_child(rcb_lbl)
+	var rcb_vb := VBoxContainer.new()
+	rcb_vb.add_theme_constant_override("separation", 6)
+	host.respawn_class_bar.add_child(rcb_vb)
+	host.respawn_class_title = make_label("SWITCH TANK:", 14, Color("ffcf70"))
+	host.respawn_class_title.add_theme_font_override("font", bold_font)
+	host.respawn_class_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rcb_vb.add_child(host.respawn_class_title)
+	var rcb_grid := GridContainer.new()
+	rcb_grid.columns = 5 if is_touch_rcb else host.TankClasses.CLASS_COUNT
+	rcb_grid.add_theme_constant_override("h_separation", 6)
+	rcb_grid.add_theme_constant_override("v_separation", 6)
+	rcb_vb.add_child(rcb_grid)
 	host.respawn_class_btns.clear()
-	var is_touch_rcb: bool = host._is_touch_ui()
 	for rcls_i in range(host.TankClasses.CLASS_COUNT):
 		var rbtn := Button.new()
-		rbtn.text = host.TankClasses.class_short(rcls_i) if is_touch_rcb else "[%d]%s" % [rcls_i + 1, host.TankClasses.class_short(rcls_i)]
-		rbtn.custom_minimum_size = Vector2(68 if is_touch_rcb else 74, 38)
+		rbtn.text = ""
+		rbtn.custom_minimum_size = Vector2(96, 74) if is_touch_rcb else Vector2(84, 72)
 		rbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		rbtn.focus_mode = Control.FOCUS_NONE
-		rbtn.add_theme_font_override("font", bold_font)
-		rbtn.add_theme_font_size_override("font_size", 13)
+		_wire_btn_feel(rbtn, 1.03)
 		rbtn.pressed.connect(host._select_respawn_class.bind(rcls_i))
-		rcb_row.add_child(rbtn)
+		var rcard_vb := VBoxContainer.new()
+		rcard_vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		rcard_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+		rcard_vb.add_theme_constant_override("separation", 1)
+		rcard_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rbtn.add_child(rcard_vb)
+		var r_ico := TextureRect.new()
+		r_ico.texture = load(host.TankClasses.class_thumb(rcls_i)) as Texture2D
+		r_ico.custom_minimum_size = Vector2(72, 46) if is_touch_rcb else Vector2(66, 42)
+		r_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		r_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		r_ico.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		r_ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rcard_vb.add_child(r_ico)
+		var r_lbl := make_label(host.TankClasses.class_short(rcls_i) if is_touch_rcb else "[%d] %s" % [rcls_i + 1, host.TankClasses.class_short(rcls_i)], 12, Color("eef6ff"))
+		r_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		r_lbl.add_theme_font_override("font", bold_font)
+		r_lbl.add_theme_constant_override("outline_size", 2)
+		r_lbl.add_theme_color_override("font_outline_color", Color(0.03, 0.06, 0.10, 0.95))
+		rcard_vb.add_child(r_lbl)
+		rbtn.set_meta("card_label", r_lbl)
+		rcb_grid.add_child(rbtn)
 		host.respawn_class_btns.append(rbtn)
 
 	# Solo Practice quick bar (visible whenever 1 human is in the room, for live testing of classes & 4 bot difficulties)
@@ -1845,13 +1870,13 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	fg_rst_btn.pressed.connect(host._request_forge_reset)
 	host.forge_practice_row.add_child(fg_rst_btn)
 
-	# Spectator camera bar (shown when local player is eliminated / waiting to respawn)
+	# Spectator camera bar (positioned cleanly above minimap while dead / waiting to respawn)
 	host.spectate_bar = HBoxContainer.new()
 	host.spectate_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	host.spectate_bar.offset_left = -220
-	host.spectate_bar.offset_right = 220
-	host.spectate_bar.offset_top = -142
-	host.spectate_bar.offset_bottom = -102
+	host.spectate_bar.offset_left = -270
+	host.spectate_bar.offset_right = 270
+	host.spectate_bar.offset_top = -226
+	host.spectate_bar.offset_bottom = -180
 	host.spectate_bar.alignment = BoxContainer.ALIGNMENT_CENTER
 	host.spectate_bar.add_theme_constant_override("separation", 10)
 	host.spectate_bar.visible = false
@@ -1859,22 +1884,34 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 
 	var spec_prev_btn := Button.new()
 	spec_prev_btn.text = "< PREV"
-	spec_prev_btn.custom_minimum_size = Vector2(92, 38)
+	spec_prev_btn.custom_minimum_size = Vector2(96, 44)
 	spec_prev_btn.focus_mode = Control.FOCUS_NONE
 	_style_ui_btn(spec_prev_btn, "btn_steel", "btn_steel_hover", bold_font, 14)
 	spec_prev_btn.pressed.connect(host._cycle_spectate.bind(-1))
 	host.spectate_bar.add_child(spec_prev_btn)
 
+	var spec_pill := PanelContainer.new()
+	spec_pill.custom_minimum_size = Vector2(280, 44)
+	var sp_style := panel_style(Color(0.05, 0.10, 0.17, 0.90))
+	sp_style.border_width_left = 1
+	sp_style.border_width_top = 1
+	sp_style.border_width_right = 1
+	sp_style.border_width_bottom = 1
+	sp_style.border_color = Color(1.0, 0.85, 0.35, 0.55)
+	sp_style.content_margin_left = 12
+	sp_style.content_margin_right = 12
+	spec_pill.add_theme_stylebox_override("panel", sp_style)
+	host.spectate_bar.add_child(spec_pill)
+
 	host.spectate_label = make_label("SPECTATING", 15, Color("ffd859"))
-	host.spectate_label.custom_minimum_size = Vector2(210, 38)
 	host.spectate_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	host.spectate_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	host.spectate_label.add_theme_font_override("font", bold_font)
-	host.spectate_bar.add_child(host.spectate_label)
+	spec_pill.add_child(host.spectate_label)
 
 	var spec_next_btn := Button.new()
 	spec_next_btn.text = "NEXT >"
-	spec_next_btn.custom_minimum_size = Vector2(92, 38)
+	spec_next_btn.custom_minimum_size = Vector2(96, 44)
 	spec_next_btn.focus_mode = Control.FOCUS_NONE
 	_style_ui_btn(spec_next_btn, "btn_steel", "btn_steel_hover", bold_font, 14)
 	spec_next_btn.pressed.connect(host._cycle_spectate.bind(1))
@@ -3713,6 +3750,8 @@ static func update_hud(host: Node) -> void:
 	var tc_hud: int = clampi(raw_tc_hud, 2, host.ModeSystem.MAX_TEAMS)
 	var is_tm_active_hud: bool = host.ModeSystem.is_team_active(cur_mode, raw_tc_hud)
 	var is_forge_mode: bool = (cur_mode == "forge")
+	var cur_crule_hud: String = str(host.current_result.get("crule", "all"))
+	var can_pick_class: bool = host.ModeSystem.can_choose_class(cur_mode, cur_crule_hud)
 	var tcols_hud: Array = host.current_result.get("tcol", host.ModeSystem.DEFAULT_TEAM_COLORS)
 	var team_score_parts: Array[String] = []
 	for ti in range(1, tc_hud + 1):
@@ -3786,18 +3825,30 @@ static func update_hud(host: Node) -> void:
 		if is_instance_valid(host.killer_banner) and is_instance_valid(host.killer_banner_label):
 			if int(mine[3]) <= 0 and not is_done and not in_lobby:
 				var rem_s: float = maxf(float(mine[7]), 0.0)
+				var is_round_elim: bool = rem_s >= 900.0
 				if not host.killer_cam_name.is_empty():
 					var cls_part: String = (" (%s)" % host.TankClasses.class_short(host.killer_cam_class)) if host.killer_cam_class >= 0 else ""
-					host.killer_banner_label.text = "ELIMINATED BY %s%s  •  RESPAWN IN %.1fs" % [host.killer_cam_name, cls_part, rem_s]
+					if is_round_elim:
+						host.killer_banner_label.text = "ELIMINATED BY %s%s  •  SPECTATING ROUND" % [host.killer_cam_name, cls_part]
+					else:
+						host.killer_banner_label.text = "ELIMINATED BY %s%s  •  RESPAWN IN %.1fs" % [host.killer_cam_name, cls_part, rem_s]
 				else:
-					host.killer_banner_label.text = "ELIMINATED  •  RESPAWN IN %.1fs" % rem_s
+					if is_round_elim:
+						host.killer_banner_label.text = "ELIMINATED  •  SPECTATING ROUND"
+					else:
+						host.killer_banner_label.text = "ELIMINATED  •  RESPAWN IN %.1fs" % rem_s
 				host.killer_banner.visible = true
 			else:
 				host.killer_banner.visible = false
 		if is_instance_valid(host.respawn_class_bar):
-			var show_rcb: bool = (not is_forge_mode) and int(mine[3]) <= 0 and not is_done and not in_lobby
+			var is_dead_now: bool = int(mine[3]) <= 0
+			var sswap_list: Array = host.current_result.get("sswap", [])
+			var at_spawn_swap: bool = (not is_dead_now) and sswap_list.has(my_id)
+			var show_rcb: bool = can_pick_class and (is_dead_now or at_spawn_swap) and not is_done and not in_lobby
 			host.respawn_class_bar.visible = show_rcb
 			if show_rcb:
+				if is_instance_valid(host.respawn_class_title):
+					host.respawn_class_title.text = "CHOOSE NEXT TANK:" if is_dead_now else "SWITCH TANK (MOVE TO LOCK):"
 				host._refresh_respawn_class_ui()
 		if is_forge_mode and not is_done and not in_lobby:
 			if int(mine[3]) <= 0:
@@ -3813,7 +3864,10 @@ static func update_hud(host: Node) -> void:
 			if show_spec and is_instance_valid(host.spectate_label):
 				var sp_entry: Array = players_data[spec_id]
 				var sp_cls: int = int(sp_entry[24]) if sp_entry.size() > 24 else 0
-				host.spectate_label.text = "CAM: %s (%s)" % [host._display_name(spec_id, sp_entry), host.TankClasses.class_short_str(sp_cls)]
+				var sp_hp: int = int(sp_entry[3])
+				var alive_sp: Array[int] = host._alive_spectate_ids(my_id)
+				var sp_idx_s: String = "  [%d/%d]" % [alive_sp.find(spec_id) + 1, alive_sp.size()] if alive_sp.size() > 1 else ""
+				host.spectate_label.text = "CAM: %s (%s) • %d HP%s" % [host._display_name(spec_id, sp_entry), host.TankClasses.class_short_str(sp_cls), sp_hp, sp_idx_s]
 	else:
 		host.health_label.text = "Joining the arena..."
 		host.health_bar.value = 0
@@ -3836,7 +3890,7 @@ static func update_hud(host: Node) -> void:
 			host.solo_diff_btn.text = "AI: %s" % bdiff_lbl
 			var my_cls_now: int = int(players_data[my_id][24]) if players_data.has(my_id) and players_data[my_id].size() > 24 else host.preferred_class_idx
 			host.solo_class_btn.text = "CLASS: %s" % host.TankClasses.class_name_str(my_cls_now)
-			host.solo_class_btn.visible = not is_forge_mode
+			host.solo_class_btn.visible = can_pick_class
 			if is_instance_valid(host.solo_stats_label):
 				if host.practice_last_dmg > 0:
 					var now_s: float = float(Time.get_ticks_msec()) * 0.001
@@ -4203,8 +4257,11 @@ static func update_hud(host: Node) -> void:
 	if is_instance_valid(host.end_powerup_btn):
 		host.end_powerup_btn.text = "PU: %s" % pfreq_lbl
 		host.end_powerup_btn.disabled = not is_host
+	var locked_cls_txt: String = "CLASS: FORGE" if is_forge_mode else ("CLASS: EVO (AUTO)" if cur_mode == "evolution" else ("CLASS: %s" % host.ModeSystem.class_rule_label(cur_crule_hud)))
 	if is_instance_valid(host.end_class_btn):
-		host.end_class_btn.text = "CLASS: %s" % host.TankClasses.class_name_str(host.preferred_class_idx)
+		host.end_class_btn.disabled = not can_pick_class
+		host.end_class_btn.modulate.a = 1.0 if can_pick_class else 0.40
+		host.end_class_btn.text = ("CLASS: %s" % host.TankClasses.class_name_str(host.preferred_class_idx)) if can_pick_class else locked_cls_txt
 	if is_instance_valid(host.end_lobby_btn):
 		host.end_lobby_btn.disabled = not is_host
 	if is_instance_valid(host.lobby_panel):
@@ -4233,9 +4290,9 @@ static func update_hud(host: Node) -> void:
 				host.lobby_powerup_btn.disabled = not is_host
 			if is_instance_valid(host.lobby_class_btn):
 				host.lobby_class_btn.visible = true
-				host.lobby_class_btn.disabled = is_forge_mode
-				host.lobby_class_btn.modulate.a = 0.40 if is_forge_mode else 1.0
-				host.lobby_class_btn.text = "CLASS: FORGE" if is_forge_mode else ("CLASS: %s" % host.TankClasses.class_name_str(host.preferred_class_idx))
+				host.lobby_class_btn.disabled = not can_pick_class
+				host.lobby_class_btn.modulate.a = 1.0 if can_pick_class else 0.40
+				host.lobby_class_btn.text = ("CLASS: %s" % host.TankClasses.class_name_str(host.preferred_class_idx)) if can_pick_class else locked_cls_txt
 			var min_req: int = host.ModeSystem.min_players(cur_mode)
 			var total_p: int = players_data.size()
 			var need_more: bool = total_p < min_req

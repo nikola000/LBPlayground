@@ -438,7 +438,7 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 	for cls_i in range(host.TankClasses.CLASS_COUNT):
 		var cls_btn := Button.new()
 		cls_btn.text = ""
-		cls_btn.custom_minimum_size = Vector2(140, 78)
+		cls_btn.custom_minimum_size = Vector2(146, 92)
 		cls_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cls_btn.focus_mode = Control.FOCUS_NONE
 		HudBuilder._wire_btn_feel(cls_btn, 1.02)
@@ -451,7 +451,7 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 		cls_btn.add_child(card_hb)
 		var t_ico := TextureRect.new()
 		t_ico.texture = load(host.TankClasses.class_thumb(cls_i)) as Texture2D
-		t_ico.custom_minimum_size = Vector2(60, 42)
+		t_ico.custom_minimum_size = Vector2(78, 54)
 		t_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		t_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		t_ico.size_flags_vertical = Control.SIZE_SHRINK_CENTER

@@ -247,9 +247,19 @@ func _run() -> void:
 	_check(bool(mob_host.local_drive.get("input_locked")), "Visible leave_confirm_panel locks touch sticks")
 	mob_host.leave_confirm_panel.visible = false
 	mob_host._sync_stick_input_lock()
-	# Enlarged Mobile Forge Drawer & Prep Banner checks
+	# Enlarged Mobile Forge Drawer, Prep Banner, Visual Respawn Class Bar & Spectator Bar checks
 	_check(is_instance_valid(mob_host.prep_banner) and is_instance_valid(mob_host.forge_prep_ready_btn), "Mobile UI builds prep_banner and forge_prep_ready_btn")
 	_check((mob_host.forge_drawer.offset_right - mob_host.forge_drawer.offset_left) >= 520.0, "Mobile Forge drawer is enlarged for touch ergonomics")
+	_check(mob_host.respawn_class_btns.size() == mob_host.TankClasses.CLASS_COUNT, "Mobile respawn_class_bar builds all 9 tank class cards")
+	var first_rcb_ico: TextureRect = mob_host.respawn_class_btns[0].find_child("*", true, false) as TextureRect
+	if first_rcb_ico == null:
+		for ch in mob_host.respawn_class_btns[0].get_children():
+			for sub in ch.get_children():
+				if sub is TextureRect:
+					first_rcb_ico = sub as TextureRect
+					break
+	_check(first_rcb_ico != null and first_rcb_ico.custom_minimum_size.x >= 64.0, "Respawn/spawn-swap class cards show large tank icons (>=64px)")
+	_check(mob_host.spectate_bar.offset_bottom <= mob_host.minimap.offset_top, "Spectator bar sits cleanly above minimap with zero overlap")
 	mob_host.queue_free()
 	await process_frame
 	OS.set_environment("LBTANKS_MOBILE_UI", "")
@@ -288,6 +298,46 @@ func _run() -> void:
 	var blue_base: Vector2 = gf_host.ModeSystem.get_team_base_pos(gf_host.map_data, 1, gf_host.team_colors, "upper")
 	var red_base: Vector2 = gf_host.ModeSystem.get_team_base_pos(gf_host.map_data, 2, gf_host.team_colors, "upper")
 	_check(Vector2(bases_map[1]).distance_to(blue_base) < 0.5 and Vector2(bases_map[2]).distance_to(red_base) < 0.5, "CTF Flag bases align with selected team sector plateaus")
+
+	# 12. Evolution lock + HP% preservation, per-mode death cooldowns, and spawn-swap lock
+	_check(not gf_host.ModeSystem.can_choose_class("evolution", "all"), "Evolution mode disallows manual tank class selection")
+	_check(not gf_host.ModeSystem.can_choose_class("forge", "all"), "Tank Forge mode disallows manual tank class selection")
+	_check(not gf_host.ModeSystem.can_choose_class("ffa", "sniper"), "Non-all class_rule disallows manual tank class selection")
+	_check(gf_host.ModeSystem.can_choose_class("ffa", "all") and gf_host.ModeSystem.can_choose_class("tdm", "all"), "Standard modes with class_rule=all allow tank class selection")
+	_check(gf_host.ModeSystem.respawn_seconds_for("instagib") == 3.0 and gf_host.ModeSystem.respawn_seconds_for("ffa") == 4.0 and gf_host.ModeSystem.respawn_seconds_for("tdm") == 5.0 and gf_host.ModeSystem.respawn_seconds_for("capture") == 6.0 and gf_host.ModeSystem.respawn_seconds_for("ctf") == 6.0 and gf_host.ModeSystem.respawn_seconds_for("lts") >= 900.0, "Per-mode death cooldowns match expected balance (3s/4s/5s/6s/round)")
+	# Evolution server RPC rejection + HP ratio preservation on kill promotion
+	gf_host.game_mode = "evolution"
+	gf_host.class_rule = "all"
+	gf_host.active_match = true
+	gf_host.in_lobby = false
+	gf_host.sudden_death_active = false
+	var evo_p1: Dictionary = gf_host._initial_player(0, 1)  # Scout (75 max HP)
+	evo_p1["hp"] = 60  # 80% HP
+	evo_p1["max_hp"] = gf_host.TankClasses.max_hp(1)
+	var evo_p2: Dictionary = gf_host._initial_player(1, 0)
+	gf_host.players = {1: evo_p1, 2: evo_p2}
+	var evo_swap_res: bool = gf_host._apply_player_class_request(1, 4)
+	_check(not evo_swap_res and int(gf_host.players[1]["class_idx"]) == 1, "Evolution server rejects manual set_player_class request")
+	gf_host.ModeSystem.on_kill(gf_host, 1, 2)
+	var heavy_max: int = gf_host.TankClasses.max_hp(2)  # Heavy (165)
+	var expected_hp: int = clampi(int(round(float(heavy_max) * (60.0 / float(gf_host.TankClasses.max_hp(1))))), 1, heavy_max)
+	_check(int(gf_host.players[1]["class_idx"]) == 2 and int(gf_host.players[1]["max_hp"]) == heavy_max and int(gf_host.players[1]["hp"]) == expected_hp, "Evolution kill promotion preserves HP percentage accurately across classes")
+	# Spawn-swap: allowed while dead & at spawn, locked after moving away
+	gf_host.game_mode = "tdm"
+	var sp_p1: Dictionary = gf_host._initial_player(0, 0)
+	sp_p1["p"] = Vector2(0.0, 0.0)
+	sp_p1["spawn_p"] = Vector2(0.0, 0.0)
+	sp_p1["spawn_swap_ok"] = true
+	var sp_p2: Dictionary = gf_host._initial_player(1, 0)
+	gf_host.players = {1: sp_p1, 2: sp_p2}
+	var swap_at_spawn: bool = gf_host._apply_player_class_request(1, 2)
+	_check(swap_at_spawn and int(gf_host.players[1]["class_idx"]) == 2 and int(gf_host.players[1]["hp"]) == gf_host.TankClasses.max_hp(2), "Player standing at spawn can immediately swap tank class")
+	gf_host.players[1]["spawn_swap_ok"] = false
+	var swap_after_move: bool = gf_host._apply_player_class_request(1, 3)
+	_check(not swap_after_move and int(gf_host.players[1]["class_idx"]) == 2 and int(gf_host.players[1]["pending_class_idx"]) == 3, "Moving away from spawn locks immediate class swap (queues for next respawn)")
+	gf_host.players[1]["hp"] = 0
+	var swap_while_dead: bool = gf_host._apply_player_class_request(1, 4)
+	_check(swap_while_dead and int(gf_host.players[1]["class_idx"]) == 4 and int(gf_host.players[1]["pending_class_idx"]) == 4, "Dead player during death cooldown can immediately choose next tank class")
 	gf_host.queue_free()
 	await process_frame
 

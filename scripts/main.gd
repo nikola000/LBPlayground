@@ -50,7 +50,8 @@ const POWER_SHELL_DAMAGE: int = 50
 const FIRE_COOLDOWN: float = 0.65
 const OVERDRIVE_COOLDOWN: float = 0.40
 const OVERHEAT_COOLDOWN: float = 1.15
-const RESPAWN_SECONDS: float = 2.5
+const RESPAWN_SECONDS: float = 4.0
+const SPAWN_SWAP_LOCK_DIST: float = 1.5
 const AUTO_REMATCH_SECONDS: float = 12.0
 const SPAWN_PROTECTION: float = 1.5
 const ROUND_LENGTH: float = 300.0
@@ -328,6 +329,7 @@ var last_announced_round: int = 0
 var killer_banner: PanelContainer
 var killer_banner_label: Label
 var respawn_class_bar: PanelContainer
+var respawn_class_title: Label
 var respawn_class_btns: Array[Button] = []
 var solo_practice_bar: HBoxContainer
 var solo_bot_btn: Button
@@ -975,6 +977,7 @@ func _initial_player(slot: int, class_idx: int = 0) -> Dictionary:
 		"color_idx": -1, "streak": 0, "best_streak": 0,
 		"dash_t": 0.0, "dash_cd": 0.0,
 		"team": 0, "class_idx": cidx, "pending_class_idx": cidx,
+		"spawn_p": pos, "spawn_swap_ok": true,
 		"last_lb_ms": 0
 	}
 
@@ -1074,6 +1077,8 @@ func _place_player_at_free_spawn(state: Dictionary, spawning_id: int) -> bool:
 	state["yaw"] = angle
 	state["turret"] = angle
 	state["p"] = chosen
+	state["spawn_p"] = chosen
+	state["spawn_swap_ok"] = true
 	return true
 
 
@@ -1127,6 +1132,8 @@ func _place_all_players_for_round_start() -> void:
 					st["p"] = cand
 					st["yaw"] = angle
 					st["turret"] = angle
+					st["spawn_p"] = cand
+					st["spawn_swap_ok"] = true
 					placed = true
 					break
 			if not placed:
@@ -2073,6 +2080,10 @@ func _server_tick_active_room(delta: float) -> void:
 				if dashing:
 					CoverSystem.check_dash_ram(self, p, TankClasses.hitbox_radius(int(s.get("class_idx", 0))))
 				s["p"] = p
+				if bool(s.get("spawn_swap_ok", false)):
+					var sp_origin: Vector2 = Vector2(s.get("spawn_p", p))
+					if dashing or p.distance_squared_to(sp_origin) > SPAWN_SWAP_LOCK_DIST * SPAWN_SWAP_LOCK_DIST:
+						s["spawn_swap_ok"] = false
 				var aim: Vector2 = s["aim"]
 				if aim.length_squared() > 0.03:
 					var desired_turret: float = atan2(-aim.x, -aim.y)
@@ -2297,6 +2308,14 @@ func _make_snapshot(include_static: bool = true, include_player_meta: bool = tru
 	if prep_timer > 0.0:
 		out["prep_t"] = snappedf(prep_timer, 0.1)
 		out["prep_r"] = prep_ready.size()
+	if ModeSystem.can_choose_class(game_mode, class_rule):
+		var sswap_ids: Array[int] = []
+		for id in players.keys():
+			var sp_s: Dictionary = players[id]
+			if int(sp_s.get("hp", 0)) > 0 and bool(sp_s.get("spawn_swap_ok", false)):
+				sswap_ids.append(int(id))
+		if not sswap_ids.is_empty():
+			out["sswap"] = sswap_ids
 	if sudden_death_active:
 		out["sda"] = true
 		out["sdc"] = sd_contenders.duplicate()
@@ -4424,6 +4443,36 @@ func set_player_color(color_idx: int) -> void:
 	_send_lifecycle()
 	_unbind_room(room)
 
+func _apply_player_class_request(id: int, class_idx: int) -> bool:
+	if not players.has(id):
+		return false
+	if not ModeSystem.can_choose_class(game_mode, class_rule):
+		return false
+	var cidx: int = TankClasses.clamp_class(class_idx)
+	var s: Dictionary = players[id]
+	s["pending_class_idx"] = cidx
+	var can_swap_now: bool = (
+		in_lobby or not active_match or BotAI.human_count(self) <= 1
+		or int(s["hp"]) <= 0 or bool(s.get("spawn_swap_ok", false))
+	)
+	if can_swap_now:
+		s["class_idx"] = cidx
+		if int(s["hp"]) > 0:
+			var new_mhp: int = TankClasses.max_hp(cidx)
+			if game_mode == "instagib" or sudden_death_active:
+				new_mhp = 1
+			elif game_mode == "juggernaut" and id == boss_id:
+				new_mhp = int(round(float(new_mhp) * 3.0))
+			elif game_mode == "vip" and int(vip_ids.get(int(s.get("team", 0)), 0)) == id:
+				new_mhp = int(round(float(new_mhp) * 2.2))
+			s["max_hp"] = new_mhp
+			s["hp"] = new_mhp
+		_send_lifecycle()
+		return true
+	elif _is_connected_enet_peer(id):
+		feed_event.rpc_id(id, "Tank class set to %s (applies on respawn)" % TankClasses.class_name_str(cidx), "ffd166")
+	return false
+
 @rpc("any_peer", "call_remote", "reliable")
 func set_player_class(class_idx: int) -> void:
 	if not is_dedicated or not multiplayer.is_server():
@@ -4433,19 +4482,7 @@ func set_player_class(class_idx: int) -> void:
 	if room == null:
 		return
 	_bind_room(room)
-	if not players.has(id):
-		_unbind_room(room)
-		return
-	var cidx: int = TankClasses.clamp_class(class_idx)
-	var s: Dictionary = players[id]
-	s["pending_class_idx"] = cidx
-	if in_lobby or not active_match or BotAI.human_count(self) <= 1 or int(s["hp"]) <= 0 or float(s.get("shield", 0.0)) > 0.0:
-		s["class_idx"] = cidx
-		if int(s["hp"]) > 0:
-			s["hp"] = TankClasses.max_hp(cidx)
-		_send_lifecycle()
-	elif _is_connected_enet_peer(id):
-		feed_event.rpc_id(id, "Tank class set to %s (applies on respawn)" % TankClasses.class_name_str(cidx), "ffd166")
+	_apply_player_class_request(id, class_idx)
 	_unbind_room(room)
 
 @rpc("any_peer", "call_remote", "reliable")
