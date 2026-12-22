@@ -3906,6 +3906,8 @@ func _is_blocking_ui_open() -> bool:
 		or (is_instance_valid(leaderboard_panel) and leaderboard_panel.visible)
 		or (is_instance_valid(tank_stats_panel) and tank_stats_panel.visible)
 		or (is_instance_valid(rooms_panel) and rooms_panel.visible)
+		or (is_instance_valid(reconnect_overlay) and reconnect_overlay.visible)
+		or (is_instance_valid(profile_modal) and profile_modal.visible)
 	)
 
 

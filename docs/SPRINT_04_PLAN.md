@@ -1,7 +1,7 @@
 # Sprint 04 — Stabilnost, Mreža, Osećaj igre, Napredak (plan)
 
 Baseline: `main` @ `3219211` (`v1.0.29`, `code 49`, `PROTOCOL_VERSION=8`).
-Status: **PLAN** — ništa od ovoga još nije implementirano.
+Status: **IN PROGRESS** — P1 završen (headless + screenshot tool verifikovano na branchu `feat/s04-p1-phone-ui-tests`).
 
 Pravila koja važe za svaki paket:
 - Poseban branch po paketu (`feat/s04-pN-...`) iz `main`; merge tek kad `tools/verify.ps1` prođe bez grešaka.

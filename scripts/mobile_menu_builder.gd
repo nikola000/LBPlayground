@@ -291,7 +291,7 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 
 	var stats_info_btn := Button.new()
 	stats_info_btn.text = "STATS ▸"
-	stats_info_btn.custom_minimum_size = Vector2(106, 40)
+	stats_info_btn.custom_minimum_size = Vector2(110, 44)
 	stats_info_btn.focus_mode = Control.FOCUS_NONE
 	HudBuilder._style_ui_btn(stats_info_btn, "btn_cyan", "btn_cyan_hover", bold_font, 16, Color("f0fcff"), 12.0, 10.0, 4.0)
 	stats_info_btn.pressed.connect(host._open_tank_stats)
@@ -493,7 +493,7 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 	host.color_picker_btns.clear()
 	var auto_btn := Button.new()
 	auto_btn.text = "AUTO"
-	auto_btn.custom_minimum_size = Vector2(0, 38)
+	auto_btn.custom_minimum_size = Vector2(0, 44)
 	auto_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	auto_btn.focus_mode = Control.FOCUS_NONE
 	auto_btn.add_theme_font_override("font", bold_font)
@@ -505,7 +505,7 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 	for ci in range(host.COLORS.size()):
 		var cbtn := Button.new()
 		cbtn.text = ""
-		cbtn.custom_minimum_size = Vector2(0, 38)
+		cbtn.custom_minimum_size = Vector2(0, 44)
 		cbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cbtn.focus_mode = Control.FOCUS_NONE
 		cbtn.add_theme_font_override("font", bold_font)

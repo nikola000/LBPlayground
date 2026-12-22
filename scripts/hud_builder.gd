@@ -1058,7 +1058,7 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	rooms_sub.add_theme_font_override("font", body_font)
 	rooms_stack.add_child(rooms_sub)
 	var rooms_scroll := ScrollContainer.new()
-	rooms_scroll.custom_minimum_size = Vector2(0, 110 if is_mob else 96)
+	rooms_scroll.custom_minimum_size = Vector2(0, 180 if is_mob else 140)
 	rooms_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rooms_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	rooms_stack.add_child(rooms_scroll)
@@ -1637,8 +1637,8 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	host.respawn_class_bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	host.respawn_class_bar.offset_left = -318
 	host.respawn_class_bar.offset_right = 318
-	host.respawn_class_bar.offset_top = 148
-	host.respawn_class_bar.offset_bottom = 382
+	host.respawn_class_bar.offset_top = 180
+	host.respawn_class_bar.offset_bottom = 414
 	host.respawn_class_bar.z_index = 15
 	host.respawn_class_bar.mouse_filter = Control.MOUSE_FILTER_STOP
 	var rcb_style := panel_style(Color(0.05, 0.10, 0.17, 0.95))
@@ -1851,7 +1851,7 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	fg_hdr.add_child(host.forge_points_label)
 	var fg_close_btn := Button.new()
 	fg_close_btn.text = "X"
-	fg_close_btn.custom_minimum_size = Vector2(42, 36) if fg_mob else Vector2(32, 28)
+	fg_close_btn.custom_minimum_size = Vector2(44, 44) if fg_mob else Vector2(32, 28)
 	fg_close_btn.focus_mode = Control.FOCUS_NONE
 	_style_ui_btn(fg_close_btn, "btn_steel", "btn_steel_hover", bold_font, 16 if fg_mob else 13, Color("dce7ef"), 8.0, 6.0, 2.0, 1.0)
 	fg_close_btn.pressed.connect(host._toggle_forge_drawer)
@@ -2525,14 +2525,14 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	hud_row3.add_child(host.hud_opacity_slider)
 	var hud_edit_btn := Button.new()
 	hud_edit_btn.text = "EDIT HUD"
-	hud_edit_btn.custom_minimum_size = Vector2(124 if is_mob else 104, 42 if is_mob else 36)
+	hud_edit_btn.custom_minimum_size = Vector2(124 if is_mob else 104, 44 if is_mob else 36)
 	hud_edit_btn.focus_mode = Control.FOCUS_NONE
 	_style_ui_btn(hud_edit_btn, "btn_cyan", "btn_cyan_hover", bold_font, 16 if is_mob else 13)
 	hud_edit_btn.pressed.connect(host._open_hud_editor)
 	hud_row3.add_child(hud_edit_btn)
 	var hud_reset_btn := Button.new()
 	hud_reset_btn.text = "RESET HUD"
-	hud_reset_btn.custom_minimum_size = Vector2(130 if is_mob else 112, 42 if is_mob else 36)
+	hud_reset_btn.custom_minimum_size = Vector2(130 if is_mob else 112, 44 if is_mob else 36)
 	hud_reset_btn.focus_mode = Control.FOCUS_NONE
 	_style_ui_btn(hud_reset_btn, "btn_steel", "btn_steel_hover", bold_font, 16 if is_mob else 13)
 	hud_reset_btn.pressed.connect(host._reset_hud_layout)
@@ -2856,9 +2856,9 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	host.lobby_panel.grow_vertical = Control.GROW_DIRECTION_END
 	host.lobby_panel.offset_left = -450
 	host.lobby_panel.offset_right = 450
-	host.lobby_panel.offset_top = -280
-	host.lobby_panel.offset_bottom = 280
-	host.lobby_panel.custom_minimum_size = Vector2(900, 560)
+	host.lobby_panel.offset_top = -320
+	host.lobby_panel.offset_bottom = 320
+	host.lobby_panel.custom_minimum_size = Vector2(900, 640)
 	host.lobby_panel.clip_contents = true
 	host.lobby_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	host.lobby_panel.add_theme_stylebox_override("panel", end_style)
@@ -2886,14 +2886,14 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	lobby_room_row.add_child(host.lobby_room_label)
 	host.lobby_copy_btn = Button.new()
 	host.lobby_copy_btn.text = "COPY"
-	host.lobby_copy_btn.custom_minimum_size = Vector2(96, 40)
+	host.lobby_copy_btn.custom_minimum_size = Vector2(96, 44)
 	host.lobby_copy_btn.focus_mode = Control.FOCUS_NONE
 	_style_ui_btn(host.lobby_copy_btn, "btn_cyan", "btn_cyan_hover", bold_font, 15, Color("f0fcff"), 10.0, 8.0, 4.0)
 	host.lobby_copy_btn.pressed.connect(host._copy_room_code)
 	lobby_room_row.add_child(host.lobby_copy_btn)
 	host.lobby_privacy_btn = Button.new()
 	host.lobby_privacy_btn.text = "PUBLIC"
-	host.lobby_privacy_btn.custom_minimum_size = Vector2(110, 40)
+	host.lobby_privacy_btn.custom_minimum_size = Vector2(110, 44)
 	host.lobby_privacy_btn.focus_mode = Control.FOCUS_NONE
 	_style_ui_btn(host.lobby_privacy_btn, "btn_amber", "btn_amber_hover", bold_font, 15, Color("fff6dc"), 10.0, 8.0, 4.0)
 	host.lobby_privacy_btn.pressed.connect(host._toggle_room_privacy)
@@ -2945,7 +2945,7 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	mode_txt_vb.add_child(host.lobby_meta_label)
 	host.lobby_mode_btn = Button.new()
 	host.lobby_mode_btn.text = "CHANGE MODE ▾"
-	host.lobby_mode_btn.custom_minimum_size = Vector2(174, 42)
+	host.lobby_mode_btn.custom_minimum_size = Vector2(174, 44)
 	host.lobby_mode_btn.focus_mode = Control.FOCUS_NONE
 	_style_ui_btn(host.lobby_mode_btn, "btn_cyan", "btn_cyan_hover", bold_font, 15, Color("f0fcff"), 10.0, 8.0, 4.0)
 	host.lobby_mode_btn.pressed.connect(host._open_mode_picker)
@@ -2961,7 +2961,7 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 		var tb := Button.new()
 		tb.text = tab_titles[ti]
 		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tb.custom_minimum_size = Vector2(0, 42)
+		tb.custom_minimum_size = Vector2(0, 44)
 		tb.focus_mode = Control.FOCUS_NONE
 		tb.add_theme_font_override("font", bold_font)
 		tb.add_theme_font_size_override("font_size", 15)
@@ -2996,11 +2996,11 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 		cst.corner_radius_bottom_right = 10
 		cst.content_margin_left = 12
 		cst.content_margin_right = 12
-		cst.content_margin_top = 8
-		cst.content_margin_bottom = 10
+		cst.content_margin_top = 6
+		cst.content_margin_bottom = 8
 		cp.add_theme_stylebox_override("panel", cst)
 		var vb := VBoxContainer.new()
-		vb.add_theme_constant_override("separation", 8)
+		vb.add_theme_constant_override("separation", 6)
 		cp.add_child(vb)
 		var tl := make_label(title_txt, 13, Color("74d8ff"))
 		tl.add_theme_font_override("font", bold_font)
@@ -3032,6 +3032,7 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	host.lobby_roster_rows.clear()
 	for _ri in range(host.MAX_CLIENTS):
 		var rpanel := PanelContainer.new()
+		rpanel.mouse_filter = Control.MOUSE_FILTER_PASS
 		var rst := StyleBoxFlat.new()
 		rst.bg_color = Color(0.06, 0.11, 0.17, 0.86)
 		rst.corner_radius_top_left = 8
@@ -3046,6 +3047,7 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 		rpanel.visible = false
 		lobby_roster_box.add_child(rpanel)
 		var rrow := HBoxContainer.new()
+		rrow.mouse_filter = Control.MOUSE_FILTER_PASS
 		rrow.add_theme_constant_override("separation", 8)
 		rpanel.add_child(rrow)
 		var rlbl := make_label("", 15, Color("edf5fa"))
@@ -3055,14 +3057,16 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 		rrow.add_child(rlbl)
 		var rteam_btn := Button.new()
 		rteam_btn.text = "PLAVE"
-		rteam_btn.custom_minimum_size = Vector2(104, 34)
+		rteam_btn.custom_minimum_size = Vector2(104, 44)
 		rteam_btn.focus_mode = Control.FOCUS_NONE
+		rteam_btn.mouse_filter = Control.MOUSE_FILTER_PASS
 		_style_ui_btn(rteam_btn, "btn_steel", "btn_steel_hover", bold_font, 13)
 		rrow.add_child(rteam_btn)
 		var rkick_btn := Button.new()
 		rkick_btn.text = "KICK"
-		rkick_btn.custom_minimum_size = Vector2(68, 34)
+		rkick_btn.custom_minimum_size = Vector2(72, 44)
 		rkick_btn.focus_mode = Control.FOCUS_NONE
+		rkick_btn.mouse_filter = Control.MOUSE_FILTER_PASS
 		_style_ui_btn(rkick_btn, "btn_steel", "btn_steel_hover", bold_font, 13, Color("ff9e9e"))
 		rrow.add_child(rkick_btn)
 		host.lobby_roster_rows.append({"panel": rpanel, "label": rlbl, "team_btn": rteam_btn, "kick_btn": rkick_btn, "pid": 0, "team": 1})
@@ -3071,7 +3075,7 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	players_bottom.add_theme_constant_override("separation", 8)
 	page_players.add_child(players_bottom)
 	var lobby_team_slot := Control.new()
-	lobby_team_slot.custom_minimum_size = Vector2(0, 42)
+	lobby_team_slot.custom_minimum_size = Vector2(0, 44)
 	lobby_team_slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	players_bottom.add_child(lobby_team_slot)
 	host.lobby_team_colors_row = HBoxContainer.new()
@@ -3090,7 +3094,7 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 		var tc_btn := Button.new()
 		tc_btn.text = "T%d: %s" % [ti + 1, host.ModeSystem.TEAM_SECTOR_NAMES[host.ModeSystem.DEFAULT_TEAM_COLORS[ti]]]
 		tc_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tc_btn.custom_minimum_size = Vector2(0, 42)
+		tc_btn.custom_minimum_size = Vector2(0, 44)
 		tc_btn.focus_mode = Control.FOCUS_NONE
 		_style_ui_btn(tc_btn, "btn_steel", "btn_steel_hover", bold_font, 13)
 		tc_btn.pressed.connect(host._cycle_team_color.bind(ti + 1))
@@ -3098,14 +3102,14 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 		host.lobby_team_color_btns.append(tc_btn)
 	host.lobby_swap_btn = Button.new()
 	host.lobby_swap_btn.text = "SWAP TEAM"
-	host.lobby_swap_btn.custom_minimum_size = Vector2(124, 42)
+	host.lobby_swap_btn.custom_minimum_size = Vector2(124, 44)
 	host.lobby_swap_btn.focus_mode = Control.FOCUS_NONE
 	_style_ui_btn(host.lobby_swap_btn, "btn_steel", "btn_steel_hover", bold_font, 14)
 	host.lobby_swap_btn.pressed.connect(host._request_swap_team)
 	players_bottom.add_child(host.lobby_swap_btn)
 	host.lobby_fill_bots_btn = Button.new()
 	host.lobby_fill_bots_btn.text = "FILL BOTS"
-	host.lobby_fill_bots_btn.custom_minimum_size = Vector2(118, 42)
+	host.lobby_fill_bots_btn.custom_minimum_size = Vector2(118, 44)
 	host.lobby_fill_bots_btn.focus_mode = Control.FOCUS_NONE
 	_style_ui_btn(host.lobby_fill_bots_btn, "btn_amber", "btn_amber_hover", bold_font, 14, Color("fff6dc"))
 	host.lobby_fill_bots_btn.pressed.connect(host._request_fill_bots_for_mode)
@@ -3123,7 +3127,7 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	preset_row.add_theme_constant_override("separation", 6)
 	page_rules_root.add_child(preset_row)
 	var preset_lbl := make_label("PRESETS:", 13, Color("8fb4cc"))
-	preset_lbl.custom_minimum_size = Vector2(72, 36)
+	preset_lbl.custom_minimum_size = Vector2(72, 44)
 	preset_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	preset_lbl.add_theme_font_override("font", bold_font)
 	preset_row.add_child(preset_lbl)
@@ -3133,7 +3137,7 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 		var pbtn := Button.new()
 		pbtn.text = str(pcfg["label"])
 		pbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		pbtn.custom_minimum_size = Vector2(0, 36)
+		pbtn.custom_minimum_size = Vector2(0, 44)
 		pbtn.focus_mode = Control.FOCUS_NONE
 		pbtn.add_theme_font_override("font", bold_font)
 		pbtn.add_theme_font_size_override("font_size", 14)
@@ -3149,7 +3153,7 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	page_rules.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	page_rules.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	page_rules.add_theme_constant_override("h_separation", 10)
-	page_rules.add_theme_constant_override("v_separation", 10)
+	page_rules.add_theme_constant_override("v_separation", 8)
 	page_rules_root.add_child(page_rules)
 
 	# Card 1: TIME LIMIT (Slider + -/+ + OFF toggle)
@@ -3166,7 +3170,7 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	time_hdr_row.add_child(host.lobby_time_val_lbl)
 	host.lobby_time_off_btn = Button.new()
 	host.lobby_time_off_btn.text = "ON"
-	host.lobby_time_off_btn.custom_minimum_size = Vector2(64, 32)
+	host.lobby_time_off_btn.custom_minimum_size = Vector2(68, 44)
 	host.lobby_time_off_btn.focus_mode = Control.FOCUS_NONE
 	_style_ui_btn(host.lobby_time_off_btn, "chip_selected", "chip_selected_hover", bold_font, 13, Color("ffdf7a"), 8.0, 6.0, 2.0, 1.0)
 	host.lobby_time_off_btn.pressed.connect(host._toggle_lobby_time_off)
@@ -3176,7 +3180,7 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	time_vb.add_child(time_ctrl_row)
 	host.lobby_time_minus_btn = Button.new()
 	host.lobby_time_minus_btn.text = "−"
-	host.lobby_time_minus_btn.custom_minimum_size = Vector2(44, 42)
+	host.lobby_time_minus_btn.custom_minimum_size = Vector2(44, 44)
 	host.lobby_time_minus_btn.focus_mode = Control.FOCUS_NONE
 	_style_ui_btn(host.lobby_time_minus_btn, "btn_steel", "btn_steel_hover", bold_font, 22, Color("eef6ff"), 10.0, 6.0, 2.0, 1.0)
 	host.lobby_time_minus_btn.pressed.connect(host._step_lobby_time_limit.bind(-1))
@@ -3196,7 +3200,7 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	time_ctrl_row.add_child(host.lobby_time_slider)
 	host.lobby_time_plus_btn = Button.new()
 	host.lobby_time_plus_btn.text = "+"
-	host.lobby_time_plus_btn.custom_minimum_size = Vector2(44, 42)
+	host.lobby_time_plus_btn.custom_minimum_size = Vector2(44, 44)
 	host.lobby_time_plus_btn.focus_mode = Control.FOCUS_NONE
 	_style_ui_btn(host.lobby_time_plus_btn, "btn_steel", "btn_steel_hover", bold_font, 22, Color("eef6ff"), 10.0, 6.0, 2.0, 1.0)
 	host.lobby_time_plus_btn.pressed.connect(host._step_lobby_time_limit.bind(1))
@@ -3219,7 +3223,7 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	tgt_hdr_row.add_child(host.lobby_target_val_lbl)
 	host.lobby_target_off_btn = Button.new()
 	host.lobby_target_off_btn.text = "ON"
-	host.lobby_target_off_btn.custom_minimum_size = Vector2(64, 32)
+	host.lobby_target_off_btn.custom_minimum_size = Vector2(68, 44)
 	host.lobby_target_off_btn.focus_mode = Control.FOCUS_NONE
 	_style_ui_btn(host.lobby_target_off_btn, "chip_selected", "chip_selected_hover", bold_font, 13, Color("ffdf7a"), 8.0, 6.0, 2.0, 1.0)
 	host.lobby_target_off_btn.pressed.connect(host._toggle_lobby_target_off)
@@ -3229,7 +3233,7 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	tgt_vb.add_child(tgt_ctrl_row)
 	host.lobby_target_minus_btn = Button.new()
 	host.lobby_target_minus_btn.text = "−"
-	host.lobby_target_minus_btn.custom_minimum_size = Vector2(44, 42)
+	host.lobby_target_minus_btn.custom_minimum_size = Vector2(44, 44)
 	host.lobby_target_minus_btn.focus_mode = Control.FOCUS_NONE
 	_style_ui_btn(host.lobby_target_minus_btn, "btn_steel", "btn_steel_hover", bold_font, 22, Color("eef6ff"), 10.0, 6.0, 2.0, 1.0)
 	host.lobby_target_minus_btn.pressed.connect(host._step_lobby_score_target.bind(-1))
@@ -3249,7 +3253,7 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	tgt_ctrl_row.add_child(host.lobby_target_slider)
 	host.lobby_target_plus_btn = Button.new()
 	host.lobby_target_plus_btn.text = "+"
-	host.lobby_target_plus_btn.custom_minimum_size = Vector2(44, 42)
+	host.lobby_target_plus_btn.custom_minimum_size = Vector2(44, 44)
 	host.lobby_target_plus_btn.focus_mode = Control.FOCUS_NONE
 	_style_ui_btn(host.lobby_target_plus_btn, "btn_steel", "btn_steel_hover", bold_font, 22, Color("eef6ff"), 10.0, 6.0, 2.0, 1.0)
 	host.lobby_target_plus_btn.pressed.connect(host._step_lobby_score_target.bind(1))
@@ -3268,7 +3272,7 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 		var bp := Button.new()
 		bp.text = "OFF" if bc == 0 else ("%d BOTS" % bc)
 		bp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		bp.custom_minimum_size = Vector2(0, 38)
+		bp.custom_minimum_size = Vector2(0, 44)
 		bp.focus_mode = Control.FOCUS_NONE
 		bp.add_theme_font_override("font", bold_font)
 		bp.add_theme_font_size_override("font_size", 14)
@@ -3287,7 +3291,7 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 		var dp := Button.new()
 		dp.text = host.BotAI.DIFF_NAMES[di]
 		dp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		dp.custom_minimum_size = Vector2(0, 36)
+		dp.custom_minimum_size = Vector2(0, 44)
 		dp.focus_mode = Control.FOCUS_NONE
 		dp.add_theme_font_override("font", bold_font)
 		dp.add_theme_font_size_override("font_size", 13)
@@ -3306,7 +3310,7 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	host.lobby_sd_btn = Button.new()
 	host.lobby_sd_btn.text = "SUDDEN DEATH: ON"
 	host.lobby_sd_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host.lobby_sd_btn.custom_minimum_size = Vector2(0, 38)
+	host.lobby_sd_btn.custom_minimum_size = Vector2(0, 44)
 	host.lobby_sd_btn.focus_mode = Control.FOCUS_NONE
 	_style_ui_btn(host.lobby_sd_btn, "btn_steel", "btn_steel_hover", bold_font, 14)
 	host.lobby_sd_btn.pressed.connect(host._toggle_sudden_death)
@@ -3314,7 +3318,7 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	host.lobby_powerup_btn = Button.new()
 	host.lobby_powerup_btn.text = "POWERUPS: NORMAL"
 	host.lobby_powerup_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host.lobby_powerup_btn.custom_minimum_size = Vector2(0, 38)
+	host.lobby_powerup_btn.custom_minimum_size = Vector2(0, 44)
 	host.lobby_powerup_btn.focus_mode = Control.FOCUS_NONE
 	_style_ui_btn(host.lobby_powerup_btn, "btn_steel", "btn_steel_hover", bold_font, 14)
 	host.lobby_powerup_btn.pressed.connect(host._cycle_powerup_freq)
@@ -4163,7 +4167,7 @@ static func _build_mode_picker_modal(host: Node, screen: Control, bold_font: Fon
 	mp_hdr.add_child(mp_title)
 	var mp_close := Button.new()
 	mp_close.text = "✕ CLOSE"
-	mp_close.custom_minimum_size = Vector2(116, 40)
+	mp_close.custom_minimum_size = Vector2(118, 44)
 	mp_close.focus_mode = Control.FOCUS_NONE
 	_style_ui_btn(mp_close, "btn_steel", "btn_steel_hover", bold_font, 15)
 	mp_close.pressed.connect(host._close_mode_picker)
@@ -4405,7 +4409,7 @@ static func _build_class_picker_modal(host: Node, screen: Control, bold_font: Fo
 	host.class_picker_modal.set_meta("title_label", cp_title)
 	var cp_close := Button.new()
 	cp_close.text = "✕ CLOSE"
-	cp_close.custom_minimum_size = Vector2(116, 40)
+	cp_close.custom_minimum_size = Vector2(118, 44)
 	cp_close.focus_mode = Control.FOCUS_NONE
 	_style_ui_btn(cp_close, "btn_steel", "btn_steel_hover", bold_font, 15)
 	cp_close.pressed.connect(host._close_class_picker)
@@ -4617,7 +4621,7 @@ static func update_hud(host: Node) -> void:
 				var sp_hp: int = int(sp_entry[3])
 				var alive_sp: Array[int] = host._alive_spectate_ids(my_id)
 				var sp_idx_s: String = "  [%d/%d]" % [alive_sp.find(spec_id) + 1, alive_sp.size()] if alive_sp.size() > 1 else ""
-				host.spectate_label.text = "CAM: %s (%s) • %d HP%s" % [host._display_name(spec_id, sp_entry), host.TankClasses.class_short_str(sp_cls), sp_hp, sp_idx_s]
+				host.spectate_label.text = "CAM: %s (%s) • %d HP%s" % [host._display_name(spec_id, sp_entry), host.TankClasses.class_short(sp_cls), sp_hp, sp_idx_s]
 	else:
 		host.health_label.text = "Joining the arena..."
 		host.health_bar.value = 0
@@ -5410,10 +5414,12 @@ static func populate_rooms_list(host: Node, room_list: Array) -> void:
 		var rtod_lbl: String = host.ArenaVisuals.TIME_OF_DAY_NAMES[rtod]
 		var rbdiff_lbl: String = host.BotAI.diff_label(int(item.get("bdiff", host.BotAI.DIFF_HARD)))
 		var row_panel := PanelContainer.new()
+		row_panel.mouse_filter = Control.MOUSE_FILTER_PASS
 		var row_st := _make_scoreboard_row_style(Color(0.08, 0.14, 0.22, 0.94), Color("52e5ff"))
 		row_panel.add_theme_stylebox_override("panel", row_st)
 		host.rooms_list_box.add_child(row_panel)
 		var hbox := HBoxContainer.new()
+		hbox.mouse_filter = Control.MOUSE_FILTER_PASS
 		hbox.add_theme_constant_override("separation", 10)
 		row_panel.add_child(hbox)
 		hbox.add_child(_make_col_label("#%s" % rcode, 16, Color("ffd166"), 68.0, HORIZONTAL_ALIGNMENT_CENTER))
@@ -5424,8 +5430,9 @@ static func populate_rooms_list(host: Node, room_list: Array) -> void:
 		var jbtn := Button.new()
 		jbtn.text = "FULL" if rhumans >= rmax else "JOIN"
 		jbtn.disabled = rhumans >= rmax
-		jbtn.custom_minimum_size = Vector2(84, 34)
+		jbtn.custom_minimum_size = Vector2(92, 46)
 		jbtn.focus_mode = Control.FOCUS_NONE
-		jbtn.add_theme_font_size_override("font_size", 13)
+		jbtn.mouse_filter = Control.MOUSE_FILTER_PASS
+		jbtn.add_theme_font_size_override("font_size", 14)
 		jbtn.pressed.connect(host._join_room_by_code.bind(rcode))
 		hbox.add_child(jbtn)
