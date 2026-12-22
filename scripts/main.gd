@@ -25,6 +25,7 @@ const CombatSim = preload("res://scripts/combat_sim.gd")
 const RoomManager = preload("res://scripts/room_manager.gd")
 const UpgradeSystem = preload("res://scripts/upgrade_system.gd")
 const DeviceLogScript = preload("res://scripts/device_log.gd")
+const NetSession = preload("res://scripts/net_session.gd")
 const JOYSTICK_SCRIPT: Script = preload("res://scripts/virtual_stick.gd")
 
 const PORT: int = 2456
@@ -819,227 +820,19 @@ func _room_quick_chat_event(sender_id: int, msg_idx: int) -> void:
 		quick_chat_event.rpc_id(pid, sender_id, msg_idx)
 
 func _admit_peer_to_room(id: int, room: RoomState, req_name: String = "", req_color: int = -1, req_class: int = 0) -> bool:
-	if peer_room.has(id):
-		_remove_peer_from_room(id)
-	_bind_room(room)
-	var slot: int = _available_slot()
-	if slot == -1:
-		for oid in players.keys():
-			if int(oid) < 0:
-				BotAI._remove_bot(self, int(oid))
-				slot = _available_slot()
-				break
-	if slot == -1:
-		_unbind_room(room)
-		return false
-	var cidx: int = TankClasses.clamp_class(req_class)
-	var fresh: Dictionary = _initial_player(slot, cidx)
-	var clean_name: String = _sanitize_name(req_name, slot)
-	if not clean_name.is_empty():
-		fresh["name"] = clean_name
-	if req_color >= 0 and req_color < COLORS.size():
-		fresh["color_idx"] = req_color
-	if ModeSystem.is_team_active(game_mode, team_count):
-		fresh["team"] = ModeSystem.assign_team(self, id)
-	if UpgradeSystem.is_forge(self):
-		UpgradeSystem.init_player(fresh, true)
-	if not _place_player_at_free_spawn(fresh, id):
-		_unbind_room(room)
-		return false
-	var tok: String = str(peer_session_tokens.get(id, ""))
-	if not tok.is_empty():
-		fresh["token"] = tok
-		disconnected_seats.erase(tok)
-	players[id] = fresh
-	peer_room[id] = room.code
-	if active_room_host_id == 0:
-		active_room_host_id = id
-	rematch_votes.clear()
-	print("JOIN peer=%d room=%s slot=%d clients=%d" % [id, room.code, slot, players.size()])
-	if _is_connected_enet_peer(id):
-		room_joined.rpc_id(id, room.code, active_room_private, active_room_host_id)
-	if not BotAI.sync_bots(self):
-		if players.size() >= 2 and not active_match and not finished_match and not in_lobby:
-			_start_round(true)
-		else:
-			_send_lifecycle()
-	_unbind_room(room)
-	return true
+	return NetSession.admit_peer_to_room(self, id, room, req_name, req_color, req_class)
 
 func _sanitize_session_token(raw: String) -> String:
-	var out: String = ""
-	for i in range(raw.length()):
-		var ch: String = raw.substr(i, 1)
-		var c: int = ch.unicode_at(0)
-		var is_alnum: bool = (c >= 48 and c <= 57) or (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or c == 45 or c == 95
-		if is_alnum:
-			out += ch
-			if out.length() >= 32:
-				break
-	return out
+	return NetSession.sanitize_session_token(raw)
 
 func _restore_disconnected_seat(id: int, room: RoomState, raw_tok: String) -> bool:
-	var tok: String = _sanitize_session_token(raw_tok)
-	if tok.is_empty() or room == null:
-		return false
-	if peer_room.has(id):
-		_remove_peer_from_room(id, false)
-	_bind_room(room)
-	if not disconnected_seats.has(tok):
-		_unbind_room(room)
-		return false
-	var seat: Dictionary = disconnected_seats[tok]
-	disconnected_seats.erase(tok)
-	var saved_state: Dictionary = seat.get("state", {})
-	var slot: int = _available_slot()
-	if slot == -1:
-		for oid in players.keys():
-			if int(oid) < 0:
-				BotAI._remove_bot(self, int(oid))
-				slot = _available_slot()
-				break
-	if slot == -1:
-		_unbind_room(room)
-		return false
-	var cidx: int = TankClasses.clamp_class(int(saved_state.get("class_idx", 0)))
-	var fresh: Dictionary = _initial_player(slot, cidx)
-	fresh["token"] = tok
-	fresh["name"] = str(saved_state.get("name", fresh["name"]))
-	fresh["color_idx"] = int(saved_state.get("color_idx", -1))
-	fresh["team"] = int(saved_state.get("team", 0))
-	fresh["kills"] = int(saved_state.get("kills", 0))
-	fresh["deaths"] = int(saved_state.get("deaths", 0))
-	fresh["dmg_dealt"] = int(saved_state.get("dmg_dealt", 0))
-	fresh["dmg_taken"] = int(saved_state.get("dmg_taken", 0))
-	fresh["healed"] = int(saved_state.get("healed", 0))
-	fresh["shots_fired"] = int(saved_state.get("shots_fired", 0))
-	fresh["shots_hit"] = int(saved_state.get("shots_hit", 0))
-	fresh["streak"] = int(saved_state.get("streak", 0))
-	fresh["best_streak"] = int(saved_state.get("best_streak", 0))
-	fresh["pending_class_idx"] = TankClasses.clamp_class(int(saved_state.get("pending_class_idx", cidx)))
-	if saved_state.has("mode_pts"):
-		fresh["mode_pts"] = float(saved_state.get("mode_pts", 0.0))
-	if saved_state.has("evo_step"):
-		fresh["evo_step"] = int(saved_state.get("evo_step", 0))
-	if UpgradeSystem.is_forge(self):
-		UpgradeSystem.preserve_on_respawn(saved_state, fresh)
-	else:
-		fresh["hp"] = TankClasses.max_hp(cidx)
-	fresh["shield"] = SPAWN_PROTECTION
-	fresh["respawn"] = 0.0
-	if not _place_player_at_free_spawn(fresh, id):
-		_unbind_room(room)
-		return false
-	players[id] = fresh
-	peer_room[id] = room.code
-	peer_session_tokens[id] = tok
-	if active_room_host_id == 0 or (bool(seat.get("was_host", false)) and not players.has(active_room_host_id)):
-		active_room_host_id = id
-	print("RECONNECT peer=%d room=%s slot=%d name=%s kills=%d" % [id, room.code, slot, str(fresh["name"]), int(fresh["kills"])])
-	if _is_connected_enet_peer(id):
-		room_joined.rpc_id(id, room.code, active_room_private, active_room_host_id)
-	_room_feed_event("%s reconnected!" % str(fresh["name"]), "6ef0a8")
-	if not BotAI.sync_bots(self):
-		_send_lifecycle()
-	_unbind_room(room)
-	return true
+	return NetSession.restore_disconnected_seat(self, id, room, raw_tok)
 
 func _expire_disconnected_seats(room: RoomState, delta: float) -> bool:
-	if disconnected_seats.is_empty():
-		return false
-	var expired_keys: Array[String] = []
-	for k in disconnected_seats.keys():
-		var seat: Dictionary = disconnected_seats[k]
-		var next_ttl: float = float(seat.get("ttl", 0.0)) - delta
-		if next_ttl <= 0.0:
-			expired_keys.append(str(k))
-		else:
-			seat["ttl"] = next_ttl
-	for ek in expired_keys:
-		var es: Dictionary = disconnected_seats[ek]
-		var ename: String = str(es.get("state", {}).get("name", "Player"))
-		disconnected_seats.erase(ek)
-		if BotAI.human_count(self) > 0:
-			_room_feed_event("%s reconnect window expired" % ename, "9cb8c9")
-	if not expired_keys.is_empty():
-		if BotAI.human_count(self) == 0 and disconnected_seats.is_empty():
-			BotAI.clear_bots(self)
-			in_lobby = false
-			lobby_ready.clear()
-			var closed_code: String = room.code
-			_unbind_room(room)
-			rooms.erase(closed_code)
-			print("ROOM_CLOSED code=%s remaining=%d reason=grace_expired" % [closed_code, rooms.size()])
-			return true
-		if players.size() < 2 and disconnected_seats.is_empty():
-			active_match = false
-			finished_match = false
-			winner_id = 0
-			time_left = ROUND_LENGTH
-			rematch_votes.clear()
-			_send_lifecycle()
-	return false
+	return NetSession.expire_disconnected_seats(self, room, delta)
 
 func _remove_peer_from_room(id: int, allow_grace: bool = false) -> void:
-	var room: RoomState = _get_peer_room(id)
-	if room == null:
-		return
-	peer_room.erase(id)
-	_bind_room(room)
-	var departing: Dictionary = players.get(id, {})
-	var tok: String = _sanitize_session_token(str(departing.get("token", peer_session_tokens.get(id, ""))))
-	var saved_grace: bool = false
-	if allow_grace and not tok.is_empty() and not departing.is_empty() and not finished_match:
-		disconnected_seats[tok] = {
-			"state": departing.duplicate(true),
-			"was_host": (active_room_host_id == id),
-			"ttl": RECONNECT_GRACE_SECONDS
-		}
-		saved_grace = true
-	players.erase(id)
-	rematch_votes.erase(id)
-	lobby_ready.erase(id)
-	for i in range(shells.size() - 1, -1, -1):
-		if int(shells[i]["owner"]) == id:
-			shells.remove_at(i)
-	if BotAI.human_count(self) == 0:
-		if disconnected_seats.is_empty():
-			BotAI.clear_bots(self)
-			in_lobby = false
-			lobby_ready.clear()
-			var closed_code: String = room.code
-			_unbind_room(room)
-			rooms.erase(closed_code)
-			print("ROOM_CLOSED code=%s remaining=%d" % [closed_code, rooms.size()])
-			return
-		active_room_host_id = 0
-		print("LEFT peer=%d room=%s clients=%d grace_seats=%d" % [id, room.code, players.size(), disconnected_seats.size()])
-		_unbind_room(room)
-		return
-	if saved_grace:
-		var dname: String = str(departing.get("name", "Player"))
-		_room_feed_event("%s disconnected (%ds to reconnect)" % [dname, int(RECONNECT_GRACE_SECONDS)], "ffd166")
-	if active_room_host_id == id:
-		var next_host: int = 0
-		for pid in players.keys():
-			if int(pid) > 0 and (next_host == 0 or int(pid) < next_host):
-				next_host = int(pid)
-		active_room_host_id = next_host
-		if players.has(next_host):
-			_room_feed_event("%s is now the Room Host" % str(players[next_host].get("name", "Player")), "ffd166")
-	if players.size() < 2 and disconnected_seats.is_empty():
-		active_match = false
-		finished_match = false
-		winner_id = 0
-		time_left = ROUND_LENGTH
-		rematch_votes.clear()
-	elif finished_match and _all_humans_voted_rematch():
-		_start_round()
-	elif in_lobby and _all_humans_ready_lobby():
-		_start_round()
-	print("LEFT peer=%d room=%s clients=%d" % [id, room.code, players.size()])
-	_send_lifecycle()
-	_unbind_room(room)
+	NetSession.remove_peer_from_room(self, id, allow_grace)
 
 func _peer_connected(id: int) -> void:
 	if not is_dedicated:
@@ -2834,173 +2627,40 @@ func _make_snapshot(include_static: bool = true, include_player_meta: bool = tru
 # ----------------------------- CLIENT NETWORK ------------------------------
 
 func _connected_to_server() -> void:
-	connected = true
-	peak_frame_ms = 0.0
-	peak_snapshot_gap_ms = 0
-	net_snap_interval_ms = 67.0
-	net_jitter_ms = 0.0
-	peak_snapshot_work_us = 0
-	if is_instance_valid(name_field):
-		player_name = _sanitize_name(name_field.text, -1)
-		name_field.text = player_name
-		_save_settings()
-	hello_client.rpc_id(1, PROTOCOL_VERSION)
-	if not session_token.is_empty():
-		register_session_token.rpc_id(1, session_token)
-	if pending_room_action == "list_rooms":
-		if is_instance_valid(rooms_panel):
-			rooms_panel.visible = true
-		request_room_list.rpc_id(1)
-	elif pending_room_action == "reconnect":
-		request_reconnect.rpc_id(1, pending_room_code, session_token, player_name, preferred_color_idx, preferred_class_idx)
-	elif pending_room_action == "create_private":
-		request_create_room.rpc_id(1, true, preferred_mode, preferred_bots, player_name, preferred_color_idx, preferred_class_idx, preferred_powerup_freq)
-	elif pending_room_action == "create_public":
-		request_create_room.rpc_id(1, false, preferred_mode, preferred_bots, player_name, preferred_color_idx, preferred_class_idx, preferred_powerup_freq)
-	elif pending_room_action == "join_code":
-		request_join_room.rpc_id(1, pending_room_code, player_name, preferred_color_idx, preferred_class_idx)
-	else:
-		request_quick_play.rpc_id(1, preferred_mode, preferred_bots, player_name, preferred_color_idx, preferred_class_idx, preferred_powerup_freq)
-	print("CLIENT_CONNECTED peer=%d action=%s" % [multiplayer.get_unique_id(), pending_room_action])
-	_device_log("NET", "connected peer=%d action=%s" % [multiplayer.get_unique_id(), pending_room_action])
+	NetSession.on_connected_to_server(self)
 
 func _connection_failed() -> void:
-	_device_log("NET", "connection_failed reconnecting=%s attempt=%d" % [str(reconnecting), reconnect_attempts])
-	if reconnecting:
-		multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
-		connected = false
-		reconnect_timer = 2.0
-		return
-	_reset_connection("Connection failed. Check the IP and UDP 2456.")
+	NetSession.on_connection_failed(self)
 
 func _server_disconnected() -> void:
-	_device_log("NET", "server_disconnected in_room=%s room=%s intentional=%s" % [str(in_room), current_room_code, str(intentional_disconnect)])
-	if not is_dedicated and in_room and not current_room_code.is_empty() and not intentional_disconnect and DisplayServer.get_name() != "headless":
-		var lost_code: String = current_room_code
-		_reset_connection("Connection lost. Reconnecting...")
-		_begin_auto_reconnect(lost_code, false)
-		return
-	if reconnecting:
-		multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
-		connected = false
-		reconnect_timer = 2.0
-		return
-	_reset_connection("Server disconnected. Reconnect to play.")
+	NetSession.on_server_disconnected(self)
 
 func _ensure_session_token() -> void:
-	if is_dedicated or DisplayServer.get_name() == "headless":
-		return
-	session_token = _sanitize_session_token(session_token)
-	if session_token.length() < 8:
-		var rng := RandomNumberGenerator.new()
-		rng.randomize()
-		session_token = "%08x%08x" % [rng.randi(), rng.randi()]
-		_save_settings()
+	NetSession.ensure_session_token(self)
 
 func _save_active_session(code: String, path_override: String = "") -> void:
-	if is_dedicated or (DisplayServer.get_name() == "headless" and path_override.is_empty()):
-		return
-	var clean_code: String = _sanitize_room_code(code)
-	if clean_code.length() != 4 or session_token.is_empty():
-		return
-	var cfg := ConfigFile.new()
-	cfg.set_value("session", "room_code", clean_code)
-	cfg.set_value("session", "token", session_token)
-	cfg.set_value("session", "server", server_field.text.strip_edges() if is_instance_valid(server_field) else _resolve_server_address())
-	cfg.set_value("session", "saved_unix", int(Time.get_unix_time_from_system()))
-	cfg.save(SESSION_PATH if path_override.is_empty() else path_override)
+	NetSession.save_active_session(self, code, path_override)
 
 func _clear_active_session(path_override: String = "") -> void:
-	if is_dedicated or (DisplayServer.get_name() == "headless" and path_override.is_empty()):
-		return
-	var target: String = SESSION_PATH if path_override.is_empty() else path_override
-	var abs_p: String = ProjectSettings.globalize_path(target)
-	if FileAccess.file_exists(target):
-		DirAccess.remove_absolute(abs_p)
+	NetSession.clear_active_session(self, path_override)
 
 func _load_recent_session(path_override: String = "") -> Dictionary:
-	if is_dedicated or (DisplayServer.get_name() == "headless" and path_override.is_empty()):
-		return {}
-	var target: String = SESSION_PATH if path_override.is_empty() else path_override
-	var cfg := ConfigFile.new()
-	if cfg.load(target) != OK:
-		return {}
-	var code: String = _sanitize_room_code(str(cfg.get_value("session", "room_code", "")))
-	var tok: String = _sanitize_session_token(str(cfg.get_value("session", "token", "")))
-	var saved_u: int = int(cfg.get_value("session", "saved_unix", 0))
-	var now_u: int = int(Time.get_unix_time_from_system())
-	if code.length() != 4 or tok.is_empty() or saved_u <= 0 or (now_u - saved_u) > int(RECONNECT_GRACE_SECONDS):
-		_clear_active_session(path_override)
-		return {}
-	return {
-		"room_code": code,
-		"token": tok,
-		"server": str(cfg.get_value("session", "server", "")),
-		"age_s": maxi(0, now_u - saved_u)
-	}
+	return NetSession.load_recent_session(self, path_override)
 
 func _try_cold_start_reconnect() -> void:
-	if is_dedicated or connected or in_room or reconnecting:
-		return
-	var sess: Dictionary = _load_recent_session()
-	if sess.is_empty():
-		return
-	session_token = str(sess["token"])
-	var saved_srv: String = str(sess.get("server", "")).strip_edges()
-	if not saved_srv.is_empty() and is_instance_valid(server_field):
-		server_field.text = saved_srv
-	_begin_auto_reconnect(str(sess["room_code"]), true)
+	NetSession.try_cold_start_reconnect(self)
 
 func _begin_auto_reconnect(code: String, is_cold_start: bool) -> void:
-	var clean_code: String = _sanitize_room_code(code)
-	if clean_code.length() != 4:
-		return
-	reconnecting = true
-	reconnect_room_code = clean_code
-	reconnect_cold_start = is_cold_start
-	reconnect_attempts = 0
-	reconnect_timer = 0.25
-	reconnect_deadline_ms = Time.get_ticks_msec() + int(RECONNECT_GRACE_SECONDS * 1000.0)
-	if is_instance_valid(reconnect_overlay):
-		reconnect_overlay.visible = true
-	if is_instance_valid(reconnect_status_label):
-		reconnect_status_label.text = "Returning to Room #%s..." % clean_code
-	_device_log("NET", "reconnect_start room=%s cold=%s" % [clean_code, str(is_cold_start)])
+	NetSession.begin_auto_reconnect(self, code, is_cold_start)
 
 func _cancel_auto_reconnect() -> void:
-	reconnecting = false
-	reconnect_cold_start = false
-	reconnect_room_code = ""
-	_clear_active_session()
-	if is_instance_valid(reconnect_overlay):
-		reconnect_overlay.visible = false
-	_play_sound("ui_click", -0.04)
-	_reset_connection("Returned to Main Menu.")
+	NetSession.cancel_auto_reconnect(self)
 
 func _resolve_server_address() -> String:
-	var env_host: String = OS.get_environment("LBTANKS_SERVER").strip_edges()
-	if not env_host.is_empty():
-		return env_host
-	for arg in OS.get_cmdline_user_args():
-		if arg.begins_with("--server-host="):
-			var cli_host: String = arg.trim_prefix("--server-host=").strip_edges()
-			if not cli_host.is_empty():
-				return cli_host
-	var cfg := ConfigFile.new()
-	if cfg.load(ENV_CONFIG_PATH) == OK:
-		var cfg_host: String = str(cfg.get_value("server", "host", DEFAULT_SERVER)).strip_edges()
-		if not cfg_host.is_empty():
-			return cfg_host
-	return DEFAULT_SERVER
+	return NetSession.resolve_server_address(self)
 
 func _resolve_server_port() -> int:
-	var env_port: String = OS.get_environment("LBTANKS_PORT").strip_edges()
-	if env_port.is_valid_int():
-		return clampi(int(env_port), 1, 65535)
-	var cfg := ConfigFile.new()
-	if cfg.load(ENV_CONFIG_PATH) == OK:
-		return clampi(int(cfg.get_value("server", "port", PORT)), 1, 65535)
-	return PORT
+	return NetSession.resolve_server_port(self)
 
 func _select_server(address: String) -> void:
 	if is_instance_valid(server_field):
@@ -3008,46 +2668,10 @@ func _select_server(address: String) -> void:
 	get_viewport().gui_release_focus()
 
 func _connect_or_disconnect() -> void:
-	if connected:
-		intentional_disconnect = true
-		_clear_active_session()
-		if in_room and multiplayer.multiplayer_peer is ENetMultiplayerPeer:
-			request_leave_room.rpc_id(1)
-			var enet_p: ENetMultiplayerPeer = multiplayer.multiplayer_peer as ENetMultiplayerPeer
-			if enet_p.host != null:
-				enet_p.host.flush()
-		_reset_connection("Disconnected")
-		intentional_disconnect = false
-		return
-	pending_room_action = "quick_play"
-	pending_room_code = ""
-	_start_client_connect()
+	NetSession.connect_or_disconnect(self)
 
 func _start_client_connect() -> void:
-	if connected:
-		if pending_room_action == "list_rooms":
-			request_room_list.rpc_id(1)
-		elif pending_room_action == "create_private":
-			request_create_room.rpc_id(1, true, preferred_mode, preferred_bots, player_name, preferred_color_idx, preferred_class_idx, preferred_powerup_freq)
-		elif pending_room_action == "create_public":
-			request_create_room.rpc_id(1, false, preferred_mode, preferred_bots, player_name, preferred_color_idx, preferred_class_idx, preferred_powerup_freq)
-		elif pending_room_action == "join_code":
-			request_join_room.rpc_id(1, pending_room_code, player_name, preferred_color_idx, preferred_class_idx)
-		else:
-			request_quick_play.rpc_id(1, preferred_mode, preferred_bots, player_name, preferred_color_idx, preferred_class_idx, preferred_powerup_freq)
-		return
-	var address: String = server_field.text.strip_edges() if is_instance_valid(server_field) else _resolve_server_address()
-	if address.is_empty():
-		address = _resolve_server_address()
-	var port: int = _resolve_server_port()
-	var enet := ENetMultiplayerPeer.new()
-	var err: Error = enet.create_client(address, port)
-	if err != OK:
-		menu_status.text = "ENet error: %s" % error_string(err)
-		return
-	enet.host.compress(ENetConnection.COMPRESS_RANGE_CODER)
-	multiplayer.multiplayer_peer = enet
-	menu_status.text = "Connecting to %s:%d ..." % [address, port]
+	NetSession.start_client_connect(self)
 
 func _start_private_room() -> void:
 	pending_room_action = "create_private"
@@ -3064,27 +2688,10 @@ func _start_public_room() -> void:
 	_start_client_connect()
 
 func _join_room_by_code(code_override: String = "") -> void:
-	var raw: String = code_override if not code_override.is_empty() else (room_code_field.text if is_instance_valid(room_code_field) else "")
-	var code: String = _sanitize_room_code(raw)
-	if code.length() != 4:
-		if is_instance_valid(menu_status):
-			menu_status.text = "Enter a 4-digit room code (e.g. 4829)."
-		return
-	pending_room_action = "join_code"
-	pending_room_code = code
-	_play_sound("ui_click", 0.02)
-	_start_client_connect()
+	NetSession.join_room_by_code(self, code_override)
 
 func _open_rooms_browser() -> void:
-	pending_room_action = "list_rooms"
-	pending_room_code = ""
-	if is_instance_valid(rooms_panel):
-		rooms_panel.visible = true
-	if is_instance_valid(rooms_empty_label):
-		rooms_empty_label.text = "Loading public rooms..."
-		rooms_empty_label.visible = true
-	_play_sound("ui_click", 0.02)
-	_start_client_connect()
+	NetSession.open_rooms_browser(self)
 
 func _refresh_rooms_browser() -> void:
 	_play_sound("ui_click", 0.02)
@@ -3114,172 +2721,7 @@ func _toggle_room_privacy() -> void:
 	_play_sound("ui_click", 0.02)
 
 func _reset_connection(message: String) -> void:
-	connected = false
-	in_room = false
-	current_room_code = ""
-	current_room_private = false
-	current_room_host_id = 0
-	public_rooms_cache.clear()
-	input_sequence = 0
-	ping_ms = -1
-	last_snapshot_ms = 0
-	snapshot_count = 0
-	last_state_serial = -1
-	last_lifecycle_serial = -1
-	lifecycle_count = 0
-	_clear_controls()
-	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
-	for id in visual_tanks.keys():
-		_release_tank(int(id))
-	for shot in visual_shells.values():
-		if is_instance_valid(shot):
-			shot.queue_free()
-	visual_shells.clear()
-	for ring in visual_arty_rings.values():
-		if is_instance_valid(ring):
-			ring.queue_free()
-	visual_arty_rings.clear()
-	damage_popups.clear()
-	dash_was_cooling = false
-	dash_ready_pulse = 0.0
-	for b in visual_bubbles.values():
-		if is_instance_valid(b["root"]):
-			b["root"].queue_free()
-	visual_bubbles.clear()
-	for br in visual_barrels.values():
-		if is_instance_valid(br):
-			br.queue_free()
-	visual_barrels.clear()
-	for cv in visual_covers.values():
-		var croot: Node3D = cv.get("root") as Node3D
-		if is_instance_valid(croot):
-			croot.queue_free()
-	visual_covers.clear()
-	for rp in visual_repair_pads.values():
-		var rroot: Node3D = rp.get("root") as Node3D
-		if is_instance_valid(rroot):
-			rroot.queue_free()
-	visual_repair_pads.clear()
-	for mn in visual_mines.values():
-		if is_instance_valid(mn):
-			mn.queue_free()
-	visual_mines.clear()
-	local_dash_cd = 0.0
-	targets.clear()
-	tank_motion.clear()
-	turret_world_yaws.clear()
-	camera_anchor_init = false
-	local_turret_initialized = false
-	local_pred_init = false
-	local_pred_dash_t = 0.0
-	local_auth_valid = false
-	pending_inputs.clear()
-	idle_input_ticks = 0
-	last_sent_active = false
-	local_aim_active = false
-	mouse_aim_used = false
-	shell_targets.clear()
-	shell_motion.clear()
-	shell_launches.clear()
-	camera_shake = 0.0
-	reload_timer = 0.0
-	reload_duration = FIRE_COOLDOWN
-	damage_flash = 0.0
-	rear_hit_pulse = 0.0
-	special_hit_audio_t = 0.0
-	low_hp_pulse = 0.0
-	low_hp_phase = 0.0
-	hit_indicators.clear()
-	minimap_pings.clear()
-	if is_instance_valid(combat_overlay):
-		combat_overlay.queue_redraw()
-	feed_entries.clear()
-	hit_marker_timer = 0.0
-	hit_marker_kill = false
-	if is_instance_valid(feed_label):
-		feed_label.text = ""
-		feed_label.visible = false
-	if is_instance_valid(hit_marker_label):
-		hit_marker_label.visible = false
-	streak_banner_timer = 0.0
-	streak_banner_age = 0.0
-	last_announced_round = 0
-	if is_instance_valid(streak_banner_label):
-		streak_banner_label.visible = false
-		streak_banner_label.scale = Vector2.ONE
-	killer_cam_id = 0
-	killer_cam_name = ""
-	killer_cam_class = -1
-	killer_cam_dmg = 0
-	killer_cam_hp = -1
-	killer_cam_focus = Vector3.ZERO
-	profile_active_round = -1
-	profile_recorded_round = -1
-	profile_last_kills = 0
-	profile_last_deaths = 0
-	profile_last_dmg = 0
-	profile_live_streak = 0
-	if is_instance_valid(profile_modal):
-		profile_modal.visible = false
-	if is_instance_valid(killer_banner):
-		killer_banner.visible = false
-	if is_instance_valid(respawn_class_bar):
-		respawn_class_bar.visible = false
-	if is_instance_valid(solo_practice_bar):
-		solo_practice_bar.visible = false
-	elif is_instance_valid(solo_bot_btn):
-		solo_bot_btn.visible = false
-	if is_instance_valid(spectate_bar):
-		spectate_bar.visible = false
-	spectate_target_id = 0
-	practice_last_dmg = 0
-	practice_last_dist = 0.0
-	practice_hit_log.clear()
-	chat_bubble_timers.clear()
-	if is_instance_valid(chat_button):
-		chat_button.button_pressed = false
-	if is_instance_valid(quick_chat_bar):
-		quick_chat_bar.visible = false
-	if is_instance_valid(engine_player) and engine_player.playing:
-		engine_player.stop()
-	last_tread_pos.clear()
-	for tr in tread_pool:
-		if is_instance_valid(tr):
-			tr.visible = false
-	for sc in scorch_pool:
-		if is_instance_valid(sc):
-			sc.visible = false
-	current_result.clear()
-	my_vote = false
-	menu_panel.visible = true
-	if is_instance_valid(menu_tank_preview):
-		menu_tank_preview.call("set_active", true)
-	hud.visible = false
-	end_panel.visible = false
-	if is_instance_valid(settings_panel):
-		settings_panel.visible = false
-	if is_instance_valid(leave_confirm_panel):
-		leave_confirm_panel.visible = false
-	if is_instance_valid(tank_stats_panel):
-		tank_stats_panel.visible = false
-	_close_mobile_sheets()
-	if is_instance_valid(settings_button):
-		settings_button.button_pressed = false
-	if is_instance_valid(minimap_overlay):
-		minimap_overlay.visible = false
-	if is_instance_valid(minimap):
-		minimap.visible = true
-	if is_instance_valid(scoreboard_overlay):
-		scoreboard_overlay.visible = false
-	if is_instance_valid(lobby_panel):
-		lobby_panel.visible = false
-	if is_instance_valid(rooms_panel):
-		rooms_panel.visible = false
-	if is_instance_valid(leaderboard_panel):
-		leaderboard_panel.visible = false
-	ArenaVisuals.update_capture_zone_view(capture_zone_view, false, 0, 0.0)
-	scoreboard_tab_held = false
-	menu_status.text = message
+	NetSession.reset_connection(self, message)
 
 @rpc("authority", "call_remote", "unreliable_ordered", 2)
 func receive_snapshot(snapshot: Dictionary) -> void:
