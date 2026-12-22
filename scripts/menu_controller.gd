@@ -91,11 +91,15 @@ static func refresh_respawn_class_ui(host: Node) -> void:
 		var selected: bool = (i == host.preferred_class_idx)
 		host.HudBuilder._apply_slice_btn_styles(
 			btn,
-			"card_selected" if selected else "chip_default",
-			"card_selected_hover" if selected else "chip_hover",
-			12.0, 8.0, 4.0
+			"card_selected" if selected else "card_default",
+			"card_selected_hover" if selected else "card_hover",
+			10.0, 6.0, 4.0
 		)
-		btn.add_theme_color_override("font_color", Color("fff0b8") if selected else Color("d6e6f0"))
+		var clbl: Variant = btn.get_meta("card_label", null)
+		if clbl is Label and is_instance_valid(clbl):
+			(clbl as Label).add_theme_color_override("font_color", Color("fff0b8") if selected else Color("d6e6f0"))
+		else:
+			btn.add_theme_color_override("font_color", Color("fff0b8") if selected else Color("d6e6f0"))
 
 
 const MODE_GROUPS: Array[Dictionary] = [

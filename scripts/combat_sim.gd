@@ -13,6 +13,7 @@ const UpgradeSystem = preload("res://scripts/upgrade_system.gd")
 
 static func fire_shell(host: Node, id: int) -> void:
 	var s: Dictionary = host.players[id]
+	s["spawn_swap_ok"] = false
 	var fx: String = str(s["fx"])
 	var is_fg: bool = UpgradeSystem.is_forge(host)
 	var cidx: int = 0 if is_fg else int(s.get("class_idx", 0))
@@ -183,6 +184,7 @@ static func update_shells(host: Node, delta: float) -> void:
 
 static func damage_tank(host: Node, target_id: int, shooter_id: int, point: Vector2, damage: int, dmg_kind: int = 0) -> void:
 	var t: Dictionary = host.players[target_id]
+	t["spawn_swap_ok"] = false
 	var shield_dmg: int = 0
 	var rem_dmg: int = damage
 	if UpgradeSystem.is_forge(host):
@@ -211,7 +213,7 @@ static func damage_tank(host: Node, target_id: int, shooter_id: int, point: Vect
 		return
 	t["deaths"] = int(t["deaths"]) + 1
 	t["streak"] = 0
-	t["respawn"] = host.RESPAWN_SECONDS
+	t["respawn"] = ModeSystem.respawn_seconds_for(host.game_mode)
 	t["fx"] = ""
 	t["fx_t"] = 0.0
 	host._room_combat_event(2, t["p"], shooter_id)
@@ -264,6 +266,8 @@ static func respawn(host: Node, id: int) -> void:
 	fresh["team"] = int(state.get("team", 0))
 	if not host._place_player_at_free_spawn(fresh, id):
 		return
+	fresh["spawn_p"] = Vector2(fresh["p"])
+	fresh["spawn_swap_ok"] = true
 	if host.game_mode == "instagib":
 		fresh["shield"] = 0.7
 	if UpgradeSystem.is_forge(host):
