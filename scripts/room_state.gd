@@ -34,6 +34,7 @@ var game_mode: String = "ffa"
 var powerup_freq: String = "normal"
 var match_length: String = "normal"
 var win_rule: String = "both"
+var score_target: int = -1
 var class_rule: String = "all"
 var friendly_fire: bool = false
 var sudden_death_enabled: bool = true

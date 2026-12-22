@@ -219,12 +219,22 @@ func _run() -> void:
 	_check(is_instance_valid(mob_host.menu_active_mode_btn), "Mobile match drawer has active mode card button")
 	mob_host.menu_active_mode_btn.pressed.emit()
 	_check(mob_host.mode_picker_modal.visible, "Tapping Mobile Main Menu active mode card opens mode_picker_modal")
-	mob_host._select_menu_mode("forge")
-	_check(mob_host.preferred_mode == "forge" and not mob_host.mode_picker_modal.visible, "Selecting mode in Mobile mode_picker_modal updates mode and closes modal")
+	mob_host._preview_mode_picker("forge")
+	_check(mob_host.mode_picker_modal.visible and mob_host.mode_picker_preview_id == "forge" and mob_host.preferred_mode != "forge" and mob_host.mode_picker_preview_title.text == "TANK FORGE", "Tapping mode card previews rules without closing modal or committing yet")
+	mob_host.mode_picker_confirm_btn.pressed.emit()
+	_check(mob_host.preferred_mode == "forge" and not mob_host.mode_picker_modal.visible, "Confirming mode in Mode Picker commits mode and closes modal")
 	mob_host.lobby_mode_btn.pressed.emit()
 	_check(mob_host.mode_picker_modal.visible, "Tapping Lobby mode button on Mobile opens shared mode_picker_modal")
 	mob_host._close_mode_picker()
 	_check(not mob_host.mode_picker_modal.visible, "Closing Mobile mode_picker_modal hides it")
+	# Unified Tabbed Lobby checks (fixed bounds = zero flicker, 3 tabs, independent Time & Target pills)
+	_check(mob_host.lobby_panel.grow_horizontal == Control.GROW_DIRECTION_END and mob_host.lobby_panel.clip_contents, "Unified Tabbed Lobby uses fixed bounds with clip_contents to prevent flicker")
+	_check(mob_host.lobby_tab_btns.size() == 3 and mob_host.lobby_tab_pages.size() == 3, "Unified Tabbed Lobby has 3 tabs (PLAYERS, MATCH RULES, ARENA & EXTRAS)")
+	mob_host._set_lobby_tab(1)
+	_check(mob_host.lobby_tab_pages[1].visible and not mob_host.lobby_tab_pages[0].visible, "Switching to MATCH RULES tab shows rules page")
+	_check(mob_host.lobby_time_btns.size() == mob_host.ModeSystem.MATCH_LENGTHS.size() and mob_host.lobby_target_btns.size() == 6, "MATCH RULES tab exposes independent Time Limit and Target pill rows")
+	mob_host._set_lobby_tab(0)
+	_check(mob_host.lobby_tab_pages[0].visible and not mob_host.lobby_tab_pages[1].visible, "Switching back to PLAYERS tab shows roster page")
 	# Lobby blocks sticks and minimap expansion
 	mob_host.lobby_panel.visible = true
 	mob_host._sync_stick_input_lock()
@@ -338,6 +348,12 @@ func _run() -> void:
 	gf_host.players[1]["hp"] = 0
 	var swap_while_dead: bool = gf_host._apply_player_class_request(1, 4)
 	_check(swap_while_dead and int(gf_host.players[1]["class_idx"]) == 4 and int(gf_host.players[1]["pending_class_idx"]) == 4, "Dead player during death cooldown can immediately choose next tank class")
+	# 13. Independent Time Limit & Score Target + delta carry-over checks
+	_check(not gf_host.ModeSystem.is_time_limit_active("off", "both") and gf_host.ModeSystem.is_time_limit_active("extended", "both"), "Time Limit supports independent OFF and 12m (extended)")
+	_check(not gf_host.ModeSystem.is_score_target_active(0, "both") and gf_host.ModeSystem.is_score_target_active(15, "both"), "Score Target supports independent OFF (0) and custom value (15)")
+	_check(gf_host.ModeSystem.effective_score_target("ffa", "off", 0, 25) == 25.0 and gf_host.ModeSystem.effective_score_target("ffa", "normal", 0, 0) == 0.0, "effective_score_target honors custom target independently of time limit")
+	var pv_facts: Dictionary = gf_host.ModeSystem.mode_preview_facts("forge")
+	_check(str(pv_facts.get("title", "")) == "TANK FORGE" and not str(pv_facts.get("desc", "")).is_empty() and not str(pv_facts.get("win", "")).is_empty(), "mode_preview_facts returns structured preview metadata for Mode Picker")
 	gf_host.queue_free()
 	await process_frame
 

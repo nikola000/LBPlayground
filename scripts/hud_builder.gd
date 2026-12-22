@@ -2644,228 +2644,182 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	end_leave_btn.pressed.connect(host._connect_or_disconnect)
 	end_btns.add_child(end_leave_btn)
 
-	# Pre-match READY Lobby overlay (uses shared hud_modal_scrim so taps never leak to minimap/sticks)
+	# Pre-match READY Lobby overlay — Unified Mobile-First Tabbed Layout (identical on Phone & PC, fixed bounds = zero flicker)
 	host.lobby_panel = PanelContainer.new()
 	host.lobby_panel.set_anchors_preset(Control.PRESET_CENTER)
-	host.lobby_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	host.lobby_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	host.lobby_panel.offset_left = -430
-	host.lobby_panel.offset_right = 430
+	host.lobby_panel.grow_horizontal = Control.GROW_DIRECTION_END
+	host.lobby_panel.grow_vertical = Control.GROW_DIRECTION_END
+	host.lobby_panel.offset_left = -450
+	host.lobby_panel.offset_right = 450
 	host.lobby_panel.offset_top = -280
 	host.lobby_panel.offset_bottom = 280
-	host.lobby_panel.custom_minimum_size = Vector2(860, 560)
+	host.lobby_panel.custom_minimum_size = Vector2(900, 560)
+	host.lobby_panel.clip_contents = true
 	host.lobby_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	host.lobby_panel.add_theme_stylebox_override("panel", end_style)
 	host.lobby_panel.visible = false
 	host.hud_safe.add_child(host.lobby_panel)
 	var lobby_stack := VBoxContainer.new()
-	lobby_stack.add_theme_constant_override("separation", 12)
+	lobby_stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lobby_stack.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	lobby_stack.add_theme_constant_override("separation", 8)
 	host.lobby_panel.add_child(lobby_stack)
-	var lobby_title := make_label("MATCH LOBBY", 32, Color("ffcf70"))
-	lobby_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lobby_title.add_theme_font_override("font", bold_font)
-	lobby_stack.add_child(lobby_title)
-	host.lobby_meta_label = make_label("MODE: FREE FOR ALL  •  WAITING FOR READY", 16, Color("a9cae0"))
-	host.lobby_meta_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	host.lobby_meta_label.add_theme_font_override("font", body_font)
-	lobby_stack.add_child(host.lobby_meta_label)
-	host.lobby_desc_label = make_label("Every tank for themselves. First to 5 kills wins.", 14, Color("ffd859"))
-	host.lobby_desc_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	host.lobby_desc_label.custom_minimum_size.y = 22
-	host.lobby_desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	host.lobby_desc_label.add_theme_font_override("font", body_font)
-	lobby_stack.add_child(host.lobby_desc_label)
+
+	# 1. Top Header Bar: Title + Room Code + Copy + Public/Private
 	var lobby_room_row := HBoxContainer.new()
-	lobby_room_row.add_theme_constant_override("separation", 10)
+	lobby_room_row.add_theme_constant_override("separation", 8)
 	lobby_stack.add_child(lobby_room_row)
-	host.lobby_room_label = make_label("ROOM #----  •  PUBLIC", 18, Color("ffd166"))
+	var lobby_title := make_label("MATCH LOBBY", 24, Color("ffcf70"))
+	lobby_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lobby_title.add_theme_font_override("font", bold_font)
+	lobby_room_row.add_child(lobby_title)
+	host.lobby_room_label = make_label("#----  •  PUBLIC", 16, Color("a9cae0"))
 	host.lobby_room_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	host.lobby_room_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	host.lobby_room_label.clip_text = true
 	host.lobby_room_label.add_theme_font_override("font", bold_font)
 	lobby_room_row.add_child(host.lobby_room_label)
 	host.lobby_copy_btn = Button.new()
-	host.lobby_copy_btn.text = "COPY CODE"
-	host.lobby_copy_btn.custom_minimum_size = Vector2(140, 48)
+	host.lobby_copy_btn.text = "COPY"
+	host.lobby_copy_btn.custom_minimum_size = Vector2(96, 40)
 	host.lobby_copy_btn.focus_mode = Control.FOCUS_NONE
-	_style_ui_btn(host.lobby_copy_btn, "btn_cyan", "btn_cyan_hover", bold_font, 16, Color("f0fcff"), 12.0, 10.0, 4.0)
+	_style_ui_btn(host.lobby_copy_btn, "btn_cyan", "btn_cyan_hover", bold_font, 15, Color("f0fcff"), 10.0, 8.0, 4.0)
 	host.lobby_copy_btn.pressed.connect(host._copy_room_code)
 	lobby_room_row.add_child(host.lobby_copy_btn)
 	host.lobby_privacy_btn = Button.new()
 	host.lobby_privacy_btn.text = "PUBLIC"
-	host.lobby_privacy_btn.custom_minimum_size = Vector2(132, 48)
+	host.lobby_privacy_btn.custom_minimum_size = Vector2(110, 40)
 	host.lobby_privacy_btn.focus_mode = Control.FOCUS_NONE
-	_style_ui_btn(host.lobby_privacy_btn, "btn_amber", "btn_amber_hover", bold_font, 16, Color("fff6dc"), 12.0, 10.0, 4.0)
+	_style_ui_btn(host.lobby_privacy_btn, "btn_amber", "btn_amber_hover", bold_font, 15, Color("fff6dc"), 10.0, 8.0, 4.0)
 	host.lobby_privacy_btn.pressed.connect(host._toggle_room_privacy)
 	lobby_room_row.add_child(host.lobby_privacy_btn)
-	var lobby_controls := HBoxContainer.new()
-	lobby_controls.add_theme_constant_override("separation", 10)
-	lobby_stack.add_child(lobby_controls)
+
+	# 2. Mode Summary Strip: Icon + Mode/Time/Target/Bots Summary + CHANGE MODE button
+	var mode_strip_panel := PanelContainer.new()
+	var ms_st := StyleBoxFlat.new()
+	ms_st.bg_color = Color(0.06, 0.12, 0.20, 0.90)
+	ms_st.border_width_left = 2
+	ms_st.border_width_top = 1
+	ms_st.border_width_right = 1
+	ms_st.border_width_bottom = 1
+	ms_st.border_color = Color("3ad0f5")
+	ms_st.corner_radius_top_left = 10
+	ms_st.corner_radius_top_right = 10
+	ms_st.corner_radius_bottom_left = 10
+	ms_st.corner_radius_bottom_right = 10
+	ms_st.content_margin_left = 12
+	ms_st.content_margin_right = 10
+	ms_st.content_margin_top = 6
+	ms_st.content_margin_bottom = 6
+	mode_strip_panel.add_theme_stylebox_override("panel", ms_st)
+	lobby_stack.add_child(mode_strip_panel)
+	var mode_strip := HBoxContainer.new()
+	mode_strip.add_theme_constant_override("separation", 10)
+	mode_strip_panel.add_child(mode_strip)
+	host.lobby_mode_icon = TextureRect.new()
+	host.lobby_mode_icon.texture = load(host.MenuController.mode_icon_path("ffa")) as Texture2D
+	host.lobby_mode_icon.custom_minimum_size = Vector2(36, 36)
+	host.lobby_mode_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	host.lobby_mode_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	host.lobby_mode_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	mode_strip.add_child(host.lobby_mode_icon)
+	var mode_txt_vb := VBoxContainer.new()
+	mode_txt_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mode_txt_vb.add_theme_constant_override("separation", 1)
+	mode_strip.add_child(mode_txt_vb)
+	host.lobby_mode_summary_lbl = make_label("FREE FOR ALL  •  5m  •  10K  •  BOTS: OFF", 16, Color("eef6ff"))
+	host.lobby_mode_summary_lbl.clip_text = true
+	host.lobby_mode_summary_lbl.add_theme_font_override("font", bold_font)
+	mode_txt_vb.add_child(host.lobby_mode_summary_lbl)
+	host.lobby_desc_label = make_label("Every tank for themselves. First to target kills wins.", 13, Color("ffd859"))
+	host.lobby_desc_label.clip_text = true
+	host.lobby_desc_label.add_theme_font_override("font", body_font)
+	mode_txt_vb.add_child(host.lobby_desc_label)
+	host.lobby_meta_label = make_label("", 12, Color("a9cae0"))
+	host.lobby_meta_label.visible = false
+	mode_txt_vb.add_child(host.lobby_meta_label)
 	host.lobby_mode_btn = Button.new()
-	host.lobby_mode_btn.text = "MODE: FREE FOR ALL ▾"
-	host.lobby_mode_btn.icon = load(host.MenuController.mode_icon_path("ffa")) as Texture2D
-	host.lobby_mode_btn.expand_icon = true
-	host.lobby_mode_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host.lobby_mode_btn.custom_minimum_size = Vector2(210, 52)
+	host.lobby_mode_btn.text = "CHANGE MODE ▾"
+	host.lobby_mode_btn.custom_minimum_size = Vector2(174, 42)
 	host.lobby_mode_btn.focus_mode = Control.FOCUS_NONE
-	_style_ui_btn(host.lobby_mode_btn, "btn_cyan", "btn_cyan_hover", bold_font, 16, Color("f0fcff"))
+	_style_ui_btn(host.lobby_mode_btn, "btn_cyan", "btn_cyan_hover", bold_font, 15, Color("f0fcff"), 10.0, 8.0, 4.0)
 	host.lobby_mode_btn.pressed.connect(host._open_mode_picker)
-	lobby_controls.add_child(host.lobby_mode_btn)
-	host.lobby_bots_btn = Button.new()
-	host.lobby_bots_btn.text = "BOTS: OFF"
-	host.lobby_bots_btn.custom_minimum_size = Vector2(118, 50)
-	host.lobby_bots_btn.focus_mode = Control.FOCUS_NONE
-	_style_ui_btn(host.lobby_bots_btn, "btn_steel", "btn_steel_hover", bold_font, 16)
-	host.lobby_bots_btn.pressed.connect(host._cycle_bot_count)
-	lobby_controls.add_child(host.lobby_bots_btn)
-	host.lobby_bdiff_btn = Button.new()
-	host.lobby_bdiff_btn.text = "AI: HARD"
-	host.lobby_bdiff_btn.custom_minimum_size = Vector2(126, 50)
-	host.lobby_bdiff_btn.focus_mode = Control.FOCUS_NONE
-	_style_ui_btn(host.lobby_bdiff_btn, "btn_steel", "btn_steel_hover", bold_font, 16)
-	host.lobby_bdiff_btn.pressed.connect(host._cycle_bot_difficulty)
-	lobby_controls.add_child(host.lobby_bdiff_btn)
-	host.lobby_powerup_btn = Button.new()
-	host.lobby_powerup_btn.text = "PU: NORMAL"
-	host.lobby_powerup_btn.custom_minimum_size = Vector2(138, 50)
-	host.lobby_powerup_btn.focus_mode = Control.FOCUS_NONE
-	_style_ui_btn(host.lobby_powerup_btn, "btn_steel", "btn_steel_hover", bold_font, 16)
-	host.lobby_powerup_btn.pressed.connect(host._cycle_powerup_freq)
-	lobby_controls.add_child(host.lobby_powerup_btn)
-	host.lobby_class_btn = Button.new()
-	host.lobby_class_btn.text = "CLASS: MEDIUM"
-	host.lobby_class_btn.custom_minimum_size = Vector2(156, 50)
-	host.lobby_class_btn.focus_mode = Control.FOCUS_NONE
-	_style_ui_btn(host.lobby_class_btn, "btn_steel", "btn_steel_hover", bold_font, 16)
-	host.lobby_class_btn.pressed.connect(host._cycle_tank_class)
-	lobby_controls.add_child(host.lobby_class_btn)
-	host.lobby_swap_btn = Button.new()
-	host.lobby_swap_btn.text = "SWAP TEAM"
-	host.lobby_swap_btn.custom_minimum_size = Vector2(124, 50)
-	host.lobby_swap_btn.focus_mode = Control.FOCUS_NONE
-	_style_ui_btn(host.lobby_swap_btn, "btn_steel", "btn_steel_hover", bold_font, 16)
-	host.lobby_swap_btn.pressed.connect(host._request_swap_team)
-	lobby_controls.add_child(host.lobby_swap_btn)
-	var lobby_rules_row := HBoxContainer.new()
-	lobby_rules_row.add_theme_constant_override("separation", 8)
-	lobby_stack.add_child(lobby_rules_row)
-	host.lobby_len_btn = Button.new()
-	host.lobby_len_btn.text = "TIME: 5 MIN"
-	host.lobby_len_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host.lobby_len_btn.custom_minimum_size.y = 42
-	host.lobby_len_btn.focus_mode = Control.FOCUS_NONE
-	_style_ui_btn(host.lobby_len_btn, "btn_steel", "btn_steel_hover", bold_font, 13)
-	host.lobby_len_btn.pressed.connect(host._cycle_match_length)
-	lobby_rules_row.add_child(host.lobby_len_btn)
-	host.lobby_wrule_btn = Button.new()
-	host.lobby_wrule_btn.text = "WIN: TIME+SCORE"
-	host.lobby_wrule_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host.lobby_wrule_btn.custom_minimum_size.y = 42
-	host.lobby_wrule_btn.focus_mode = Control.FOCUS_NONE
-	_style_ui_btn(host.lobby_wrule_btn, "btn_steel", "btn_steel_hover", bold_font, 13)
-	host.lobby_wrule_btn.pressed.connect(host._cycle_win_rule)
-	lobby_rules_row.add_child(host.lobby_wrule_btn)
-	host.lobby_crule_btn = Button.new()
-	host.lobby_crule_btn.text = "CLASSES: ALL"
-	host.lobby_crule_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host.lobby_crule_btn.custom_minimum_size.y = 42
-	host.lobby_crule_btn.focus_mode = Control.FOCUS_NONE
-	_style_ui_btn(host.lobby_crule_btn, "btn_steel", "btn_steel_hover", bold_font, 14)
-	host.lobby_crule_btn.pressed.connect(host._cycle_class_rule)
-	lobby_rules_row.add_child(host.lobby_crule_btn)
-	host.lobby_ff_btn = Button.new()
-	host.lobby_ff_btn.text = "FF: OFF"
-	host.lobby_ff_btn.custom_minimum_size = Vector2(104, 42)
-	host.lobby_ff_btn.focus_mode = Control.FOCUS_NONE
-	_style_ui_btn(host.lobby_ff_btn, "btn_steel", "btn_steel_hover", bold_font, 14)
-	host.lobby_ff_btn.pressed.connect(host._toggle_friendly_fire)
-	lobby_rules_row.add_child(host.lobby_ff_btn)
-	host.lobby_sd_btn = Button.new()
-	host.lobby_sd_btn.text = "SD: ON"
-	host.lobby_sd_btn.custom_minimum_size = Vector2(96, 42)
-	host.lobby_sd_btn.focus_mode = Control.FOCUS_NONE
-	_style_ui_btn(host.lobby_sd_btn, "btn_steel", "btn_steel_hover", bold_font, 14)
-	host.lobby_sd_btn.pressed.connect(host._toggle_sudden_death)
-	lobby_rules_row.add_child(host.lobby_sd_btn)
-	host.lobby_tod_btn = Button.new()
-	host.lobby_tod_btn.text = "SKY: DAY"
-	host.lobby_tod_btn.custom_minimum_size = Vector2(118, 42)
-	host.lobby_tod_btn.focus_mode = Control.FOCUS_NONE
-	_style_ui_btn(host.lobby_tod_btn, "btn_steel", "btn_steel_hover", bold_font, 14)
-	host.lobby_tod_btn.pressed.connect(host._cycle_room_time_of_day)
-	lobby_rules_row.add_child(host.lobby_tod_btn)
-	host.lobby_minimap_btn = Button.new()
-	host.lobby_minimap_btn.text = "MAP: ON"
-	host.lobby_minimap_btn.custom_minimum_size = Vector2(104, 42)
-	host.lobby_minimap_btn.focus_mode = Control.FOCUS_NONE
-	_style_ui_btn(host.lobby_minimap_btn, "btn_steel", "btn_steel_hover", bold_font, 14)
-	host.lobby_minimap_btn.pressed.connect(host._toggle_room_minimap)
-	lobby_rules_row.add_child(host.lobby_minimap_btn)
-	host.lobby_layout_btn = Button.new()
-	host.lobby_layout_btn.text = "ARENA: STD"
-	host.lobby_layout_btn.custom_minimum_size = Vector2(124, 42)
-	host.lobby_layout_btn.focus_mode = Control.FOCUS_NONE
-	_style_ui_btn(host.lobby_layout_btn, "btn_steel", "btn_steel_hover", bold_font, 14)
-	host.lobby_layout_btn.pressed.connect(host._cycle_arena_layout)
-	lobby_rules_row.add_child(host.lobby_layout_btn)
-	host.lobby_repair_btn = Button.new()
-	host.lobby_repair_btn.text = "REPAIR: OFF"
-	host.lobby_repair_btn.custom_minimum_size = Vector2(126, 42)
-	host.lobby_repair_btn.focus_mode = Control.FOCUS_NONE
-	_style_ui_btn(host.lobby_repair_btn, "btn_steel", "btn_steel_hover", bold_font, 14)
-	host.lobby_repair_btn.pressed.connect(host._toggle_repair_pads)
-	lobby_rules_row.add_child(host.lobby_repair_btn)
-	host.lobby_teams_btn = Button.new()
-	host.lobby_teams_btn.text = "TEAMS: FFA"
-	host.lobby_teams_btn.custom_minimum_size = Vector2(106, 42)
-	host.lobby_teams_btn.focus_mode = Control.FOCUS_NONE
-	_style_ui_btn(host.lobby_teams_btn, "btn_steel", "btn_steel_hover", bold_font, 14)
-	host.lobby_teams_btn.pressed.connect(host._cycle_team_count)
-	lobby_rules_row.add_child(host.lobby_teams_btn)
-	host.lobby_fill_bots_btn = Button.new()
-	host.lobby_fill_bots_btn.text = "FILL BOTS"
-	host.lobby_fill_bots_btn.custom_minimum_size = Vector2(108, 42)
-	host.lobby_fill_bots_btn.focus_mode = Control.FOCUS_NONE
-	_style_ui_btn(host.lobby_fill_bots_btn, "btn_amber", "btn_amber_hover", bold_font, 14, Color("fff6dc"))
-	host.lobby_fill_bots_btn.pressed.connect(host._request_fill_bots_for_mode)
-	lobby_rules_row.add_child(host.lobby_fill_bots_btn)
-	# Fixed-height slot for team building colors so lobby modal never resizes when switching modes
-	var lobby_team_slot := Control.new()
-	lobby_team_slot.custom_minimum_size = Vector2(0, 38)
-	lobby_team_slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lobby_stack.add_child(lobby_team_slot)
-	host.lobby_team_colors_row = HBoxContainer.new()
-	host.lobby_team_colors_row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	host.lobby_team_colors_row.add_theme_constant_override("separation", 8)
-	host.lobby_team_colors_row.visible = false
-	lobby_team_slot.add_child(host.lobby_team_colors_row)
-	host.lobby_team_empty_lbl = make_label("Solo mode — individual tank colors", 13, Color(0.62, 0.76, 0.88, 0.72))
-	host.lobby_team_empty_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	host.lobby_team_empty_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	host.lobby_team_empty_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	host.lobby_team_empty_lbl.add_theme_font_override("font", body_font)
-	lobby_team_slot.add_child(host.lobby_team_empty_lbl)
-	host.lobby_team_color_btns.clear()
-	for ti in range(host.ModeSystem.MAX_TEAMS):
-		var tc_btn := Button.new()
-		tc_btn.text = "T%d: %s" % [ti + 1, host.ModeSystem.TEAM_SECTOR_NAMES[host.ModeSystem.DEFAULT_TEAM_COLORS[ti]]]
-		tc_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tc_btn.custom_minimum_size = Vector2(110, 38)
-		tc_btn.focus_mode = Control.FOCUS_NONE
-		_style_ui_btn(tc_btn, "btn_steel", "btn_steel_hover", bold_font, 13)
-		tc_btn.pressed.connect(host._cycle_team_color.bind(ti + 1))
-		host.lobby_team_colors_row.add_child(tc_btn)
-		host.lobby_team_color_btns.append(tc_btn)
+	mode_strip.add_child(host.lobby_mode_btn)
+
+	# 3. Three Large Navigation Tabs: PLAYERS | MATCH RULES | ARENA & EXTRAS
+	var lobby_tabs_row := HBoxContainer.new()
+	lobby_tabs_row.add_theme_constant_override("separation", 8)
+	lobby_stack.add_child(lobby_tabs_row)
+	host.lobby_tab_btns.clear()
+	var tab_titles: Array[String] = ["PLAYERS (0)", "MATCH RULES", "ARENA & EXTRAS"]
+	for ti in range(tab_titles.size()):
+		var tb := Button.new()
+		tb.text = tab_titles[ti]
+		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tb.custom_minimum_size = Vector2(0, 42)
+		tb.focus_mode = Control.FOCUS_NONE
+		tb.add_theme_font_override("font", bold_font)
+		tb.add_theme_font_size_override("font_size", 15)
+		tb.add_theme_color_override("font_color", Color("eef6ff"))
+		_apply_slice_btn_styles(tb, "chip_selected" if ti == 0 else "chip_default", "chip_selected_hover" if ti == 0 else "chip_hover", 12.0, 8.0, 4.0)
+		tb.pressed.connect(host._set_lobby_tab.bind(ti))
+		lobby_tabs_row.add_child(tb)
+		host.lobby_tab_btns.append(tb)
+
+	# 4. Fixed-Height Tab Body Container
+	var lobby_body_box := Control.new()
+	lobby_body_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lobby_body_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	lobby_body_box.clip_contents = true
+	lobby_stack.add_child(lobby_body_box)
+	host.lobby_tab_pages.clear()
+
+	var _make_lobby_card := func(title_txt: String) -> Dictionary:
+		var cp := PanelContainer.new()
+		cp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		var cst := StyleBoxFlat.new()
+		cst.bg_color = Color(0.055, 0.10, 0.165, 0.88)
+		cst.border_width_left = 1
+		cst.border_width_top = 1
+		cst.border_width_right = 1
+		cst.border_width_bottom = 1
+		cst.border_color = Color(0.28, 0.56, 0.74, 0.45)
+		cst.corner_radius_top_left = 10
+		cst.corner_radius_top_right = 10
+		cst.corner_radius_bottom_left = 10
+		cst.corner_radius_bottom_right = 10
+		cst.content_margin_left = 12
+		cst.content_margin_right = 12
+		cst.content_margin_top = 8
+		cst.content_margin_bottom = 10
+		cp.add_theme_stylebox_override("panel", cst)
+		var vb := VBoxContainer.new()
+		vb.add_theme_constant_override("separation", 8)
+		cp.add_child(vb)
+		var tl := make_label(title_txt, 13, Color("74d8ff"))
+		tl.add_theme_font_override("font", bold_font)
+		vb.add_child(tl)
+		return {"panel": cp, "vbox": vb, "title": tl}
+
+	# --- PAGE 0: PLAYERS ---
+	var page_players := VBoxContainer.new()
+	page_players.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	page_players.add_theme_constant_override("separation", 8)
+	lobby_body_box.add_child(page_players)
+	host.lobby_tab_pages.append(page_players)
+
 	host.lobby_players_label = make_label("", 15, Color("edf5fa"))
 	host.lobby_players_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	host.lobby_players_label.add_theme_font_override("font", body_font)
 	host.lobby_players_label.visible = false
-	lobby_stack.add_child(host.lobby_players_label)
+	page_players.add_child(host.lobby_players_label)
+
 	var lobby_roster_scroll := ScrollContainer.new()
 	lobby_roster_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lobby_roster_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	lobby_roster_scroll.custom_minimum_size = Vector2(0, 140)
 	lobby_roster_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	lobby_stack.add_child(lobby_roster_scroll)
+	page_players.add_child(lobby_roster_scroll)
 	var lobby_roster_box := VBoxContainer.new()
 	lobby_roster_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lobby_roster_box.add_theme_constant_override("separation", 5)
@@ -2874,15 +2828,15 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	for _ri in range(host.MAX_CLIENTS):
 		var rpanel := PanelContainer.new()
 		var rst := StyleBoxFlat.new()
-		rst.bg_color = Color(0.06, 0.11, 0.17, 0.82)
+		rst.bg_color = Color(0.06, 0.11, 0.17, 0.86)
 		rst.corner_radius_top_left = 8
 		rst.corner_radius_top_right = 8
 		rst.corner_radius_bottom_left = 8
 		rst.corner_radius_bottom_right = 8
-		rst.content_margin_left = 10
+		rst.content_margin_left = 12
 		rst.content_margin_right = 8
-		rst.content_margin_top = 4
-		rst.content_margin_bottom = 4
+		rst.content_margin_top = 5
+		rst.content_margin_bottom = 5
 		rpanel.add_theme_stylebox_override("panel", rst)
 		rpanel.visible = false
 		lobby_roster_box.add_child(rpanel)
@@ -2891,44 +2845,251 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 		rpanel.add_child(rrow)
 		var rlbl := make_label("", 15, Color("edf5fa"))
 		rlbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rlbl.clip_text = true
 		rlbl.add_theme_font_override("font", body_font)
 		rrow.add_child(rlbl)
 		var rteam_btn := Button.new()
 		rteam_btn.text = "PLAVE"
-		rteam_btn.custom_minimum_size = Vector2(92, 32)
+		rteam_btn.custom_minimum_size = Vector2(104, 34)
 		rteam_btn.focus_mode = Control.FOCUS_NONE
-		_style_ui_btn(rteam_btn, "btn_steel", "btn_steel_hover", bold_font, 12)
+		_style_ui_btn(rteam_btn, "btn_steel", "btn_steel_hover", bold_font, 13)
 		rrow.add_child(rteam_btn)
 		var rkick_btn := Button.new()
 		rkick_btn.text = "KICK"
-		rkick_btn.custom_minimum_size = Vector2(64, 32)
+		rkick_btn.custom_minimum_size = Vector2(68, 34)
 		rkick_btn.focus_mode = Control.FOCUS_NONE
-		_style_ui_btn(rkick_btn, "btn_steel", "btn_steel_hover", bold_font, 12, Color("ff9e9e"))
+		_style_ui_btn(rkick_btn, "btn_steel", "btn_steel_hover", bold_font, 13, Color("ff9e9e"))
 		rrow.add_child(rkick_btn)
 		host.lobby_roster_rows.append({"panel": rpanel, "label": rlbl, "team_btn": rteam_btn, "kick_btn": rkick_btn, "pid": 0, "team": 1})
+
+	var players_bottom := HBoxContainer.new()
+	players_bottom.add_theme_constant_override("separation", 8)
+	page_players.add_child(players_bottom)
+	var lobby_team_slot := Control.new()
+	lobby_team_slot.custom_minimum_size = Vector2(0, 42)
+	lobby_team_slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	players_bottom.add_child(lobby_team_slot)
+	host.lobby_team_colors_row = HBoxContainer.new()
+	host.lobby_team_colors_row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	host.lobby_team_colors_row.add_theme_constant_override("separation", 6)
+	host.lobby_team_colors_row.visible = false
+	lobby_team_slot.add_child(host.lobby_team_colors_row)
+	host.lobby_team_empty_lbl = make_label("Solo mode — individual tank colors", 13, Color(0.62, 0.76, 0.88, 0.78))
+	host.lobby_team_empty_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	host.lobby_team_empty_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	host.lobby_team_empty_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	host.lobby_team_empty_lbl.add_theme_font_override("font", body_font)
+	lobby_team_slot.add_child(host.lobby_team_empty_lbl)
+	host.lobby_team_color_btns.clear()
+	for ti in range(host.ModeSystem.MAX_TEAMS):
+		var tc_btn := Button.new()
+		tc_btn.text = "T%d: %s" % [ti + 1, host.ModeSystem.TEAM_SECTOR_NAMES[host.ModeSystem.DEFAULT_TEAM_COLORS[ti]]]
+		tc_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tc_btn.custom_minimum_size = Vector2(0, 42)
+		tc_btn.focus_mode = Control.FOCUS_NONE
+		_style_ui_btn(tc_btn, "btn_steel", "btn_steel_hover", bold_font, 13)
+		tc_btn.pressed.connect(host._cycle_team_color.bind(ti + 1))
+		host.lobby_team_colors_row.add_child(tc_btn)
+		host.lobby_team_color_btns.append(tc_btn)
+	host.lobby_swap_btn = Button.new()
+	host.lobby_swap_btn.text = "SWAP TEAM"
+	host.lobby_swap_btn.custom_minimum_size = Vector2(124, 42)
+	host.lobby_swap_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.lobby_swap_btn, "btn_steel", "btn_steel_hover", bold_font, 14)
+	host.lobby_swap_btn.pressed.connect(host._request_swap_team)
+	players_bottom.add_child(host.lobby_swap_btn)
+	host.lobby_fill_bots_btn = Button.new()
+	host.lobby_fill_bots_btn.text = "FILL BOTS"
+	host.lobby_fill_bots_btn.custom_minimum_size = Vector2(118, 42)
+	host.lobby_fill_bots_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.lobby_fill_bots_btn, "btn_amber", "btn_amber_hover", bold_font, 14, Color("fff6dc"))
+	host.lobby_fill_bots_btn.pressed.connect(host._request_fill_bots_for_mode)
+	players_bottom.add_child(host.lobby_fill_bots_btn)
+
+	# --- PAGE 1: MATCH RULES (2x2 Card Grid with Independent Time Limit & Target) ---
+	var page_rules := GridContainer.new()
+	page_rules.columns = 2
+	page_rules.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	page_rules.add_theme_constant_override("h_separation", 10)
+	page_rules.add_theme_constant_override("v_separation", 10)
+	page_rules.visible = false
+	lobby_body_box.add_child(page_rules)
+	host.lobby_tab_pages.append(page_rules)
+
+	# Card 1: TIME LIMIT (Independent)
+	var c_time: Dictionary = _make_lobby_card.call("TIME LIMIT (INDEPENDENT)")
+	page_rules.add_child(c_time["panel"])
+	var time_row := HBoxContainer.new()
+	time_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	time_row.add_theme_constant_override("separation", 6)
+	(c_time["vbox"] as VBoxContainer).add_child(time_row)
+	host.lobby_time_btns.clear()
+	for ml_id in host.ModeSystem.MATCH_LENGTHS:
+		var tbtn := Button.new()
+		tbtn.text = host.ModeSystem.match_length_label(ml_id)
+		tbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tbtn.custom_minimum_size = Vector2(0, 46)
+		tbtn.focus_mode = Control.FOCUS_NONE
+		tbtn.add_theme_font_override("font", bold_font)
+		tbtn.add_theme_font_size_override("font_size", 15)
+		tbtn.add_theme_color_override("font_color", Color("eef6ff"))
+		tbtn.set_meta("ml_id", ml_id)
+		_apply_slice_btn_styles(tbtn, "chip_default", "chip_hover", 10.0, 6.0, 4.0)
+		tbtn.pressed.connect(host._set_lobby_time_limit.bind(ml_id))
+		time_row.add_child(tbtn)
+		host.lobby_time_btns.append(tbtn)
+	host.lobby_len_btn = host.lobby_time_btns[2] if host.lobby_time_btns.size() > 2 else host.lobby_time_btns[0]
+
+	# Card 2: KILL / SCORE TARGET (Independent)
+	var c_tgt: Dictionary = _make_lobby_card.call("KILL TARGET (INDEPENDENT)")
+	host.lobby_target_title = c_tgt["title"]
+	page_rules.add_child(c_tgt["panel"])
+	var tgt_row := HBoxContainer.new()
+	tgt_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tgt_row.add_theme_constant_override("separation", 6)
+	(c_tgt["vbox"] as VBoxContainer).add_child(tgt_row)
+	host.lobby_target_btns.clear()
+	for _ti in range(6):
+		var sbtn := Button.new()
+		sbtn.text = "10"
+		sbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sbtn.custom_minimum_size = Vector2(0, 46)
+		sbtn.focus_mode = Control.FOCUS_NONE
+		sbtn.add_theme_font_override("font", bold_font)
+		sbtn.add_theme_font_size_override("font_size", 15)
+		sbtn.add_theme_color_override("font_color", Color("eef6ff"))
+		sbtn.set_meta("tgt_val", 0)
+		_apply_slice_btn_styles(sbtn, "chip_default", "chip_hover", 10.0, 6.0, 4.0)
+		sbtn.pressed.connect(func() -> void:
+			host._set_lobby_score_target(int(sbtn.get_meta("tgt_val")))
+		)
+		tgt_row.add_child(sbtn)
+		host.lobby_target_btns.append(sbtn)
+	host.lobby_wrule_btn = null
+
+	# Card 3: AI BOTS & DIFFICULTY
+	var c_bots: Dictionary = _make_lobby_card.call("AI BOTS & DIFFICULTY")
+	page_rules.add_child(c_bots["panel"])
+	var bot_row := HBoxContainer.new()
+	bot_row.add_theme_constant_override("separation", 6)
+	(c_bots["vbox"] as VBoxContainer).add_child(bot_row)
+	host.lobby_bot_pills.clear()
+	for bc in [0, 2, 4, 6]:
+		var bp := Button.new()
+		bp.text = "OFF" if bc == 0 else ("%d BOTS" % bc)
+		bp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bp.custom_minimum_size = Vector2(0, 38)
+		bp.focus_mode = Control.FOCUS_NONE
+		bp.add_theme_font_override("font", bold_font)
+		bp.add_theme_font_size_override("font_size", 14)
+		bp.add_theme_color_override("font_color", Color("eef6ff"))
+		bp.set_meta("bot_cnt", bc)
+		_apply_slice_btn_styles(bp, "chip_default", "chip_hover", 10.0, 6.0, 4.0)
+		bp.pressed.connect(host._set_lobby_bots.bind(bc))
+		bot_row.add_child(bp)
+		host.lobby_bot_pills.append(bp)
+	host.lobby_bots_btn = host.lobby_bot_pills[0]
+	var bdiff_row := HBoxContainer.new()
+	bdiff_row.add_theme_constant_override("separation", 6)
+	(c_bots["vbox"] as VBoxContainer).add_child(bdiff_row)
+	host.lobby_bdiff_pills.clear()
+	for di in range(host.BotAI.DIFF_NAMES.size()):
+		var dp := Button.new()
+		dp.text = host.BotAI.DIFF_NAMES[di]
+		dp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		dp.custom_minimum_size = Vector2(0, 36)
+		dp.focus_mode = Control.FOCUS_NONE
+		dp.add_theme_font_override("font", bold_font)
+		dp.add_theme_font_size_override("font_size", 13)
+		dp.add_theme_color_override("font_color", Color("eef6ff"))
+		dp.set_meta("bdiff_idx", di)
+		_apply_slice_btn_styles(dp, "chip_default", "chip_hover", 10.0, 6.0, 4.0)
+		dp.pressed.connect(host._set_lobby_bdiff.bind(di))
+		bdiff_row.add_child(dp)
+		host.lobby_bdiff_pills.append(dp)
+	host.lobby_bdiff_btn = host.lobby_bdiff_pills[2] if host.lobby_bdiff_pills.size() > 2 else host.lobby_bdiff_pills[0]
+
+	# Card 4: MATCH OPTIONS
+	var c_opts: Dictionary = _make_lobby_card.call("MATCH OPTIONS")
+	page_rules.add_child(c_opts["panel"])
+	var opt_vb: VBoxContainer = c_opts["vbox"]
+	host.lobby_sd_btn = Button.new()
+	host.lobby_sd_btn.text = "SUDDEN DEATH: ON"
+	host.lobby_sd_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.lobby_sd_btn.custom_minimum_size = Vector2(0, 38)
+	host.lobby_sd_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.lobby_sd_btn, "btn_steel", "btn_steel_hover", bold_font, 14)
+	host.lobby_sd_btn.pressed.connect(host._toggle_sudden_death)
+	opt_vb.add_child(host.lobby_sd_btn)
+	host.lobby_powerup_btn = Button.new()
+	host.lobby_powerup_btn.text = "POWERUPS: NORMAL"
+	host.lobby_powerup_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.lobby_powerup_btn.custom_minimum_size = Vector2(0, 38)
+	host.lobby_powerup_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.lobby_powerup_btn, "btn_steel", "btn_steel_hover", bold_font, 14)
+	host.lobby_powerup_btn.pressed.connect(host._cycle_powerup_freq)
+	opt_vb.add_child(host.lobby_powerup_btn)
+
+	# --- PAGE 2: ARENA & EXTRAS (Clean 2-column button grid) ---
+	var page_arena := GridContainer.new()
+	page_arena.columns = 2
+	page_arena.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	page_arena.add_theme_constant_override("h_separation", 10)
+	page_arena.add_theme_constant_override("v_separation", 10)
+	page_arena.visible = false
+	lobby_body_box.add_child(page_arena)
+	host.lobby_tab_pages.append(page_arena)
+
+	var _add_arena_btn := func(init_txt: String, cb: Callable) -> Button:
+		var ab := Button.new()
+		ab.text = init_txt
+		ab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ab.custom_minimum_size = Vector2(0, 48)
+		ab.focus_mode = Control.FOCUS_NONE
+		_style_ui_btn(ab, "btn_steel", "btn_steel_hover", bold_font, 15)
+		ab.pressed.connect(cb)
+		page_arena.add_child(ab)
+		return ab
+
+	host.lobby_layout_btn = _add_arena_btn.call("ARENA: STANDARD", host._cycle_arena_layout)
+	host.lobby_tod_btn = _add_arena_btn.call("SKY: DAY", host._cycle_room_time_of_day)
+	host.lobby_minimap_btn = _add_arena_btn.call("MINIMAP: ON", host._toggle_room_minimap)
+	host.lobby_repair_btn = _add_arena_btn.call("REPAIR PADS: OFF", host._toggle_repair_pads)
+	host.lobby_crule_btn = _add_arena_btn.call("CLASSES: ALL", host._cycle_class_rule)
+	host.lobby_teams_btn = _add_arena_btn.call("TEAMS: FFA", host._cycle_team_count)
+	host.lobby_ff_btn = _add_arena_btn.call("FRIENDLY FIRE: OFF", host._toggle_friendly_fire)
+
+	# 5. Persistent Bottom Action Bar (Always visible on all tabs)
 	var lobby_action_row := HBoxContainer.new()
-	lobby_action_row.add_theme_constant_override("separation", 10)
+	lobby_action_row.add_theme_constant_override("separation", 8)
 	lobby_stack.add_child(lobby_action_row)
 	host.lobby_ready_btn = Button.new()
 	host.lobby_ready_btn.text = "READY TO START"
 	host.lobby_ready_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host.lobby_ready_btn.custom_minimum_size.y = 56
+	host.lobby_ready_btn.custom_minimum_size.y = 52
 	host.lobby_ready_btn.focus_mode = Control.FOCUS_NONE
-	_style_ui_btn(host.lobby_ready_btn, "btn_green", "btn_green_hover", bold_font, 21, Color.WHITE, 16.0, 14.0, 6.0)
+	_style_ui_btn(host.lobby_ready_btn, "btn_green", "btn_green_hover", bold_font, 19, Color.WHITE, 14.0, 12.0, 6.0)
 	host.lobby_ready_btn.pressed.connect(host._toggle_lobby_ready)
 	lobby_action_row.add_child(host.lobby_ready_btn)
+	host.lobby_class_btn = Button.new()
+	host.lobby_class_btn.text = "CLASS: MEDIUM"
+	host.lobby_class_btn.custom_minimum_size = Vector2(168, 52)
+	host.lobby_class_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.lobby_class_btn, "btn_steel", "btn_steel_hover", bold_font, 15, Color("eef6ff"), 10.0, 8.0, 4.0)
+	host.lobby_class_btn.pressed.connect(host._cycle_tank_class)
+	lobby_action_row.add_child(host.lobby_class_btn)
 	host.lobby_invite_btn = Button.new()
 	host.lobby_invite_btn.text = "INVITE"
-	host.lobby_invite_btn.custom_minimum_size = Vector2(118, 56)
+	host.lobby_invite_btn.custom_minimum_size = Vector2(106, 52)
 	host.lobby_invite_btn.focus_mode = Control.FOCUS_NONE
-	_style_ui_btn(host.lobby_invite_btn, "btn_cyan", "btn_cyan_hover", bold_font, 16, Color("e6f8ff"), 12.0, 10.0, 4.0)
+	_style_ui_btn(host.lobby_invite_btn, "btn_cyan", "btn_cyan_hover", bold_font, 15, Color("e6f8ff"), 10.0, 8.0, 4.0)
 	host.lobby_invite_btn.pressed.connect(host._share_room_invite)
 	lobby_action_row.add_child(host.lobby_invite_btn)
 	var lobby_leave_btn := Button.new()
 	lobby_leave_btn.text = "LEAVE"
-	lobby_leave_btn.custom_minimum_size = Vector2(138, 56)
+	lobby_leave_btn.custom_minimum_size = Vector2(114, 52)
 	lobby_leave_btn.focus_mode = Control.FOCUS_NONE
-	_style_ui_btn(lobby_leave_btn, "btn_steel", "btn_steel_hover", bold_font, 18, Color("ffb3b3"), 12.0, 10.0, 4.0)
+	_style_ui_btn(lobby_leave_btn, "btn_steel", "btn_steel_hover", bold_font, 16, Color("ffb3b3"), 10.0, 8.0, 4.0)
 	lobby_leave_btn.pressed.connect(host._request_leave_room)
 	lobby_action_row.add_child(lobby_leave_btn)
 
@@ -3610,10 +3771,10 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	load_box.add_child(host.loading_bar)
 
 
-static func _build_mode_picker_modal(host: Node, screen: Control, bold_font: Font, body_font: Font, is_mob: bool) -> void:
+static func _build_mode_picker_modal(host: Node, screen: Control, bold_font: Font, body_font: Font, _is_mob: bool) -> void:
 	var mp_backdrop := ColorRect.new()
 	mp_backdrop.name = "ModePickerModal"
-	mp_backdrop.color = Color(0.02, 0.04, 0.07, 0.80)
+	mp_backdrop.color = Color(0.02, 0.04, 0.07, 0.82)
 	mp_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mp_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
 	mp_backdrop.visible = false
@@ -3626,16 +3787,19 @@ static func _build_mode_picker_modal(host: Node, screen: Control, bold_font: Fon
 	screen.add_child(mp_backdrop)
 	host.mode_picker_modal = mp_backdrop
 
-	var mp_w: float = 920.0 if is_mob else 860.0
+	# Unified fixed-size modal (identical on Phone & PC) with Left Mode Grid + Right Live Preview & Confirm
+	var mp_w: float = 960.0
+	var mp_h: float = 520.0
 	var mp_panel := PanelContainer.new()
 	mp_panel.set_anchors_preset(Control.PRESET_CENTER)
-	mp_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	mp_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	mp_panel.grow_horizontal = Control.GROW_DIRECTION_END
+	mp_panel.grow_vertical = Control.GROW_DIRECTION_END
 	mp_panel.offset_left = -mp_w * 0.5
 	mp_panel.offset_right = mp_w * 0.5
-	mp_panel.offset_top = 0.0
-	mp_panel.offset_bottom = 0.0
-	mp_panel.custom_minimum_size = Vector2(mp_w, 0)
+	mp_panel.offset_top = -mp_h * 0.5
+	mp_panel.offset_bottom = mp_h * 0.5
+	mp_panel.custom_minimum_size = Vector2(mp_w, mp_h)
+	mp_panel.clip_contents = true
 	mp_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	var mp_style := panel_style(Color(0.05, 0.09, 0.15, 0.985))
 	mp_style.corner_radius_top_left = 18
@@ -3647,58 +3811,73 @@ static func _build_mode_picker_modal(host: Node, screen: Control, bold_font: Fon
 	mp_style.border_width_right = 2
 	mp_style.border_width_bottom = 2
 	mp_style.border_color = Color("52e5ff")
-	mp_style.content_margin_left = 20
-	mp_style.content_margin_right = 20
-	mp_style.content_margin_top = 14
+	mp_style.content_margin_left = 18
+	mp_style.content_margin_right = 18
+	mp_style.content_margin_top = 12
 	mp_style.content_margin_bottom = 14
 	mp_panel.add_theme_stylebox_override("panel", mp_style)
 	mp_backdrop.add_child(mp_panel)
 
 	var mp_stack := VBoxContainer.new()
-	mp_stack.add_theme_constant_override("separation", 8)
+	mp_stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mp_stack.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	mp_stack.add_theme_constant_override("separation", 10)
 	mp_panel.add_child(mp_stack)
 
 	var mp_hdr := HBoxContainer.new()
 	mp_hdr.add_theme_constant_override("separation", 10)
 	mp_stack.add_child(mp_hdr)
-	var mp_title := make_label("SELECT GAME MODE (%d)" % host.ModeSystem.MODES.size(), 26 if is_mob else 24, Color("ffcf70"))
+	var mp_title := make_label("SELECT GAME MODE (%d)" % host.ModeSystem.MODES.size(), 24, Color("ffcf70"))
 	mp_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mp_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	mp_title.add_theme_font_override("font", bold_font)
 	mp_hdr.add_child(mp_title)
 	var mp_close := Button.new()
 	mp_close.text = "✕ CLOSE"
-	mp_close.custom_minimum_size = Vector2(126 if is_mob else 116, 44 if is_mob else 40)
+	mp_close.custom_minimum_size = Vector2(116, 40)
 	mp_close.focus_mode = Control.FOCUS_NONE
-	_style_ui_btn(mp_close, "btn_steel", "btn_steel_hover", bold_font, 17 if is_mob else 15)
+	_style_ui_btn(mp_close, "btn_steel", "btn_steel_hover", bold_font, 15)
 	mp_close.pressed.connect(host._close_mode_picker)
 	mp_hdr.add_child(mp_close)
 
+	var mp_body := HBoxContainer.new()
+	mp_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mp_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	mp_body.add_theme_constant_override("separation", 14)
+	mp_stack.add_child(mp_body)
+
+	# LEFT PANEL: 3 grouped rows of all 11 mode cards (tap to preview)
+	var left_col := VBoxContainer.new()
+	left_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_col.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left_col.size_flags_stretch_ratio = 1.48
+	left_col.add_theme_constant_override("separation", 6)
+	mp_body.add_child(left_col)
+
 	host.mode_group_btns.clear()
 	host.mode_picker_btns.clear()
-	var card_h: float = 84.0 if is_mob else 80.0
-	var ico_sz: float = 34.0
-	var lbl_sz: int = 15 if is_mob else 14
 	for gi in range(host.MenuController.MODE_GROUPS.size()):
 		var grp_dict: Dictionary = host.MenuController.MODE_GROUPS[gi]
 		var grp_modes: Array = grp_dict["modes"]
-		var grp_lbl := make_label("%s (%d)" % [str(grp_dict["name"]), grp_modes.size()], 14 if is_mob else 13, Color("74d8ff"))
+		var grp_lbl := make_label("%s (%d)" % [str(grp_dict["name"]), grp_modes.size()], 13, Color("74d8ff"))
 		grp_lbl.add_theme_font_override("font", bold_font)
-		mp_stack.add_child(grp_lbl)
+		left_col.add_child(grp_lbl)
 		var grp_row := HBoxContainer.new()
-		grp_row.add_theme_constant_override("separation", 8)
-		mp_stack.add_child(grp_row)
+		grp_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		grp_row.add_theme_constant_override("separation", 7)
+		left_col.add_child(grp_row)
 		for mid_v in grp_modes:
 			var mid: String = str(mid_v)
 			var min_p: int = host.ModeSystem.min_players(mid)
 			var ico_path: String = host.MenuController.mode_icon_path(mid)
 			var mbtn := Button.new()
 			mbtn.text = ""
-			mbtn.custom_minimum_size = Vector2(0, card_h)
+			mbtn.custom_minimum_size = Vector2(0, 82)
 			mbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			mbtn.size_flags_vertical = Control.SIZE_EXPAND_FILL
 			mbtn.focus_mode = Control.FOCUS_NONE
 			_wire_btn_feel(mbtn, 1.022)
-			mbtn.pressed.connect(host._select_menu_mode.bind(mid))
+			mbtn.pressed.connect(host._preview_mode_picker.bind(mid))
 			var m_vb := VBoxContainer.new()
 			m_vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 			m_vb.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -3707,14 +3886,14 @@ static func _build_mode_picker_modal(host: Node, screen: Control, bold_font: Fon
 			mbtn.add_child(m_vb)
 			var m_ico := TextureRect.new()
 			m_ico.texture = load(ico_path) as Texture2D
-			m_ico.custom_minimum_size = Vector2(ico_sz, ico_sz)
+			m_ico.custom_minimum_size = Vector2(32, 32)
 			m_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			m_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			m_ico.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			m_ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			m_vb.add_child(m_ico)
 			var badge_suffix: String = (" (%d+)" % min_p) if min_p > 2 else ""
-			var m_lbl := make_label(host.ModeSystem.mode_short(mid) + badge_suffix, lbl_sz, Color("eef6ff"))
+			var m_lbl := make_label(host.ModeSystem.mode_short(mid) + badge_suffix, 13, Color("eef6ff"))
 			m_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			m_lbl.add_theme_font_override("font", bold_font)
 			m_lbl.add_theme_constant_override("outline_size", 2)
@@ -3729,11 +3908,103 @@ static func _build_mode_picker_modal(host: Node, screen: Control, bold_font: Fon
 			grp_row.add_child(mbtn)
 			host.mode_picker_btns.append(mbtn)
 
-	host.mode_picker_desc_label = make_label("", 15 if is_mob else 14, Color("ffe08a"))
-	host.mode_picker_desc_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	host.mode_picker_desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	host.mode_picker_desc_label.add_theme_font_override("font", body_font)
-	mp_stack.add_child(host.mode_picker_desc_label)
+	# RIGHT PANEL: Live Preview Card + Rule Chips + CONFIRM MODE button
+	var pv_panel := PanelContainer.new()
+	pv_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pv_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	pv_panel.size_flags_stretch_ratio = 1.0
+	pv_panel.custom_minimum_size = Vector2(330, 0)
+	var pv_st := StyleBoxFlat.new()
+	pv_st.bg_color = Color(0.06, 0.12, 0.20, 0.96)
+	pv_st.border_width_left = 2
+	pv_st.border_width_top = 2
+	pv_st.border_width_right = 2
+	pv_st.border_width_bottom = 2
+	pv_st.border_color = Color("3ad0f5")
+	pv_st.corner_radius_top_left = 14
+	pv_st.corner_radius_top_right = 14
+	pv_st.corner_radius_bottom_left = 14
+	pv_st.corner_radius_bottom_right = 14
+	pv_st.content_margin_left = 14
+	pv_st.content_margin_right = 14
+	pv_st.content_margin_top = 12
+	pv_st.content_margin_bottom = 12
+	pv_panel.add_theme_stylebox_override("panel", pv_st)
+	mp_body.add_child(pv_panel)
+
+	var pv_vb := VBoxContainer.new()
+	pv_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pv_vb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	pv_vb.add_theme_constant_override("separation", 8)
+	pv_panel.add_child(pv_vb)
+
+	var pv_top := HBoxContainer.new()
+	pv_top.add_theme_constant_override("separation", 10)
+	pv_vb.add_child(pv_top)
+	host.mode_picker_preview_icon = TextureRect.new()
+	host.mode_picker_preview_icon.texture = load(host.MenuController.mode_icon_path("ffa")) as Texture2D
+	host.mode_picker_preview_icon.custom_minimum_size = Vector2(52, 52)
+	host.mode_picker_preview_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	host.mode_picker_preview_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pv_top.add_child(host.mode_picker_preview_icon)
+	var pv_head_vb := VBoxContainer.new()
+	pv_head_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pv_head_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	pv_head_vb.add_theme_constant_override("separation", 2)
+	pv_top.add_child(pv_head_vb)
+	host.mode_picker_preview_title = make_label("FREE FOR ALL", 21, Color("ffcf70"))
+	host.mode_picker_preview_title.add_theme_font_override("font", bold_font)
+	pv_head_vb.add_child(host.mode_picker_preview_title)
+	host.mode_picker_preview_badge = make_label("CLASSIC  •  2+ PLAYERS  •  SOLO", 12, Color("74d8ff"))
+	host.mode_picker_preview_badge.add_theme_font_override("font", bold_font)
+	pv_head_vb.add_child(host.mode_picker_preview_badge)
+
+	var pv_how := make_label("HOW TO PLAY", 12, Color("8fb4cc"))
+	pv_how.add_theme_font_override("font", bold_font)
+	pv_vb.add_child(pv_how)
+	host.mode_picker_preview_desc = make_label("", 14, Color("edf5fa"))
+	host.mode_picker_preview_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	host.mode_picker_preview_desc.custom_minimum_size = Vector2(0, 54)
+	host.mode_picker_preview_desc.add_theme_font_override("font", body_font)
+	pv_vb.add_child(host.mode_picker_preview_desc)
+	host.mode_picker_desc_label = host.mode_picker_preview_desc
+
+	var pv_chips_box := VBoxContainer.new()
+	pv_chips_box.add_theme_constant_override("separation", 5)
+	pv_vb.add_child(pv_chips_box)
+	host.mode_picker_preview_chips.clear()
+	for _ci in range(4):
+		var chip_p := PanelContainer.new()
+		var ch_st := StyleBoxFlat.new()
+		ch_st.bg_color = Color(0.04, 0.08, 0.14, 0.90)
+		ch_st.corner_radius_top_left = 7
+		ch_st.corner_radius_top_right = 7
+		ch_st.corner_radius_bottom_left = 7
+		ch_st.corner_radius_bottom_right = 7
+		ch_st.content_margin_left = 10
+		ch_st.content_margin_right = 10
+		ch_st.content_margin_top = 4
+		ch_st.content_margin_bottom = 4
+		chip_p.add_theme_stylebox_override("panel", ch_st)
+		var ch_lbl := make_label("", 13, Color("ffe08a"))
+		ch_lbl.clip_text = true
+		ch_lbl.add_theme_font_override("font", body_font)
+		chip_p.add_child(ch_lbl)
+		pv_chips_box.add_child(chip_p)
+		host.mode_picker_preview_chips.append(ch_lbl)
+
+	var pv_spacer := Control.new()
+	pv_spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	pv_vb.add_child(pv_spacer)
+
+	host.mode_picker_confirm_btn = Button.new()
+	host.mode_picker_confirm_btn.text = "✓ CONFIRM MODE"
+	host.mode_picker_confirm_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.mode_picker_confirm_btn.custom_minimum_size = Vector2(0, 50)
+	host.mode_picker_confirm_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.mode_picker_confirm_btn, "btn_green", "btn_green_hover", bold_font, 18, Color.WHITE, 14.0, 10.0, 5.0)
+	host.mode_picker_confirm_btn.pressed.connect(host._confirm_mode_picker)
+	pv_vb.add_child(host.mode_picker_confirm_btn)
 
 
 static func update_hud(host: Node) -> void:
@@ -4268,95 +4539,174 @@ static func update_hud(host: Node) -> void:
 		host.lobby_panel.visible = in_lobby and not is_done
 		if host.lobby_panel.visible:
 			var bcnt2: int = int(host.current_result.get("bots", 0))
+			var bdiff_idx2: int = clampi(int(host.current_result.get("bdiff", 2)), 0, host.BotAI.DIFF_NAMES.size() - 1)
 			var lvotes: int = int(host.current_result.get("lvotes", 0))
 			var htotal: int = maxi(1, int(host.current_result.get("humans", 1)))
-			host.lobby_meta_label.text = "%s  •  POWERUPS: %s  •  READY: %d / %d" % [mode_name, pfreq_lbl, lvotes, htotal]
-			if is_instance_valid(host.lobby_room_label):
-				var rcode2: String = host.current_room_code if not host.current_room_code.is_empty() else "----"
-				host.lobby_room_label.text = "ROOM #%s  •  %s%s" % [rcode2, "PRIVATE" if host.current_room_private else "PUBLIC", "  •  YOU ARE HOST" if is_host else ""]
+			var ml_cur: String = host.ModeSystem.sanitize_match_length(str(host.current_result.get("mlen", "normal")))
+			var wr_cur: String = host.ModeSystem.sanitize_win_rule(str(host.current_result.get("wrule", "both")))
+			var stgt_cur: int = int(host.current_result.get("stgt", -1))
+			var eff_tgt: int = int(round(host.ModeSystem.effective_score_target(cur_mode, ml_cur, tc_hud if is_tm_active_hud else 0, stgt_cur)))
+			var unit_s: String = host.ModeSystem.score_target_unit(cur_mode)
+			var time_s: String = host.ModeSystem.match_length_label(ml_cur)
+			var tgt_s: String = "OFF" if (stgt_cur == 0 or not host.ModeSystem.is_score_target_active(stgt_cur, wr_cur)) else ("%d%s" % [eff_tgt, unit_s])
+			var bots_s: String = "BOTS: OFF" if bcnt2 == 0 else ("%d BOTS" % bcnt2)
+			var rcode2: String = host.current_room_code if not host.current_room_code.is_empty() else "----"
+			var room_txt: String = "#%s  •  %s%s" % [rcode2, "PRIVATE" if host.current_room_private else "PUBLIC", "  •  HOST" if is_host else ""]
+			if is_instance_valid(host.lobby_room_label) and host.lobby_room_label.text != room_txt:
+				host.lobby_room_label.text = room_txt
 			if is_instance_valid(host.lobby_privacy_btn):
-				host.lobby_privacy_btn.text = "PRIVATE" if host.current_room_private else "PUBLIC"
+				var priv_txt: String = "PRIVATE" if host.current_room_private else "PUBLIC"
+				if host.lobby_privacy_btn.text != priv_txt:
+					host.lobby_privacy_btn.text = priv_txt
 				host.lobby_privacy_btn.disabled = not is_host
-			host.lobby_mode_btn.text = "MODE: %s ▾" % mode_name
-			host.lobby_mode_btn.icon = load(host.MenuController.mode_icon_path(cur_mode)) as Texture2D
-			host.lobby_mode_btn.disabled = not is_host
-			host.lobby_bots_btn.text = "BOTS: OFF" if bcnt2 == 0 else "BOTS: %d" % bcnt2
-			host.lobby_bots_btn.disabled = not is_host
-			if is_instance_valid(host.lobby_bdiff_btn):
-				host.lobby_bdiff_btn.text = "AI: %s" % bdiff_lbl
-				host.lobby_bdiff_btn.disabled = not is_host
-			if is_instance_valid(host.lobby_powerup_btn):
-				host.lobby_powerup_btn.text = "PU: %s" % pfreq_lbl
-				host.lobby_powerup_btn.disabled = not is_host
-			if is_instance_valid(host.lobby_class_btn):
-				host.lobby_class_btn.visible = true
-				host.lobby_class_btn.disabled = not can_pick_class
-				host.lobby_class_btn.modulate.a = 1.0 if can_pick_class else 0.40
-				host.lobby_class_btn.text = ("CLASS: %s" % host.TankClasses.class_name_str(host.preferred_class_idx)) if can_pick_class else locked_cls_txt
+			if is_instance_valid(host.lobby_mode_icon):
+				if not host.lobby_icon_cache.has(cur_mode):
+					host.lobby_icon_cache[cur_mode] = load(host.MenuController.mode_icon_path(cur_mode)) as Texture2D
+				var cached_ico: Texture2D = host.lobby_icon_cache[cur_mode]
+				if host.lobby_mode_icon.texture != cached_ico:
+					host.lobby_mode_icon.texture = cached_ico
+			if is_instance_valid(host.lobby_mode_summary_lbl):
+				var sum_txt: String = "%s  •  TIME: %s  •  TARGET: %s  •  %s" % [mode_name, time_s, tgt_s, bots_s]
+				if host.lobby_mode_summary_lbl.text != sum_txt:
+					host.lobby_mode_summary_lbl.text = sum_txt
+			if is_instance_valid(host.lobby_mode_btn):
+				host.lobby_mode_btn.disabled = not is_host
 			var min_req: int = host.ModeSystem.min_players(cur_mode)
 			var total_p: int = players_data.size()
 			var need_more: bool = total_p < min_req
+			if not host.lobby_tab_btns.is_empty() and is_instance_valid(host.lobby_tab_btns[0]):
+				var ptab_txt: String = "PLAYERS (%d)" % total_p
+				if host.lobby_tab_btns[0].text != ptab_txt:
+					host.lobby_tab_btns[0].text = ptab_txt
 			if is_instance_valid(host.lobby_desc_label):
 				var base_desc: String = host.ModeSystem.mode_desc(cur_mode)
-				if need_more:
-					host.lobby_desc_label.text = "%s  |  NEEDS %d+ PLAYERS (%d/%d)" % [base_desc, min_req, total_p, min_req]
-					host.lobby_desc_label.add_theme_color_override("font_color", Color("ff8a7a"))
-				else:
-					host.lobby_desc_label.text = base_desc
-					host.lobby_desc_label.add_theme_color_override("font_color", Color("ffd859"))
-			if is_instance_valid(host.lobby_fill_bots_btn):
-				host.lobby_fill_bots_btn.visible = true
-				var can_fill: bool = need_more and is_host
-				host.lobby_fill_bots_btn.disabled = not can_fill
-				host.lobby_fill_bots_btn.modulate.a = 1.0 if can_fill else 0.35
-			if is_instance_valid(host.lobby_len_btn):
-				var ml_cur: String = str(host.current_result.get("mlen", "normal"))
-				var wr_cur: String = str(host.current_result.get("wrule", "both"))
-				var tgt_val: int = int(round(host.ModeSystem.score_target_for(cur_mode, ml_cur, tc_hud if is_tm_active_hud else 0)))
-				var unit_s: String = "s" if (cur_mode == "capture" or cur_mode == "koth") else ("pts" if cur_mode == "juggernaut" else ("R" if (cur_mode == "lts" or cur_mode == "vip") else ("F" if cur_mode == "ctf" else "K")))
-				if wr_cur == "time":
-					host.lobby_len_btn.text = "TIME: %s" % host.ModeSystem.match_length_label(ml_cur)
-				elif wr_cur == "score":
-					host.lobby_len_btn.text = "GOAL: %d%s" % [tgt_val, unit_s]
-				else:
-					host.lobby_len_btn.text = "%s / %d%s" % [host.ModeSystem.match_length_label(ml_cur), tgt_val, unit_s]
-				host.lobby_len_btn.disabled = not is_host
-			if is_instance_valid(host.lobby_wrule_btn):
-				host.lobby_wrule_btn.text = "WIN: %s" % host.ModeSystem.win_rule_label(str(host.current_result.get("wrule", "both")))
-				host.lobby_wrule_btn.disabled = not is_host
-			if is_instance_valid(host.lobby_crule_btn):
-				host.lobby_crule_btn.visible = true
-				host.lobby_crule_btn.text = "CLASS: FORGE" if is_forge_mode else ("CLASS: %s" % host.ModeSystem.class_rule_label(str(host.current_result.get("crule", "all"))))
-				host.lobby_crule_btn.disabled = (not is_host) or is_forge_mode
-				host.lobby_crule_btn.modulate.a = 0.40 if is_forge_mode else 1.0
-			if is_instance_valid(host.lobby_ff_btn):
-				host.lobby_ff_btn.visible = true
-				host.lobby_ff_btn.text = ("FF: ON" if bool(host.current_result.get("ff", false)) else "FF: OFF") if is_tm_active_hud else "FF: —"
-				host.lobby_ff_btn.disabled = (not is_host) or (not is_tm_active_hud)
-				host.lobby_ff_btn.modulate.a = 1.0 if is_tm_active_hud else 0.40
+				var next_desc: String = ("%s  |  NEEDS %d+ PLAYERS (%d/%d)" % [base_desc, min_req, total_p, min_req]) if need_more else base_desc
+				if host.lobby_desc_label.text != next_desc:
+					host.lobby_desc_label.text = next_desc
+					host.lobby_desc_label.add_theme_color_override("font_color", Color("ff8a7a") if need_more else Color("ffd859"))
+			# Independent TIME LIMIT pills
+			for tbtn in host.lobby_time_btns:
+				if not is_instance_valid(tbtn):
+					continue
+				var ml_id: String = str(tbtn.get_meta("ml_id"))
+				var sel_t: bool = (ml_id == ml_cur)
+				tbtn.disabled = not is_host
+				var prev_sel: bool = bool(tbtn.get_meta("is_sel")) if tbtn.has_meta("is_sel") else false
+				if prev_sel != sel_t or not tbtn.has_meta("is_sel"):
+					tbtn.set_meta("is_sel", sel_t)
+					_apply_slice_btn_styles(tbtn, "chip_selected" if sel_t else "chip_default", "chip_selected_hover" if sel_t else "chip_hover", 10.0, 6.0, 4.0)
+					tbtn.add_theme_color_override("font_color", Color("ffdf7a") if sel_t else Color("dceaf5"))
+			# Independent SCORE / KILL TARGET pills
+			if is_instance_valid(host.lobby_target_title):
+				var t_hdr: String = "%s TARGET (INDEPENDENT)" % host.ModeSystem.score_target_unit_long(cur_mode)
+				if host.lobby_target_title.text != t_hdr:
+					host.lobby_target_title.text = t_hdr
+			var tgt_opts: Array[int] = host.ModeSystem.score_target_options(cur_mode, tc_hud if is_tm_active_hud else 0)
+			var active_tgt_val: int = 0 if (stgt_cur == 0 or not host.ModeSystem.is_score_target_active(stgt_cur, wr_cur)) else eff_tgt
+			for bi in range(host.lobby_target_btns.size()):
+				var sbtn: Button = host.lobby_target_btns[bi]
+				if not is_instance_valid(sbtn):
+					continue
+				if bi >= tgt_opts.size():
+					sbtn.visible = false
+					continue
+				sbtn.visible = true
+				var ov: int = tgt_opts[bi]
+				var stxt: String = "OFF" if ov == 0 else str(ov)
+				if sbtn.text != stxt:
+					sbtn.text = stxt
+				sbtn.set_meta("tgt_val", ov)
+				sbtn.disabled = not is_host
+				var sel_s: bool = (ov == active_tgt_val)
+				var prev_s: bool = bool(sbtn.get_meta("is_sel")) if sbtn.has_meta("is_sel") else false
+				if prev_s != sel_s or not sbtn.has_meta("is_sel"):
+					sbtn.set_meta("is_sel", sel_s)
+					_apply_slice_btn_styles(sbtn, "chip_selected" if sel_s else "chip_default", "chip_selected_hover" if sel_s else "chip_hover", 10.0, 6.0, 4.0)
+					sbtn.add_theme_color_override("font_color", Color("ffdf7a") if sel_s else Color("dceaf5"))
+			# AI Bots & Difficulty pills
+			for bp in host.lobby_bot_pills:
+				if not is_instance_valid(bp):
+					continue
+				var bc_v: int = int(bp.get_meta("bot_cnt"))
+				bp.disabled = not is_host
+				var sel_b: bool = (bc_v == bcnt2)
+				var prev_b: bool = bool(bp.get_meta("is_sel")) if bp.has_meta("is_sel") else false
+				if prev_b != sel_b or not bp.has_meta("is_sel"):
+					bp.set_meta("is_sel", sel_b)
+					_apply_slice_btn_styles(bp, "chip_selected" if sel_b else "chip_default", "chip_selected_hover" if sel_b else "chip_hover", 10.0, 6.0, 4.0)
+					bp.add_theme_color_override("font_color", Color("ffdf7a") if sel_b else Color("dceaf5"))
+			for dp in host.lobby_bdiff_pills:
+				if not is_instance_valid(dp):
+					continue
+				var di_v: int = int(dp.get_meta("bdiff_idx"))
+				dp.disabled = not is_host
+				var sel_d: bool = (di_v == bdiff_idx2)
+				var prev_d: bool = bool(dp.get_meta("is_sel")) if dp.has_meta("is_sel") else false
+				if prev_d != sel_d or not dp.has_meta("is_sel"):
+					dp.set_meta("is_sel", sel_d)
+					_apply_slice_btn_styles(dp, "chip_selected" if sel_d else "chip_default", "chip_selected_hover" if sel_d else "chip_hover", 10.0, 6.0, 4.0)
+					dp.add_theme_color_override("font_color", Color("ffdf7a") if sel_d else Color("dceaf5"))
+			# Match Options & Arena & Extras buttons (dirty-checked)
 			if is_instance_valid(host.lobby_sd_btn):
-				host.lobby_sd_btn.text = "SD: ON" if bool(host.current_result.get("sd", true)) else "SD: OFF"
+				var sd_txt: String = "SUDDEN DEATH: ON" if bool(host.current_result.get("sd", true)) else "SUDDEN DEATH: OFF"
+				if host.lobby_sd_btn.text != sd_txt:
+					host.lobby_sd_btn.text = sd_txt
 				host.lobby_sd_btn.disabled = not is_host
+			if is_instance_valid(host.lobby_powerup_btn):
+				var pu_txt: String = "POWERUPS: %s" % pfreq_lbl
+				if host.lobby_powerup_btn.text != pu_txt:
+					host.lobby_powerup_btn.text = pu_txt
+				host.lobby_powerup_btn.disabled = not is_host
+			if is_instance_valid(host.lobby_layout_btn):
+				var lay_txt: String = "ARENA: %s" % host.CoverSystem.layout_name(int(host.current_result.get("lay", 0)))
+				if host.lobby_layout_btn.text != lay_txt:
+					host.lobby_layout_btn.text = lay_txt
+				host.lobby_layout_btn.disabled = not is_host
 			if is_instance_valid(host.lobby_tod_btn):
-				host.lobby_tod_btn.text = "SKY: %s" % tod_name
+				var tod_txt: String = "SKY: %s" % tod_name
+				if host.lobby_tod_btn.text != tod_txt:
+					host.lobby_tod_btn.text = tod_txt
 				host.lobby_tod_btn.disabled = not is_host
 			if is_instance_valid(host.lobby_minimap_btn):
-				host.lobby_minimap_btn.text = "MAP: ON" if bool(host.current_result.get("mmap", true)) else "MAP: OFF"
+				var mm_txt: String = "MINIMAP: ON" if bool(host.current_result.get("mmap", true)) else "MINIMAP: OFF"
+				if host.lobby_minimap_btn.text != mm_txt:
+					host.lobby_minimap_btn.text = mm_txt
 				host.lobby_minimap_btn.disabled = not is_host
-			if is_instance_valid(host.lobby_layout_btn):
-				var lay_name: String = host.CoverSystem.layout_name(int(host.current_result.get("lay", 0)))
-				host.lobby_layout_btn.text = "ARENA: %s" % lay_name
-				host.lobby_layout_btn.disabled = not is_host
 			if is_instance_valid(host.lobby_repair_btn):
-				host.lobby_repair_btn.text = "REPAIR: ON" if bool(host.current_result.get("rpad", false)) else "REPAIR: OFF"
+				var rp_txt: String = "REPAIR PADS: ON" if bool(host.current_result.get("rpad", false)) else "REPAIR PADS: OFF"
+				if host.lobby_repair_btn.text != rp_txt:
+					host.lobby_repair_btn.text = rp_txt
 				host.lobby_repair_btn.disabled = not is_host
+			if is_instance_valid(host.lobby_crule_btn):
+				var cr_txt: String = "CLASSES: FORGE" if is_forge_mode else ("CLASSES: %s" % host.ModeSystem.class_rule_label(str(host.current_result.get("crule", "all"))))
+				if host.lobby_crule_btn.text != cr_txt:
+					host.lobby_crule_btn.text = cr_txt
+				host.lobby_crule_btn.disabled = (not is_host) or is_forge_mode
+				host.lobby_crule_btn.modulate.a = 0.40 if is_forge_mode else 1.0
 			var is_tm_mode: bool = is_tm_active_hud
 			var can_multi_team: bool = cur_mode == "tdm" or cur_mode == "capture" or is_forge_mode
 			if is_instance_valid(host.lobby_teams_btn):
-				host.lobby_teams_btn.visible = true
-				host.lobby_teams_btn.text = "TEAMS: FFA" if ((not is_tm_mode) or (is_forge_mode and raw_tc_hud < 2)) else ("TEAMS: %d" % tc_hud)
+				var tm_txt: String = "TEAMS: FFA" if ((not is_tm_mode) or (is_forge_mode and raw_tc_hud < 2)) else ("TEAMS: %d" % tc_hud)
+				if host.lobby_teams_btn.text != tm_txt:
+					host.lobby_teams_btn.text = tm_txt
 				host.lobby_teams_btn.disabled = (not is_host) or (not can_multi_team)
 				host.lobby_teams_btn.modulate.a = 1.0 if (is_tm_mode or is_forge_mode) else 0.40
+			if is_instance_valid(host.lobby_ff_btn):
+				var ff_txt: String = ("FRIENDLY FIRE: ON" if bool(host.current_result.get("ff", false)) else "FRIENDLY FIRE: OFF") if is_tm_mode else "FRIENDLY FIRE: —"
+				if host.lobby_ff_btn.text != ff_txt:
+					host.lobby_ff_btn.text = ff_txt
+				host.lobby_ff_btn.disabled = (not is_host) or (not is_tm_mode)
+				host.lobby_ff_btn.modulate.a = 1.0 if is_tm_mode else 0.40
+			if is_instance_valid(host.lobby_class_btn):
+				var cls_txt: String = ("CLASS: %s" % host.TankClasses.class_name_str(host.preferred_class_idx)) if can_pick_class else locked_cls_txt
+				if host.lobby_class_btn.text != cls_txt:
+					host.lobby_class_btn.text = cls_txt
+				host.lobby_class_btn.disabled = not can_pick_class
+				host.lobby_class_btn.modulate.a = 1.0 if can_pick_class else 0.40
+			if is_instance_valid(host.lobby_fill_bots_btn):
+				var can_fill: bool = need_more and is_host
+				host.lobby_fill_bots_btn.disabled = not can_fill
+				host.lobby_fill_bots_btn.modulate.a = 1.0 if can_fill else 0.35
 			if is_instance_valid(host.lobby_team_colors_row):
 				host.lobby_team_colors_row.visible = is_tm_mode
 				for ti in range(host.lobby_team_color_btns.size()):
@@ -4366,15 +4716,19 @@ static func update_hud(host: Node) -> void:
 					tcb.visible = is_tm_mode and (ti < tc_hud)
 					var sec_name: String = host.ModeSystem.team_sector_name(ti + 1, tcols_hud)
 					var sec_col: Color = host.ModeSystem.team_color(ti + 1, tcols_hud)
-					tcb.text = "T%d: %s" % [ti + 1, sec_name]
-					tcb.add_theme_color_override("font_color", sec_col.lightened(0.28))
+					var tcb_txt: String = "T%d: %s" % [ti + 1, sec_name]
+					if tcb.text != tcb_txt:
+						tcb.text = tcb_txt
+						tcb.add_theme_color_override("font_color", sec_col.lightened(0.28))
 					tcb.disabled = not is_host
 			if is_instance_valid(host.lobby_team_empty_lbl):
 				host.lobby_team_empty_lbl.visible = not is_tm_mode
-			host.lobby_swap_btn.visible = true
-			host.lobby_swap_btn.disabled = not is_tm_mode
-			host.lobby_swap_btn.modulate.a = 1.0 if is_tm_mode else 0.40
-			host.lobby_swap_btn.text = "SWAP TEAM" if is_tm_mode else "SWAP: —"
+			if is_instance_valid(host.lobby_swap_btn):
+				host.lobby_swap_btn.disabled = not is_tm_mode
+				host.lobby_swap_btn.modulate.a = 1.0 if is_tm_mode else 0.40
+				var sw_txt: String = "SWAP TEAM" if is_tm_mode else "SWAP: —"
+				if host.lobby_swap_btn.text != sw_txt:
+					host.lobby_swap_btn.text = sw_txt
 			var llines: Array[String] = []
 			var my_ready: bool = false
 			for ri in range(host.lobby_roster_rows.size()):
@@ -4396,14 +4750,18 @@ static func update_hud(host: Node) -> void:
 				if lid == my_id:
 					my_ready = lrd
 				var rlbl: Label = rdict["label"]
-				rlbl.text = "%s (%s)  •  %s  •  %s" % [lname, lcls, ping_str, "READY" if (lrd or lid < 0) else "WAITING"]
+				var rtxt: String = "%s (%s)  •  %s  •  %s" % [lname, lcls, ping_str, "READY" if (lrd or lid < 0) else "WAITING"]
+				if rlbl.text != rtxt:
+					rlbl.text = rtxt
 				rlbl.add_theme_color_override("font_color", Color("6ef0a8") if (lrd or lid < 0) else Color("edf5fa"))
 				var rteam_btn: Button = rdict["team_btn"]
 				rteam_btn.visible = is_tm_mode
 				if is_tm_mode:
 					var tcol_r: Color = host.ModeSystem.team_color(maxi(1, ltm), tcols_hud)
-					rteam_btn.text = "T%d %s" % [maxi(1, ltm), tm_sec]
-					rteam_btn.add_theme_color_override("font_color", tcol_r.lightened(0.28))
+					var rt_txt: String = "T%d %s" % [maxi(1, ltm), tm_sec]
+					if rteam_btn.text != rt_txt:
+						rteam_btn.text = rt_txt
+						rteam_btn.add_theme_color_override("font_color", tcol_r.lightened(0.28))
 					rteam_btn.disabled = not (is_host or lid == my_id)
 					if int(rdict["pid"]) != lid or int(rdict["team"]) != ltm:
 						for c in rteam_btn.pressed.get_connections():
@@ -4421,7 +4779,9 @@ static func update_hud(host: Node) -> void:
 				llines.append(rlbl.text)
 			host.lobby_players_label.text = "\n".join(llines) if not llines.is_empty() else "  Waiting for players..."
 			host.lobby_players_label.visible = sorted_ids.is_empty()
-			host.lobby_ready_btn.text = "UNREADY" if my_ready else "READY TO START"
+			var rdy_txt: String = ("UNREADY (%d/%d)" % [lvotes, htotal]) if my_ready else ("READY TO START (%d/%d)" % [lvotes, htotal])
+			if host.lobby_ready_btn.text != rdy_txt:
+				host.lobby_ready_btn.text = rdy_txt
 
 
 static func populate_leaderboard(host: Node, rows: Array, my_profile: Dictionary) -> void:

@@ -40,6 +40,7 @@ static func bind_room(host: Node, room: RoomState) -> void:
 	host.powerup_freq = room.powerup_freq
 	host.match_length = room.match_length
 	host.win_rule = room.win_rule
+	host.score_target = room.score_target
 	host.class_rule = room.class_rule
 	host.friendly_fire = room.friendly_fire
 	host.sudden_death_enabled = room.sudden_death_enabled
@@ -103,6 +104,7 @@ static func unbind_room(host: Node, room: RoomState) -> void:
 	room.powerup_freq = host.powerup_freq
 	room.match_length = host.match_length
 	room.win_rule = host.win_rule
+	room.score_target = host.score_target
 	room.class_rule = host.class_rule
 	room.friendly_fire = host.friendly_fire
 	room.sudden_death_enabled = host.sudden_death_enabled

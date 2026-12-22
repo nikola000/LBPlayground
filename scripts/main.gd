@@ -156,6 +156,7 @@ var game_mode: String = "ffa"
 var powerup_freq: String = "normal"
 var match_length: String = "normal"
 var win_rule: String = "both"
+var score_target: int = -1
 var class_rule: String = "all"
 var friendly_fire: bool = false
 var sudden_death_enabled: bool = true
@@ -280,6 +281,24 @@ var mode_picker_btns: Array[Button] = []
 var mode_group_btns: Array[Button] = []
 var mode_picker_modal: Control
 var mode_picker_desc_label: Label
+var mode_picker_preview_id: String = "ffa"
+var mode_picker_preview_icon: TextureRect
+var mode_picker_preview_title: Label
+var mode_picker_preview_badge: Label
+var mode_picker_preview_desc: Label
+var mode_picker_preview_chips: Array[Label] = []
+var mode_picker_confirm_btn: Button
+var lobby_tab_idx: int = 0
+var lobby_tab_btns: Array[Button] = []
+var lobby_tab_pages: Array[Control] = []
+var lobby_time_btns: Array[Button] = []
+var lobby_target_btns: Array[Button] = []
+var lobby_target_title: Label
+var lobby_bot_pills: Array[Button] = []
+var lobby_bdiff_pills: Array[Button] = []
+var lobby_mode_summary_lbl: Label
+var lobby_mode_icon: TextureRect
+var lobby_icon_cache: Dictionary = {}
 var menu_active_mode_btn: Button
 var menu_active_mode_icon: TextureRect
 var menu_active_mode_title: Label
@@ -1155,7 +1174,7 @@ func _start_round(keep_positions: bool = false) -> void:
 	active_match = true
 	finished_match = false
 	winner_id = 0
-	time_left = ModeSystem.match_length_seconds(match_length)
+	time_left = ModeSystem.match_length_seconds(match_length) if ModeSystem.is_time_limit_active(match_length, win_rule) else 300.0
 	ModeSystem.rebalance_teams(self)
 	for id in players.keys():
 		var slot: int = int(players[id]["slot"])
@@ -1500,6 +1519,7 @@ func set_game_mode(mode_name: String) -> void:
 		_unbind_room(room)
 		return
 	game_mode = mode_name
+	score_target = -1
 	if game_mode == "forge":
 		team_count = 0
 		for pid in players.keys():
@@ -1594,8 +1614,40 @@ func set_match_length(ml: String) -> void:
 	var valid: String = ModeSystem.sanitize_match_length(ml)
 	if valid != match_length:
 		match_length = valid
+		if match_length == "off" and score_target == 0:
+			score_target = -1
+		if win_rule == "time" and match_length == "off":
+			win_rule = "both"
 		var pname: String = str(players.get(sender_id, {}).get("name", "Host"))
-		_room_feed_event("%s set Match Length: %s" % [pname, ModeSystem.match_length_label(valid)], "ffd166")
+		_room_feed_event("%s set Time Limit: %s" % [pname, ModeSystem.match_length_label(valid)], "ffd166")
+		if finished_match:
+			rematch_countdown = AUTO_REMATCH_SECONDS
+		_send_lifecycle()
+	_unbind_room(room)
+
+@rpc("any_peer", "call_remote", "reliable")
+func set_score_target(target_val: int) -> void:
+	if not is_dedicated or not multiplayer.is_server():
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var room: RoomState = _get_peer_room(sender_id)
+	if room == null:
+		return
+	_bind_room(room)
+	if active_room_host_id != 0 and sender_id != active_room_host_id:
+		_unbind_room(room)
+		return
+	var valid: int = -1 if target_val < 0 else clampi(target_val, 0, 200)
+	if valid != score_target:
+		score_target = valid
+		if score_target == 0 and match_length == "off":
+			match_length = "normal"
+		if win_rule == "score" and score_target == 0:
+			win_rule = "both"
+		var pname: String = str(players.get(sender_id, {}).get("name", "Host"))
+		var unit_s: String = ModeSystem.score_target_unit(game_mode)
+		var lbl: String = "OFF" if valid == 0 else ("AUTO" if valid < 0 else ("%d%s" % [valid, unit_s]))
+		_room_feed_event("%s set Target: %s" % [pname, lbl], "ffd166")
 		if finished_match:
 			rematch_countdown = AUTO_REMATCH_SECONDS
 		_send_lifecycle()
@@ -2022,7 +2074,7 @@ func _server_tick_active_room(delta: float) -> void:
 				prep_ready.clear()
 				_send_lifecycle()
 		else:
-			if active_match and ModeSystem.time_limit_enabled(win_rule):
+			if active_match and ModeSystem.is_time_limit_active(match_length, win_rule):
 				time_left = maxf(0.0, time_left - delta)
 			BotAI.update_bots(self, delta)
 			for id in players.keys():
@@ -2102,7 +2154,7 @@ func _server_tick_active_room(delta: float) -> void:
 			BarrelSystem.update_barrels(self, delta)
 			RepairPadSystem.update_pads(self, delta)
 			ModeSystem.update_mode_tick(self, delta)
-			if active_match and ModeSystem.time_limit_enabled(win_rule) and time_left <= 0.0 and not sudden_death_active:
+			if active_match and ModeSystem.is_time_limit_active(match_length, win_rule) and time_left <= 0.0 and not sudden_death_active:
 				_finish_time_limit()
 	elif finished_match and not in_lobby and players.size() >= 2:
 		if rematch_countdown > 0.0:
@@ -2281,6 +2333,7 @@ func _make_snapshot(include_static: bool = true, include_player_meta: bool = tru
 		out["pfreq"] = powerup_freq
 		out["mlen"] = match_length
 		out["wrule"] = win_rule
+		out["stgt"] = score_target
 		out["crule"] = class_rule
 		out["ff"] = friendly_fire
 		out["sd"] = sudden_death_enabled
@@ -2745,7 +2798,7 @@ func _apply_state(snapshot: Dictionary) -> void:
 	last_state_serial = serial
 	# Carry forward cached static room metadata when receiving slim 15 Hz snapshots.
 	if not current_result.is_empty():
-		for rk in ["mode", "bots", "bdiff", "humans", "room", "priv", "host", "pfreq", "mlen", "crule", "ff", "sd", "tod", "mmap", "lay", "rpad", "tc", "tcol"]:
+		for rk in ["mode", "bots", "bdiff", "humans", "room", "priv", "host", "pfreq", "mlen", "wrule", "stgt", "crule", "ff", "sd", "tod", "mmap", "lay", "rpad", "tc", "tcol"]:
 			if not snapshot.has(rk) and current_result.has(rk):
 				snapshot[rk] = current_result[rk]
 	var prev_mmap: bool = bool(current_result.get("mmap", true))
@@ -4573,6 +4626,12 @@ func _cycle_tank_class() -> void:
 func _select_menu_mode(mode_id: String) -> void:
 	MenuController.select_menu_mode(self, mode_id)
 
+func _preview_mode_picker(mode_id: String) -> void:
+	MenuController.preview_mode_picker(self, mode_id)
+
+func _confirm_mode_picker() -> void:
+	MenuController.confirm_mode_picker(self)
+
 func _open_mode_picker() -> void:
 	MenuController.open_mode_picker(self)
 
@@ -5109,8 +5168,39 @@ func _cycle_match_length() -> void:
 	var cur: String = str(current_result.get("mlen", "normal"))
 	var idx: int = ModeSystem.MATCH_LENGTHS.find(cur)
 	var nxt: String = ModeSystem.MATCH_LENGTHS[(idx + 1) % ModeSystem.MATCH_LENGTHS.size()]
+	_set_lobby_time_limit(nxt)
+
+func _set_lobby_time_limit(ml: String) -> void:
 	if connected:
-		set_match_length.rpc_id(1, nxt)
+		set_match_length.rpc_id(1, ml)
+	_play_sound("ui_click", 0.02)
+
+func _set_lobby_score_target(val: int) -> void:
+	if connected:
+		set_score_target.rpc_id(1, val)
+	_play_sound("ui_click", 0.02)
+
+func _set_lobby_bots(cnt: int) -> void:
+	if connected:
+		set_bot_count.rpc_id(1, clampi(cnt, 0, BotAI.MAX_BOTS))
+	_play_sound("ui_click", 0.02)
+
+func _set_lobby_bdiff(diff_idx: int) -> void:
+	if connected:
+		set_bot_difficulty.rpc_id(1, clampi(diff_idx, 0, BotAI.DIFF_NAMES.size() - 1))
+	_play_sound("ui_click", 0.02)
+
+func _set_lobby_tab(tab_idx: int) -> void:
+	lobby_tab_idx = clampi(tab_idx, 0, maxi(0, lobby_tab_pages.size() - 1))
+	for i in range(lobby_tab_pages.size()):
+		if is_instance_valid(lobby_tab_pages[i]):
+			lobby_tab_pages[i].visible = (i == lobby_tab_idx)
+	for i in range(lobby_tab_btns.size()):
+		var tb: Button = lobby_tab_btns[i]
+		if is_instance_valid(tb):
+			var active_t: bool = (i == lobby_tab_idx)
+			tb.modulate = Color(1.0, 1.0, 1.0, 1.0) if active_t else Color(0.75, 0.84, 0.92, 0.85)
+			HudBuilder._apply_slice_btn_styles(tb, "chip_selected" if active_t else "chip_default", "chip_selected_hover" if active_t else "chip_hover", 12.0, 8.0, 4.0)
 	_play_sound("ui_click", 0.02)
 
 func _cycle_win_rule() -> void:

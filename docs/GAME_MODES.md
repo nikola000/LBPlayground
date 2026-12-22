@@ -58,6 +58,7 @@ Source of truth: [scripts/mode_system.gd](../scripts/mode_system.gd), [scripts/r
 - **Tied-Leader Sudden Death (`sda`, `sdc`):** When time expires in a tie, only the tied 1st-place players or teams enter 1-HP Sudden Death (`sd_contenders`); trailing players spectate until the next hostile kill decides the match.
 - **Supply Drop:** Periodic high-value drop (`sdrop` in snapshot); bots actively contest it.
 - **Post-Match Stats & MVP:** End-match table displays Rank, Name + Badges (`YOU`, `MVP`, `TOP DMG`, `MEDIC`), `K / D`, `DMG (ACC%)`, `Taken`, `Healed`, and `Rematch` ready status + auto-rematch countdown.
+- **Independent Time Limit & Score Target:** Room hosts set `TIME LIMIT` (`off` / `2m` / `5m` / `8m` / `12m` via `set_match_length`) and `SCORE / KILL TARGET` (`0` = OFF or per-mode presets via `set_score_target`, snapshot key `"stgt"`, default `-1` = mode default) completely independently. Server enforces that at least one win condition remains active (turning one `OFF` while the other is `OFF` automatically restores the other). Switching game mode resets `score_target = -1` so targets fit the new mode.
 - **Public Room Browser:** Lists open public rooms with `#CODE`, Mode, Host + Time of Day, `humans/max (+bots diff)`, and one-click `JOIN`.
 
 ---

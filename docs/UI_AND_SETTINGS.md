@@ -55,3 +55,13 @@
 ## 3. Audio & Procedural SFX (`scripts/sound_synth.gd`)
 - Master bus (`AudioServer` bus `0`) controlled by `sound_enabled` and `master_volume` (`linear_to_db`).
 - Sound keys: `shoot`, `shoot_2`, `shoot_heavy`, `shoot_sniper`, `shoot_light`, `power_shoot`, `impact`, `impact_2`, `hit`, `kill_confirm`, `boom`, `buff`, `nerf`, `ui_click`, `streak`, `dash`, `engine`.
+
+---
+
+## 6. Unified Match Lobby & Mode Picker (Identical on Phone & PC)
+- **Unified Tabbed Match Lobby (`lobby_panel`):** Fixed `900×560` centered modal (`GROW_DIRECTION_END`, `clip_contents = true`) with dirty-checked HUD updates and cached mode icon textures (`lobby_icon_cache`), eliminating layout jitter/flicker on 15 Hz snapshots.
+  - **Header:** Room `#CODE • PUBLIC/PRIVATE`, `COPY`, `PUBLIC/PRIVATE` toggle.
+  - **Mode Summary Strip:** Mode icon, live summary (`MODE • TIME • TARGET • BOTS`), rule/player-count subtitle, and `CHANGE MODE ▾` button.
+  - **3 Tabs:** `PLAYERS (N)` (roster, team colors, `SWAP TEAM`, `FILL BOTS`), `MATCH RULES` (2×2 touch-card grid: independent `TIME LIMIT` pills `OFF/2m/5m/8m/12m`, independent `TARGET` pills per mode, `AI BOTS & DIFFICULTY`, `SUDDEN DEATH` & `POWERUPS`), and `ARENA & EXTRAS` (2-col grid: Arena Layout, Sky, Minimap, Repair Pads, Classes, Teams, Friendly Fire).
+  - **Persistent Footer:** `READY TO START (x/y)`, `CLASS`, `INVITE`, `LEAVE`.
+- **Mode Picker with Live Preview & Confirm (`mode_picker_modal`):** Fixed `960×520` modal shared by both Main Menu and Match Lobby. Left 60% shows all 11 modes grouped by `CLASSIC` / `OBJECTIVE` / `SPECIAL`; tapping a card updates the Right 40% **Preview Card** (large icon, title, category/player badge, How to Play description, and 4 rule chips: Win, Respawn, Prep Phase, Classes). Mode is only committed and modal closed when tapping **`✓ CONFIRM <MODE>`**.
