@@ -276,12 +276,13 @@ static func damage_tank(host: Node, target_id: int, shooter_id: int, point: Vect
 				UpgradeSystem.on_kill(host, shooter_id, target_id)
 		else:
 			host._room_feed_event("TEAMKILL! %s destroyed teammate %s" % [killer_name, victim_name], "ff6557")
+		var killer_hp_left: int = int(killer["hp"]) if shooter_id != target_id else -1
 		if host._is_connected_enet_peer(target_id):
-			host.killed_by_event.rpc_id(target_id, shooter_id, cam_killer_name, cam_killer_class)
+			host.killed_by_event.rpc_id(target_id, shooter_id, cam_killer_name, cam_killer_class, actual_dmg, killer_hp_left)
 		if ModeSystem.on_kill(host, shooter_id, target_id):
 			return
 	elif host._is_connected_enet_peer(target_id):
-		host.killed_by_event.rpc_id(target_id, shooter_id, cam_killer_name, cam_killer_class)
+		host.killed_by_event.rpc_id(target_id, shooter_id, cam_killer_name, cam_killer_class, actual_dmg, -1)
 	host._send_lifecycle()
 
 

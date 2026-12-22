@@ -26,13 +26,22 @@ func _gui_input(event: InputEvent) -> void:
 	if host == null:
 		return
 	var clicked: bool = false
+	var tap_pos: Vector2 = Vector2.ZERO
 	if event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		clicked = true
+		tap_pos = event.position
 	elif event is InputEventScreenTouch and event.pressed:
 		clicked = true
+		tap_pos = event.position
 	if clicked:
 		accept_event()
-		if host.has_method("_toggle_minimap_expanded"):
+		if expanded_mode and host.has_method("_is_team_ping_available") and host.call("_is_team_ping_available"):
+			var world_pos: Vector2 = _mini_to_world(tap_pos)
+			if host.has_method("_send_team_ping"):
+				host.call("_send_team_ping", world_pos)
+			if host.has_method("_toggle_minimap_expanded"):
+				host.call("_toggle_minimap_expanded", false)
+		elif host.has_method("_toggle_minimap_expanded"):
 			host.call("_toggle_minimap_expanded")
 
 
@@ -43,6 +52,15 @@ func _world_to_mini(p: Vector2) -> Vector2:
 	var nx: float = clampf((p.x + _half_x) / (_half_x * 2.0), 0.0, 1.0)
 	var nz: float = clampf((p.y + _half_z) / (_half_z * 2.0), 0.0, 1.0)
 	return Vector2(_pad + nx * usable.x, _pad + nz * usable.y)
+
+
+func _mini_to_world(local_pos: Vector2) -> Vector2:
+	var usable: Vector2 = size - Vector2(_pad * 2.0, _pad * 2.0)
+	if usable.x <= 1.0 or usable.y <= 1.0:
+		return Vector2.ZERO
+	var nx: float = clampf((local_pos.x - _pad) / usable.x, 0.0, 1.0)
+	var nz: float = clampf((local_pos.y - _pad) / usable.y, 0.0, 1.0)
+	return Vector2((nx * 2.0 - 1.0) * _half_x, (nz * 2.0 - 1.0) * _half_z)
 
 
 func _map_poly(poly: PackedVector2Array) -> PackedVector2Array:
@@ -143,18 +161,29 @@ func _draw() -> void:
 		if pts.size() >= 3:
 			draw_colored_polygon(pts, b["col"])
 
-	# Active action pings (shots / mystery bubble spawns)
+	# Active action pings (shots / mystery bubble spawns / tactical team pings)
 	var pings: Array = host.get("minimap_pings")
 	for ping in pings:
 		var p_ttl: float = float(ping["ttl"])
 		var p_max: float = maxf(0.01, float(ping["max_ttl"]))
 		var progress: float = clampf(1.0 - p_ttl / p_max, 0.0, 1.0)
-		var p_alpha: float = (1.0 - progress) * 0.92
 		var p_col: Color = ping["color"]
 		var pp: Vector2 = _world_to_mini(Vector2(ping["pos"]))
-		var rad: float = (3.5 + progress * 11.5) * sc
-		draw_arc(pp, rad, 0.0, TAU, 20, Color(p_col.r, p_col.g, p_col.b, p_alpha), 2.0 * sc, true)
-		draw_circle(pp, 2.2 * sc, Color(p_col.r, p_col.g, p_col.b, p_alpha))
+		if bool(ping.get("team_ping", false)):
+			var fade_a: float = clampf(p_ttl / 0.85, 0.0, 1.0)
+			var pulse_w: float = fmod(progress * 4.5, 1.0)
+			var rad_t: float = (4.0 + pulse_w * 13.5) * sc
+			draw_arc(pp, rad_t, 0.0, TAU, 24, Color(p_col.r, p_col.g, p_col.b, (1.0 - pulse_w) * 0.95 * fade_a), 2.4 * sc, true)
+			draw_arc(pp, 5.2 * sc, 0.0, TAU, 18, Color(1.0, 1.0, 1.0, 0.92 * fade_a), 1.6 * sc, true)
+			draw_circle(pp, 3.0 * sc, Color(p_col.r, p_col.g, p_col.b, fade_a))
+			var cr: float = 7.5 * sc
+			draw_line(pp + Vector2(-cr, 0.0), pp + Vector2(cr, 0.0), Color(p_col.r, p_col.g, p_col.b, 0.85 * fade_a), 1.4 * sc, true)
+			draw_line(pp + Vector2(0.0, -cr), pp + Vector2(0.0, cr), Color(p_col.r, p_col.g, p_col.b, 0.85 * fade_a), 1.4 * sc, true)
+		else:
+			var p_alpha: float = (1.0 - progress) * 0.92
+			var rad: float = (3.5 + progress * 11.5) * sc
+			draw_arc(pp, rad, 0.0, TAU, 20, Color(p_col.r, p_col.g, p_col.b, p_alpha), 2.0 * sc, true)
+			draw_circle(pp, 2.2 * sc, Color(p_col.r, p_col.g, p_col.b, p_alpha))
 
 	# Mode-specific tactical overlays on minimap (Capture / KOTH / LTS / CTF / Supply Drop)
 	var res_dict: Dictionary = host.get("current_result")
@@ -306,6 +335,8 @@ func _draw() -> void:
 	draw_line(Vector2(size.x * 0.5, 1.0), Vector2(size.x * 0.5, 7.0 if expanded_mode else 5.0), Color("ffcf70"), 2.2)
 	if font != null:
 		if expanded_mode:
-			draw_string(font, Vector2(14.0, size.y - 10.0), "TAP MAP TO CLOSE  |  GOLD = RAMPS  |  YELLOW = ?", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.84, 0.91, 0.96, 0.88))
+			var can_ping: bool = host.has_method("_is_team_ping_available") and host.call("_is_team_ping_available")
+			var hint_txt: String = "TAP MAP TO PING TEAM  |  TAP OUTSIDE TO CLOSE" if can_ping else "TAP MAP TO CLOSE  |  GOLD = RAMPS  |  YELLOW = ?"
+			draw_string(font, Vector2(14.0, size.y - 10.0), hint_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("72e8ff") if can_ping else Color(0.84, 0.91, 0.96, 0.88))
 		else:
 			draw_string(font, Vector2(size.x - 24.0, size.y - 5.0), "+", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.85, 0.92, 0.98, 0.72))

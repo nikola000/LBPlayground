@@ -199,6 +199,15 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 	header_actions.add_theme_constant_override("separation", 10)
 	header_row.add_child(header_actions)
 
+	host.profile_badge_btn = Button.new()
+	host.profile_badge_btn.text = "PROFILE  •  NEW"
+	host.profile_badge_btn.custom_minimum_size = Vector2(218, 54)
+	host.profile_badge_btn.focus_mode = Control.FOCUS_NONE
+	HudBuilder._style_ui_btn(host.profile_badge_btn, "btn_steel", "btn_steel_hover", bold_font, 16, Color("ffd86b"), 12.0, 14.0, 6.0)
+	HudBuilder._wire_btn_feel(host.profile_badge_btn, 1.02)
+	host.profile_badge_btn.pressed.connect(host._open_profile_modal)
+	header_actions.add_child(host.profile_badge_btn)
+
 	var menu_settings_btn := Button.new()
 	menu_settings_btn.custom_minimum_size = Vector2(180, 54)
 	menu_settings_btn.focus_mode = Control.FOCUS_NONE
@@ -686,6 +695,92 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 	)
 	cd_btns.add_child(cd_cancel)
 
+	# ------------------------------------------------------------------
+	# CENTERED MODAL: LOCAL CAREER PROFILE & STATS
+	# ------------------------------------------------------------------
+	host.profile_modal = _make_sheet_panel(Color("ffd86b"), 700.0)
+	screen.add_child(host.profile_modal)
+	var prof_stack := VBoxContainer.new()
+	prof_stack.add_theme_constant_override("separation", 14)
+	host.profile_modal.add_child(prof_stack)
+	host.profile_modal_title = HudBuilder.make_label("CAREER PROFILE", 30, Color("ffd86b"))
+	host.profile_modal_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	host.profile_modal_title.add_theme_font_override("font", bold_font)
+	prof_stack.add_child(host.profile_modal_title)
+
+	var kpi_grid := GridContainer.new()
+	kpi_grid.columns = 3
+	kpi_grid.add_theme_constant_override("h_separation", 12)
+	kpi_grid.add_theme_constant_override("v_separation", 12)
+	prof_stack.add_child(kpi_grid)
+
+	host.profile_modal_kpi_labels.clear()
+	var kpi_specs: Array = [
+		{"key": "kills", "title": "TOTAL KILLS", "col": Color("6ef0a8")},
+		{"key": "deaths", "title": "DEATHS", "col": Color("ff8c8c")},
+		{"key": "kd", "title": "K/D RATIO", "col": Color("5ee8ff")},
+		{"key": "wins", "title": "WINS / MATCHES", "col": Color("ffd86b")},
+		{"key": "streak", "title": "BEST STREAK", "col": Color("ffae52")},
+		{"key": "dmg", "title": "TOTAL DAMAGE", "col": Color("d5a6ff")}
+	]
+	for ks in kpi_specs:
+		var card := PanelContainer.new()
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var cst := HudBuilder.panel_style(Color(0.07, 0.13, 0.21, 0.94))
+		cst.border_color = Color(0.32, 0.56, 0.72, 0.45)
+		cst.content_margin_left = 12
+		cst.content_margin_right = 12
+		cst.content_margin_top = 10
+		cst.content_margin_bottom = 10
+		card.add_theme_stylebox_override("panel", cst)
+		kpi_grid.add_child(card)
+		var cvb := VBoxContainer.new()
+		cvb.alignment = BoxContainer.ALIGNMENT_CENTER
+		cvb.add_theme_constant_override("separation", 4)
+		card.add_child(cvb)
+		var klbl := HudBuilder.make_label(str(ks["title"]), 13, Color("9ec5de"))
+		klbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		klbl.add_theme_font_override("font", bold_font)
+		cvb.add_child(klbl)
+		var vlbl := HudBuilder.make_label("0", 26, ks["col"])
+		vlbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		vlbl.add_theme_font_override("font", bold_font)
+		cvb.add_child(vlbl)
+		host.profile_modal_kpi_labels[str(ks["key"])] = vlbl
+
+	var top_tanks_pill := PanelContainer.new()
+	var ttp_st := HudBuilder.panel_style(Color(0.06, 0.12, 0.19, 0.92))
+	ttp_st.border_color = Color(1.0, 0.85, 0.42, 0.45)
+	ttp_st.content_margin_left = 14
+	ttp_st.content_margin_right = 14
+	ttp_st.content_margin_top = 10
+	ttp_st.content_margin_bottom = 10
+	top_tanks_pill.add_theme_stylebox_override("panel", ttp_st)
+	prof_stack.add_child(top_tanks_pill)
+	host.profile_modal_tanks_label = HudBuilder.make_label("FAVORITE TANKS: Play a match to track your top tanks!", 16, Color("f0f6fc"))
+	host.profile_modal_tanks_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	host.profile_modal_tanks_label.add_theme_font_override("font", bold_font)
+	top_tanks_pill.add_child(host.profile_modal_tanks_label)
+
+	var prof_btns := HBoxContainer.new()
+	prof_btns.add_theme_constant_override("separation", 14)
+	prof_stack.add_child(prof_btns)
+	host.profile_reset_btn = Button.new()
+	host.profile_reset_btn.text = "RESET STATS"
+	host.profile_reset_btn.custom_minimum_size = Vector2(210, 56)
+	host.profile_reset_btn.focus_mode = Control.FOCUS_NONE
+	HudBuilder._style_ui_btn(host.profile_reset_btn, "btn_steel", "btn_steel_hover", bold_font, 18, Color("ff9d91"), 12.0, 14.0, 6.0)
+	host.profile_reset_btn.pressed.connect(host._on_profile_reset_pressed)
+	prof_btns.add_child(host.profile_reset_btn)
+	var prof_close_btn := Button.new()
+	prof_close_btn.text = "CLOSE"
+	prof_close_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	prof_close_btn.custom_minimum_size.y = 56
+	prof_close_btn.focus_mode = Control.FOCUS_NONE
+	HudBuilder._style_ui_btn(prof_close_btn, "btn_green", "btn_green_hover", bold_font, 20, Color.WHITE, 14.0, 14.0, 6.0)
+	prof_close_btn.pressed.connect(host._close_profile_modal)
+	prof_btns.add_child(prof_close_btn)
+
 	# Initialize picker visuals, 3D preview & mobile summaries
 	host._refresh_color_picker_ui()
 	host._refresh_class_picker_ui()
@@ -693,3 +788,4 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 	host._refresh_menu_bots_ui()
 	host._refresh_menu_powerup_ui()
 	host._refresh_mobile_summaries()
+	host._refresh_profile_ui()

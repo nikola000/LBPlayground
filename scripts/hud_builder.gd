@@ -1596,13 +1596,17 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	host.killer_banner = PanelContainer.new()
 	host.killer_banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	host.killer_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	host.killer_banner.offset_left = -260
-	host.killer_banner.offset_right = 260
-	host.killer_banner.offset_top = 114
-	host.killer_banner.offset_bottom = 160
+	host.killer_banner.offset_left = -280
+	host.killer_banner.offset_right = 280
+	host.killer_banner.offset_top = 108
+	host.killer_banner.offset_bottom = 172
 	host.killer_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var kb_style := panel_style(Color(0.24, 0.05, 0.07, 0.88))
-	kb_style.border_color = Color("ff738a")
+	var kb_style := panel_style(Color(0.22, 0.05, 0.08, 0.94))
+	kb_style.border_width_left = 2
+	kb_style.border_width_top = 2
+	kb_style.border_width_right = 2
+	kb_style.border_width_bottom = 2
+	kb_style.border_color = Color("ff5c6c")
 	kb_style.content_margin_left = 18
 	kb_style.content_margin_right = 18
 	kb_style.content_margin_top = 8
@@ -1610,11 +1614,21 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	host.killer_banner.add_theme_stylebox_override("panel", kb_style)
 	host.killer_banner.visible = false
 	host.hud_safe.add_child(host.killer_banner)
-	host.killer_banner_label = make_label("", 17, Color("ffd6dc"))
+	var kb_vbox := VBoxContainer.new()
+	kb_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	kb_vbox.add_theme_constant_override("separation", 2)
+	kb_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	host.killer_banner.add_child(kb_vbox)
+	host.killer_banner_label = make_label("", 18, Color("ffd6dc"))
 	host.killer_banner_label.add_theme_font_override("font", bold_font)
 	host.killer_banner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	host.killer_banner_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	host.killer_banner.add_child(host.killer_banner_label)
+	kb_vbox.add_child(host.killer_banner_label)
+	host.killer_recap_detail_label = make_label("", 14, Color("ffcf70"))
+	host.killer_recap_detail_label.add_theme_font_override("font", bold_font)
+	host.killer_recap_detail_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	host.killer_recap_detail_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	kb_vbox.add_child(host.killer_recap_detail_label)
 
 	# Quick visual class switcher while dead (death cooldown) or at spawn before moving
 	# Unified Phone & PC 5x2 grid with large tank icons, raised above sticks so Ricochet (bottom-left) is always tappable
@@ -4472,15 +4486,17 @@ static func update_hud(host: Node) -> void:
 				var is_round_elim: bool = rem_s >= 900.0
 				if not host.killer_cam_name.is_empty():
 					var cls_part: String = (" (%s)" % host.TankClasses.class_short(host.killer_cam_class)) if host.killer_cam_class >= 0 else ""
-					if is_round_elim:
-						host.killer_banner_label.text = "ELIMINATED BY %s%s  •  SPECTATING ROUND" % [host.killer_cam_name, cls_part]
-					else:
-						host.killer_banner_label.text = "ELIMINATED BY %s%s  •  RESPAWN IN %.1fs" % [host.killer_cam_name, cls_part, rem_s]
+					host.killer_banner_label.text = "ELIMINATED BY %s%s" % [host.killer_cam_name, cls_part]
 				else:
-					if is_round_elim:
-						host.killer_banner_label.text = "ELIMINATED  •  SPECTATING ROUND"
-					else:
-						host.killer_banner_label.text = "ELIMINATED  •  RESPAWN IN %.1fs" % rem_s
+					host.killer_banner_label.text = "ELIMINATED"
+				var detail_parts: Array[String] = []
+				if host.killer_cam_dmg > 0:
+					detail_parts.append("%d DMG" % host.killer_cam_dmg)
+				if host.killer_cam_hp >= 0:
+					detail_parts.append("%d HP LEFT" % host.killer_cam_hp)
+				detail_parts.append("SPECTATING ROUND" if is_round_elim else ("RESPAWN IN %.1fs" % rem_s))
+				if is_instance_valid(host.killer_recap_detail_label):
+					host.killer_recap_detail_label.text = "  •  ".join(detail_parts)
 				host.killer_banner.visible = true
 			else:
 				host.killer_banner.visible = false

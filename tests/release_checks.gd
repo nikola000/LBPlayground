@@ -469,6 +469,34 @@ func _run() -> void:
 	gf_host.rear_hit_pulse = 0.0
 	gf_host._add_hit_indicator(Vector2(0.0, -12.0))
 	_check(gf_host.rear_hit_pulse == 0.0 and not bool(gf_host.hit_indicators[0].get("rear", false)), "Frontal hit does not trigger rear-hit warning pulse")
+
+	# 18) Sprint 02 Package 4: Death Recap, Local Player Profile/Stats & Team Tactical Ping
+	gf_host.is_dedicated = false
+	gf_host.killed_by_event(2, "Marko", gf_host.TankClasses.CLASS_SNIPER, 48, 22)
+	_check(gf_host.killer_cam_name == "Marko" and gf_host.killer_cam_class == gf_host.TankClasses.CLASS_SNIPER and gf_host.killer_cam_dmg == 48 and gf_host.killer_cam_hp == 22, "Death Recap stores killer name, class, killing damage, and killer remaining HP")
+	# Local Profile persistence (isolated test file)
+	var tmp_prof_path: String = "user://test_profile_stats_p4.cfg"
+	gf_host.ProfileStore.reset_profile(gf_host, tmp_prof_path)
+	gf_host.ProfileStore.record_combat_deltas(gf_host, 3, 1, 140, gf_host.TankClasses.CLASS_SNIPER, 3, tmp_prof_path)
+	gf_host.ProfileStore.record_combat_deltas(gf_host, 1, 1, 60, gf_host.TankClasses.CLASS_HEAVY, 1, tmp_prof_path)
+	gf_host.ProfileStore.record_match_result(gf_host, true, tmp_prof_path)
+	gf_host.profile_stats = {}
+	var loaded_prof: Dictionary = gf_host.ProfileStore.load_profile(gf_host, tmp_prof_path)
+	_check(int(loaded_prof.get("total_kills", 0)) == 4 and int(loaded_prof.get("total_deaths", 0)) == 2 and int(loaded_prof.get("matches_won", 0)) == 1 and int(loaded_prof.get("best_streak", 0)) == 3, "ProfileStore persists kills, deaths, wins, and best streak")
+	_check(is_equal_approx(gf_host.ProfileStore.kd_ratio(loaded_prof), 2.0) and gf_host.ProfileStore.win_rate_pct(loaded_prof) == 100 and gf_host.ProfileStore.favorite_class_name(loaded_prof) == "SNIPER", "ProfileStore computes K/D ratio, win rate, and favorite tank class")
+	_check("K/D 2.0" in gf_host.ProfileStore.badge_text(loaded_prof) and "SNIPER" in gf_host.ProfileStore.badge_text(loaded_prof), "ProfileStore formats compact Main Menu badge summary")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_prof_path))
+	# Team Tactical Ping
+	_check(sfx_bank.has("team_ping"), "SoundSynth exposes team_ping radio SFX")
+	gf_host.connected = true
+	gf_host.current_result = {"mode": "tdm", "tc": 2, "lobby": false, "finished": false, "tcol": [1, 2, 0, 3]}
+	_check(gf_host._is_team_ping_available(), "Team tactical ping is available in active TDM match")
+	gf_host.current_result["mode"] = "ffa"
+	gf_host.current_result["tc"] = 0
+	_check(not gf_host._is_team_ping_available(), "Team tactical ping is disabled in solo FFA match")
+	gf_host.minimap_pings.clear()
+	gf_host.team_ping_event(2, "Marko", Vector2(12.0, -8.0))
+	_check(gf_host.minimap_pings.size() == 1 and bool(gf_host.minimap_pings[0].get("team_ping", false)) and is_equal_approx(float(gf_host.minimap_pings[0].get("ttl", 0.0)), gf_host.TEAM_PING_DURATION), "team_ping_event adds a 5s tactical ping to minimap_pings")
 	gf_host.queue_free()
 	await process_frame
 

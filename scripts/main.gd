@@ -6,6 +6,7 @@ const ArenaVisuals = preload("res://scripts/arena_visuals.gd")
 const HudBuilder = preload("res://scripts/hud_builder.gd")
 const BubbleSystem = preload("res://scripts/bubble_system.gd")
 const SettingsStore = preload("res://scripts/settings_store.gd")
+const ProfileStore = preload("res://scripts/profile_store.gd")
 const MapData = preload("res://scripts/map_data.gd")
 const SoundSynth = preload("res://scripts/sound_synth.gd")
 const BotAI = preload("res://scripts/bot_ai.gd")
@@ -105,6 +106,8 @@ const COLORS = [
 ]
 const DEV_UNLOCK_CODE: String = "LB2026"
 const QUICK_CHAT_COOLDOWN_MS: int = 1800
+const TEAM_PING_COOLDOWN_MS: int = 3000
+const TEAM_PING_DURATION: float = 5.0
 const CHAT_BUBBLE_SECONDS: float = 2.6
 const QUICK_CHAT_MESSAGES: Array[Dictionary] = [
 	{"label": "GG!", "text": "GG!", "color": "ffd166"},
@@ -367,6 +370,7 @@ var streak_banner_age: float = 0.0
 var last_announced_round: int = 0
 var killer_banner: PanelContainer
 var killer_banner_label: Label
+var killer_recap_detail_label: Label
 var respawn_class_bar: PanelContainer
 var respawn_class_title: Label
 var respawn_class_btns: Array[Button] = []
@@ -385,9 +389,12 @@ var chat_button: Button
 var quick_chat_bar: PanelContainer
 var chat_bubble_timers: Dictionary = {}
 var last_local_chat_ms: int = 0
+var last_local_ping_ms: int = 0
 var killer_cam_id: int = 0
 var killer_cam_name: String = ""
 var killer_cam_class: int = -1
+var killer_cam_dmg: int = 0
+var killer_cam_hp: int = -1
 var killer_cam_focus: Vector3 = Vector3.ZERO
 var debug_label: Label
 var debug_panel: PanelContainer
@@ -441,6 +448,20 @@ var rooms_panel: PanelContainer
 var rooms_list_box: VBoxContainer
 var rooms_empty_label: Label
 var menu_tank_preview: Control
+var profile_stats: Dictionary = {}
+var profile_active_round: int = -1
+var profile_recorded_round: int = -1
+var profile_last_kills: int = 0
+var profile_last_deaths: int = 0
+var profile_last_dmg: int = 0
+var profile_live_streak: int = 0
+var profile_reset_armed: bool = false
+var profile_badge_btn: Button
+var profile_modal: PanelContainer
+var profile_modal_title: Label
+var profile_modal_kpi_labels: Dictionary = {}
+var profile_modal_tanks_label: Label
+var profile_reset_btn: Button
 var mobile_home_stack: Control
 var mobile_loadout_sheet: PanelContainer
 var mobile_match_sheet: PanelContainer
@@ -2794,7 +2815,17 @@ func _reset_connection(message: String) -> void:
 	killer_cam_id = 0
 	killer_cam_name = ""
 	killer_cam_class = -1
+	killer_cam_dmg = 0
+	killer_cam_hp = -1
 	killer_cam_focus = Vector3.ZERO
+	profile_active_round = -1
+	profile_recorded_round = -1
+	profile_last_kills = 0
+	profile_last_deaths = 0
+	profile_last_dmg = 0
+	profile_live_streak = 0
+	if is_instance_valid(profile_modal):
+		profile_modal.visible = false
 	if is_instance_valid(killer_banner):
 		killer_banner.visible = false
 	if is_instance_valid(respawn_class_bar):
@@ -3026,6 +3057,7 @@ func _apply_state(snapshot: Dictionary) -> void:
 	for id in visual_tanks.keys():
 		if not visible_now.has(id):
 			_release_tank(int(id))
+	_track_local_profile_stats(snapshot, my_id)
 	var seen_shells: Dictionary = {}
 	var incoming_shells: Array = snapshot.get("s", [])
 	for entry in incoming_shells:
@@ -3983,6 +4015,8 @@ func _process(delta: float) -> void:
 			killer_cam_id = 0
 			killer_cam_name = ""
 			killer_cam_class = -1
+			killer_cam_dmg = 0
+			killer_cam_hp = -1
 			spectate_target_id = 0
 		var is_match_done: bool = bool(current_result.get("finished", false))
 		var in_lobby_cam: bool = bool(current_result.get("lobby", false))
@@ -4603,13 +4637,85 @@ func _send_quick_chat(msg_idx: int) -> void:
 	if is_instance_valid(chat_button):
 		chat_button.button_pressed = false
 
+func _is_team_ping_available() -> bool:
+	if not connected or current_result.is_empty():
+		return false
+	if bool(current_result.get("lobby", false)) or bool(current_result.get("finished", false)):
+		return false
+	var mode_now: String = str(current_result.get("mode", "ffa"))
+	var tc_now: int = int(current_result.get("tc", 0))
+	return ModeSystem.is_team_active(mode_now, tc_now)
+
+func _send_team_ping(world_pos: Vector2) -> void:
+	if not _is_team_ping_available():
+		return
+	var now_ms: int = Time.get_ticks_msec()
+	if last_local_ping_ms > 0 and now_ms - last_local_ping_ms < TEAM_PING_COOLDOWN_MS:
+		return
+	last_local_ping_ms = now_ms
+	request_team_ping.rpc_id(1, world_pos)
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_team_ping(world_pos: Vector2) -> void:
+	if not is_dedicated or not multiplayer.is_server():
+		return
+	var id: int = multiplayer.get_remote_sender_id()
+	var room: RoomState = _get_peer_room(id)
+	if room == null:
+		return
+	_bind_room(room)
+	if not players.has(id) or in_lobby or finished_match or not ModeSystem.is_team_active(game_mode, team_count):
+		_unbind_room(room)
+		return
+	var s: Dictionary = players[id]
+	var now_ms: int = Time.get_ticks_msec()
+	var prev_ms: int = int(s.get("last_ping_ms", -10000))
+	if now_ms - prev_ms < TEAM_PING_COOLDOWN_MS:
+		_unbind_room(room)
+		return
+	s["last_ping_ms"] = now_ms
+	var hx: float = maxf(10.0, float(map_data.get("half_x", 100.0)))
+	var hz: float = maxf(10.0, float(map_data.get("half_z", 100.0)))
+	var clamped_pos := Vector2(clampf(world_pos.x, -hx, hx), clampf(world_pos.y, -hz, hz))
+	var sender_name: String = str(s.get("name", "P%d" % (int(s["slot"]) + 1)))
+	for pid in players.keys():
+		if int(pid) > 0 and _is_connected_enet_peer(int(pid)) and ModeSystem.is_same_team(self, id, int(pid)):
+			team_ping_event.rpc_id(int(pid), id, sender_name, clamped_pos)
+	_unbind_room(room)
+
 @rpc("authority", "call_remote", "reliable", 5)
-func killed_by_event(killer_id: int, killer_name: String, killer_class: int) -> void:
+func team_ping_event(sender_id: int, sender_name: String, world_pos: Vector2) -> void:
+	if is_dedicated:
+		return
+	var pcol: Color = Color("5ce1ff")
+	if targets.has(sender_id) and targets[sender_id].size() > 22:
+		var tm: int = int(targets[sender_id][22])
+		if tm > 0:
+			var tcols: Array = current_result.get("tcol", [1, 2, 0, 3])
+			pcol = ModeSystem.team_color(tm, tcols).lightened(0.18)
+	minimap_pings.append({
+		"pos": world_pos,
+		"color": pcol,
+		"ttl": TEAM_PING_DURATION,
+		"max_ttl": TEAM_PING_DURATION,
+		"team_ping": true,
+		"label": sender_name
+	})
+	while minimap_pings.size() > 14:
+		minimap_pings.remove_at(0)
+	ArenaVisuals.spawn_team_ping_vfx(self, world_root, map_data, world_pos, sender_name, pcol, TEAM_PING_DURATION)
+	_push_feed("[PING] %s marked a position" % sender_name, pcol)
+	_play_sound("team_ping", 0.03)
+
+@rpc("authority", "call_remote", "reliable", 5)
+func killed_by_event(killer_id: int, killer_name: String, killer_class: int, killing_dmg: int = 0, killer_hp: int = -1) -> void:
 	if is_dedicated:
 		return
 	killer_cam_id = killer_id
 	killer_cam_name = killer_name
 	killer_cam_class = killer_class
+	killer_cam_dmg = maxi(0, killing_dmg)
+	killer_cam_hp = killer_hp
 	killer_cam_focus = camera_follow_target
 	_update_hud()
 
@@ -5126,6 +5232,134 @@ func _configure_input() -> void:
 
 func _load_settings() -> void:
 	SettingsStore.load_settings(self)
+	ProfileStore.load_profile(self)
+	_refresh_profile_ui()
+
+
+func _track_local_profile_stats(snapshot: Dictionary, my_id: int) -> void:
+	if is_dedicated or my_id == 0 or not targets.has(my_id):
+		return
+	var in_lobby_p: bool = bool(snapshot.get("lobby", false))
+	var snap_round: int = int(snapshot.get("round", 0))
+	var snap_done: bool = bool(snapshot.get("finished", false))
+	var mine: Array = targets[my_id]
+	if in_lobby_p or snap_round <= 0:
+		profile_active_round = -1
+		profile_last_kills = 0
+		profile_last_deaths = 0
+		profile_last_dmg = 0
+		profile_live_streak = 0
+		return
+	var cur_kills: int = int(mine[4])
+	var cur_deaths: int = int(mine[5])
+	var cur_dmg: int = int(mine[16]) if mine.size() > 16 else 0
+	var cur_cls: int = int(mine[24]) if mine.size() > 24 else 0
+	if snap_round != profile_active_round:
+		profile_active_round = snap_round
+		profile_last_kills = cur_kills
+		profile_last_deaths = cur_deaths
+		profile_last_dmg = cur_dmg
+		profile_live_streak = 0
+	else:
+		var dk: int = maxi(0, cur_kills - profile_last_kills)
+		var dd: int = maxi(0, cur_deaths - profile_last_deaths)
+		var ddmg: int = maxi(0, cur_dmg - profile_last_dmg)
+		if dd > 0:
+			profile_live_streak = 0
+		if dk > 0:
+			profile_live_streak += dk
+		profile_last_kills = cur_kills
+		profile_last_deaths = cur_deaths
+		profile_last_dmg = cur_dmg
+		if dk > 0 or dd > 0 or ddmg > 0:
+			if ProfileStore.record_combat_deltas(self, dk, dd, ddmg, cur_cls, profile_live_streak):
+				_refresh_profile_ui()
+	if snap_done and snap_round != profile_recorded_round:
+		profile_recorded_round = snap_round
+		var win_id: int = int(snapshot.get("winner", 0))
+		var win_tm: int = ModeSystem.win_id_to_team(win_id)
+		var i_won: bool = false
+		if win_tm > 0:
+			i_won = mine.size() > 22 and int(mine[22]) == win_tm
+		elif win_id == my_id:
+			i_won = true
+		ProfileStore.record_match_result(self, i_won)
+		_refresh_profile_ui()
+
+
+func _refresh_profile_ui() -> void:
+	if profile_stats.is_empty():
+		profile_stats = ProfileStore.default_stats()
+	if is_instance_valid(profile_badge_btn):
+		profile_badge_btn.text = ProfileStore.badge_text(profile_stats)
+	if is_instance_valid(profile_modal_title):
+		var cname: String = player_name.strip_edges()
+		if cname.is_empty() and is_instance_valid(name_field):
+			cname = name_field.text.strip_edges()
+		profile_modal_title.text = "CAREER PROFILE  •  %s" % (cname.to_upper() if not cname.is_empty() else "TANKER")
+	if not profile_modal_kpi_labels.is_empty():
+		var k_val: int = int(profile_stats.get("total_kills", 0))
+		var d_val: int = int(profile_stats.get("total_deaths", 0))
+		var m_val: int = int(profile_stats.get("matches_played", 0))
+		var w_val: int = int(profile_stats.get("matches_won", 0))
+		var bs_val: int = int(profile_stats.get("best_streak", 0))
+		var dmg_val: int = int(profile_stats.get("total_dmg", 0))
+		var kd_val: float = ProfileStore.kd_ratio(profile_stats)
+		var wr_val: int = ProfileStore.win_rate_pct(profile_stats)
+		if profile_modal_kpi_labels.has("kills") and is_instance_valid(profile_modal_kpi_labels["kills"]):
+			profile_modal_kpi_labels["kills"].text = str(k_val)
+		if profile_modal_kpi_labels.has("deaths") and is_instance_valid(profile_modal_kpi_labels["deaths"]):
+			profile_modal_kpi_labels["deaths"].text = str(d_val)
+		if profile_modal_kpi_labels.has("kd") and is_instance_valid(profile_modal_kpi_labels["kd"]):
+			profile_modal_kpi_labels["kd"].text = "%.2f" % kd_val
+		if profile_modal_kpi_labels.has("wins") and is_instance_valid(profile_modal_kpi_labels["wins"]):
+			profile_modal_kpi_labels["wins"].text = "%d / %d (%d%%)" % [w_val, m_val, wr_val] if m_val > 0 else "0 / 0"
+		if profile_modal_kpi_labels.has("streak") and is_instance_valid(profile_modal_kpi_labels["streak"]):
+			profile_modal_kpi_labels["streak"].text = str(bs_val)
+		if profile_modal_kpi_labels.has("dmg") and is_instance_valid(profile_modal_kpi_labels["dmg"]):
+			profile_modal_kpi_labels["dmg"].text = ("%d.%.1fk" % [int(dmg_val / 1000), int((dmg_val % 1000) / 100)]) if dmg_val >= 10000 else str(dmg_val)
+	if is_instance_valid(profile_modal_tanks_label):
+		var tops: Array[Dictionary] = ProfileStore.top_classes(profile_stats, 3)
+		if tops.is_empty():
+			profile_modal_tanks_label.text = "FAVORITE TANKS: Play a match to track your top tanks!"
+		else:
+			var parts: Array[String] = []
+			for i in range(tops.size()):
+				var entry: Dictionary = tops[i]
+				parts.append("#%d %s (%d K)" % [i + 1, TankClasses.class_name_str(int(entry["idx"])), int(entry["kills"])])
+			profile_modal_tanks_label.text = "TOP TANKS:  " + "   •   ".join(parts)
+	if is_instance_valid(profile_reset_btn) and not profile_reset_armed:
+		profile_reset_btn.text = "RESET STATS"
+
+
+func _open_profile_modal() -> void:
+	profile_reset_armed = false
+	_refresh_profile_ui()
+	if is_instance_valid(profile_modal):
+		profile_modal.visible = true
+	_play_sound("ui_click", 0.02)
+
+
+func _close_profile_modal() -> void:
+	profile_reset_armed = false
+	if is_instance_valid(profile_modal):
+		profile_modal.visible = false
+	if is_instance_valid(profile_reset_btn):
+		profile_reset_btn.text = "RESET STATS"
+	_play_sound("ui_click", 0.02)
+
+
+func _on_profile_reset_pressed() -> void:
+	if not profile_reset_armed:
+		profile_reset_armed = true
+		if is_instance_valid(profile_reset_btn):
+			profile_reset_btn.text = "CONFIRM RESET?"
+		_play_sound("ui_click", 0.02)
+		return
+	profile_reset_armed = false
+	ProfileStore.reset_profile(self)
+	_refresh_profile_ui()
+	_play_sound("ui_click", 0.02)
 
 func _save_settings() -> void:
 	SettingsStore.save_settings(self)

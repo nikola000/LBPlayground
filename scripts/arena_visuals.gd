@@ -2505,3 +2505,63 @@ static func spawn_floating_text(host: Node, world_root: Node3D, p: Vector2, heig
 	tween.tween_property(lbl, "modulate", clear_c, dur).set_delay(dur * 0.32)
 	tween.tween_property(lbl, "outline_modulate", clear_o, dur).set_delay(dur * 0.32)
 	tween.finished.connect(lbl.queue_free)
+
+
+static func spawn_team_ping_vfx(host: Node, world_root: Node3D, map_data: Dictionary, world_pos: Vector2, sender_name: String, color: Color, dur: float = 5.0) -> void:
+	if not is_instance_valid(world_root):
+		return
+	var gy: float = MapData.get_ground_height(map_data, world_pos)
+	var root := Node3D.new()
+	root.position = Vector3(world_pos.x, gy + 0.08, world_pos.y)
+	world_root.add_child(root)
+
+	var ring_mesh := TorusMesh.new()
+	ring_mesh.inner_radius = 1.65
+	ring_mesh.outer_radius = 2.15
+	ring_mesh.rings = 24
+	ring_mesh.ring_segments = 8
+	var ring_mat := StandardMaterial3D.new()
+	ring_mat.albedo_color = Color(color.r, color.g, color.b, 0.88)
+	ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var ring := MeshInstance3D.new()
+	ring.mesh = ring_mesh
+	ring.material_override = ring_mat
+	ring.scale = Vector3(1.0, 0.25, 1.0)
+	root.add_child(ring)
+
+	var pillar_mesh := CylinderMesh.new()
+	pillar_mesh.top_radius = 0.22
+	pillar_mesh.bottom_radius = 0.42
+	pillar_mesh.height = 14.0
+	pillar_mesh.radial_segments = 12
+	var pillar_mat := StandardMaterial3D.new()
+	pillar_mat.albedo_color = Color(color.r, color.g, color.b, 0.38)
+	pillar_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pillar_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var pillar := MeshInstance3D.new()
+	pillar.mesh = pillar_mesh
+	pillar.material_override = pillar_mat
+	pillar.position.y = 7.0
+	root.add_child(pillar)
+
+	var lbl := Label3D.new()
+	lbl.text = "PING  •  %s" % sender_name.to_upper()
+	lbl.font_size = 56
+	lbl.outline_size = 10
+	lbl.outline_modulate = Color(0.03, 0.05, 0.08, 0.94)
+	lbl.pixel_size = 0.016
+	lbl.modulate = color.lightened(0.22)
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.no_depth_test = true
+	lbl.position.y = 6.2
+	root.add_child(lbl)
+
+	var tw := host.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(ring, "scale", Vector3(1.45, 0.25, 1.45), 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_property(ring_mat, "albedo_color", Color(color.r, color.g, color.b, 0.0), 0.9).set_delay(maxf(0.1, dur - 0.9))
+	tw.tween_property(pillar_mat, "albedo_color", Color(color.r, color.g, color.b, 0.0), 0.9).set_delay(maxf(0.1, dur - 0.9))
+	tw.tween_property(lbl, "modulate", Color(color.r, color.g, color.b, 0.0), 0.8).set_delay(maxf(0.1, dur - 0.8))
+	tw.tween_property(lbl, "outline_modulate", Color(0.03, 0.05, 0.08, 0.0), 0.8).set_delay(maxf(0.1, dur - 0.8))
+	tw.finished.connect(root.queue_free)

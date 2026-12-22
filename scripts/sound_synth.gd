@@ -37,6 +37,7 @@ static func build_all() -> Dictionary:
 		"dash": _make_dash_whoosh(),
 		"ability_ready": _make_ability_ready(),
 		"ricochet": _make_ricochet_ping(),
+		"team_ping": _make_team_ping(),
 		"engine": _make_engine_loop()
 	}
 
@@ -337,4 +338,18 @@ static func _make_ricochet_ping() -> AudioStreamWAV:
 		phase += TAU * freq / float(SAMPLE_RATE)
 		var s: float = (sin(phase) * 0.65 + sin(phase * 1.97) * 0.35) * exp(-t * 24.0)
 		out[i] = clampf(s * 0.75, -0.9, 0.9)
+	return _to_wav(out)
+
+
+static func _make_team_ping() -> AudioStreamWAV:
+	var dur: float = 0.24
+	var n: int = int(dur * SAMPLE_RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	for i in range(n):
+		var t: float = float(i) / float(SAMPLE_RATE)
+		var p1: float = (sin(TAU * 1174.66 * t) * 0.62 + sin(TAU * 2349.32 * t) * 0.18) * exp(-t * 28.0)
+		var lt: float = maxf(0.0, t - 0.075)
+		var p2: float = (sin(TAU * 1567.98 * lt) * 0.68 + sin(TAU * 3135.96 * lt) * 0.16) * exp(-lt * 18.0) if t >= 0.075 else 0.0
+		out[i] = clampf((p1 + p2) * 0.78, -0.90, 0.90)
 	return _to_wav(out)
