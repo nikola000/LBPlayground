@@ -74,6 +74,7 @@ static func bind_room(host: Node, room: RoomState) -> void:
 	host.supply_drop = room.supply_drop
 	host.supply_drop_next_t = room.supply_drop_next_t
 	host.mvp_awards = room.mvp_awards
+	host.disconnected_seats = room.disconnected_seats
 
 
 static func unbind_room(host: Node, room: RoomState) -> void:
@@ -139,6 +140,7 @@ static func unbind_room(host: Node, room: RoomState) -> void:
 	room.supply_drop = host.supply_drop
 	room.supply_drop_next_t = host.supply_drop_next_t
 	room.mvp_awards = host.mvp_awards
+	room.disconnected_seats = host.disconnected_seats
 	host.active_room_code = ""
 	host.active_room_private = false
 	host.active_room_host_id = 0

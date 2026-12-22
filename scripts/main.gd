@@ -54,6 +54,8 @@ const OVERHEAT_COOLDOWN: float = 1.15
 const RESPAWN_SECONDS: float = 4.0
 const SPAWN_SWAP_LOCK_DIST: float = 1.5
 const AUTO_REMATCH_SECONDS: float = 12.0
+const RECONNECT_GRACE_SECONDS: float = 90.0
+const SESSION_PATH: String = "user://last_session.cfg"
 const SPAWN_PROTECTION: float = 1.5
 const ROUND_LENGTH: float = 300.0
 const SCORE_TO_WIN: int = 5
@@ -198,6 +200,8 @@ var ctf_cores: Dictionary = {}
 var supply_drop: Dictionary = {}
 var supply_drop_next_t: float = 0.0
 var mvp_awards: Array[Dictionary] = []
+var disconnected_seats: Dictionary = {}
+var peer_session_tokens: Dictionary = {}
 var leaderboard: Dictionary = {}
 var leaderboard_path: String = LeaderboardStore.DEFAULT_PATH
 var rooms: Dictionary = {}          # code -> RoomState
@@ -354,6 +358,8 @@ var lobby_team_color_btns: Array[Button] = []
 var lobby_roster_rows: Array[Dictionary] = []
 var lobby_invite_btn: Button
 var leave_confirm_panel: PanelContainer
+var reconnect_overlay: ColorRect
+var reconnect_status_label: Label
 var end_mvp_label: Label
 var end_mode_btn: Button
 var end_bots_btn: Button
@@ -536,6 +542,14 @@ var feed_entries: Array[Dictionary] = []
 var hit_marker_timer: float = 0.0
 var hit_marker_kill: bool = false
 var player_name: String = ""
+var session_token: String = ""
+var reconnecting: bool = false
+var reconnect_room_code: String = ""
+var reconnect_cold_start: bool = false
+var reconnect_attempts: int = 0
+var reconnect_timer: float = 0.0
+var reconnect_deadline_ms: int = 0
+var intentional_disconnect: bool = false
 var camera_preset_index: int = 0
 var time_of_day_idx: int = 0
 var fps_limit: int = 60
@@ -627,6 +641,7 @@ func _ready() -> void:
 		return
 	_configure_input()
 	_load_settings()
+	_ensure_session_token()
 	_build_world()
 	tread_pool = ArenaVisuals.create_tread_pool(world_root, 480)
 	scorch_pool = ArenaVisuals.create_scorch_pool(world_root, 64)
@@ -662,6 +677,7 @@ func _ready() -> void:
 			loading_status_label.text = "LOADING LABUDOVO BRDO..."
 	if DisplayServer.get_name() != "headless":
 		call_deferred("_start_update_check")
+		call_deferred("_try_cold_start_reconnect")
 
 func _exit_tree() -> void:
 	if is_instance_valid(engine_player):
@@ -819,6 +835,10 @@ func _admit_peer_to_room(id: int, room: RoomState, req_name: String = "", req_co
 	if not _place_player_at_free_spawn(fresh, id):
 		_unbind_room(room)
 		return false
+	var tok: String = str(peer_session_tokens.get(id, ""))
+	if not tok.is_empty():
+		fresh["token"] = tok
+		disconnected_seats.erase(tok)
 	players[id] = fresh
 	peer_room[id] = room.code
 	if active_room_host_id == 0:
@@ -835,12 +855,136 @@ func _admit_peer_to_room(id: int, room: RoomState, req_name: String = "", req_co
 	_unbind_room(room)
 	return true
 
-func _remove_peer_from_room(id: int) -> void:
+func _sanitize_session_token(raw: String) -> String:
+	var out: String = ""
+	for i in range(raw.length()):
+		var ch: String = raw.substr(i, 1)
+		var c: int = ch.unicode_at(0)
+		var is_alnum: bool = (c >= 48 and c <= 57) or (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or c == 45 or c == 95
+		if is_alnum:
+			out += ch
+			if out.length() >= 32:
+				break
+	return out
+
+func _restore_disconnected_seat(id: int, room: RoomState, raw_tok: String) -> bool:
+	var tok: String = _sanitize_session_token(raw_tok)
+	if tok.is_empty() or room == null:
+		return false
+	if peer_room.has(id):
+		_remove_peer_from_room(id, false)
+	_bind_room(room)
+	if not disconnected_seats.has(tok):
+		_unbind_room(room)
+		return false
+	var seat: Dictionary = disconnected_seats[tok]
+	disconnected_seats.erase(tok)
+	var saved_state: Dictionary = seat.get("state", {})
+	var slot: int = _available_slot()
+	if slot == -1:
+		for oid in players.keys():
+			if int(oid) < 0:
+				BotAI._remove_bot(self, int(oid))
+				slot = _available_slot()
+				break
+	if slot == -1:
+		_unbind_room(room)
+		return false
+	var cidx: int = TankClasses.clamp_class(int(saved_state.get("class_idx", 0)))
+	var fresh: Dictionary = _initial_player(slot, cidx)
+	fresh["token"] = tok
+	fresh["name"] = str(saved_state.get("name", fresh["name"]))
+	fresh["color_idx"] = int(saved_state.get("color_idx", -1))
+	fresh["team"] = int(saved_state.get("team", 0))
+	fresh["kills"] = int(saved_state.get("kills", 0))
+	fresh["deaths"] = int(saved_state.get("deaths", 0))
+	fresh["dmg_dealt"] = int(saved_state.get("dmg_dealt", 0))
+	fresh["dmg_taken"] = int(saved_state.get("dmg_taken", 0))
+	fresh["healed"] = int(saved_state.get("healed", 0))
+	fresh["shots_fired"] = int(saved_state.get("shots_fired", 0))
+	fresh["shots_hit"] = int(saved_state.get("shots_hit", 0))
+	fresh["streak"] = int(saved_state.get("streak", 0))
+	fresh["best_streak"] = int(saved_state.get("best_streak", 0))
+	fresh["pending_class_idx"] = TankClasses.clamp_class(int(saved_state.get("pending_class_idx", cidx)))
+	if saved_state.has("mode_pts"):
+		fresh["mode_pts"] = float(saved_state.get("mode_pts", 0.0))
+	if saved_state.has("evo_step"):
+		fresh["evo_step"] = int(saved_state.get("evo_step", 0))
+	if UpgradeSystem.is_forge(self):
+		UpgradeSystem.preserve_on_respawn(saved_state, fresh)
+	else:
+		fresh["hp"] = TankClasses.max_hp(cidx)
+	fresh["shield"] = SPAWN_PROTECTION
+	fresh["respawn"] = 0.0
+	if not _place_player_at_free_spawn(fresh, id):
+		_unbind_room(room)
+		return false
+	players[id] = fresh
+	peer_room[id] = room.code
+	peer_session_tokens[id] = tok
+	if active_room_host_id == 0 or (bool(seat.get("was_host", false)) and not players.has(active_room_host_id)):
+		active_room_host_id = id
+	print("RECONNECT peer=%d room=%s slot=%d name=%s kills=%d" % [id, room.code, slot, str(fresh["name"]), int(fresh["kills"])])
+	if _is_connected_enet_peer(id):
+		room_joined.rpc_id(id, room.code, active_room_private, active_room_host_id)
+	_room_feed_event("%s reconnected!" % str(fresh["name"]), "6ef0a8")
+	if not BotAI.sync_bots(self):
+		_send_lifecycle()
+	_unbind_room(room)
+	return true
+
+func _expire_disconnected_seats(room: RoomState, delta: float) -> bool:
+	if disconnected_seats.is_empty():
+		return false
+	var expired_keys: Array[String] = []
+	for k in disconnected_seats.keys():
+		var seat: Dictionary = disconnected_seats[k]
+		var next_ttl: float = float(seat.get("ttl", 0.0)) - delta
+		if next_ttl <= 0.0:
+			expired_keys.append(str(k))
+		else:
+			seat["ttl"] = next_ttl
+	for ek in expired_keys:
+		var es: Dictionary = disconnected_seats[ek]
+		var ename: String = str(es.get("state", {}).get("name", "Player"))
+		disconnected_seats.erase(ek)
+		if BotAI.human_count(self) > 0:
+			_room_feed_event("%s reconnect window expired" % ename, "9cb8c9")
+	if not expired_keys.is_empty():
+		if BotAI.human_count(self) == 0 and disconnected_seats.is_empty():
+			BotAI.clear_bots(self)
+			in_lobby = false
+			lobby_ready.clear()
+			var closed_code: String = room.code
+			_unbind_room(room)
+			rooms.erase(closed_code)
+			print("ROOM_CLOSED code=%s remaining=%d reason=grace_expired" % [closed_code, rooms.size()])
+			return true
+		if players.size() < 2 and disconnected_seats.is_empty():
+			active_match = false
+			finished_match = false
+			winner_id = 0
+			time_left = ROUND_LENGTH
+			rematch_votes.clear()
+			_send_lifecycle()
+	return false
+
+func _remove_peer_from_room(id: int, allow_grace: bool = false) -> void:
 	var room: RoomState = _get_peer_room(id)
 	if room == null:
 		return
 	peer_room.erase(id)
 	_bind_room(room)
+	var departing: Dictionary = players.get(id, {})
+	var tok: String = _sanitize_session_token(str(departing.get("token", peer_session_tokens.get(id, ""))))
+	var saved_grace: bool = false
+	if allow_grace and not tok.is_empty() and not departing.is_empty() and not finished_match:
+		disconnected_seats[tok] = {
+			"state": departing.duplicate(true),
+			"was_host": (active_room_host_id == id),
+			"ttl": RECONNECT_GRACE_SECONDS
+		}
+		saved_grace = true
 	players.erase(id)
 	rematch_votes.erase(id)
 	lobby_ready.erase(id)
@@ -848,14 +992,22 @@ func _remove_peer_from_room(id: int) -> void:
 		if int(shells[i]["owner"]) == id:
 			shells.remove_at(i)
 	if BotAI.human_count(self) == 0:
-		BotAI.clear_bots(self)
-		in_lobby = false
-		lobby_ready.clear()
-		var closed_code: String = room.code
+		if disconnected_seats.is_empty():
+			BotAI.clear_bots(self)
+			in_lobby = false
+			lobby_ready.clear()
+			var closed_code: String = room.code
+			_unbind_room(room)
+			rooms.erase(closed_code)
+			print("ROOM_CLOSED code=%s remaining=%d" % [closed_code, rooms.size()])
+			return
+		active_room_host_id = 0
+		print("LEFT peer=%d room=%s clients=%d grace_seats=%d" % [id, room.code, players.size(), disconnected_seats.size()])
 		_unbind_room(room)
-		rooms.erase(closed_code)
-		print("ROOM_CLOSED code=%s remaining=%d" % [closed_code, rooms.size()])
 		return
+	if saved_grace:
+		var dname: String = str(departing.get("name", "Player"))
+		_room_feed_event("%s disconnected (%ds to reconnect)" % [dname, int(RECONNECT_GRACE_SECONDS)], "ffd166")
 	if active_room_host_id == id:
 		var next_host: int = 0
 		for pid in players.keys():
@@ -864,7 +1016,7 @@ func _remove_peer_from_room(id: int) -> void:
 		active_room_host_id = next_host
 		if players.has(next_host):
 			_room_feed_event("%s is now the Room Host" % str(players[next_host].get("name", "Player")), "ffd166")
-	if players.size() < 2:
+	if players.size() < 2 and disconnected_seats.is_empty():
 		active_match = false
 		finished_match = false
 		winner_id = 0
@@ -886,7 +1038,8 @@ func _peer_connected(id: int) -> void:
 func _peer_disconnected(id: int) -> void:
 	if not is_dedicated:
 		return
-	_remove_peer_from_room(id)
+	_remove_peer_from_room(id, true)
+	peer_session_tokens.erase(id)
 
 @rpc("any_peer", "call_remote", "reliable", 4)
 func request_quick_play(_mode_name: String = "ffa", bots: int = 0, req_name: String = "", req_color: int = -1, req_class: int = 0, pfreq: String = "normal") -> void:
@@ -971,14 +1124,77 @@ func request_set_room_privacy(is_private: bool) -> void:
 		_send_lifecycle()
 	_unbind_room(room)
 
+@rpc("any_peer", "call_remote", "reliable", 4)
+func register_session_token(raw_token: String) -> void:
+	if not is_dedicated or not multiplayer.is_server():
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var tok: String = _sanitize_session_token(raw_token)
+	if tok.is_empty():
+		return
+	peer_session_tokens[sender_id] = tok
+	var room: RoomState = _get_peer_room(sender_id)
+	if room != null and room.players.has(sender_id):
+		room.players[sender_id]["token"] = tok
+
+@rpc("any_peer", "call_remote", "reliable", 4)
+func request_leave_room() -> void:
+	if not is_dedicated or not multiplayer.is_server():
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	_remove_peer_from_room(sender_id, false)
+	peer_session_tokens.erase(sender_id)
+
+@rpc("any_peer", "call_remote", "reliable", 4)
+func request_reconnect(raw_code: String, raw_token: String, req_name: String = "", req_color: int = -1, req_class: int = 0) -> void:
+	if not is_dedicated or not multiplayer.is_server():
+		return
+	var id: int = multiplayer.get_remote_sender_id()
+	var code: String = _sanitize_room_code(raw_code)
+	var tok: String = _sanitize_session_token(raw_token)
+	if not tok.is_empty():
+		peer_session_tokens[id] = tok
+	if code.length() != 4 or not rooms.has(code):
+		if _is_connected_enet_peer(id):
+			reconnect_failed.rpc_id(id, "Room #%s has closed." % (code if not code.is_empty() else "????"))
+		return
+	var room: RoomState = rooms[code]
+	if not tok.is_empty() and room.disconnected_seats.has(tok):
+		if _restore_disconnected_seat(id, room, tok):
+			return
+	if room.human_count() < MAX_CLIENTS:
+		if _admit_peer_to_room(id, room, req_name, req_color, req_class):
+			return
+	if _is_connected_enet_peer(id):
+		reconnect_failed.rpc_id(id, "Could not rejoin Room #%s." % code)
+
+@rpc("authority", "call_remote", "reliable", 4)
+func reconnect_failed(reason: String) -> void:
+	if is_dedicated:
+		return
+	var was_cold: bool = reconnect_cold_start
+	reconnecting = false
+	reconnect_cold_start = false
+	reconnect_room_code = ""
+	_clear_active_session()
+	if is_instance_valid(reconnect_overlay):
+		reconnect_overlay.visible = false
+	_reset_connection("" if was_cold else reason)
+
 @rpc("authority", "call_remote", "reliable", 4)
 func room_joined(code: String, is_private: bool, host_id: int) -> void:
 	if is_dedicated:
 		return
 	in_room = true
+	reconnecting = false
+	reconnect_cold_start = false
+	reconnect_room_code = ""
+	if is_instance_valid(reconnect_overlay):
+		reconnect_overlay.visible = false
 	current_room_code = code
 	current_room_private = is_private
 	current_room_host_id = host_id
+	_save_active_session(code)
 	get_viewport().gui_release_focus()
 	if is_instance_valid(menu_panel):
 		menu_panel.visible = false
@@ -2219,6 +2435,8 @@ func _server_tick(delta: float) -> void:
 			continue
 		var room: RoomState = rooms[code]
 		_bind_room(room)
+		if _expire_disconnected_seats(room, delta):
+			continue
 		_server_tick_active_room(delta)
 		_unbind_room(room)
 
@@ -2615,10 +2833,14 @@ func _connected_to_server() -> void:
 		name_field.text = player_name
 		_save_settings()
 	hello_client.rpc_id(1, PROTOCOL_VERSION)
+	if not session_token.is_empty():
+		register_session_token.rpc_id(1, session_token)
 	if pending_room_action == "list_rooms":
 		if is_instance_valid(rooms_panel):
 			rooms_panel.visible = true
 		request_room_list.rpc_id(1)
+	elif pending_room_action == "reconnect":
+		request_reconnect.rpc_id(1, pending_room_code, session_token, player_name, preferred_color_idx, preferred_class_idx)
 	elif pending_room_action == "create_private":
 		request_create_room.rpc_id(1, true, preferred_mode, preferred_bots, player_name, preferred_color_idx, preferred_class_idx, preferred_powerup_freq)
 	elif pending_room_action == "create_public":
@@ -2630,10 +2852,114 @@ func _connected_to_server() -> void:
 	print("CLIENT_CONNECTED peer=%d action=%s" % [multiplayer.get_unique_id(), pending_room_action])
 
 func _connection_failed() -> void:
+	if reconnecting:
+		multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+		connected = false
+		reconnect_timer = 2.0
+		return
 	_reset_connection("Connection failed. Check the IP and UDP 2456.")
 
 func _server_disconnected() -> void:
+	if not is_dedicated and in_room and not current_room_code.is_empty() and not intentional_disconnect and DisplayServer.get_name() != "headless":
+		var lost_code: String = current_room_code
+		_reset_connection("Connection lost. Reconnecting...")
+		_begin_auto_reconnect(lost_code, false)
+		return
+	if reconnecting:
+		multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+		connected = false
+		reconnect_timer = 2.0
+		return
 	_reset_connection("Server disconnected. Reconnect to play.")
+
+func _ensure_session_token() -> void:
+	if is_dedicated or DisplayServer.get_name() == "headless":
+		return
+	session_token = _sanitize_session_token(session_token)
+	if session_token.length() < 8:
+		var rng := RandomNumberGenerator.new()
+		rng.randomize()
+		session_token = "%08x%08x" % [rng.randi(), rng.randi()]
+		_save_settings()
+
+func _save_active_session(code: String, path_override: String = "") -> void:
+	if is_dedicated or (DisplayServer.get_name() == "headless" and path_override.is_empty()):
+		return
+	var clean_code: String = _sanitize_room_code(code)
+	if clean_code.length() != 4 or session_token.is_empty():
+		return
+	var cfg := ConfigFile.new()
+	cfg.set_value("session", "room_code", clean_code)
+	cfg.set_value("session", "token", session_token)
+	cfg.set_value("session", "server", server_field.text.strip_edges() if is_instance_valid(server_field) else _resolve_server_address())
+	cfg.set_value("session", "saved_unix", int(Time.get_unix_time_from_system()))
+	cfg.save(SESSION_PATH if path_override.is_empty() else path_override)
+
+func _clear_active_session(path_override: String = "") -> void:
+	if is_dedicated or (DisplayServer.get_name() == "headless" and path_override.is_empty()):
+		return
+	var target: String = SESSION_PATH if path_override.is_empty() else path_override
+	var abs_p: String = ProjectSettings.globalize_path(target)
+	if FileAccess.file_exists(target):
+		DirAccess.remove_absolute(abs_p)
+
+func _load_recent_session(path_override: String = "") -> Dictionary:
+	if is_dedicated or (DisplayServer.get_name() == "headless" and path_override.is_empty()):
+		return {}
+	var target: String = SESSION_PATH if path_override.is_empty() else path_override
+	var cfg := ConfigFile.new()
+	if cfg.load(target) != OK:
+		return {}
+	var code: String = _sanitize_room_code(str(cfg.get_value("session", "room_code", "")))
+	var tok: String = _sanitize_session_token(str(cfg.get_value("session", "token", "")))
+	var saved_u: int = int(cfg.get_value("session", "saved_unix", 0))
+	var now_u: int = int(Time.get_unix_time_from_system())
+	if code.length() != 4 or tok.is_empty() or saved_u <= 0 or (now_u - saved_u) > int(RECONNECT_GRACE_SECONDS):
+		_clear_active_session(path_override)
+		return {}
+	return {
+		"room_code": code,
+		"token": tok,
+		"server": str(cfg.get_value("session", "server", "")),
+		"age_s": maxi(0, now_u - saved_u)
+	}
+
+func _try_cold_start_reconnect() -> void:
+	if is_dedicated or connected or in_room or reconnecting:
+		return
+	var sess: Dictionary = _load_recent_session()
+	if sess.is_empty():
+		return
+	session_token = str(sess["token"])
+	var saved_srv: String = str(sess.get("server", "")).strip_edges()
+	if not saved_srv.is_empty() and is_instance_valid(server_field):
+		server_field.text = saved_srv
+	_begin_auto_reconnect(str(sess["room_code"]), true)
+
+func _begin_auto_reconnect(code: String, is_cold_start: bool) -> void:
+	var clean_code: String = _sanitize_room_code(code)
+	if clean_code.length() != 4:
+		return
+	reconnecting = true
+	reconnect_room_code = clean_code
+	reconnect_cold_start = is_cold_start
+	reconnect_attempts = 0
+	reconnect_timer = 0.25
+	reconnect_deadline_ms = Time.get_ticks_msec() + int(RECONNECT_GRACE_SECONDS * 1000.0)
+	if is_instance_valid(reconnect_overlay):
+		reconnect_overlay.visible = true
+	if is_instance_valid(reconnect_status_label):
+		reconnect_status_label.text = "Returning to Room #%s..." % clean_code
+
+func _cancel_auto_reconnect() -> void:
+	reconnecting = false
+	reconnect_cold_start = false
+	reconnect_room_code = ""
+	_clear_active_session()
+	if is_instance_valid(reconnect_overlay):
+		reconnect_overlay.visible = false
+	_play_sound("ui_click", -0.04)
+	_reset_connection("Returned to Main Menu.")
 
 func _resolve_server_address() -> String:
 	var env_host: String = OS.get_environment("LBTANKS_SERVER").strip_edges()
@@ -2667,7 +2993,15 @@ func _select_server(address: String) -> void:
 
 func _connect_or_disconnect() -> void:
 	if connected:
+		intentional_disconnect = true
+		_clear_active_session()
+		if in_room and multiplayer.multiplayer_peer is ENetMultiplayerPeer:
+			request_leave_room.rpc_id(1)
+			var enet_p: ENetMultiplayerPeer = multiplayer.multiplayer_peer as ENetMultiplayerPeer
+			if enet_p.host != null:
+				enet_p.host.flush()
 		_reset_connection("Disconnected")
+		intentional_disconnect = false
 		return
 	pending_room_action = "quick_play"
 	pending_room_code = ""
@@ -3749,6 +4083,27 @@ func _update_local_aim(delta: float, my_id: int) -> void:
 func _process(delta: float) -> void:
 	if is_dedicated:
 		return
+	if reconnecting:
+		var rem_ms: int = reconnect_deadline_ms - Time.get_ticks_msec()
+		if rem_ms <= 0:
+			reconnecting = false
+			reconnect_cold_start = false
+			reconnect_room_code = ""
+			_clear_active_session()
+			if is_instance_valid(reconnect_overlay):
+				reconnect_overlay.visible = false
+			_reset_connection("Reconnect window expired.")
+		else:
+			if is_instance_valid(reconnect_status_label):
+				reconnect_status_label.text = "Returning to Room #%s... (%ds)" % [reconnect_room_code, int(ceil(float(rem_ms) / 1000.0))]
+			if not connected:
+				reconnect_timer -= delta
+				if reconnect_timer <= 0.0:
+					reconnect_attempts += 1
+					reconnect_timer = 2.5
+					pending_room_action = "reconnect"
+					pending_room_code = reconnect_room_code
+					_start_client_connect()
 	if loading_active and is_instance_valid(loading_overlay):
 		loading_elapsed += delta
 		var progress_t: float = clampf(loading_elapsed / 0.95, 0.0, 1.0)
@@ -4462,11 +4817,18 @@ func _clear_controls() -> void:
 	scope_pitch_offset = 0.0
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
 		input_focused = false
 		_clear_controls()
-	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN or what == NOTIFICATION_APPLICATION_RESUMED:
 		input_focused = true
+		if not is_dedicated and DisplayServer.get_name() != "headless":
+			if reconnecting:
+				reconnect_timer = minf(reconnect_timer, 0.1)
+			elif connected and in_room and not current_room_code.is_empty() and last_snapshot_ms > 0 and (Time.get_ticks_msec() - last_snapshot_ms) > 4500:
+				var stale_code: String = current_room_code
+				_reset_connection("Resuming session...")
+				_begin_auto_reconnect(stale_code, false)
 
 @rpc("any_peer", "call_remote", "unreliable", 3)
 func probe_ping(sent_ms: int, reported_ping: int = -1) -> void:

@@ -3993,6 +3993,44 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	host._refresh_menu_mode_ui()
 
 	# Fullscreen startup loading screen (seamless continuation of boot_splash)
+	# Auto-Reconnect overlay (renders above both Main Menu and HUD)
+	host.reconnect_overlay = ColorRect.new()
+	host.reconnect_overlay.name = "ReconnectOverlay"
+	host.reconnect_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	host.reconnect_overlay.color = Color(0.02, 0.05, 0.09, 0.78)
+	host.reconnect_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	host.reconnect_overlay.z_index = 60
+	host.reconnect_overlay.visible = false
+	screen.add_child(host.reconnect_overlay)
+	var rc_panel := PanelContainer.new()
+	rc_panel.set_anchors_preset(Control.PRESET_CENTER)
+	rc_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	rc_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	rc_panel.offset_left = -230
+	rc_panel.offset_right = 230
+	rc_panel.custom_minimum_size = Vector2(460, 0)
+	rc_panel.add_theme_stylebox_override("panel", end_style.duplicate())
+	host.reconnect_overlay.add_child(rc_panel)
+	var rc_stack := VBoxContainer.new()
+	rc_stack.add_theme_constant_override("separation", 14)
+	rc_panel.add_child(rc_stack)
+	var rc_title := make_label("RECONNECTING...", 28, Color("ffd859"))
+	rc_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rc_title.add_theme_font_override("font", bold_font)
+	rc_stack.add_child(rc_title)
+	host.reconnect_status_label = make_label("Returning to your match...", 17, Color("dceaf5"))
+	host.reconnect_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	host.reconnect_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	host.reconnect_status_label.add_theme_font_override("font", body_font)
+	rc_stack.add_child(host.reconnect_status_label)
+	var rc_cancel_btn := Button.new()
+	rc_cancel_btn.text = "CANCEL & MAIN MENU"
+	rc_cancel_btn.custom_minimum_size.y = 52
+	rc_cancel_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(rc_cancel_btn, "btn_steel", "btn_steel_hover", bold_font, 17, Color("ffb3b3"), 14.0, 10.0, 4.0)
+	rc_cancel_btn.pressed.connect(host._cancel_auto_reconnect)
+	rc_stack.add_child(rc_cancel_btn)
+
 	host.loading_overlay = Control.new()
 	host.loading_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	host.loading_overlay.mouse_filter = Control.MOUSE_FILTER_STOP

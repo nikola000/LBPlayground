@@ -75,3 +75,4 @@
 - **Mobile Performance & Battery Controls (`Settings → Display`, Sprint 02 P5):** Added 2-column performance row under `TIME OF DAY`:
   - `FPS LIMIT: 60 FPS` / `30 FPS` (`display/fps_limit`, applies `Engine.max_fps` on client builds).
   - `GRAPHICS: HIGH` / `LOW` (`display/graphics_low`, disables directional shadows + world fog via `ArenaVisuals.apply_graphics_quality` and halves smoke puff count on LOW).
+- **Auto-Reconnect Overlay (`hud_builder.gd`):** Centered glass modal (`reconnect_overlay`, `z_index = 60`) displayed above both Main Menu and HUD while auto-reconnecting after a drop or cold-start reopen, showing remaining grace countdown (`Returning to Room #XXXX... (84s)`) and a `CANCEL & MAIN MENU` button.

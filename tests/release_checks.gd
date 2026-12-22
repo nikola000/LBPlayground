@@ -534,6 +534,55 @@ func _run() -> void:
 	var gfx_toggled_low: bool = gf_host.graphics_low
 	gf_host._toggle_graphics_quality()
 	_check(gfx_toggled_low and not gf_host.graphics_low, "_toggle_graphics_quality alternates cleanly between HIGH and LOW")
+
+	# 20) 90s Session Reconnect & Grace Seat Persistence
+	_check(is_equal_approx(gf_host.RECONNECT_GRACE_SECONDS, 90.0), "Reconnect grace window is 90 seconds")
+	gf_host.is_dedicated = true
+	gf_host.rooms.clear()
+	gf_host.peer_room.clear()
+	gf_host.peer_session_tokens.clear()
+	var rc_room = gf_host._create_room_internal(101, true, "forge", 0, "normal", false)
+	var rc_tok: String = "tok_mobile_90s_test"
+	gf_host.peer_session_tokens[101] = rc_tok
+	_check(gf_host._admit_peer_to_room(101, rc_room, "Marko", 2, gf_host.TankClasses.CLASS_MEDIUM), "Admit player with session token into Forge room")
+	gf_host._bind_room(rc_room)
+	gf_host.players[101]["kills"] = 7
+	gf_host.players[101]["deaths"] = 2
+	gf_host.players[101]["dmg_dealt"] = 420
+	gf_host.players[101]["team"] = 2
+	gf_host.players[101]["up"] = 3
+	gf_host.players[101]["ulv"] = [2, 1, 0, 1, 0, 0]
+	gf_host._unbind_room(rc_room)
+	# Unintentional disconnect -> seat held for 90s, room stays open
+	gf_host._remove_peer_from_room(101, true)
+	_check(gf_host.rooms.has(rc_room.code) and rc_room.disconnected_seats.has(rc_tok) and is_equal_approx(float(rc_room.disconnected_seats[rc_tok]["ttl"]), 90.0), "Unintentional disconnect reserves 90s grace seat and keeps room alive")
+	# Reconnect under new peer ID -> restores kills, deaths, damage, team, Forge upgrades, and host
+	_check(gf_host._restore_disconnected_seat(205, rc_room, rc_tok), "Player reconnects under new peer ID using session token")
+	gf_host._bind_room(rc_room)
+	var restored_p: Dictionary = gf_host.players.get(205, {})
+	_check(int(restored_p.get("kills", 0)) == 7 and int(restored_p.get("deaths", 0)) == 2 and int(restored_p.get("dmg_dealt", 0)) == 420 and int(restored_p.get("team", 0)) == 2 and gf_host.active_room_host_id == 205, "Reconnect restores kills, deaths, damage, team, and host status")
+	_check(int(restored_p.get("up", 0)) == 3 and Array(restored_p.get("ulv", [])) == [2, 1, 0, 1, 0, 0] and float(restored_p.get("shield", 0.0)) > 0.0, "Reconnect restores Tank Forge upgrades/points and grants spawn protection")
+	gf_host._unbind_room(rc_room)
+	# Disconnect again and let 90s grace expire -> closes empty room
+	gf_host._remove_peer_from_room(205, true)
+	gf_host._bind_room(rc_room)
+	var expired_closed: bool = gf_host._expire_disconnected_seats(rc_room, 91.0)
+	_check(expired_closed and not gf_host.rooms.has(rc_room.code), "Expiring 90s grace seat closes empty room cleanly")
+	# Intentional leave -> immediate close with no grace seat
+	var rc_room2 = gf_host._create_room_internal(301, true, "ffa", 0, "normal", false)
+	gf_host.peer_session_tokens[301] = "tok_leave_now"
+	gf_host._admit_peer_to_room(301, rc_room2, "Nikola", 1, gf_host.TankClasses.CLASS_SCOUT)
+	gf_host._remove_peer_from_room(301, false)
+	_check(not gf_host.rooms.has(rc_room2.code), "Intentional leave closes room immediately without grace window")
+	# Client session file save / load / clear
+	gf_host.is_dedicated = false
+	var tmp_sess_path: String = "user://test_last_session.cfg"
+	gf_host.session_token = "abcd1234ef567890"
+	gf_host._save_active_session("4821", tmp_sess_path)
+	var loaded_sess: Dictionary = gf_host._load_recent_session(tmp_sess_path)
+	_check(str(loaded_sess.get("room_code", "")) == "4821" and str(loaded_sess.get("token", "")) == "abcd1234ef567890", "Client persists and loads active room session for cold-start reconnect")
+	gf_host._clear_active_session(tmp_sess_path)
+	_check(gf_host._load_recent_session(tmp_sess_path).is_empty(), "Clearing active session removes saved reconnect file")
 	gf_host.queue_free()
 	await process_frame
 
