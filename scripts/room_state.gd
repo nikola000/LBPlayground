@@ -76,6 +76,9 @@ var supply_drop_next_t: float = 0.0
 # Post-match MVP awards
 var mvp_awards: Array[Dictionary] = []
 
+# Disconnected player seats held during the 90s reconnect grace window (token -> seat dict)
+var disconnected_seats: Dictionary = {}
+
 func _init(room_code: String, priv: bool, creator_id: int, mode_name: String = "ffa", bots: int = 0, round_len: float = 300.0, pfreq: String = "normal", start_in_lobby: bool = false) -> void:
 	code = room_code
 	is_private = priv
