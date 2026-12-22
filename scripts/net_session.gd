@@ -537,6 +537,16 @@ static func reset_connection(host: Node, message: String) -> void:
 	host.local_dash_cd = 0.0
 	host.targets.clear()
 	host.tank_motion.clear()
+	host.interp_bufs.clear()
+	host.shell_interp.clear()
+	host.shell_dying.clear()
+	host.interp_clock.clear()
+	host.interp_delay_ms = 0.0
+	host.interp_render_tick = -1.0
+	host.interp_depth = 0
+	host.interp_frames = 0
+	host.interp_extrap_frames = 0
+	host.sim_queue.clear()
 	host.turret_world_yaws.clear()
 	host.camera_anchor_init = false
 	host.local_turret_initialized = false

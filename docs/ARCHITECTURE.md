@@ -7,7 +7,8 @@
 | `main.gd` | Core entry point (dedicated server & client), ENet setup, 30 Hz physics tick, `@rpc` thin router, shared runtime state (`~3485` lines) |
 | `net_session.gd` | Server seat admission, 90s reconnect grace/restore/expiry & removal; client connect/disconnect, session token, cold-start auto-reconnect & room browser actions |
 | `room_lobby_controller.gd` | Server room lobby/team/preset/Tank Forge upgrade RPC logic + client lobby slider, tab & team-count handlers |
-| `snapshot_client.gd` | Client `receive_snapshot`, `receive_lifecycle`, `apply_state`, `combat_event`, `damage_number_event`, jitter estimation & world visual smoothing (foundation for P5 interpolation buffer) |
+| `snapshot_client.gd` | Client `receive_snapshot`, `receive_lifecycle`, `apply_state`, `combat_event`, `damage_number_event`, jitter estimation & world visual interpolation (uses `interp_buffer.gd` for remote tanks & shells) |
+| `interp_buffer.gd` | Pure static tick-based snapshot interpolation buffer (`~1 s` history, adaptive `80–200 ms` delay, microsecond-precision render clock with `3%` slew cap, `150 ms` max extrapolation then hold) |
 | `scope_controller.gd` | Local tank 2D prediction/input sending, directional drive intent, mouse/touch aim, UI input/stick blocking, camera follow, wall cutaway & Scope toggle |
 | `spectator_controller.gd` | Death/round-elim spectator targeting & cycling, kill feed, center banners, hit markers, directional hit indicators & local career profile tracking |
 | `room_state.gd` | Isolated per-room authoritative state (`code`, `is_private`, `host_id`, `players`, `shells`, `mines`, `bubbles`, `barrels`, `covers`, `repair_pads`, `team_count`, `team_colors`, mode state) |
@@ -47,8 +48,8 @@
 
 - **Transport:** ENet UDP port `2456` (`MAX_CLIENTS = 8` per room, `MAX_ROOMS = 8`)
 - **Simulation:** `30 Hz` server physics (`_physics_process`); server alone decides movement, collision, shells, cover/barrel hits, damage, score, and match state.
-- **Snapshots:** `~15 Hz` unreliable-ordered (`receive_snapshot`) + reliable lifecycle events (`receive_lifecycle`) on join/leave/kill/round/cover/room-setting changes.
-- **Client Smoothing & WAN Jitter Handling:** EMA snapshot jitter estimator (`net_jitter_ms`), burst-safe velocity floor (`eff_dt >= 55 ms`) for remote tanks & shells, adaptive lead & interpolation weights (`remote_pos_weight`, `hull_weight`, `s_lead`), and progressive deadband reconciliation (`< 15 cm` gentle, `> 1.35 m` fast) for local movement. Live `jitter XX ms` is shown in the DEV MODE debug overlay.
+- **Snapshots:** `~15 Hz` unreliable-ordered (`receive_snapshot`) + reliable lifecycle events (`receive_lifecycle`) on join/leave/kill/round/cover/room-setting changes. Every snapshot includes `st` (monotonic server physics tick, `PROTOCOL_VERSION = 9`).
+- **Remote Interpolation Buffer (`scripts/interp_buffer.gd`):** Remote tanks and remote shells keep `~1 s` (`30` ticks) of timestamped snapshots and render at `render_tick = server_clock - delay`, where `delay` adapts smoothly (`25 ms/s` slew) to `clamp(1.5 × snap_interval + jitter, 80, 200) ms` and the server-to-local clock offset slews at `≤ 3%` using microsecond precision (`Time.get_ticks_usec() / 1000.0`). On buffer starvation, extrapolates up to `150 ms` then freezes; respawns/teleports (`> 6 u`) restart the buffer cleanly. Local tank stays on local prediction + progressive deadband reconciliation (`< 15 cm` gentle, `> 1.35 m` fast). DEV MODE debug HUD shows `INTERP <N>ms • BUF <D> | extrap <E>/<F> frames`.
 - **Startup Marker:** `LBPLAYGROUND_READY udp=2456 ...`
 
 ### Player Snapshot Tuple

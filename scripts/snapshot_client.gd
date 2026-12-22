@@ -1,12 +1,36 @@
 extends RefCounted
 ## Client snapshot/lifecycle ingestion, jitter estimation, combat/damage VFX events,
 ## and per-frame world interpolation (tanks, shells, bubbles, zones, team bases).
-## Extracted from main.gd (ready for Sprint 04 P5 interpolation buffer).
+## Extracted from main.gd. Sprint 04 P5: remote tanks/shells use interp_buffer.gd.
+
+const InterpBuffer = preload("res://scripts/interp_buffer.gd")
 
 
 static func receive_snapshot(host: Node, snapshot: Dictionary) -> void:
 	if host.is_dedicated:
 		return
+	if host.sim_lag_ms > 0.0:
+		if randf() < host.sim_loss:
+			return
+		var jit: float = randf_range(-host.sim_jitter_ms, host.sim_jitter_ms)
+		host.sim_queue.append({"at": Time.get_ticks_msec() + int(maxf(0.0, host.sim_lag_ms + jit)), "kind": 0, "snap": snapshot})
+		return
+	_ingest_snapshot(host, snapshot)
+
+
+## Dev/test-only: release delayed snapshots (simulated 4G latency/jitter/loss).
+static func pump_sim_lag(host: Node) -> void:
+	var now_ms: int = Time.get_ticks_msec()
+	host.sim_queue.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["at"]) < int(b["at"]))
+	while not host.sim_queue.is_empty() and int(host.sim_queue[0]["at"]) <= now_ms:
+		var e: Dictionary = host.sim_queue.pop_front()
+		if int(e["kind"]) == 0:
+			_ingest_snapshot(host, e["snap"])
+		else:
+			_ingest_lifecycle(host, e["snap"])
+
+
+static func _ingest_snapshot(host: Node, snapshot: Dictionary) -> void:
 	var work_started: int = Time.get_ticks_usec()
 	var received_ms: int = Time.get_ticks_msec()
 	if host.last_snapshot_ms > 0:
@@ -25,6 +49,13 @@ static func receive_snapshot(host: Node, snapshot: Dictionary) -> void:
 static func receive_lifecycle(host: Node, snapshot: Dictionary) -> void:
 	if host.is_dedicated:
 		return
+	if host.sim_lag_ms > 0.0:
+		host.sim_queue.append({"at": Time.get_ticks_msec() + int(host.sim_lag_ms), "kind": 1, "snap": snapshot})
+		return
+	_ingest_lifecycle(host, snapshot)
+
+
+static func _ingest_lifecycle(host: Node, snapshot: Dictionary) -> void:
 	var serial: int = int(snapshot.get("serial", -1))
 	if serial <= host.last_lifecycle_serial:
 		return
@@ -42,6 +73,9 @@ static func apply_state(host: Node, snapshot: Dictionary) -> void:
 	if serial <= host.last_state_serial:
 		return
 	host.last_state_serial = serial
+	var snap_tick: int = int(snapshot.get("st", -1))
+	if snap_tick >= 0:
+		InterpBuffer.update_clock(host.interp_clock, snap_tick, float(Time.get_ticks_usec()) / 1000.0)
 	# Carry forward cached static room metadata when receiving slim 15 Hz snapshots.
 	if not host.current_result.is_empty():
 		for rk in ["mode", "bots", "bdiff", "humans", "room", "priv", "host", "pfreq", "mlen", "wrule", "stgt", "crule", "ff", "sd", "tod", "mmap", "lay", "rpad", "tc", "tcol"]:
@@ -126,6 +160,13 @@ static func apply_state(host: Node, snapshot: Dictionary) -> void:
 		else:
 			host.tank_motion[id] = {"pos": new_p, "yaw": new_yaw, "vel": Vector2.ZERO, "yaw_vel": 0.0, "recv_ms": now_snap_ms}
 		host.targets[id] = data
+		if id != my_id and snap_tick >= 0:
+			if int(data[3]) > 0:
+				if not host.interp_bufs.has(id):
+					host.interp_bufs[id] = []
+				InterpBuffer.push(host.interp_bufs[id], snap_tick, new_p, new_yaw, float(data[2]))
+			else:
+				host.interp_bufs.erase(id)
 		if id == my_id:
 			if int(data[3]) > 0 and not bool(snapshot.get("lobby", false)) and not bool(snapshot.get("finished", false)):
 				var ack_seq: int = int(data[9])
@@ -199,6 +240,10 @@ static func apply_state(host: Node, snapshot: Dictionary) -> void:
 		else:
 			host.shell_motion[shell_id] = {"pos": p, "vel": Vector2.ZERO, "recv_ms": now_snap_ms}
 		host.shell_targets[shell_id] = p
+		if snap_tick >= 0 and entry.size() > 2 and int(entry[2]) != my_id:
+			if not host.shell_interp.has(shell_id):
+				host.shell_interp[shell_id] = []
+			InterpBuffer.push(host.shell_interp[shell_id], snap_tick, p)
 		if not host.visual_shells.has(shell_id):
 			host._create_shell(
 				shell_id, p,
@@ -212,15 +257,13 @@ static func apply_state(host: Node, snapshot: Dictionary) -> void:
 		host.ArenaVisuals.update_repair_pad_view(rp, float(rp.get("cd_ratio", 0.0)), host.bubble_anim_time)
 	for shell_id in host.visual_shells.keys():
 		if not seen_shells.has(shell_id):
-			host.visual_shells[shell_id].queue_free()
-			host.visual_shells.erase(shell_id)
-			if host.visual_arty_rings.has(shell_id):
-				if is_instance_valid(host.visual_arty_rings[shell_id]):
-					host.visual_arty_rings[shell_id].queue_free()
-				host.visual_arty_rings.erase(shell_id)
-			host.shell_targets.erase(shell_id)
-			host.shell_motion.erase(shell_id)
-			host.shell_launches.erase(shell_id)
+			if host.shell_interp.has(shell_id) and not host.shell_dying.has(shell_id):
+				# Remote shell: let it finish its buffered (delayed) path before freeing.
+				host.shell_dying[shell_id] = now_snap_ms + int(minf(host.interp_delay_ms + 40.0, 260.0))
+				continue
+			if host.shell_dying.has(shell_id):
+				continue
+			free_shell_visual(host, shell_id)
 	if snapshot.has("b"):
 		var seen_bubbles: Dictionary = {}
 		var incoming_bubbles: Array = snapshot.get("b", [])
@@ -311,6 +354,22 @@ static func apply_state(host: Node, snapshot: Dictionary) -> void:
 	if host.targets.has(my_id) and host.targets[my_id].size() > 21:
 		host.local_dash_cd = float(host.targets[my_id][21])
 	host._update_hud()
+
+
+static func free_shell_visual(host: Node, shell_id: int) -> void:
+	if host.visual_shells.has(shell_id):
+		if is_instance_valid(host.visual_shells[shell_id]):
+			host.visual_shells[shell_id].queue_free()
+		host.visual_shells.erase(shell_id)
+	if host.visual_arty_rings.has(shell_id):
+		if is_instance_valid(host.visual_arty_rings[shell_id]):
+			host.visual_arty_rings[shell_id].queue_free()
+		host.visual_arty_rings.erase(shell_id)
+	host.shell_targets.erase(shell_id)
+	host.shell_motion.erase(shell_id)
+	host.shell_launches.erase(shell_id)
+	host.shell_interp.erase(shell_id)
+	host.shell_dying.erase(shell_id)
 
 
 static func combat_event(host: Node, kind: int, pos: Vector2, owner: int = 0) -> void:
@@ -444,6 +503,15 @@ static func step_world_visuals(host: Node, delta: float, my_id: int) -> void:
 	var hull_weight: float = 1.0 - exp(-lerpf(15.0, 11.5, jitter_norm) * delta)
 	var remote_turret_weight: float = 1.0 - exp(-14.0 * delta)
 	var now_frame_ms: int = Time.get_ticks_msec()
+	var now_frame_fms: float = float(Time.get_ticks_usec()) / 1000.0
+	host.interp_delay_ms = InterpBuffer.step_delay_ms(host.interp_delay_ms, host.net_snap_interval_ms, host.net_jitter_ms, delta)
+	InterpBuffer.step_clock(host.interp_clock, delta)
+	var rt: float = InterpBuffer.render_tick(host.interp_clock, now_frame_fms, host.interp_delay_ms)
+	host.interp_render_tick = rt
+	var min_depth: int = -1
+	var any_extrap: bool = false
+	var any_interp: bool = false
+	var interp_turrets: Dictionary = {}
 	var can_predict_local: bool = (
 		host.connected and host.in_room
 		and not bool(host.current_result.get("lobby", false))
@@ -459,6 +527,7 @@ static func step_world_visuals(host: Node, delta: float, my_id: int) -> void:
 		var target_pos: Vector2 = data[0]
 		var target_yaw: float = float(data[1])
 		var pos_weight: float = remote_pos_weight
+		var use_interp: bool = false
 		if id == my_id:
 			if int(data[3]) > 0 and can_predict_local:
 				host.local_pred_dash_t = maxf(0.0, host.local_pred_dash_t - delta)
@@ -497,6 +566,19 @@ static func step_world_visuals(host: Node, delta: float, my_id: int) -> void:
 			else:
 				host.local_pred_init = false
 				host.local_pred_dash_t = 0.0
+		elif int(data[3]) > 0 and rt >= 0.0 and host.interp_bufs.has(id) and not (host.interp_bufs[id] as Array).is_empty():
+			var ibuf: Array = host.interp_bufs[id]
+			var smp: Dictionary = InterpBuffer.sample(ibuf, rt)
+			target_pos = smp["p"]
+			target_yaw = float(smp["y"])
+			interp_turrets[id] = float(smp["tu"])
+			use_interp = true
+			pos_weight = 1.0
+			any_interp = true
+			if int(smp["mode"]) != InterpBuffer.MODE_INTERP and ibuf.size() > 1:
+				any_extrap = true
+			var dep: int = InterpBuffer.depth(ibuf, rt)
+			min_depth = dep if min_depth < 0 else mini(min_depth, dep)
 		elif int(data[3]) > 0 and host.tank_motion.has(id):
 			var tm: Dictionary = host.tank_motion[id]
 			var raw_age: float = maxf(0.0, float(now_frame_ms - int(tm["recv_ms"])) / 1000.0)
@@ -512,7 +594,7 @@ static func step_world_visuals(host: Node, delta: float, my_id: int) -> void:
 			root.position = target_3d
 		else:
 			root.position = root.position.lerp(target_3d, pos_weight)
-		var cur_hull_yaw: float = lerp_angle(float(v.get("hull_yaw", root.rotation.y)), target_yaw, hull_weight)
+		var cur_hull_yaw: float = target_yaw if use_interp else lerp_angle(float(v.get("hull_yaw", root.rotation.y)), target_yaw, hull_weight)
 		v["hull_yaw"] = cur_hull_yaw
 		var target_norm: Vector3 = host.MapData.get_ground_normal(host.map_data, target_pos)
 		var smooth_norm: Vector3 = v.get("ground_normal", Vector3.UP)
@@ -525,6 +607,8 @@ static func step_world_visuals(host: Node, delta: float, my_id: int) -> void:
 		var cur_world_turret: float = float(host.turret_world_yaws.get(id, float(data[2])))
 		if id == my_id and host.local_turret_initialized and host.local_aim_active and int(data[3]) > 0:
 			cur_world_turret = host.local_turret_yaw
+		elif interp_turrets.has(id):
+			cur_world_turret = float(interp_turrets[id])
 		else:
 			cur_world_turret = lerp_angle(cur_world_turret, float(data[2]), remote_turret_weight)
 			if id == my_id and host.local_turret_initialized and not host.local_aim_active:
@@ -589,6 +673,11 @@ static func step_world_visuals(host: Node, delta: float, my_id: int) -> void:
 		if alive:
 			host._maybe_place_tread(id, target_pos, ground_y, cur_hull_yaw)
 	host._update_damage_smoke(delta)
+	host.interp_depth = maxi(0, min_depth)
+	if any_interp:
+		host.interp_frames += 1
+		if any_extrap:
+			host.interp_extrap_frames += 1
 	host._update_engine_audio(delta, my_id)
 	host.bubble_anim_time += delta
 	var vmode: String = str(host.current_result.get("mode", "ffa"))
@@ -645,7 +734,17 @@ static func step_world_visuals(host: Node, delta: float, my_id: int) -> void:
 			continue
 		var shot: Node3D = host.visual_shells[shell_id]
 		var p: Vector2 = host.shell_targets[shell_id]
-		if host.shell_motion.has(shell_id):
+		if rt >= 0.0 and host.shell_interp.has(shell_id) and not (host.shell_interp[shell_id] as Array).is_empty():
+			var sbuf: Array = host.shell_interp[shell_id]
+			if host.shell_dying.has(shell_id):
+				if rt >= float(InterpBuffer.last_tick(sbuf)) or now_frame_ms >= int(host.shell_dying[shell_id]):
+					free_shell_visual(host, shell_id)
+					continue
+			p = InterpBuffer.sample(sbuf, rt)["p"]
+		elif host.shell_dying.has(shell_id):
+			free_shell_visual(host, shell_id)
+			continue
+		elif host.shell_motion.has(shell_id):
 			var sm: Dictionary = host.shell_motion[shell_id]
 			var max_shell_lead: float = clampf(0.095 + jitter_s * 0.70, 0.095, 0.15)
 			var s_lead: float = clampf(float(now_frame_ms - int(sm["recv_ms"])) / 1000.0, 0.0, max_shell_lead)

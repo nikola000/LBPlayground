@@ -488,6 +488,7 @@ static func make_snapshot(host: Node, include_static: bool = true, include_playe
 	var out: Dictionary = {
 		"proto": host.PROTOCOL_VERSION,
 		"serial": host.state_serial, "round": host.round_id,
+		"st": host.server_phys_tick,
 		"p": player_data, "s": shell_data, "active": host.active_match,
 		"finished": host.finished_match, "winner": host.winner_id,
 		"time": host.time_left, "votes": host.rematch_votes.size(),

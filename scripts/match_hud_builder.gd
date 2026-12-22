@@ -1901,6 +1901,7 @@ static func update_debug(host: Node) -> void:
 	host.debug_label.text = "CONNECTED peer=%d UDP %d | ping %d ms | players %d\nInput T/S %.2f / %.2f | sent %d ack %d\nServer T/S %.2f / %.2f | snapshot age %d ms" % [host.multiplayer.get_unique_id(), host.PORT, host.ping_ms, host.targets.size(), host.last_input.x, host.last_input.y, host.input_sequence, ack, accepted.x, accepted.y, Time.get_ticks_msec() - host.last_snapshot_ms]
 	host.debug_label.text += "\nRound %d | state %d | reliable updates %d" % [int(host.current_result.get("round", 0)), host.last_state_serial, host.lifecycle_count]
 	host.debug_label.text += "\nFPS %d | frame %.1f ms max %.1f\nSnapshots %d | jitter %.0f ms | gap max %d ms | update max %.2f ms" % [Engine.get_frames_per_second(), host.frame_ms, host.peak_frame_ms, host.snapshot_count, host.net_jitter_ms, host.peak_snapshot_gap_ms, float(host.peak_snapshot_work_us) / 1000.0]
+	host.debug_label.text += "\nINTERP %dms • BUF %d | extrap %d/%d frames" % [int(round(host.interp_delay_ms)), host.interp_depth, host.interp_extrap_frames, host.interp_frames]
 
 
 static func update_safe_area(host: Node) -> void:
