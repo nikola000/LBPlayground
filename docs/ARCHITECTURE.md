@@ -4,9 +4,14 @@
 
 | File | Responsibility |
 | --- | --- |
-| `main.gd` | Core entry point (dedicated server & client), ENet setup, 30 Hz physics tick, RPC routing, snapshot packing & client interpolation/prediction, camera & input |
+| `main.gd` | Core entry point (dedicated server & client), ENet setup, 30 Hz physics tick, `@rpc` thin router, shared runtime state (`~3485` lines) |
+| `net_session.gd` | Server seat admission, 90s reconnect grace/restore/expiry & removal; client connect/disconnect, session token, cold-start auto-reconnect & room browser actions |
+| `room_lobby_controller.gd` | Server room lobby/team/preset/Tank Forge upgrade RPC logic + client lobby slider, tab & team-count handlers |
+| `snapshot_client.gd` | Client `receive_snapshot`, `receive_lifecycle`, `apply_state`, `combat_event`, `damage_number_event`, jitter estimation & world visual smoothing (foundation for P5 interpolation buffer) |
+| `scope_controller.gd` | Local tank 2D prediction/input sending, directional drive intent, mouse/touch aim, UI input/stick blocking, camera follow, wall cutaway & Scope toggle |
+| `spectator_controller.gd` | Death/round-elim spectator targeting & cycling, kill feed, center banners, hit markers, directional hit indicators & local career profile tracking |
 | `room_state.gd` | Isolated per-room authoritative state (`code`, `is_private`, `host_id`, `players`, `shells`, `mines`, `bubbles`, `barrels`, `covers`, `repair_pads`, `team_count`, `team_colors`, mode state) |
-| `room_manager.gd` | Server room state bind/unbind, room code generation, room creation, and quick-play room selection |
+| `room_manager.gd` | Server room state bind/unbind, room code generation, room creation, public room list, smart spawn & round start, and snapshot packing |
 | `combat_sim.gd` | Server-authoritative shell firing, projectile stepping/bouncing, AoE splash, tank damage/kills, and respawning |
 | `tank_classes.gd` | Single source of truth for all 9 tank classes (stats, scaling, cooldowns, range, thumbnails) |
 | `mode_system.gd` | 10 game modes, player-count gating, team balancing, mutators, Supply Drop, MVP awards |
@@ -18,7 +23,11 @@
 | `map_data.gd` | Arena geometry, ground height, obstacle/terrain collision, spawn points |
 | `arena_visuals.gd` | 3D arena meshes, Time of Day lighting (`DAY`/`SUNSET`/`NIGHT`), VFX, barrel & cover 3D views |
 | `tank_visuals.gd` | 3D tank models, recoil, shield ring, class proportions, building-matched color palette |
-| `hud_builder.gd` | All 2D UI: main menu, modals, lobby, HUD, solo practice bar, spectator bar, end-match table, room browser, settings |
+| `hud_builder.gd` | Shared UI styling primitives, desktop main menu construction & top-level `_build_modals_and_hud` / `update_hud` orchestrator (`~1074` lines) |
+| `mode_picker_ui.gd` | Shared 11-Mode Picker modal (with live preview & confirm) and 1-tap Tank Class Picker modal |
+| `lobby_ui_builder.gd` | Unified 3-tab Match Lobby modal (`PLAYERS`, `MATCH RULES`, `ARENA & EXTRAS`), preset strip, sliders & dirty-checked live lobby HUD updates |
+| `settings_ui_builder.gd` | Public Rooms browser, 3-tab Settings & DEV-unlock modals, Leave/Leaderboard overlays, How-to-Play, Tank Stats comparison, Update modal, Reconnect & Loading overlays |
+| `match_hud_builder.gd` | In-match HUD (HP/shield/reload/dash, top scoreboard & TAB overlay, hamburger menu, Death Recap, respawn class grid, Forge drawer, spectator bar, minimap, sticks, chat), End-of-Round modal, `update_hud`, `update_debug` & safe-area layout |
 | `menu_controller.gd` | Main menu loadout/mode/bot/powerup pickers, settings tab switching, and mobile drawer sheet controllers |
 | `mobile_menu_builder.gd` | Mobile-optimized menu & modal layout helpers |
 | `menu_tank_preview.gd` | Live 3D tank preview behind main menu / class & color pickers |
