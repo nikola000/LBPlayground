@@ -348,6 +348,44 @@ static func close_settings_panel(host: Node) -> void:
 	host._play_sound("ui_click", 0.02)
 
 
+static func open_class_picker(host: Node) -> void:
+	if is_instance_valid(host.class_picker_modal):
+		refresh_class_picker_modal(host)
+		host.class_picker_modal.visible = true
+		var p: Node = host.class_picker_modal.get_parent()
+		if p != null:
+			p.move_child(host.class_picker_modal, p.get_child_count() - 1)
+		host._play_sound("ui_click", 0.02)
+
+
+static func close_class_picker(host: Node) -> void:
+	if is_instance_valid(host.class_picker_modal) and host.class_picker_modal.visible:
+		host.class_picker_modal.visible = false
+		host._play_sound("ui_click", -0.02)
+
+
+static func refresh_class_picker_modal(host: Node) -> void:
+	for i in range(host.class_picker_modal_btns.size()):
+		var btn: Button = host.class_picker_modal_btns[i]
+		if not is_instance_valid(btn):
+			continue
+		var selected: bool = (host.preferred_class_idx == i)
+		host.HudBuilder._apply_slice_btn_styles(
+			btn,
+			"card_selected" if selected else "card_default",
+			"card_selected_hover" if selected else "card_hover",
+			16.0, 8.0, 6.0
+		)
+		if btn.has_meta("card_label"):
+			var clbl: Label = btn.get_meta("card_label")
+			if is_instance_valid(clbl):
+				clbl.add_theme_color_override("font_color", Color("ffd86b") if selected else Color("eef6ff"))
+		if btn.has_meta("selected_badge"):
+			var badge: Control = btn.get_meta("selected_badge")
+			if is_instance_valid(badge):
+				badge.modulate.a = 1.0 if selected else 0.0
+
+
 static func refresh_class_picker_ui(host: Node) -> void:
 	var cname: String = host.TankClasses.class_name_str(host.preferred_class_idx)
 	if is_instance_valid(host.class_desc_label):
@@ -377,6 +415,7 @@ static func refresh_class_picker_ui(host: Node) -> void:
 			var badge: Control = btn.get_meta("selected_badge")
 			if is_instance_valid(badge):
 				badge.modulate.a = 1.0 if selected else 0.0
+	refresh_class_picker_modal(host)
 	refresh_mobile_summaries(host)
 	host._refresh_tank_stats_ui()
 	if is_instance_valid(host.class_stats_row):

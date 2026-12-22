@@ -180,7 +180,62 @@ static func sanitize_mode(mode: String) -> String:
 
 static func sanitize_match_length(ml: String) -> String:
 	var v: String = ml.strip_edges().to_lower()
-	return v if MATCH_LENGTHS.has(v) else "normal"
+	if MATCH_LENGTHS.has(v):
+		return v
+	if v.ends_with("m"):
+		var num_s: String = v.left(v.length() - 1)
+		if num_s.is_valid_int():
+			var mins: int = clampi(int(num_s), 0, 30)
+			if mins == 0:
+				return "off"
+			return "%dm" % mins
+	return "normal"
+
+
+static func match_length_minutes(ml: String) -> int:
+	return int(round(match_length_seconds(ml) / 60.0))
+
+
+static func match_length_from_minutes(mins: int) -> String:
+	var m: int = clampi(mins, 0, 30)
+	if m == 0:
+		return "off"
+	if m == 2:
+		return "short"
+	if m == 5:
+		return "normal"
+	if m == 8:
+		return "long"
+	if m == 12:
+		return "extended"
+	return "%dm" % m
+
+
+static func score_target_slider_spec(mode: String, requested_teams: int = 2) -> Dictionary:
+	match sanitize_mode(mode):
+		"ffa":
+			return {"min": 1, "max": 50, "step": 1, "default": 8}
+		"forge":
+			return {"min": 1, "max": 50, "step": 1, "default": 12 if requested_teams >= 2 else 8}
+		"tdm":
+			return {"min": 1, "max": 60, "step": 1, "default": 12}
+		"instagib":
+			return {"min": 1, "max": 40, "step": 1, "default": 7}
+		"capture":
+			return {"min": 15, "max": 180, "step": 5, "default": 60}
+		"koth":
+			return {"min": 15, "max": 180, "step": 5, "default": 45}
+		"juggernaut":
+			return {"min": 15, "max": 150, "step": 5, "default": 50}
+		"ctf":
+			return {"min": 1, "max": 10, "step": 1, "default": 3}
+		"vip":
+			return {"min": 1, "max": 10, "step": 1, "default": 3}
+		"lts":
+			return {"min": 1, "max": 10, "step": 1, "default": 3}
+		"evolution":
+			return {"min": 3, "max": TankClasses.CLASS_COUNT, "step": 1, "default": TankClasses.CLASS_COUNT}
+	return {"min": 1, "max": 50, "step": 1, "default": 8}
 
 
 static func sanitize_win_rule(wr: String) -> String:
@@ -365,11 +420,21 @@ static func sanitize_class_rule(cr: String) -> String:
 
 
 static func match_length_seconds(ml: String) -> float:
-	return float(MATCH_LENGTH_SECONDS.get(sanitize_match_length(ml), 300.0))
+	var s: String = sanitize_match_length(ml)
+	if MATCH_LENGTH_SECONDS.has(s):
+		return float(MATCH_LENGTH_SECONDS[s])
+	if s.ends_with("m"):
+		return float(int(s.left(s.length() - 1))) * 60.0
+	return 300.0
 
 
 static func match_length_label(ml: String) -> String:
-	return str(MATCH_LENGTH_LABELS.get(sanitize_match_length(ml), "5 MIN"))
+	var s: String = sanitize_match_length(ml)
+	if MATCH_LENGTH_LABELS.has(s):
+		return str(MATCH_LENGTH_LABELS[s])
+	if s.ends_with("m"):
+		return s
+	return "5m"
 
 
 static func class_rule_label(cr: String) -> String:

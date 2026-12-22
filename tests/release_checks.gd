@@ -232,7 +232,16 @@ func _run() -> void:
 	_check(mob_host.lobby_tab_btns.size() == 3 and mob_host.lobby_tab_pages.size() == 3, "Unified Tabbed Lobby has 3 tabs (PLAYERS, MATCH RULES, ARENA & EXTRAS)")
 	mob_host._set_lobby_tab(1)
 	_check(mob_host.lobby_tab_pages[1].visible and not mob_host.lobby_tab_pages[0].visible, "Switching to MATCH RULES tab shows rules page")
-	_check(mob_host.lobby_time_btns.size() == mob_host.ModeSystem.MATCH_LENGTHS.size() and mob_host.lobby_target_btns.size() == 6, "MATCH RULES tab exposes independent Time Limit and Target pill rows")
+	_check(is_instance_valid(mob_host.lobby_time_slider) and is_instance_valid(mob_host.lobby_target_slider) and is_instance_valid(mob_host.lobby_time_minus_btn) and is_instance_valid(mob_host.lobby_time_plus_btn) and is_instance_valid(mob_host.lobby_target_minus_btn) and is_instance_valid(mob_host.lobby_target_plus_btn), "MATCH RULES tab exposes independent Time Limit and Target sliders with -/+ steppers")
+	_check(mob_host.ModeSystem.sanitize_match_length("7m") == "7m" and mob_host.ModeSystem.match_length_seconds("7m") == 420.0 and mob_host.ModeSystem.match_length_from_minutes(7) == "7m", "Arbitrary minute match lengths (e.g. 7m = 420s) sanitize and convert cleanly")
+	# Lobby Tank Class Picker modal (1-tap selection instead of 8-click cycling)
+	_check(is_instance_valid(mob_host.class_picker_modal) and mob_host.class_picker_modal_btns.size() == mob_host.TankClasses.CLASS_COUNT, "Unified Lobby Tank Class Picker modal builds all 9 tank cards")
+	mob_host._open_class_picker()
+	_check(mob_host.class_picker_modal.visible and mob_host._is_blocking_ui_open(), "Opening class_picker_modal shows modal and blocks touch sticks")
+	mob_host._select_class_from_modal(mob_host.TankClasses.CLASS_RICOCHET)
+	_check(mob_host.preferred_class_idx == mob_host.TankClasses.CLASS_RICOCHET and not mob_host.class_picker_modal.visible, "Selecting tank from class_picker_modal updates class and closes modal")
+	# Respawn class bar sits above local_drive in child order so Ricochet (bottom-left) is always tappable
+	_check(mob_host.respawn_class_bar.get_index() > mob_host.local_drive.get_index() and mob_host.respawn_class_bar.z_index >= 10, "respawn_class_bar sits above local_drive in Z/child order so Ricochet is never blocked")
 	mob_host._set_lobby_tab(0)
 	_check(mob_host.lobby_tab_pages[0].visible and not mob_host.lobby_tab_pages[1].visible, "Switching back to PLAYERS tab shows roster page")
 	# Lobby blocks sticks and minimap expansion
@@ -268,7 +277,7 @@ func _run() -> void:
 				if sub is TextureRect:
 					first_rcb_ico = sub as TextureRect
 					break
-	_check(first_rcb_ico != null and first_rcb_ico.custom_minimum_size.x >= 64.0, "Respawn/spawn-swap class cards show large tank icons (>=64px)")
+	_check(first_rcb_ico != null and first_rcb_ico.custom_minimum_size.x >= 90.0, "Respawn/spawn-swap class cards show enlarged tank icons (>=90px)")
 	_check(mob_host.spectate_bar.offset_bottom <= mob_host.minimap.offset_top, "Spectator bar sits cleanly above minimap with zero overlap")
 	mob_host.queue_free()
 	await process_frame

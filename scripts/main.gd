@@ -280,6 +280,8 @@ var menu_bots_touched: bool = false
 var mode_picker_btns: Array[Button] = []
 var mode_group_btns: Array[Button] = []
 var mode_picker_modal: Control
+var class_picker_modal: Control
+var class_picker_modal_btns: Array[Button] = []
 var mode_picker_desc_label: Label
 var mode_picker_preview_id: String = "ffa"
 var mode_picker_preview_icon: TextureRect
@@ -294,6 +296,18 @@ var lobby_tab_pages: Array[Control] = []
 var lobby_time_btns: Array[Button] = []
 var lobby_target_btns: Array[Button] = []
 var lobby_target_title: Label
+var lobby_time_slider: HSlider
+var lobby_time_val_lbl: Label
+var lobby_time_off_btn: Button
+var lobby_time_minus_btn: Button
+var lobby_time_plus_btn: Button
+var lobby_time_dragging: bool = false
+var lobby_target_slider: HSlider
+var lobby_target_val_lbl: Label
+var lobby_target_off_btn: Button
+var lobby_target_minus_btn: Button
+var lobby_target_plus_btn: Button
+var lobby_target_dragging: bool = false
 var lobby_bot_pills: Array[Button] = []
 var lobby_bdiff_pills: Array[Button] = []
 var lobby_mode_summary_lbl: Label
@@ -3362,6 +3376,7 @@ func _is_blocking_ui_open() -> bool:
 	return (
 		(is_instance_valid(lobby_panel) and lobby_panel.visible)
 		or (is_instance_valid(mode_picker_modal) and mode_picker_modal.visible)
+		or (is_instance_valid(class_picker_modal) and class_picker_modal.visible)
 		or (is_instance_valid(settings_panel) and settings_panel.visible)
 		or (is_instance_valid(hud_editor_overlay) and hud_editor_overlay.visible)
 		or (is_instance_valid(end_panel) and end_panel.visible)
@@ -4608,6 +4623,16 @@ func _refresh_color_picker_ui() -> void:
 func _select_tank_class(idx: int) -> void:
 	MenuController.select_tank_class(self, idx)
 
+func _open_class_picker() -> void:
+	MenuController.open_class_picker(self)
+
+func _close_class_picker() -> void:
+	MenuController.close_class_picker(self)
+
+func _select_class_from_modal(idx: int) -> void:
+	MenuController.select_tank_class(self, idx)
+	MenuController.close_class_picker(self)
+
 func _select_respawn_class(idx: int) -> void:
 	_select_tank_class(idx)
 
@@ -5179,6 +5204,84 @@ func _set_lobby_score_target(val: int) -> void:
 	if connected:
 		set_score_target.rpc_id(1, val)
 	_play_sound("ui_click", 0.02)
+
+func _step_lobby_time_limit(delta_min: int) -> void:
+	var cur_ml: String = str(current_result.get("mlen", "normal"))
+	var cur_m: int = ModeSystem.match_length_minutes(cur_ml)
+	var next_m: int = clampi(cur_m + delta_min, 0, 20)
+	_set_lobby_time_limit(ModeSystem.match_length_from_minutes(next_m))
+
+func _toggle_lobby_time_off() -> void:
+	var cur_ml: String = str(current_result.get("mlen", "normal"))
+	var is_off: bool = ModeSystem.sanitize_match_length(cur_ml) == "off"
+	_set_lobby_time_limit("normal" if is_off else "off")
+
+func _on_lobby_time_slider_changed(v: float) -> void:
+	var mins: int = clampi(int(round(v)), 0, 20)
+	if is_instance_valid(lobby_time_val_lbl):
+		lobby_time_val_lbl.text = "OFF" if mins == 0 else ("%dm" % mins)
+
+func _on_lobby_time_slider_drag_ended(_changed: bool) -> void:
+	lobby_time_dragging = false
+	if is_instance_valid(lobby_time_slider):
+		var mins: int = clampi(int(round(lobby_time_slider.value)), 0, 20)
+		_set_lobby_time_limit(ModeSystem.match_length_from_minutes(mins))
+
+func _current_lobby_target_spec() -> Dictionary:
+	var cur_mode: String = str(current_result.get("mode", "ffa"))
+	var raw_tc: int = int(current_result.get("tc", 0 if cur_mode == "forge" else 2))
+	var is_tm: bool = ModeSystem.is_team_active(cur_mode, raw_tc)
+	return ModeSystem.score_target_slider_spec(cur_mode, raw_tc if is_tm else 0)
+
+func _current_lobby_target_val() -> int:
+	var cur_mode: String = str(current_result.get("mode", "ffa"))
+	var ml_cur: String = str(current_result.get("mlen", "normal"))
+	var stgt_cur: int = int(current_result.get("stgt", -1))
+	var wr_cur: String = str(current_result.get("wrule", "both"))
+	var raw_tc: int = int(current_result.get("tc", 0 if cur_mode == "forge" else 2))
+	var is_tm: bool = ModeSystem.is_team_active(cur_mode, raw_tc)
+	if stgt_cur == 0 or not ModeSystem.is_score_target_active(stgt_cur, wr_cur):
+		return 0
+	return int(round(ModeSystem.effective_score_target(cur_mode, ml_cur, raw_tc if is_tm else 0, stgt_cur)))
+
+func _step_lobby_score_target(delta_steps: int) -> void:
+	var spec: Dictionary = _current_lobby_target_spec()
+	var min_v: int = int(spec["min"])
+	var max_v: int = int(spec["max"])
+	var step_v: int = int(spec["step"])
+	var cur_v: int = _current_lobby_target_val()
+	var next_v: int = cur_v
+	if delta_steps > 0:
+		next_v = min_v if cur_v == 0 else mini(max_v, cur_v + step_v * delta_steps)
+	elif delta_steps < 0:
+		next_v = 0 if cur_v <= min_v else maxi(min_v, cur_v + step_v * delta_steps)
+	_set_lobby_score_target(next_v)
+
+func _toggle_lobby_target_off() -> void:
+	var spec: Dictionary = _current_lobby_target_spec()
+	var cur_v: int = _current_lobby_target_val()
+	_set_lobby_score_target(int(spec["default"]) if cur_v == 0 else 0)
+
+func _on_lobby_target_slider_changed(v: float) -> void:
+	var spec: Dictionary = _current_lobby_target_spec()
+	var min_v: int = int(spec["min"])
+	var max_v: int = int(spec["max"])
+	var raw: int = int(round(v))
+	var val: int = 0 if raw <= 0 else clampi(raw, min_v, max_v)
+	var cur_mode: String = str(current_result.get("mode", "ffa"))
+	var unit_s: String = ModeSystem.score_target_unit(cur_mode)
+	if is_instance_valid(lobby_target_val_lbl):
+		lobby_target_val_lbl.text = "OFF" if val == 0 else ("%d %s" % [val, unit_s])
+
+func _on_lobby_target_slider_drag_ended(_changed: bool) -> void:
+	lobby_target_dragging = false
+	if is_instance_valid(lobby_target_slider):
+		var spec: Dictionary = _current_lobby_target_spec()
+		var min_v: int = int(spec["min"])
+		var max_v: int = int(spec["max"])
+		var raw: int = int(round(lobby_target_slider.value))
+		var val: int = 0 if raw <= 0 else clampi(raw, min_v, max_v)
+		_set_lobby_score_target(val)
 
 func _set_lobby_bots(cnt: int) -> void:
 	if connected:
