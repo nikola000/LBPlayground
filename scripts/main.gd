@@ -28,6 +28,7 @@ const DeviceLogScript = preload("res://scripts/device_log.gd")
 const NetSession = preload("res://scripts/net_session.gd")
 const RoomLobbyController = preload("res://scripts/room_lobby_controller.gd")
 const SnapshotClient = preload("res://scripts/snapshot_client.gd")
+const ScopeController = preload("res://scripts/scope_controller.gd")
 const JOYSTICK_SCRIPT: Script = preload("res://scripts/virtual_stick.gd")
 
 const PORT: int = 2456
@@ -2203,150 +2204,24 @@ func damage_number_event(pos: Vector2, amount: int, kind: int, shooter_id: int) 
 	SnapshotClient.damage_number_event(self, pos, amount, kind, shooter_id)
 
 func _step_tank_2d(pos: Vector2, yaw: float, throttle: float, steer: float, cidx: int, fx_s: String, dashing: bool, dt: float) -> Array:
-	var cdef: Dictionary = TankClasses.get_def(cidx)
-	var spd_m: float = 1.35 if fx_s == "overdrive" else (0.60 if fx_s == "slow" else 1.0)
-	var base_spd: float = float(cdef["move_speed"])
-	var d_mult: float = float(cdef["dash_mult"])
-	if str(current_result.get("mode", "ffa")) == "forge":
-		var my_id_p: int = multiplayer.get_unique_id() if connected else 0
-		var fg_me: Variant = forge_states.get(my_id_p, null)
-		var mob_lv: int = 0
-		if fg_me is Array and (fg_me as Array).size() > 1 and (fg_me as Array)[1] is Array:
-			var lv_a: Array = (fg_me as Array)[1]
-			if lv_a.size() > UpgradeSystem.STAT_MOBILITY:
-				mob_lv = clampi(int(lv_a[UpgradeSystem.STAT_MOBILITY]), 0, UpgradeSystem.MAX_LEVEL)
-		base_spd = UpgradeSystem.BASE_SPEED * (1.0 + 0.08 * float(mob_lv))
-		d_mult = UpgradeSystem.BASE_DASH_MULT * (UpgradeSystem.MOBILITY_CAPSTONE_DASH_BONUS if mob_lv >= UpgradeSystem.MAX_LEVEL else 1.0)
-	var thr: float = throttle
-	if dashing:
-		spd_m *= d_mult
-		if absf(thr) < 0.25:
-			thr = 1.0
-	var next_yaw: float = wrapf(yaw - steer * float(cdef["turn_speed"]) * dt, -PI, PI)
-	var hdg := Vector2(-sin(next_yaw), -cos(next_yaw))
-	var step: Vector2 = hdg * thr * base_spd * spd_m * dt
-	var my_r: float = TankClasses.hitbox_radius(cidx)
-	var next_pos: Vector2 = pos
-	var cand := Vector2(next_pos.x + step.x, next_pos.y)
-	if not MapData.circle_hits_map(map_data, cand, my_r) and not MapData.step_blocked(map_data, next_pos, cand):
-		next_pos = cand
-	cand = Vector2(next_pos.x, next_pos.y + step.y)
-	if not MapData.circle_hits_map(map_data, cand, my_r) and not MapData.step_blocked(map_data, next_pos, cand):
-		next_pos = cand
-	return [next_pos, next_yaw]
+	return ScopeController.step_tank_2d(self, pos, yaw, throttle, steer, cidx, fx_s, dashing, dt)
 
 func _send_input(step_dt: float = 1.0 / 30.0) -> void:
-	var keyboard_steer: float = Input.get_axis("tank_left", "tank_right")
-	var keyboard_throttle: float = Input.get_axis("tank_reverse", "tank_forward")
-	var drive: Vector2 = local_drive.get("value")
-	var drive_intent := Vector2.ZERO
-	var my_id: int = multiplayer.get_unique_id()
-	var turret_cam: bool = _is_turret_camera()
-	if targets.has(my_id):
-		var drive_dir: Vector2 = _camera_relative_stick(drive, camera_yaw) if turret_cam else drive
-		var drive_yaw: float = local_pred_yaw if local_pred_init else float(targets[my_id][1])
-		drive_intent = _directional_drive_intent(drive_dir, drive_yaw)
-	var throttle: float = clampf(keyboard_throttle + drive_intent.x, -1.0, 1.0)
-	var steer: float = clampf(keyboard_steer + drive_intent.y, -1.0, 1.0)
-	var analog_aim: Vector2 = Vector2.ZERO if (scope_active and scope_stick_fire_only) else local_aim.get("value")
-	var arrows: Vector2 = Vector2(
-		float(int(Input.is_physical_key_pressed(KEY_RIGHT)) - int(Input.is_physical_key_pressed(KEY_LEFT))),
-		float(int(Input.is_physical_key_pressed(KEY_DOWN)) - int(Input.is_physical_key_pressed(KEY_UP)))
-	)
-	var aim: Vector2 = Vector2.ZERO
-	if local_turret_initialized and local_aim_active:
-		aim = Vector2(-sin(local_turret_yaw), -cos(local_turret_yaw))
-	elif not turret_cam:
-		if analog_aim.length_squared() > stick_deadzone * stick_deadzone:
-			aim = analog_aim.normalized()
-		elif arrows.length_squared() > 0.01:
-			aim = arrows.normalized()
-		elif not OS.has_feature("mobile") and mouse_aim_used:
-			aim = _mouse_aim()
-	if aim.length_squared() > 0.01:
-		last_aim = aim
-	# Server keeps the last turret angle if the aim stick returns to center.
-	var fire: bool = _wants_fire()
-	if not input_focused:
-		throttle = 0.0
-		steer = 0.0
-		aim = Vector2.ZERO
-		fire = false
-	last_input = Vector2(throttle, steer)
-	input_sequence += 1
-	var cl_dt: float = clampf(step_dt, 0.01, 0.12)
-	var is_dashing_pred: bool = local_pred_dash_t > 0.0
-	pending_inputs.append({
-		"seq": input_sequence,
-		"dt": cl_dt,
-		"thr": throttle,
-		"str": steer,
-		"dash": is_dashing_pred
-	})
-	if pending_inputs.size() > 24:
-		pending_inputs.pop_front()
-	if local_auth_valid and targets.has(my_id) and int(targets[my_id][3]) > 0:
-		var a_cidx: int = int(targets[my_id][24]) if targets[my_id].size() > 24 else 0
-		var a_fx: String = str(targets[my_id][12]) if targets[my_id].size() > 12 else ""
-		var a_step: Array = _step_tank_2d(local_auth_pos, local_auth_yaw, throttle, steer, a_cidx, a_fx, is_dashing_pred, cl_dt)
-		local_auth_pos = a_step[0]
-		local_auth_yaw = float(a_step[1])
-	submit_input.rpc_id(1, throttle, steer, aim, fire, input_sequence)
+	ScopeController.send_input(self, step_dt)
 
 func _wants_fire() -> bool:
-	if not connected or not input_focused:
-		return false
-	# Finger ownership keeps firing at the last aim even inside the dead zone.
-	var aiming_touch: bool = local_aim.is_visible_in_tree() and int(local_aim.get("touch_index")) != -1
-	var firing: bool = aiming_touch or Input.is_action_pressed("tank_fire")
-	if not OS.has_feature("mobile") and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not local_drive.get("mouse_active") and not local_aim.get("mouse_active") and get_viewport().gui_get_hovered_control() == null:
-		firing = true
-	return firing
+	return ScopeController.wants_fire(self)
 
 func _directional_drive_intent(stick: Vector2, hull_yaw: float) -> Vector2:
-	# Point in map direction; send bounded throttle/steer intent to the server.
-	var strength: float = clampf(stick.length(), 0.0, 1.0)
-	if strength <= stick_deadzone:
-		return Vector2.ZERO
-	var desired_yaw: float = atan2(-stick.x, -stick.y)
-	var error: float = angle_difference(hull_yaw, desired_yaw)
-	var drive_sign: float = 1.0
-	# Reverse when that reaches the direction with less hull rotation.
-	if absf(error) > PI * 0.5:
-		drive_sign = -1.0
-		desired_yaw = wrapf(desired_yaw + PI, -PI, PI)
-		error = angle_difference(hull_yaw, desired_yaw)
-	var throttle: float = drive_sign * strength * maxf(0.0, cos(error))
-	var steer: float = -clampf(error / (TURN_SPEED * 0.30), -1.0, 1.0)
-	return Vector2(throttle, steer)
+	return ScopeController.directional_drive_intent(self, stick, hull_yaw)
 
 func _mouse_aim() -> Vector2:
-	var my_id: int = multiplayer.get_unique_id()
-	if not targets.has(my_id):
-		return Vector2.ZERO
-	var origin: Vector3 = camera.project_ray_origin(get_viewport().get_mouse_position())
-	var direction: Vector3 = camera.project_ray_normal(get_viewport().get_mouse_position())
-	if absf(direction.y) < 0.0001:
-		var flat := Vector2(direction.x, direction.z)
-		return flat.normalized() if flat.length_squared() > 0.0001 else Vector2.ZERO
-	var mine: Vector2 = targets[my_id][0]
-	var aim_plane_y: float = MapData.get_ground_height(map_data, mine) + 0.7
-	if visual_tanks.has(my_id):
-		var rpos: Vector3 = visual_tanks[my_id]["root"].position
-		mine = Vector2(rpos.x, rpos.z)
-		aim_plane_y = rpos.y + 0.32
-	var t: float = (aim_plane_y - origin.y) / direction.y
-	if t <= 0.0:
-		var flat := Vector2(direction.x, direction.z)
-		return flat.normalized() if flat.length_squared() > 0.0001 else Vector2.ZERO
-	var ground_hit: Vector3 = origin + direction * t
-	return Vector2(ground_hit.x - mine.x, ground_hit.z - mine.y).normalized()
+	return ScopeController.mouse_aim(self)
 
 func _is_touch_ui() -> bool:
 	if OS.get_environment("LBTANKS_MOBILE_UI") == "1":
 		return true
 	return OS.has_feature("mobile") or DisplayServer.is_touchscreen_available()
-
 
 func _is_turret_camera() -> bool:
 	return str(CAMERA_PRESETS[camera_preset_index].get("mode", "fixed")) == "turret"
@@ -2359,232 +2234,22 @@ func _camera_relative_stick(stick: Vector2, cam_yaw: float) -> Vector2:
 	return Vector2(c * stick.x + s * stick.y, -s * stick.x + c * stick.y)
 
 func _input(event: InputEvent) -> void:
-	if is_dedicated or not connected or not input_focused:
-		return
-	if event is InputEventKey and event.physical_keycode == KEY_ESCAPE and event.pressed and not event.echo:
-		if is_instance_valid(leave_confirm_panel) and leave_confirm_panel.visible:
-			_cancel_leave_room()
-			return
-	if event is InputEventKey and event.physical_keycode == KEY_TAB and not event.echo:
-		scoreboard_tab_held = event.pressed
-		if is_instance_valid(scoreboard_overlay):
-			scoreboard_overlay.visible = scoreboard_tab_held
-		return
-	if event is InputEventKey and event.physical_keycode == KEY_SHIFT and event.pressed and not event.echo:
-		_trigger_dash()
-		return
-	if event is InputEventKey and (event.physical_keycode == KEY_Z or event.physical_keycode == KEY_Q) and event.pressed and not event.echo:
-		var scope_ui_open: bool = (is_instance_valid(settings_panel) and settings_panel.visible) or (is_instance_valid(end_panel) and end_panel.visible) or (is_instance_valid(leaderboard_panel) and leaderboard_panel.visible) or (is_instance_valid(lobby_panel) and lobby_panel.visible) or (is_instance_valid(how_to_play_panel) and how_to_play_panel.visible) or (is_instance_valid(update_modal) and update_modal.visible) or (is_instance_valid(leave_confirm_panel) and leave_confirm_panel.visible)
-		if not scope_ui_open:
-			_toggle_scope()
-		return
-	if event is InputEventKey and event.pressed and not event.echo:
-		var qc_ui_open: bool = (is_instance_valid(settings_panel) and settings_panel.visible) or (is_instance_valid(end_panel) and end_panel.visible) or (is_instance_valid(leaderboard_panel) and leaderboard_panel.visible) or (is_instance_valid(lobby_panel) and lobby_panel.visible) or (is_instance_valid(how_to_play_panel) and how_to_play_panel.visible) or (is_instance_valid(update_modal) and update_modal.visible) or (is_instance_valid(leave_confirm_panel) and leave_confirm_panel.visible)
-		if not qc_ui_open:
-			var kc: int = event.physical_keycode
-			var avail_cls: Array[int] = TankClasses.available_classes(dev_mode_enabled)
-			if is_instance_valid(respawn_class_bar) and respawn_class_bar.visible and kc >= KEY_1 and kc < KEY_1 + avail_cls.size():
-				_select_respawn_class(avail_cls[kc - KEY_1])
-				return
-			if kc >= KEY_1 and kc < KEY_1 + QUICK_CHAT_MESSAGES.size():
-				_send_quick_chat(kc - KEY_1)
-				return
-	if OS.has_feature("mobile"):
-		return
-	if event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION and not free_look_rmb:
-		mouse_aim_used = true
+	ScopeController.handle_input(self, event)
 
 func _is_blocking_ui_open() -> bool:
-	return (
-		(is_instance_valid(lobby_panel) and lobby_panel.visible)
-		or (is_instance_valid(mode_picker_modal) and mode_picker_modal.visible)
-		or (is_instance_valid(class_picker_modal) and class_picker_modal.visible)
-		or (is_instance_valid(settings_panel) and settings_panel.visible)
-		or (is_instance_valid(hud_menu_panel) and hud_menu_panel.visible)
-		or (is_instance_valid(dev_unlock_modal) and dev_unlock_modal.visible)
-		or (is_instance_valid(hud_editor_overlay) and hud_editor_overlay.visible)
-		or (is_instance_valid(end_panel) and end_panel.visible)
-		or (is_instance_valid(minimap_overlay) and minimap_overlay.visible)
-		or (is_instance_valid(scoreboard_overlay) and scoreboard_overlay.visible)
-		or (is_instance_valid(how_to_play_panel) and how_to_play_panel.visible)
-		or (is_instance_valid(update_modal) and update_modal.visible)
-		or (is_instance_valid(leave_confirm_panel) and leave_confirm_panel.visible)
-		or (is_instance_valid(leaderboard_panel) and leaderboard_panel.visible)
-		or (is_instance_valid(tank_stats_panel) and tank_stats_panel.visible)
-		or (is_instance_valid(rooms_panel) and rooms_panel.visible)
-		or (is_instance_valid(reconnect_overlay) and reconnect_overlay.visible)
-		or (is_instance_valid(profile_modal) and profile_modal.visible)
-	)
-
+	return ScopeController.is_blocking_ui_open(self)
 
 func _is_stick_touch_blocked(pos: Vector2) -> bool:
-	if _is_blocking_ui_open():
-		return true
-	var guard_controls: Array[Control] = [
-		forge_drawer, forge_upgrade_btn, prep_banner, quick_chat_bar, respawn_class_bar,
-		dash_button, scope_button, chat_button, minimap, hud_menu_btn, hud_menu_panel,
-		settings_button, disconnect_btn, room_badge_btn, scores_panel
-	]
-	for ctrl in guard_controls:
-		if is_instance_valid(ctrl) and ctrl.visible and ctrl.get_global_rect().has_point(pos):
-			return true
-	return false
-
+	return ScopeController.is_stick_touch_blocked(self, pos)
 
 func _sync_stick_input_lock() -> void:
-	var lock_sticks: bool = _is_blocking_ui_open()
-	if is_instance_valid(local_drive) and local_drive.has_method("set_input_locked") and bool(local_drive.get("input_locked")) != lock_sticks:
-		local_drive.call("set_input_locked", lock_sticks)
-	if is_instance_valid(local_aim) and local_aim.has_method("set_input_locked") and bool(local_aim.get("input_locked")) != lock_sticks:
-		local_aim.call("set_input_locked", lock_sticks)
-
+	ScopeController.sync_stick_input_lock(self)
 
 func _unhandled_input(event: InputEvent) -> void:
-	if is_dedicated or not connected or not input_focused:
-		return
-	if _is_blocking_ui_open():
-		free_look_touch_id = -1
-		free_look_rmb = false
-		return
-	if event is InputEventScreenTouch:
-		var drive_tid: int = int(local_drive.get("touch_index")) if is_instance_valid(local_drive) else -1
-		var aim_tid: int = int(local_aim.get("touch_index")) if is_instance_valid(local_aim) else -1
-		if event.pressed and free_look_touch_id == -1:
-			var on_hud_control: bool = (
-				event.index == drive_tid or event.index == aim_tid
-				or (is_instance_valid(local_drive) and local_drive.visible and local_drive.get_global_rect().has_point(event.position))
-				or (is_instance_valid(local_aim) and local_aim.visible and local_aim.get_global_rect().has_point(event.position))
-				or (is_instance_valid(minimap) and minimap.visible and minimap.get_global_rect().has_point(event.position))
-				or (is_instance_valid(scores_panel) and scores_panel.get_global_rect().has_point(event.position))
-				or (is_instance_valid(chat_button) and chat_button.visible and chat_button.get_global_rect().has_point(event.position))
-				or (is_instance_valid(quick_chat_bar) and quick_chat_bar.visible and quick_chat_bar.get_global_rect().has_point(event.position))
-				or (is_instance_valid(dash_button) and dash_button.visible and dash_button.get_global_rect().has_point(event.position))
-				or (is_instance_valid(scope_button) and scope_button.visible and scope_button.get_global_rect().has_point(event.position))
-				or (is_instance_valid(hud_menu_btn) and hud_menu_btn.visible and hud_menu_btn.get_global_rect().has_point(event.position))
-				or (is_instance_valid(hud_menu_panel) and hud_menu_panel.visible and hud_menu_panel.get_global_rect().has_point(event.position))
-				or (is_instance_valid(settings_button) and settings_button.visible and settings_button.get_global_rect().has_point(event.position))
-				or (is_instance_valid(disconnect_btn) and disconnect_btn.visible and disconnect_btn.get_global_rect().has_point(event.position))
-				or (is_instance_valid(room_badge_btn) and room_badge_btn.visible and room_badge_btn.get_global_rect().has_point(event.position))
-				or (is_instance_valid(debug_button) and debug_button.visible and debug_button.get_global_rect().has_point(event.position))
-				or (is_instance_valid(respawn_class_bar) and respawn_class_bar.visible and respawn_class_bar.get_global_rect().has_point(event.position))
-				or (is_instance_valid(spectate_bar) and spectate_bar.visible and spectate_bar.get_global_rect().has_point(event.position))
-				or (is_instance_valid(solo_practice_bar) and solo_practice_bar.visible and solo_practice_bar.get_global_rect().has_point(event.position))
-				or (is_instance_valid(solo_bot_btn) and solo_bot_btn.visible and solo_bot_btn.get_global_rect().has_point(event.position))
-				or (is_instance_valid(forge_upgrade_btn) and forge_upgrade_btn.visible and forge_upgrade_btn.get_global_rect().has_point(event.position))
-				or (is_instance_valid(forge_drawer) and forge_drawer.visible and forge_drawer.get_global_rect().has_point(event.position))
-			)
-			if not on_hud_control:
-				free_look_touch_id = event.index
-		elif not event.pressed and event.index == free_look_touch_id:
-			free_look_touch_id = -1
-	elif event is InputEventScreenDrag:
-		if event.index == free_look_touch_id:
-			# Touch screen drag outside sticks aims turret + camera directly without firing (like moving PC mouse without LMB).
-			var my_id: int = multiplayer.get_unique_id() if connected else 0
-			if not local_turret_initialized and targets.has(my_id):
-				local_turret_yaw = float(targets[my_id][2])
-			local_turret_initialized = true
-			var drag_sens: float = lerpf(0.0062, 0.0034, scope_blend)
-			local_turret_yaw = wrapf(local_turret_yaw - event.relative.x * drag_sens, -PI, PI)
-			if scope_active:
-				scope_pitch_offset = clampf(scope_pitch_offset - event.relative.y * 0.0045, -1.0, 1.0)
-				if is_instance_valid(combat_overlay):
-					combat_overlay.queue_redraw()
-			local_aim_active = true
-			last_aim = Vector2(-sin(local_turret_yaw), -cos(local_turret_yaw))
-	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed and scope_active:
-		scope_pitch_offset = clampf(scope_pitch_offset + 0.16, -1.0, 1.0)
-		if is_instance_valid(combat_overlay):
-			combat_overlay.queue_redraw()
-	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed and scope_active:
-		scope_pitch_offset = clampf(scope_pitch_offset - 0.16, -1.0, 1.0)
-		if is_instance_valid(combat_overlay):
-			combat_overlay.queue_redraw()
-	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
-		free_look_rmb = event.pressed
-	elif event is InputEventMouseMotion and free_look_rmb:
-		free_look_offset = wrapf(free_look_offset - event.relative.x * 0.0058, -PI, PI)
-	elif event is InputEventKey and event.pressed and not event.echo and str(current_result.get("mode", "ffa")) == "forge" and not bool(current_result.get("lobby", false)):
-		var k: Key = event.keycode
-		if k == KEY_U:
-			_toggle_forge_drawer()
-		elif k >= KEY_1 and k <= KEY_6:
-			_request_forge_upgrade(int(k) - int(KEY_1))
+	ScopeController.handle_unhandled_input(self, event)
 
 func _update_local_aim(delta: float, my_id: int) -> void:
-	if not connected or not targets.has(my_id):
-		return
-	var my_data: Array = targets[my_id]
-	if int(my_data[3]) <= 0:
-		local_turret_yaw = float(my_data[2])
-		local_turret_initialized = true
-		local_aim_active = false
-		return
-	if not local_turret_initialized:
-		local_turret_yaw = float(my_data[2])
-		local_turret_initialized = true
-	if not input_focused:
-		return
-	var analog_aim: Vector2 = Vector2.ZERO if (scope_active and scope_stick_fire_only) else local_aim.get("value")
-	var arrows: Vector2 = Vector2(
-		float(int(Input.is_physical_key_pressed(KEY_RIGHT)) - int(Input.is_physical_key_pressed(KEY_LEFT))),
-		float(int(Input.is_physical_key_pressed(KEY_DOWN)) - int(Input.is_physical_key_pressed(KEY_UP)))
-	)
-	var ui_open: bool = _is_blocking_ui_open()
-	var can_mouse_aim: bool = not OS.has_feature("mobile") and mouse_aim_used and not free_look_rmb and not ui_open and not local_drive.get("mouse_active") and not local_aim.get("mouse_active")
-	var active_aim: bool = false
-	var my_cls: int = int(my_data[24]) if my_data.size() > 24 else preferred_class_idx
-	var slew: float = TankClasses.turret_turn_speed(my_cls)
-	var prev_yaw: float = local_turret_yaw
-	var prev_pitch: float = scope_pitch_offset
-	if _is_turret_camera():
-		var turn_input: float = analog_aim.x if absf(analog_aim.x) > stick_deadzone else arrows.x
-		if absf(turn_input) > 0.01:
-			var aim_sens: float = lerpf(1.0, 0.52, scope_blend)
-			local_turret_yaw = wrapf(local_turret_yaw - turn_input * TURRET_CAM_AIM_SPEED * aim_sens * delta, -PI, PI)
-			active_aim = true
-		elif can_mouse_aim:
-			var mouse_dir: Vector2 = _mouse_aim()
-			if mouse_dir.length_squared() > 0.01:
-				local_turret_yaw = lerp_angle(local_turret_yaw, atan2(-mouse_dir.x, -mouse_dir.y), 1.0 - exp(-8.0 * delta))
-				active_aim = true
-		if scope_active:
-			var pitch_input: float = analog_aim.y if absf(analog_aim.y) > stick_deadzone else arrows.y
-			if absf(pitch_input) > 0.01:
-				scope_pitch_offset = clampf(scope_pitch_offset - pitch_input * 1.45 * delta, -1.0, 1.0)
-			elif can_mouse_aim:
-				var vp_h: float = maxf(1.0, get_viewport().get_visible_rect().size.y)
-				var norm_y: float = clampf((vp_h * 0.5 - get_viewport().get_mouse_position().y) / (vp_h * 0.42), -1.0, 1.0)
-				scope_pitch_offset = lerpf(scope_pitch_offset, norm_y, 1.0 - exp(-10.0 * delta))
-	else:
-		var desired_aim := Vector2.ZERO
-		if analog_aim.length_squared() > stick_deadzone * stick_deadzone:
-			desired_aim = analog_aim.normalized()
-		elif arrows.length_squared() > 0.01:
-			desired_aim = arrows.normalized()
-		elif can_mouse_aim:
-			desired_aim = _mouse_aim()
-		if desired_aim.length_squared() > 0.01:
-			local_turret_yaw = lerp_angle(local_turret_yaw, atan2(-desired_aim.x, -desired_aim.y), 1.0 - exp(-18.0 * delta))
-			active_aim = true
-		if scope_active and can_mouse_aim:
-			var vp_h2: float = maxf(1.0, get_viewport().get_visible_rect().size.y)
-			var norm_y2: float = clampf((vp_h2 * 0.5 - get_viewport().get_mouse_position().y) / (vp_h2 * 0.42), -1.0, 1.0)
-			scope_pitch_offset = lerpf(scope_pitch_offset, norm_y2, 1.0 - exp(-10.0 * delta))
-	if not scope_active:
-		scope_pitch_offset = lerpf(scope_pitch_offset, 0.0, 1.0 - exp(-10.0 * delta))
-		if absf(scope_pitch_offset) < 0.002:
-			scope_pitch_offset = 0.0
-	if absf(scope_pitch_offset - prev_pitch) > 0.001 and is_instance_valid(combat_overlay):
-		combat_overlay.queue_redraw()
-	if active_aim and slew > 0.0:
-		var d_yaw: float = angle_difference(prev_yaw, local_turret_yaw)
-		var max_yaw: float = slew * delta
-		if absf(d_yaw) > max_yaw:
-			local_turret_yaw = wrapf(prev_yaw + signf(d_yaw) * max_yaw, -PI, PI)
-	if active_aim:
-		local_aim_active = true
-		last_aim = Vector2(-sin(local_turret_yaw), -cos(local_turret_yaw))
+	ScopeController.update_local_aim(self, delta, my_id)
 
 # ----------------------------- VISUALS ------------------------------
 
@@ -2676,171 +2341,10 @@ func _process(delta: float) -> void:
 	var shake_vec := Vector3.ZERO
 	if camera_shake_enabled and camera_shake > 0.001:
 		shake_vec = Vector3(sin(bubble_anim_time * 55.0), cos(bubble_anim_time * 63.0), sin(bubble_anim_time * 47.0)) * camera_shake * 0.45
-	if connected and targets.has(my_id) and visual_tanks.has(my_id):
-		var my_alive_cam: bool = int(targets[my_id][3]) > 0
-		if my_alive_cam and (killer_cam_id != 0 or spectate_target_id != 0):
-			killer_cam_id = 0
-			killer_cam_name = ""
-			killer_cam_class = -1
-			killer_cam_dmg = 0
-			killer_cam_hp = -1
-			spectate_target_id = 0
-		var is_match_done: bool = bool(current_result.get("finished", false))
-		var in_lobby_cam: bool = bool(current_result.get("lobby", false))
-		var cam_spec_id: int = 0
-		if not my_alive_cam and not is_match_done and not in_lobby_cam:
-			cam_spec_id = _resolve_spectate_target(my_id)
-		var use_killer_cam: bool = (
-			cam_spec_id != 0 and cam_spec_id != my_id
-			and visual_tanks.has(cam_spec_id) and targets.has(cam_spec_id)
-			and int(targets[cam_spec_id][3]) > 0
-		)
-		if use_killer_cam:
-			var killer_root: Node3D = visual_tanks[cam_spec_id]["root"]
-			var desired_focus: Vector3 = killer_root.position + Vector3(0.0, 0.75, 0.0)
-			if killer_cam_focus == Vector3.ZERO:
-				killer_cam_focus = camera_follow_target
-			killer_cam_focus = killer_cam_focus.lerp(desired_focus, 1.0 - exp(-6.5 * delta))
-			var k_offset := Vector3(0.0, 12.0, 11.2)
-			camera.position = camera.position.lerp(killer_cam_focus + k_offset, 1.0 - exp(-5.5 * delta)) + shake_vec
-			camera.look_at(killer_cam_focus)
-			_update_camera_cutaway(delta, killer_root.position)
-		else:
-			var rendered_tank: Node3D = visual_tanks[my_id]["root"]
-			# Use the exact world turret yaw rather than Euler root.rotation.y, which jitters when hull tilts on terrain slopes.
-			var turret_world_yaw: float = float(turret_world_yaws.get(my_id, local_turret_yaw))
-			if not camera_anchor_init or camera_anchor.distance_squared_to(rendered_tank.position) > 36.0:
-				camera_anchor = rendered_tank.position
-				camera_anchor_init = true
-			else:
-				var cam_xz_w: float = 1.0 - exp(-22.0 * delta)
-				var cam_y_w: float = 1.0 - exp(-10.0 * delta)
-				camera_anchor.x = lerpf(camera_anchor.x, rendered_tank.position.x, cam_xz_w)
-				camera_anchor.z = lerpf(camera_anchor.z, rendered_tank.position.z, cam_xz_w)
-				camera_anchor.y = lerpf(camera_anchor.y, rendered_tank.position.y, cam_y_w)
-			var cam_preset: Dictionary = CAMERA_PRESETS[camera_preset_index]
-			var cam_mode: String = str(cam_preset.get("mode", "fixed"))
-			var ui_blocks_scope: bool = (is_instance_valid(settings_panel) and settings_panel.visible) or (is_instance_valid(end_panel) and end_panel.visible) or (is_instance_valid(lobby_panel) and lobby_panel.visible) or (is_instance_valid(leave_confirm_panel) and leave_confirm_panel.visible)
-			var want_scope: bool = scope_active and my_alive_cam and not is_match_done and not ui_blocks_scope
-			if not my_alive_cam or is_match_done:
-				if scope_active:
-					_set_scope(false)
-			var prev_sb: float = scope_blend
-			scope_blend = lerpf(scope_blend, 1.0 if want_scope else 0.0, 1.0 - exp(-10.0 * delta))
-			if scope_blend < 0.004 and not want_scope:
-				scope_blend = 0.0
-			var base_fov: float = float(cam_preset["fov"])
-			var scoped_fov: float = base_fov * (0.53 if cam_mode == "turret" else 0.65)
-			camera.fov = lerpf(base_fov, scoped_fov, scope_blend)
-			if absf(scope_blend - prev_sb) > 0.001 and is_instance_valid(combat_overlay):
-				combat_overlay.queue_redraw()
-			if cam_mode == "turret":
-				var is_free_looking: bool = free_look_rmb
-				if not is_free_looking:
-					free_look_offset = lerp_angle(free_look_offset, 0.0, 1.0 - exp(-7.5 * delta))
-				if is_free_looking or absf(free_look_offset) > 0.015:
-					var look_yaw: float = wrapf(turret_world_yaw + free_look_offset, -PI, PI)
-					var cam_rate: float = 18.0 if is_free_looking else 8.0
-					camera_yaw = lerp_angle(camera_yaw, look_yaw, 1.0 - exp(-cam_rate * delta))
-				else:
-					if OS.has_feature("mobile") or free_look_touch_id != -1 or scope_blend > 0.25:
-						camera_yaw = lerp_angle(camera_yaw, turret_world_yaw, 1.0 - exp(-12.0 * delta))
-					else:
-						var diff: float = angle_difference(camera_yaw, turret_world_yaw)
-						if absf(diff) > TURRET_CAM_DEADZONE:
-							var edge_yaw: float = wrapf(turret_world_yaw - signf(diff) * TURRET_CAM_DEADZONE, -PI, PI)
-							camera_yaw = lerp_angle(camera_yaw, edge_yaw, 1.0 - exp(-7.5 * delta))
-				var forward := Vector3(-sin(camera_yaw), 0.0, -cos(camera_yaw))
-				var pitch_look_delta: float = (12.0 if scope_pitch_offset >= 0.0 else 8.0) * scope_pitch_offset * scope_blend
-				var eff_look: float = lerpf(float(cam_preset["look_ahead"]), 18.5, scope_blend) + pitch_look_delta
-				var eff_back: float = lerpf(float(cam_preset["back"]), 5.0, scope_blend)
-				var eff_height: float = lerpf(float(cam_preset["height"]), 5.2, scope_blend)
-				var pitch_y_delta: float = scope_pitch_offset * 1.6 * scope_blend
-				camera_follow_target = camera_anchor + forward * eff_look + Vector3(0.0, 0.7 + pitch_y_delta, 0.0)
-				var desired_pos: Vector3 = camera_anchor - forward * eff_back + Vector3(0.0, eff_height, 0.0)
-				camera.position = desired_pos + shake_vec
-				camera.look_at(camera_follow_target)
-			elif cam_mode == "top_down":
-				camera_yaw = 0.0
-				var aim_forward := Vector3(-sin(turret_world_yaw), 0.0, -cos(turret_world_yaw))
-				var td_look: float = float(cam_preset["look_ahead"]) + (11.5 + scope_pitch_offset * 9.0) * scope_blend
-				camera_look_offset = camera_look_offset.lerp(aim_forward * td_look, minf(1.0, delta * 7.0))
-				camera_follow_target = camera_anchor + camera_look_offset
-				camera.position = camera_follow_target + Vector3(cam_preset["offset"]) + shake_vec
-				camera.look_at(camera_follow_target)
-			else:
-				camera_yaw = 0.0
-				var aim_fwd_f := Vector3(-sin(turret_world_yaw), 0.0, -cos(turret_world_yaw))
-				camera_look_offset = camera_look_offset.lerp(aim_fwd_f * ((11.5 + scope_pitch_offset * 9.0) * scope_blend), minf(1.0, delta * 7.0))
-				camera_follow_target = camera_anchor + camera_look_offset
-				camera.position = camera_follow_target + Vector3(cam_preset["offset"]) + shake_vec
-				camera.look_at(camera_follow_target)
-			_update_camera_cutaway(delta, camera_anchor)
-
-
-static func _seg_hits_rect2(a: Vector2, b: Vector2, rect: Rect2) -> bool:
-	var d: Vector2 = b - a
-	var tmin: float = 0.0
-	var tmax: float = 1.0
-	var min_x: float = rect.position.x
-	var max_x: float = rect.position.x + rect.size.x
-	var min_y: float = rect.position.y
-	var max_y: float = rect.position.y + rect.size.y
-	if absf(d.x) < 0.0001:
-		if a.x < min_x or a.x > max_x:
-			return false
-	else:
-		var t1: float = (min_x - a.x) / d.x
-		var t2: float = (max_x - a.x) / d.x
-		if t1 > t2:
-			var tmp: float = t1
-			t1 = t2
-			t2 = tmp
-		tmin = maxf(tmin, t1)
-		tmax = minf(tmax, t2)
-		if tmin > tmax:
-			return false
-	if absf(d.y) < 0.0001:
-		if a.y < min_y or a.y > max_y:
-			return false
-	else:
-		var t1y: float = (min_y - a.y) / d.y
-		var t2y: float = (max_y - a.y) / d.y
-		if t1y > t2y:
-			var tmpy: float = t1y
-			t1y = t2y
-			t2y = tmpy
-		tmin = maxf(tmin, t1y)
-		tmax = minf(tmax, t2y)
-		if tmin > tmax:
-			return false
-	return true
-
+	ScopeController.update_camera(self, delta, my_id, shake_vec)
 
 func _update_camera_cutaway(delta: float, tank_pos: Vector3) -> void:
-	if not is_instance_valid(world_root) or not world_root.has_meta("building_views"):
-		return
-	var views: Array = world_root.get_meta("building_views")
-	var cam_xz := Vector2(camera.position.x, camera.position.z)
-	var tank_xz := Vector2(tank_pos.x, tank_pos.z)
-	var rate: float = minf(1.0, delta * 10.0)
-	for bv in views:
-		var aabb: Rect2 = bv["aabb"]
-		var occludes: bool = float(bv["top_y"]) > tank_pos.y + 1.4 and _seg_hits_rect2(cam_xz, tank_xz, aabb.grow(0.9))
-		var target_alpha: float = 0.24 if occludes else 1.0
-		var cur_alpha: float = lerpf(float(bv["alpha"]), target_alpha, rate)
-		if absf(cur_alpha - float(bv["alpha"])) < 0.004 and absf(cur_alpha - target_alpha) < 0.01:
-			cur_alpha = target_alpha
-		if absf(cur_alpha - float(bv["alpha"])) < 0.001:
-			continue
-		bv["alpha"] = cur_alpha
-		var wmat: StandardMaterial3D = bv["wmat"]
-		var rmat: StandardMaterial3D = bv["rmat"]
-		var use_alpha: bool = cur_alpha < 0.99
-		wmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if use_alpha else BaseMaterial3D.TRANSPARENCY_DISABLED
-		rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if use_alpha else BaseMaterial3D.TRANSPARENCY_DISABLED
-		wmat.albedo_color.a = cur_alpha
-		rmat.albedo_color.a = cur_alpha
+	ScopeController.update_camera_cutaway(self, delta, tank_pos)
 
 func _build_world() -> void:
 	world_root = Node3D.new()
@@ -3054,34 +2558,13 @@ func _update_hud() -> void:
 	HudBuilder.update_hud(self)
 
 func _set_scope(enabled: bool) -> void:
-	scope_active = enabled
-	if not enabled:
-		scope_pitch_offset = 0.0
-	if is_instance_valid(scope_button):
-		scope_button.set_pressed_no_signal(scope_active)
-		scope_button.text = "SCOPE 2x" if scope_active else "SCOPE"
-		scope_button.modulate = Color(1.0, 0.94, 0.68, 1.0) if scope_active else Color(1.0, 1.0, 1.0, 0.92)
-	SettingsStore.apply_hud_layout(self)
-	if is_instance_valid(combat_overlay):
-		combat_overlay.queue_redraw()
+	ScopeController.set_scope(self, enabled)
 
 func _toggle_scope() -> void:
-	if not connected:
-		return
-	_set_scope(not scope_active)
-	_play_sound("ui_click", 0.06 if scope_active else -0.04)
+	ScopeController.toggle_scope(self)
 
 func _clear_controls() -> void:
-	if is_instance_valid(local_drive):
-		local_drive.call("reset")
-	if is_instance_valid(local_aim):
-		local_aim.call("reset")
-	free_look_touch_id = -1
-	free_look_rmb = false
-	free_look_offset = 0.0
-	_set_scope(false)
-	scope_blend = 0.0
-	scope_pitch_offset = 0.0
+	ScopeController.clear_controls(self)
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
