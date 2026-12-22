@@ -1526,6 +1526,17 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	_style_ui_btn(host.debug_button, "btn_steel", "btn_steel_hover", bold_font, 14, Color("cde2f2"), 12.0, 8.0, 4.0)
 	hmenu_box.add_child(host.debug_button)
 
+	host.hud_menu_report_btn = Button.new()
+	host.hud_menu_report_btn.text = "SEND REPORT"
+	host.hud_menu_report_btn.custom_minimum_size = Vector2(220, 44)
+	host.hud_menu_report_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.hud_menu_report_btn, "btn_cyan", "btn_cyan_hover", bold_font, 14, Color("e8fbff"), 12.0, 8.0, 4.0)
+	host.hud_menu_report_btn.pressed.connect(func() -> void:
+		host._close_hud_menu()
+		host._request_send_report()
+	)
+	hmenu_box.add_child(host.hud_menu_report_btn)
+
 	host.disconnect_btn = Button.new()
 	host.disconnect_btn.text = "LEAVE ROOM"
 	host.disconnect_btn.custom_minimum_size = Vector2(220, 46)
@@ -2461,12 +2472,24 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	host.graphics_quality_btn.pressed.connect(host._toggle_graphics_quality)
 	perf_row.add_child(host.graphics_quality_btn)
 
+	var dev_report_row := HBoxContainer.new()
+	dev_report_row.add_theme_constant_override("separation", 12)
+	tab_disp.add_child(dev_report_row)
 	host.dev_mode_btn = Button.new()
+	host.dev_mode_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	host.dev_mode_btn.custom_minimum_size.y = m_btn_h
 	host.dev_mode_btn.focus_mode = Control.FOCUS_NONE
 	_style_ui_btn(host.dev_mode_btn, "btn_steel", "btn_steel_hover", bold_font, m_btn_font)
 	host.dev_mode_btn.pressed.connect(host._toggle_dev_mode)
-	tab_disp.add_child(host.dev_mode_btn)
+	dev_report_row.add_child(host.dev_mode_btn)
+	host.send_report_btn = Button.new()
+	host.send_report_btn.text = "SEND REPORT"
+	host.send_report_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.send_report_btn.custom_minimum_size.y = m_btn_h
+	host.send_report_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.send_report_btn, "btn_cyan", "btn_cyan_hover", bold_font, m_btn_font)
+	host.send_report_btn.pressed.connect(host._request_send_report)
+	dev_report_row.add_child(host.send_report_btn)
 
 	var hud_row1 := HBoxContainer.new()
 	hud_row1.add_theme_constant_override("separation", 12)

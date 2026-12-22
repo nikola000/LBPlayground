@@ -15,6 +15,7 @@ var failures: Array[String] = []
 var remote_origins: Dictionary = {}
 var remote_moved: bool = false
 var aim_confirmed: bool = false
+var report_sent: bool = false
 
 func _initialize() -> void:
 	game = load("res://scenes/main.tscn").instantiate()
@@ -67,6 +68,9 @@ func _process(delta: float) -> bool:
 			acknowledged = acknowledged or (int(mine[9]) > 0 and absf(float(mine[10])) > 0.9)
 		var desired_aim := Vector2.RIGHT if "--keyboard" in OS.get_cmdline_user_args() else Vector2.UP
 		game.local_aim._set_value(desired_aim)
+		if "--keyboard" in OS.get_cmdline_user_args() and elapsed > 1.5 and not report_sent:
+			report_sent = true
+			game._request_send_report()
 		if elapsed > 1.0:
 			aim_confirmed = aim_confirmed or absf(angle_difference(float(mine[2]), atan2(-desired_aim.x, -desired_aim.y))) < 0.05
 		if game.targets.size() == 2 and game.current_result.get("active", false):
@@ -93,7 +97,9 @@ func _process(delta: float) -> bool:
 		if not remote_moved: failures.append("remote movement not observed")
 		if not aim_confirmed: failures.append("turret aim not replicated")
 		if game.ping_ms < 0: failures.append("no ping reply")
-		print("LOCAL_TEST moved=%s ack=%s two=%s remote=%s aim=%s ping=%d failures=%s" % [moved, acknowledged, saw_two, remote_moved, aim_confirmed, game.ping_ms, failures])
+		if "--keyboard" in OS.get_cmdline_user_args() and not game.client_last_report_code.begins_with("R-"):
+			failures.append("device report RPC failed (%s)" % game.client_last_report_code)
+		print("LOCAL_TEST moved=%s ack=%s two=%s remote=%s aim=%s ping=%d report=%s failures=%s" % [moved, acknowledged, saw_two, remote_moved, aim_confirmed, game.ping_ms, game.client_last_report_code, failures])
 		game._reset_connection("test complete")
 		quit(0 if failures.is_empty() else 1)
 	return false
