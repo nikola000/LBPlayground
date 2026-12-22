@@ -207,5 +207,49 @@ func _run() -> void:
 	host.queue_free()
 	await process_frame
 
+	# 10. Mobile UI verification (LBTANKS_MOBILE_UI=1) — shared 11-mode picker works in BOTH Main Menu & Lobby
+	OS.set_environment("LBTANKS_MOBILE_UI", "1")
+	var mob_host := MAIN_SCENE.instantiate()
+	mob_host.is_dedicated = false
+	root.add_child(mob_host)
+	await process_frame
+	_check(mob_host._is_touch_ui(), "Mobile test harness activates touch UI path")
+	_check(is_instance_valid(mob_host.mode_picker_modal), "Mobile UI builds shared mode_picker_modal")
+	_check(mob_host.mode_picker_btns.size() == mob_host.ModeSystem.MODES.size(), "Mobile mode_picker_modal contains all 11 mode cards")
+	_check(is_instance_valid(mob_host.menu_active_mode_btn), "Mobile match drawer has active mode card button")
+	mob_host.menu_active_mode_btn.pressed.emit()
+	_check(mob_host.mode_picker_modal.visible, "Tapping Mobile Main Menu active mode card opens mode_picker_modal")
+	mob_host._select_menu_mode("forge")
+	_check(mob_host.preferred_mode == "forge" and not mob_host.mode_picker_modal.visible, "Selecting mode in Mobile mode_picker_modal updates mode and closes modal")
+	mob_host.lobby_mode_btn.pressed.emit()
+	_check(mob_host.mode_picker_modal.visible, "Tapping Lobby mode button on Mobile opens shared mode_picker_modal")
+	mob_host._close_mode_picker()
+	_check(not mob_host.mode_picker_modal.visible, "Closing Mobile mode_picker_modal hides it")
+	# Lobby blocks sticks and minimap expansion
+	mob_host.lobby_panel.visible = true
+	mob_host._sync_stick_input_lock()
+	_check(mob_host._is_blocking_ui_open(), "Visible lobby_panel counts as blocking UI")
+	_check(bool(mob_host.local_drive.get("input_locked")) and bool(mob_host.local_aim.get("input_locked")), "Visible lobby_panel locks both touch sticks")
+	mob_host._toggle_minimap_expanded(true)
+	_check(not mob_host.minimap_overlay.visible, "Visible lobby_panel prevents minimap overlay from opening")
+	mob_host._toggle_scoreboard_overlay(true)
+	_check(not mob_host.scoreboard_overlay.visible, "Visible lobby_panel prevents scoreboard overlay from opening")
+	mob_host.lobby_panel.visible = false
+	mob_host._sync_stick_input_lock()
+	_check(not bool(mob_host.local_drive.get("input_locked")) and not bool(mob_host.local_aim.get("input_locked")), "Closing lobby_panel unlocks touch sticks")
+	# End panel / leave confirm / leaderboard also lock sticks
+	mob_host.end_panel.visible = true
+	mob_host._sync_stick_input_lock()
+	_check(bool(mob_host.local_drive.get("input_locked")) and bool(mob_host.local_aim.get("input_locked")), "Visible end_panel locks both touch sticks")
+	mob_host.end_panel.visible = false
+	mob_host.leave_confirm_panel.visible = true
+	mob_host._sync_stick_input_lock()
+	_check(bool(mob_host.local_drive.get("input_locked")), "Visible leave_confirm_panel locks touch sticks")
+	mob_host.leave_confirm_panel.visible = false
+	mob_host._sync_stick_input_lock()
+	mob_host.queue_free()
+	await process_frame
+	OS.set_environment("LBTANKS_MOBILE_UI", "")
+
 	print("RELEASE_CHECKS checks=%d failures=%s" % [checks, JSON.stringify(failures)])
 	quit(0 if failures.is_empty() else 1)

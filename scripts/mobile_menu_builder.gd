@@ -522,55 +522,68 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 	var gm_hdr := HudBuilder.make_label("GAME MODE", 18, Color("cde2f2"))
 	gm_hdr.add_theme_font_override("font", bold_font)
 	ms_stack.add_child(gm_hdr)
-	var mode_row := GridContainer.new()
-	mode_row.columns = 5
-	mode_row.add_theme_constant_override("h_separation", 8)
-	mode_row.add_theme_constant_override("v_separation", 8)
-	ms_stack.add_child(mode_row)
-	host.mode_picker_btns.clear()
-	for mi in range(host.ModeSystem.MODES.size()):
-		var mid: String = host.ModeSystem.MODES[mi]
-		var is_tm: bool = host.ModeSystem.is_team_mode(mid)
-		var min_p: int = host.ModeSystem.min_players(mid)
-		var ico_path: String = "res://assets/ui/icon_mode_capture.svg" if (mid == "capture" or mid == "koth" or mid == "ctf") else ("res://assets/ui/icon_mode_tdm.svg" if is_tm else "res://assets/ui/icon_mode_ffa.svg")
-		var mbtn := Button.new()
-		mbtn.text = ""
-		mbtn.custom_minimum_size = Vector2(90, 96)
-		mbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		mbtn.focus_mode = Control.FOCUS_NONE
-		HudBuilder._wire_btn_feel(mbtn, 1.02)
-		mbtn.pressed.connect(host._select_menu_mode.bind(mid))
-		var m_vb := VBoxContainer.new()
-		m_vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		m_vb.alignment = BoxContainer.ALIGNMENT_CENTER
-		m_vb.add_theme_constant_override("separation", 2)
-		m_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		mbtn.add_child(m_vb)
-		var m_ico := TextureRect.new()
-		m_ico.texture = load(ico_path) as Texture2D
-		m_ico.custom_minimum_size = Vector2(36, 36)
-		m_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		m_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		m_ico.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		m_ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		m_vb.add_child(m_ico)
-		var badge_suffix: String = (" %d+" % min_p) if min_p > 2 else ""
-		var m_lbl := HudBuilder.make_label(host.ModeSystem.mode_short(mid) + badge_suffix, 15, Color("eef6ff"))
-		m_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		m_lbl.add_theme_font_override("font", bold_font)
-		m_vb.add_child(m_lbl)
-		var m_pill := HudBuilder._make_selected_pill(bold_font)
-		m_vb.add_child(m_pill)
-		mbtn.set_meta("card_label", m_lbl)
-		mbtn.set_meta("selected_badge", m_pill)
-		mode_row.add_child(mbtn)
-		host.mode_picker_btns.append(mbtn)
 
-	host.mode_desc_label = HudBuilder.make_label("", 18, Color("d4eaf7"))
-	host.mode_desc_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# Active Mode Summary Card (tapping card or button opens the shared 11-mode picker modal)
+	host.menu_active_mode_btn = Button.new()
+	host.menu_active_mode_btn.text = ""
+	host.menu_active_mode_btn.custom_minimum_size = Vector2(0, 108)
+	host.menu_active_mode_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.menu_active_mode_btn.focus_mode = Control.FOCUS_NONE
+	HudBuilder._apply_slice_btn_styles(host.menu_active_mode_btn, "card_selected", "card_selected_hover", 16.0, 14.0, 10.0)
+	HudBuilder._wire_btn_feel(host.menu_active_mode_btn, 1.015)
+	host.menu_active_mode_btn.pressed.connect(host._open_mode_picker)
+	ms_stack.add_child(host.menu_active_mode_btn)
+
+	var am_row := HBoxContainer.new()
+	am_row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	am_row.offset_left = 16
+	am_row.offset_right = -16
+	am_row.offset_top = 10
+	am_row.offset_bottom = -10
+	am_row.add_theme_constant_override("separation", 14)
+	am_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	host.menu_active_mode_btn.add_child(am_row)
+
+	host.menu_active_mode_icon = TextureRect.new()
+	host.menu_active_mode_icon.texture = load(host.MenuController.mode_icon_path(host.preferred_mode)) as Texture2D
+	host.menu_active_mode_icon.custom_minimum_size = Vector2(56, 56)
+	host.menu_active_mode_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	host.menu_active_mode_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	host.menu_active_mode_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	host.menu_active_mode_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	am_row.add_child(host.menu_active_mode_icon)
+
+	var am_info := VBoxContainer.new()
+	am_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	am_info.alignment = BoxContainer.ALIGNMENT_CENTER
+	am_info.add_theme_constant_override("separation", 2)
+	am_info.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	am_row.add_child(am_info)
+
+	host.menu_active_mode_title = HudBuilder.make_label(host.ModeSystem.mode_label(host.preferred_mode), 22, Color("ffd86b"))
+	host.menu_active_mode_title.add_theme_font_override("font", bold_font)
+	host.menu_active_mode_title.add_theme_constant_override("outline_size", 2)
+	host.menu_active_mode_title.add_theme_color_override("font_outline_color", Color(0.03, 0.06, 0.11, 0.95))
+	am_info.add_child(host.menu_active_mode_title)
+
+	host.menu_active_mode_meta = HudBuilder.make_label("SOLO  •  2+ PLAYERS", 13, Color("8cd8ff"))
+	host.menu_active_mode_meta.add_theme_font_override("font", bold_font)
+	am_info.add_child(host.menu_active_mode_meta)
+
+	host.mode_desc_label = HudBuilder.make_label("", 14, Color("d4eaf7"))
 	host.mode_desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	host.mode_desc_label.add_theme_font_override("font", body_font)
-	ms_stack.add_child(host.mode_desc_label)
+	am_info.add_child(host.mode_desc_label)
+
+	var change_mode_btn := Button.new()
+	change_mode_btn.text = "CHANGE MODE (%d) ▸" % host.ModeSystem.MODES.size()
+	change_mode_btn.custom_minimum_size = Vector2(0, 52)
+	change_mode_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	change_mode_btn.focus_mode = Control.FOCUS_NONE
+	HudBuilder._style_ui_btn(change_mode_btn, "btn_cyan", "btn_cyan_hover", bold_font, 18, Color("f0fcff"), 12.0, 10.0, 4.0)
+	HudBuilder._wire_btn_feel(change_mode_btn, 1.02)
+	change_mode_btn.pressed.connect(host._open_mode_picker)
+	ms_stack.add_child(change_mode_btn)
 
 	var bots_hdr := HudBuilder.make_label("AI BOTS (PRACTICE / FILL)", 18, Color("cde2f2"))
 	bots_hdr.add_theme_font_override("font", bold_font)

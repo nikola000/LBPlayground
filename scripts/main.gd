@@ -3106,11 +3106,50 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION and not free_look_rmb:
 		mouse_aim_used = true
 
+func _is_blocking_ui_open() -> bool:
+	return (
+		(is_instance_valid(lobby_panel) and lobby_panel.visible)
+		or (is_instance_valid(mode_picker_modal) and mode_picker_modal.visible)
+		or (is_instance_valid(settings_panel) and settings_panel.visible)
+		or (is_instance_valid(hud_editor_overlay) and hud_editor_overlay.visible)
+		or (is_instance_valid(end_panel) and end_panel.visible)
+		or (is_instance_valid(minimap_overlay) and minimap_overlay.visible)
+		or (is_instance_valid(scoreboard_overlay) and scoreboard_overlay.visible)
+		or (is_instance_valid(how_to_play_panel) and how_to_play_panel.visible)
+		or (is_instance_valid(update_modal) and update_modal.visible)
+		or (is_instance_valid(leave_confirm_panel) and leave_confirm_panel.visible)
+		or (is_instance_valid(leaderboard_panel) and leaderboard_panel.visible)
+		or (is_instance_valid(tank_stats_panel) and tank_stats_panel.visible)
+		or (is_instance_valid(rooms_panel) and rooms_panel.visible)
+	)
+
+
+func _is_stick_touch_blocked(pos: Vector2) -> bool:
+	if _is_blocking_ui_open():
+		return true
+	var guard_controls: Array[Control] = [
+		forge_drawer, forge_upgrade_btn, quick_chat_bar, respawn_class_bar,
+		dash_button, scope_button, chat_button, minimap, settings_button,
+		disconnect_btn, room_badge_btn, scores_panel
+	]
+	for ctrl in guard_controls:
+		if is_instance_valid(ctrl) and ctrl.visible and ctrl.get_global_rect().has_point(pos):
+			return true
+	return false
+
+
+func _sync_stick_input_lock() -> void:
+	var lock_sticks: bool = _is_blocking_ui_open()
+	if is_instance_valid(local_drive) and local_drive.has_method("set_input_locked") and bool(local_drive.get("input_locked")) != lock_sticks:
+		local_drive.call("set_input_locked", lock_sticks)
+	if is_instance_valid(local_aim) and local_aim.has_method("set_input_locked") and bool(local_aim.get("input_locked")) != lock_sticks:
+		local_aim.call("set_input_locked", lock_sticks)
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if is_dedicated or not connected or not input_focused:
 		return
-	var ui_open: bool = (is_instance_valid(settings_panel) and settings_panel.visible) or (is_instance_valid(hud_editor_overlay) and hud_editor_overlay.visible) or (is_instance_valid(mode_picker_modal) and mode_picker_modal.visible) or (is_instance_valid(end_panel) and end_panel.visible) or (is_instance_valid(minimap_overlay) and minimap_overlay.visible) or (is_instance_valid(scoreboard_overlay) and scoreboard_overlay.visible) or (is_instance_valid(how_to_play_panel) and how_to_play_panel.visible) or (is_instance_valid(update_modal) and update_modal.visible) or (is_instance_valid(leave_confirm_panel) and leave_confirm_panel.visible)
-	if ui_open:
+	if _is_blocking_ui_open():
 		free_look_touch_id = -1
 		free_look_rmb = false
 		return
@@ -3196,7 +3235,7 @@ func _update_local_aim(delta: float, my_id: int) -> void:
 		float(int(Input.is_physical_key_pressed(KEY_RIGHT)) - int(Input.is_physical_key_pressed(KEY_LEFT))),
 		float(int(Input.is_physical_key_pressed(KEY_DOWN)) - int(Input.is_physical_key_pressed(KEY_UP)))
 	)
-	var ui_open: bool = (is_instance_valid(settings_panel) and settings_panel.visible) or (is_instance_valid(end_panel) and end_panel.visible) or (is_instance_valid(minimap_overlay) and minimap_overlay.visible) or (is_instance_valid(how_to_play_panel) and how_to_play_panel.visible) or (is_instance_valid(update_modal) and update_modal.visible) or (is_instance_valid(leave_confirm_panel) and leave_confirm_panel.visible)
+	var ui_open: bool = _is_blocking_ui_open()
 	var can_mouse_aim: bool = not OS.has_feature("mobile") and mouse_aim_used and not free_look_rmb and not ui_open and not local_drive.get("mouse_active") and not local_aim.get("mouse_active")
 	var active_aim: bool = false
 	var my_cls: int = int(my_data[24]) if my_data.size() > 24 else preferred_class_idx
@@ -3302,6 +3341,7 @@ func _process(delta: float) -> void:
 			minimap.queue_redraw()
 		if is_instance_valid(minimap_expanded) and is_instance_valid(minimap_overlay) and minimap_overlay.visible:
 			minimap_expanded.queue_redraw()
+	_sync_stick_input_lock()
 	var my_id: int = multiplayer.get_unique_id() if connected else 0
 	_update_local_aim(delta, my_id)
 	var jitter_norm: float = clampf(net_jitter_ms / 60.0, 0.0, 1.0)
@@ -4971,7 +5011,7 @@ func _toggle_minimap_expanded(force_state: Variant = null) -> void:
 	if not is_instance_valid(minimap_overlay):
 		return
 	var next_open: bool = (not minimap_overlay.visible) if force_state == null else bool(force_state)
-	if next_open and not _is_minimap_allowed():
+	if next_open and (not _is_minimap_allowed() or _is_blocking_ui_open()):
 		return
 	minimap_overlay.visible = next_open
 	if next_open:
@@ -4991,6 +5031,8 @@ func _toggle_scoreboard_overlay(force_state: Variant = null) -> void:
 	if not is_instance_valid(scoreboard_overlay):
 		return
 	var next_open: bool = (not scoreboard_overlay.visible) if force_state == null else bool(force_state)
+	if next_open and _is_blocking_ui_open():
+		return
 	scoreboard_overlay.visible = next_open
 	if next_open:
 		_clear_controls()
