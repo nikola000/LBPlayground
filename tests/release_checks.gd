@@ -126,24 +126,39 @@ func _run() -> void:
 	_check(is_equal_approx(sc_r, un_r), "Opening scope preserves full stick visual radius")
 	_check(host.local_drive.offset_left > 16.0 and host.local_aim.offset_right < -16.0, "Scoped stick zones inset from screen corners")
 	_check(bool(host.local_aim.get("fire_only_mode")), "Scoped aim stick switches to fire-only by default")
+	var fire_box_w: float = host.local_aim.offset_right - host.local_aim.offset_left
+	_check(is_equal_approx(host.local_aim.anchor_left, 1.0) and fire_box_w >= 156.0, "Scoped FIRE ONLY uses compact fixed FIRE button at natural thumb spot")
 	host.scope_stick_fire_only = false
 	host.SettingsStore.apply_hud_layout(host)
 	_check(not bool(host.local_aim.get("fire_only_mode")), "Toggling scope_stick_fire_only restores aim+fire in scope")
 	host._set_scope(false)
 	_check(is_equal_approx(host.local_drive.anchor_right - host.local_drive.anchor_left, un_w), "Closing scope restores normal stick width")
-	# Per-element HUD custom scale check
+	# Per-element HUD custom scale check (buttons + sticks)
 	host.dash_button = Button.new()
 	host.chat_button = Button.new()
-	host.hud_custom_scales = {"dash": 1.4, "chat": 1.3}
+	host.hud_custom_scales = {"dash": 1.4, "chat": 1.3, "drive": 1.25}
 	host.SettingsStore.apply_hud_layout(host)
 	var dash_w_scaled: float = host.dash_button.offset_right - host.dash_button.offset_left
 	var chat_w_scaled: float = host.chat_button.offset_right - host.chat_button.offset_left
 	_check(dash_w_scaled > 140.0 and chat_w_scaled > 125.0, "Per-element hud_custom_scales resizes dash and chat buttons")
+	_check(float(host.local_drive.get("stick_radius")) > un_r + 10.0, "Per-element hud_custom_scales resizes drive stick radius")
 	host.dash_button.free()
 	host.chat_button.free()
 	host.hud_custom_scales.clear()
 	host.local_drive.free()
 	host.local_aim.free()
+
+	# 8b. Grouped Main Menu modes & unique SVG icons for all 11 modes
+	var grouped_modes: Dictionary = {}
+	for grp in host.MenuController.MODE_GROUPS:
+		for gm_id in grp["modes"]:
+			grouped_modes[str(gm_id)] = true
+	_check(grouped_modes.size() == host.ModeSystem.MODES.size(), "MenuController.MODE_GROUPS covers all 11 game modes")
+	var unique_icons: Dictionary = {}
+	for mid in host.ModeSystem.MODES:
+		var ip: String = host.MenuController.mode_icon_path(mid)
+		unique_icons[ip] = true
+	_check(unique_icons.size() == host.ModeSystem.MODES.size(), "All 11 game modes map to distinct SVG icons")
 
 	# 9. Tank Forge upgrade system, Energy Shield, Capstones & economy
 	var US = host.UpgradeSystem

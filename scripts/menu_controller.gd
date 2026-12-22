@@ -98,8 +98,52 @@ static func refresh_respawn_class_ui(host: Node) -> void:
 		btn.add_theme_color_override("font_color", Color("fff0b8") if selected else Color("d6e6f0"))
 
 
+const MODE_GROUPS: Array[Dictionary] = [
+	{"name": "SOLO", "modes": ["ffa", "forge", "lts", "evolution"]},
+	{"name": "TEAMS", "modes": ["tdm", "capture", "ctf", "vip"]},
+	{"name": "PARTY", "modes": ["koth", "juggernaut", "instagib"]},
+]
+
+
+static func mode_group_for(mode_id: String) -> int:
+	for gi in range(MODE_GROUPS.size()):
+		if mode_id in MODE_GROUPS[gi]["modes"]:
+			return gi
+	return 0
+
+
+static func mode_icon_path(mode_id: String) -> String:
+	var path: String = "res://assets/ui/icon_mode_%s.svg" % mode_id
+	if ResourceLoader.exists(path):
+		return path
+	return "res://assets/ui/icon_mode_ffa.svg"
+
+
+static func select_menu_mode_group(host: Node, group_idx: int) -> void:
+	host.menu_mode_group_idx = clampi(group_idx, 0, MODE_GROUPS.size() - 1)
+	refresh_menu_mode_ui(host)
+	host._play_sound("ui_click", 0.02)
+
+
+static func toggle_menu_advanced(host: Node) -> void:
+	host.menu_advanced_open = not bool(host.menu_advanced_open)
+	refresh_menu_advanced_ui(host)
+	host._play_sound("ui_click", 0.02)
+
+
+static func refresh_menu_advanced_ui(host: Node) -> void:
+	var open: bool = bool(host.get("menu_advanced_open"))
+	if is_instance_valid(host.menu_advanced_box):
+		host.menu_advanced_box.visible = open
+	if is_instance_valid(host.menu_advanced_btn):
+		var btxt: String = "OFF" if host.preferred_bots == 0 else str(host.preferred_bots)
+		var ptxt: String = host.BubbleSystem.freq_label(host.preferred_powerup_freq)
+		host.menu_advanced_btn.text = ("▾  ADVANCED" if open else "▸  ADVANCED   (BOTS: %s • PU: %s)" % [btxt, ptxt])
+
+
 static func select_menu_mode(host: Node, mode_id: String) -> void:
 	host.preferred_mode = mode_id if mode_id in host.ModeSystem.MODES else "ffa"
+	host.menu_mode_group_idx = mode_group_for(host.preferred_mode)
 	host.menu_mode_touched = true
 	refresh_menu_mode_ui(host)
 	if host.connected:
@@ -112,11 +156,31 @@ static func refresh_menu_mode_ui(host: Node) -> void:
 		var req_p: int = host.ModeSystem.min_players(host.preferred_mode)
 		var req_tag: String = (" (%d+ players)" % req_p) if req_p > 2 else ""
 		host.mode_desc_label.text = "%s%s  •  %s" % [host.ModeSystem.mode_label(host.preferred_mode), req_tag, host.ModeSystem.mode_desc(host.preferred_mode)]
+	var active_group: int = clampi(int(host.get("menu_mode_group_idx")), 0, MODE_GROUPS.size() - 1)
+	var sel_group: int = mode_group_for(host.preferred_mode)
+	for gi in range(host.mode_group_btns.size()):
+		var gbtn: Button = host.mode_group_btns[gi]
+		if not is_instance_valid(gbtn):
+			continue
+		var g_active: bool = (gi == active_group)
+		var g_has_sel: bool = (gi == sel_group)
+		var gname: String = str(MODE_GROUPS[gi]["name"])
+		gbtn.text = ("%s •" % gname) if (g_has_sel and not g_active) else gname
+		host.HudBuilder._apply_slice_btn_styles(
+			gbtn,
+			"chip_selected" if g_active else "chip_default",
+			"chip_selected_hover" if g_active else "chip_hover",
+			10.0, 8.0, 4.0
+		)
+		gbtn.add_theme_color_override("font_color", Color("ffe89a") if g_active else (Color("8ce6ff") if g_has_sel else Color("cde2f2")))
 	for i in range(host.mode_picker_btns.size()):
 		var btn: Button = host.mode_picker_btns[i]
-		if not is_instance_valid(btn) or i >= host.ModeSystem.MODES.size():
+		if not is_instance_valid(btn):
 			continue
-		var selected: bool = (host.ModeSystem.MODES[i] == host.preferred_mode)
+		var mid: String = str(btn.get_meta("mode_id")) if btn.has_meta("mode_id") else (host.ModeSystem.MODES[i] if i < host.ModeSystem.MODES.size() else "")
+		var b_grp: int = int(btn.get_meta("mode_group")) if btn.has_meta("mode_group") else mode_group_for(mid)
+		btn.visible = (b_grp == active_group)
+		var selected: bool = (mid == host.preferred_mode)
 		host.HudBuilder._apply_slice_btn_styles(
 			btn,
 			"card_selected" if selected else "card_default",
@@ -131,6 +195,7 @@ static func refresh_menu_mode_ui(host: Node) -> void:
 			var badge: Control = btn.get_meta("selected_badge")
 			if is_instance_valid(badge):
 				badge.modulate.a = 1.0 if selected else 0.0
+	refresh_menu_advanced_ui(host)
 	refresh_mobile_summaries(host)
 
 
@@ -156,6 +221,7 @@ static func refresh_menu_bots_ui(host: Node) -> void:
 			12.0, 8.0, 4.0
 		)
 		btn.add_theme_color_override("font_color", Color("e4fff0") if selected else Color("d8eaf7"))
+	refresh_menu_advanced_ui(host)
 	refresh_mobile_summaries(host)
 
 
@@ -188,6 +254,7 @@ static func refresh_menu_powerup_ui(host: Node) -> void:
 			12.0, 8.0, 4.0
 		)
 		btn.add_theme_color_override("font_color", Color("fff2b8") if selected else Color("d8eaf7"))
+	refresh_menu_advanced_ui(host)
 	refresh_mobile_summaries(host)
 
 
@@ -328,7 +395,7 @@ static func refresh_mobile_summaries(host: Node) -> void:
 		if st != null:
 			st.bg_color = host.COLORS[host.preferred_color_idx] if (host.preferred_color_idx >= 0 and host.preferred_color_idx < host.COLORS.size()) else Color("5cc8ff")
 	if is_instance_valid(host.mobile_match_summary):
-		var mshort: String = "FFA" if host.preferred_mode == "ffa" else ("TDM" if host.preferred_mode == "tdm" else "CAPTURE")
+		var mshort: String = host.ModeSystem.mode_short(host.preferred_mode)
 		var btxt: String = "NO BOTS" if host.preferred_bots == 0 else ("%d BOT%s" % [host.preferred_bots, "" if host.preferred_bots == 1 else "S"])
 		var ptxt: String = "PU:%s" % host.BubbleSystem.freq_label(host.preferred_powerup_freq)
 		host.mobile_match_summary.text = "%s • %s • %s" % [mshort, btxt, ptxt]

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80" width="80" height="80">
+  <defs>
+    <linearGradient id="fg_anv" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#8ab4d8"/>
+      <stop offset="100%" stop-color="#3c5a78"/>
+    </linearGradient>
+    <linearGradient id="fg_up" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffe066"/>
+      <stop offset="100%" stop-color="#ff8c24"/>
+    </linearGradient>
+  </defs>
+  <!-- Anvil base -->
+  <path d="M12 45 L68 45 L62 56 L53 56 L58 66 L22 66 L27 56 L18 56 Z"
+    fill="url(#fg_anv)" stroke="#0d1520" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M8 45 L24 45 L20 53 L11 50 Z" fill="#6d96ba" stroke="#0d1520" stroke-width="2.6" stroke-linejoin="round"/>
+  <!-- Glowing upgrade chevron arrow -->
+  <path d="M40 10 L58 29 L48 29 L48 41 L32 41 L32 29 L22 29 Z"
+    fill="url(#fg_up)" stroke="#14100a" stroke-width="3" stroke-linejoin="round"/>
+  <!-- Sparkles -->
+  <circle cx="19" cy="20" r="3.2" fill="#52e5ff" stroke="#0d1520" stroke-width="1.8"/>
+  <circle cx="62" cy="18" r="3.6" fill="#ffe066" stroke="#0d1520" stroke-width="1.8"/>
+</svg>

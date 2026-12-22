@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80" width="80" height="80">
+  <defs>
+    <linearGradient id="cr" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fff08a"/>
+      <stop offset="100%" stop-color="#f29d18"/>
+    </linearGradient>
+  </defs>
+  <!-- Hill / Zone ring -->
+  <ellipse cx="40" cy="63" rx="28" ry="8" fill="#18324a" stroke="#52e5ff" stroke-width="3"/>
+  <!-- Crown -->
+  <path d="M16 54 L12 25 L29 38 L40 16 L51 38 L68 25 L64 54 Z"
+    fill="url(#cr)" stroke="#14100a" stroke-width="3.2" stroke-linejoin="round"/>
+  <rect x="16" y="51" width="48" height="8" rx="3" fill="#d97b0c" stroke="#14100a" stroke-width="2.6"/>
+  <!-- Jewels -->
+  <circle cx="40" cy="40" r="4.2" fill="#ff4757" stroke="#14100a" stroke-width="2"/>
+  <circle cx="26" cy="43" r="3.2" fill="#52e5ff" stroke="#14100a" stroke-width="1.8"/>
+  <circle cx="54" cy="43" r="3.2" fill="#52e5ff" stroke="#14100a" stroke-width="1.8"/>
+</svg>

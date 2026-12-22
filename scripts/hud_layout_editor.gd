@@ -28,6 +28,8 @@ const ITEMS: Array[Dictionary] = [
 	{"key": "scope", "label": "SCOPE", "color": Color("ffd859")},
 	{"key": "chat", "label": "CHAT", "color": Color("74f2ce")},
 	{"key": "minimap", "label": "MINIMAP", "color": Color("ff9e5e")},
+	{"key": "drive", "label": "DRIVE STICK", "color": Color("86d7ef")},
+	{"key": "aim", "label": "AIM / FIRE", "color": Color("ff7a5c")},
 ]
 
 
@@ -249,6 +251,8 @@ func sync_handles() -> void:
 		"scope": host.scope_button,
 		"chat": host.chat_button,
 		"minimap": host.minimap,
+		"drive": host.local_drive,
+		"aim": host.local_aim,
 	}
 	for k in handles.keys():
 		var box: PanelContainer = handles[k]

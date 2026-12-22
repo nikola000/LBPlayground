@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80" width="80" height="80">
+  <!-- Crossed Blue & Red Flags -->
+  <g stroke="#0d1520" stroke-width="2.8" stroke-linejoin="round">
+    <!-- Left pole (Blue flag) -->
+    <line x1="18" y1="68" x2="54" y2="14" stroke="#d9ecff" stroke-width="4.5" stroke-linecap="round"/>
+    <path d="M47 22 C35 16 25 22 14 17 L24 38 C34 42 42 36 52 40 Z" fill="#35a7ff"/>
+    <!-- Right pole (Red flag) -->
+    <line x1="62" y1="68" x2="26" y2="14" stroke="#d9ecff" stroke-width="4.5" stroke-linecap="round"/>
+    <path d="M33 22 C45 16 55 22 66 17 L56 38 C46 42 38 36 28 40 Z" fill="#ff4d5e"/>
+  </g>
+  <circle cx="40" cy="41" r="6" fill="#ffd859" stroke="#0d1520" stroke-width="2.6"/>
+</svg>

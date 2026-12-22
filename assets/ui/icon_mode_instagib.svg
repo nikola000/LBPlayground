@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80" width="80" height="80">
+  <!-- Sniper Reticle Ring -->
+  <circle cx="40" cy="40" r="25" fill="none" stroke="#52e5ff" stroke-width="4"/>
+  <line x1="40" y1="8" x2="40" y2="21" stroke="#52e5ff" stroke-width="4" stroke-linecap="round"/>
+  <line x1="40" y1="59" x2="40" y2="72" stroke="#52e5ff" stroke-width="4" stroke-linecap="round"/>
+  <line x1="8" y1="40" x2="21" y2="40" stroke="#52e5ff" stroke-width="4" stroke-linecap="round"/>
+  <line x1="59" y1="40" x2="72" y2="40" stroke="#52e5ff" stroke-width="4" stroke-linecap="round"/>
+  <!-- High-Voltage One-Shot Lightning Bolt -->
+  <polygon points="45,14 25,43 39,43 34,66 56,36 42,36"
+    fill="#ffe066" stroke="#14100a" stroke-width="3" stroke-linejoin="round"/>
+</svg>
