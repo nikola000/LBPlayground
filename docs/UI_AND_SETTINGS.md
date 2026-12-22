@@ -40,7 +40,10 @@
 - **Touch Controls (`scripts/virtual_stick.gd`):** Independent finger IDs; reset on release outside bounds or focus loss.
   - **Normal mode:** Drive trigger zone `34% × 52%`, Aim+Fire trigger zone `30% × 48%`, visual radius `82px` × scale.
   - **Scope mode:** Keeps full visual `stick_radius` (`82px` × scale). Drive trigger zone compacts to `25% × 42%` (`24px` inset from edges); right stick defaults to a compact fixed `FIRE` button (`~192×192px` at natural thumb position, leaving ~80% of screen open for touch-drag aiming), or `25% × 42%` when *Settings → Gameplay → `SCOPE STICK: AIM + FIRE`* is selected.
-- **Main Menu Match Setup (`scripts/hud_builder.gd`, `scripts/menu_controller.gd`):** 11 modes grouped into 3 category tabs (**SOLO:** FFA, Forge, Last Tank, Evolve; **TEAMS:** TDM, Capture, CTF, VIP; **PARTY:** KOTH, Juggernaut, Instagib) in a spacious 2-column grid, each with its own unique `assets/ui/icon_mode_<id>.svg` vector icon. **AI Bots**, **Powerups**, and **Arena Info** sit inside a collapsible `▸ ADVANCED` drawer (collapsed by default with live summary).
+- **Main Menu & Shared Mode Picker Modal (`scripts/hud_builder.gd`, `scripts/menu_controller.gd`):**
+  - Main Menu Match Setup displays a single prominent **Active Mode Card** (54×54 mode SVG icon, name, category/min-players, description, and `CHANGE MODE (11) ▸`) above the collapsible `▸ ADVANCED` drawer (AI Bots, Powerups, Arena Info).
+  - Clicking the Active Mode Card or Lobby `MODE: ... ▾` opens the **same shared `mode_picker_modal`**, displaying all **11 modes at once** in 3 clearly labeled rows (`SOLO (4)`, `TEAMS (4)`, `PARTY (3)`), each with its unique `assets/ui/icon_mode_<id>.svg` vector icon.
+- **Fixed-Size Lobby Modal (`lobby_panel`):** Locked to a consistent `860×560` size with a scrollable player roster and a fixed `38px` team-color slot (`Solo mode — individual tank colors` placeholder in solo modes). Mode-specific buttons (`CLASS`, `FF`, `TEAMS`, `SWAP`, `FILL BOTS`) stay in place and dim (`disabled`, `opacity=0.35–0.40`) instead of toggling visibility, so the modal never jumps when switching modes.
 - **Boot Splash (`project.godot`):** `boot_splash/stretch_mode=4` (Keep Aspect Covered) matches the fullscreen loading screen seamlessly without a 16:9→20:9 jump; Android background color unified to `#0d1726`.
 
 ---
