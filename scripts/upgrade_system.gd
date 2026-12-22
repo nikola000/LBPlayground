@@ -35,45 +35,45 @@ const BASE_SHELL_LIFE: float = 1.13  # ~26.0m base range
 const SHIELD_PER_LEVEL: int = 16
 const SHIELD_REGEN_DELAY: float = 4.0
 const SHIELD_REGEN_RATE: float = 12.0
-const HEALTH_CAPSTONE_REGEN_DELAY: float = 5.0
-const HEALTH_CAPSTONE_REGEN_RATE: float = 4.0
-const POWER_CAPSTONE_SPLASH: float = 2.0
-const SHIELD_CAPSTONE_REDUCE: float = 0.85  # -15% incoming damage while shield > 0
-const RANGE_CAPSTONE_CRIT_DIST: float = 28.0
-const RANGE_CAPSTONE_CRIT_MULT: float = 1.10
+const HEALTH_CAPSTONE_REGEN_DELAY: float = 4.5
+const HEALTH_CAPSTONE_REGEN_RATE: float = 5.0
+const POWER_CAPSTONE_SPLASH: float = 2.2
+const SHIELD_CAPSTONE_REDUCE: float = 0.88  # -12% incoming damage while shield > 0
+const RANGE_CAPSTONE_CRIT_DIST: float = 26.0
+const RANGE_CAPSTONE_CRIT_MULT: float = 1.15
 const MOBILITY_CAPSTONE_DASH_BONUS: float = 1.35
 const MOBILITY_CAPSTONE_TURBO_SEC: float = 1.15
-const MOBILITY_CAPSTONE_TURBO_MULT: float = 1.20
+const MOBILITY_CAPSTONE_TURBO_MULT: float = 1.18
 
 const STAT_META: Array[Dictionary] = [
 	{
 		"id": "power", "label": "POWER", "short": "PWR", "key": "1",
-		"color": "ff8a4c", "desc": "+18% DMG",
-		"capstone": "HE SPLASH", "cap_desc": "2.0m AoE explosion"
+		"color": "ff8a4c", "desc": "+14% DMG",
+		"capstone": "HE SPLASH", "cap_desc": "2.2m AoE explosion"
 	},
 	{
 		"id": "fire_rate", "label": "FIRE RATE", "short": "ROF", "key": "2",
-		"color": "ffd859", "desc": "-12% Reload",
-		"capstone": "TWIN VOLLEY", "cap_desc": "2 parallel shells (+20% DPS)"
+		"color": "ffd859", "desc": "-9% Reload",
+		"capstone": "TWIN VOLLEY", "cap_desc": "2 shells (+10% DPS)"
 	},
 	{
 		"id": "health", "label": "HEALTH", "short": "HP", "key": "3",
 		"color": "5ce07a", "desc": "+22 Max HP",
-		"capstone": "FIELD REGEN", "cap_desc": "+4 HP/s out of combat"
+		"capstone": "FIELD REGEN", "cap_desc": "+5 HP/s out of combat"
 	},
 	{
 		"id": "shield", "label": "SHIELD", "short": "SHD", "key": "4",
 		"color": "59c8ff", "desc": "+16 Energy Shield",
-		"capstone": "AEGIS AURA", "cap_desc": "-15% DMG while shielded"
+		"capstone": "AEGIS AURA", "cap_desc": "-12% DMG while shielded"
 	},
 	{
 		"id": "range", "label": "RANGE", "short": "RNG", "key": "5",
-		"color": "b58cff", "desc": "+18% Range & Spd",
-		"capstone": "RAIL SHOT", "cap_desc": "+10% long-range crit"
+		"color": "b58cff", "desc": "+15% Range & +12% Spd",
+		"capstone": "RAIL SHOT", "cap_desc": "+15% long-range crit"
 	},
 	{
 		"id": "mobility", "label": "MOBILITY", "short": "MOB", "key": "6",
-		"color": "74f2ce", "desc": "+8% Spd / -10% Dash",
+		"color": "74f2ce", "desc": "+7% Spd / -9% Dash",
 		"capstone": "TURBO DASH", "cap_desc": "+35% dash + speed burst"
 	}
 ]
@@ -171,34 +171,34 @@ static func max_shield_for(state: Dictionary) -> int:
 static func shell_damage(state: Dictionary, fx: String) -> int:
 	var base: float = float(BASE_POWER_DMG if fx == "power" else BASE_DMG)
 	var lv: int = stat_level(state, STAT_POWER)
-	var dmg: float = base * (1.0 + 0.18 * float(lv))
+	var dmg: float = base * (1.0 + 0.14 * float(lv))
 	if has_capstone(state, STAT_FIRE_RATE):
-		# Twin Volley: 2 shells at 60% damage each = 120% total volley DPS
-		dmg *= 0.60
+		# Twin Volley: 2 shells at 55% damage each = 110% total volley DPS
+		dmg *= 0.55
 	return maxi(1, int(round(dmg)))
 
 
 static func fire_cooldown(state: Dictionary, fx: String) -> float:
 	var lv: int = stat_level(state, STAT_FIRE_RATE)
-	var cd: float = BASE_RELOAD * pow(0.88, float(lv))
+	var cd: float = BASE_RELOAD * pow(0.91, float(lv))
 	if fx == "overdrive":
 		cd *= 0.64
 	elif fx == "overheat":
 		cd *= 1.50
-	return maxf(0.18, cd)
+	return maxf(0.20, cd)
 
 
 static func shell_speed(state: Dictionary) -> float:
 	var lv: int = stat_level(state, STAT_RANGE)
-	var sp: float = BASE_SHELL_SPEED * (1.0 + 0.15 * float(lv))
+	var sp: float = BASE_SHELL_SPEED * (1.0 + 0.12 * float(lv))
 	if has_capstone(state, STAT_RANGE):
-		sp *= 1.15
+		sp *= 1.12
 	return sp
 
 
 static func shell_life(state: Dictionary) -> float:
 	var lv: int = stat_level(state, STAT_RANGE)
-	var target_range: float = (BASE_SHELL_SPEED * BASE_SHELL_LIFE) * (1.0 + 0.18 * float(lv))
+	var target_range: float = (BASE_SHELL_SPEED * BASE_SHELL_LIFE) * (1.0 + 0.15 * float(lv))
 	return target_range / maxf(1.0, shell_speed(state))
 
 
@@ -216,7 +216,7 @@ static func barrel_offset(state: Dictionary) -> float:
 
 static func move_speed(state: Dictionary) -> float:
 	var lv: int = stat_level(state, STAT_MOBILITY)
-	var sp: float = BASE_SPEED * (1.0 + 0.08 * float(lv))
+	var sp: float = BASE_SPEED * (1.0 + 0.07 * float(lv))
 	if float(state.get("turbo_t", 0.0)) > 0.0:
 		sp *= MOBILITY_CAPSTONE_TURBO_MULT
 	return sp
@@ -224,7 +224,7 @@ static func move_speed(state: Dictionary) -> float:
 
 static func dash_cooldown(state: Dictionary) -> float:
 	var lv: int = stat_level(state, STAT_MOBILITY)
-	return maxf(1.6, BASE_DASH_CD * (1.0 - 0.10 * float(lv)))
+	return maxf(1.8, BASE_DASH_CD * (1.0 - 0.09 * float(lv)))
 
 
 static func dash_mult(state: Dictionary) -> float:

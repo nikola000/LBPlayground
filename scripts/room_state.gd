@@ -33,10 +33,14 @@ var round_id: int = 0
 var game_mode: String = "ffa"
 var powerup_freq: String = "normal"
 var match_length: String = "normal"
+var win_rule: String = "both"
 var class_rule: String = "all"
 var friendly_fire: bool = false
 var sudden_death_enabled: bool = true
 var sudden_death_active: bool = false
+var sd_contenders: Array[int] = []
+var prep_timer: float = 0.0
+var prep_ready: Dictionary = {}
 var time_of_day: int = 0
 var minimap_enabled: bool = true
 var arena_layout: int = 0
@@ -51,11 +55,14 @@ var capture_owner: int = 0
 var capture_zone_pos: Vector2 = Vector2(-2.3, 4.5)
 var koth_timer: float = 0.0
 var koth_spot_idx: int = 0
+var koth_next_spot: Vector2 = Vector2.ZERO
+var koth_warned: bool = false
 
-# Mode-specific state: LTS shrinking ring, Boss Hunt, VIP Escort, CTF cores
+# Mode-specific state: LTS shrinking ring, Boss Hunt, VIP Escort, CTF flags
 var lts_round_timer: float = 0.0
 var lts_ring_radius: float = 110.0
 var lts_round_pause: float = 0.0
+var vip_round_pause: float = 0.0
 var boss_id: int = 0
 var vip_ids: Dictionary = {1: 0, 2: 0}
 var ctf_cores: Dictionary = {}

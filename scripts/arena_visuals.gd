@@ -2311,6 +2311,35 @@ static func update_cover_damage(view: Dictionary, hp: int, max_hp: int) -> void:
 			body.material_override = material(Color("52341c") if kind == 0 else Color("41484d"))
 
 
+static func create_team_base_view(world_root: Node3D, p: Vector2, ground_y: float, col: Color, label_txt: String) -> Dictionary:
+	var root := Node3D.new()
+	root.position = Vector3(p.x, ground_y + 0.12, p.y)
+	world_root.add_child(root)
+	var ring_mesh := TorusMesh.new()
+	ring_mesh.inner_radius = 6.6
+	ring_mesh.outer_radius = 7.0
+	ring_mesh.rings = 32
+	ring_mesh.ring_segments = 8
+	var ring_mat := StandardMaterial3D.new()
+	ring_mat.albedo_color = Color(col.r, col.g, col.b, 0.52)
+	ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var ring := MeshInstance3D.new()
+	ring.mesh = ring_mesh
+	ring.material_override = ring_mat
+	ring.scale = Vector3(1.0, 0.22, 1.0)
+	root.add_child(ring)
+	var lbl := Label3D.new()
+	lbl.text = label_txt
+	lbl.font_size = 44
+	lbl.pixel_size = 0.016
+	lbl.modulate = Color(col.r, col.g, col.b, 0.92)
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.position.y = 3.2
+	root.add_child(lbl)
+	return {"root": root, "ring_mat": ring_mat, "label": lbl}
+
+
 static func create_capture_zone_view(world_root: Node3D, p: Vector2, ground_y: float, radius: float) -> Dictionary:
 	var root := Node3D.new()
 	root.position = Vector3(p.x, ground_y + 0.14, p.y)

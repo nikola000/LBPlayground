@@ -180,9 +180,9 @@ func _run() -> void:
 		_check(US.spend_point(host, 1, US.STAT_SHIELD), "Spending UP on Shield succeeds")
 	_check(int(host.players[1]["up"]) == 0 and US.has_capstone(host.players[1], US.STAT_SHIELD), "Shield Lv 5 unlocks Aegis Aura Capstone")
 	_check(int(host.players[1]["esm"]) == 80 and is_equal_approx(float(host.players[1]["es"]), 80.0), "Shield Lv 5 grants 80 Energy Shield")
-	# Aegis Aura reduces incoming damage by 15% while shield > 0 (40 -> 34)
+	# Aegis Aura reduces incoming damage by 12% while shield > 0 (40 -> 35)
 	var sh_abs: Dictionary = US.absorb_shield_damage(host.players[1], 40)
-	_check(int(sh_abs["shield_dmg"]) == 34 and int(sh_abs["hp_dmg"]) == 0, "Aegis Aura absorbs -15% reduced damage into shield")
+	_check(int(sh_abs["shield_dmg"]) == 35 and int(sh_abs["hp_dmg"]) == 0, "Aegis Aura absorbs -12% reduced damage into shield")
 	# Shield regens after 4s delay
 	US.tick_player(host, 1, 3.0)
 	var es_before_regen: float = float(host.players[1]["es"])
@@ -205,6 +205,90 @@ func _run() -> void:
 	_check(host.ModeSystem.is_team_active("forge", 3) and host.ModeSystem.effective_team_count("forge", 3) == 3, "Forge with tc=3 runs with 3 teams")
 
 	host.queue_free()
+	await process_frame
+
+	# 10. Mobile UI verification (LBTANKS_MOBILE_UI=1) — shared 11-mode picker works in BOTH Main Menu & Lobby
+	OS.set_environment("LBTANKS_MOBILE_UI", "1")
+	var mob_host := MAIN_SCENE.instantiate()
+	mob_host.is_dedicated = false
+	root.add_child(mob_host)
+	await process_frame
+	_check(mob_host._is_touch_ui(), "Mobile test harness activates touch UI path")
+	_check(is_instance_valid(mob_host.mode_picker_modal), "Mobile UI builds shared mode_picker_modal")
+	_check(mob_host.mode_picker_btns.size() == mob_host.ModeSystem.MODES.size(), "Mobile mode_picker_modal contains all 11 mode cards")
+	_check(is_instance_valid(mob_host.menu_active_mode_btn), "Mobile match drawer has active mode card button")
+	mob_host.menu_active_mode_btn.pressed.emit()
+	_check(mob_host.mode_picker_modal.visible, "Tapping Mobile Main Menu active mode card opens mode_picker_modal")
+	mob_host._select_menu_mode("forge")
+	_check(mob_host.preferred_mode == "forge" and not mob_host.mode_picker_modal.visible, "Selecting mode in Mobile mode_picker_modal updates mode and closes modal")
+	mob_host.lobby_mode_btn.pressed.emit()
+	_check(mob_host.mode_picker_modal.visible, "Tapping Lobby mode button on Mobile opens shared mode_picker_modal")
+	mob_host._close_mode_picker()
+	_check(not mob_host.mode_picker_modal.visible, "Closing Mobile mode_picker_modal hides it")
+	# Lobby blocks sticks and minimap expansion
+	mob_host.lobby_panel.visible = true
+	mob_host._sync_stick_input_lock()
+	_check(mob_host._is_blocking_ui_open(), "Visible lobby_panel counts as blocking UI")
+	_check(bool(mob_host.local_drive.get("input_locked")) and bool(mob_host.local_aim.get("input_locked")), "Visible lobby_panel locks both touch sticks")
+	mob_host._toggle_minimap_expanded(true)
+	_check(not mob_host.minimap_overlay.visible, "Visible lobby_panel prevents minimap overlay from opening")
+	mob_host._toggle_scoreboard_overlay(true)
+	_check(not mob_host.scoreboard_overlay.visible, "Visible lobby_panel prevents scoreboard overlay from opening")
+	mob_host.lobby_panel.visible = false
+	mob_host._sync_stick_input_lock()
+	_check(not bool(mob_host.local_drive.get("input_locked")) and not bool(mob_host.local_aim.get("input_locked")), "Closing lobby_panel unlocks touch sticks")
+	# End panel / leave confirm / leaderboard also lock sticks
+	mob_host.end_panel.visible = true
+	mob_host._sync_stick_input_lock()
+	_check(bool(mob_host.local_drive.get("input_locked")) and bool(mob_host.local_aim.get("input_locked")), "Visible end_panel locks both touch sticks")
+	mob_host.end_panel.visible = false
+	mob_host.leave_confirm_panel.visible = true
+	mob_host._sync_stick_input_lock()
+	_check(bool(mob_host.local_drive.get("input_locked")), "Visible leave_confirm_panel locks touch sticks")
+	mob_host.leave_confirm_panel.visible = false
+	mob_host._sync_stick_input_lock()
+	# Enlarged Mobile Forge Drawer & Prep Banner checks
+	_check(is_instance_valid(mob_host.prep_banner) and is_instance_valid(mob_host.forge_prep_ready_btn), "Mobile UI builds prep_banner and forge_prep_ready_btn")
+	_check((mob_host.forge_drawer.offset_right - mob_host.forge_drawer.offset_left) >= 520.0, "Mobile Forge drawer is enlarged for touch ergonomics")
+	mob_host.queue_free()
+	await process_frame
+	OS.set_environment("LBTANKS_MOBILE_UI", "")
+
+	# 11. Gameflow overhaul: Prep Phase, Win Rules, Target Scaling, Tied-Leader Sudden Death, Team Plato Bases, CTF rename
+	var gf_host := MAIN_SCENE.instantiate()
+	gf_host.is_dedicated = true
+	root.add_child(gf_host)
+	await process_frame
+	_check(gf_host.ModeSystem.mode_label("ctf") == "CAPTURE THE FLAG", "CTF mode renamed to CAPTURE THE FLAG")
+	_check(gf_host.ModeSystem.prep_duration_for("forge") == 12.0 and gf_host.ModeSystem.prep_duration_for("tdm") == 3.0, "Prep durations: 12s for Forge, 3s for standard modes")
+	_check(gf_host.ModeSystem.score_target_for("ffa", "short", 0) == 5.0 and gf_host.ModeSystem.score_target_for("ffa", "normal", 0) == 8.0 and gf_host.ModeSystem.score_target_for("ffa", "long", 0) == 12.0, "FFA target scales with match_length (5/8/12)")
+	_check(gf_host.ModeSystem.score_target_for("tdm", "short", 2) == 8.0 and gf_host.ModeSystem.score_target_for("tdm", "normal", 2) == 12.0 and gf_host.ModeSystem.score_target_for("tdm", "long", 2) == 18.0, "TDM target scales with match_length (8/12/18)")
+	_check(gf_host.ModeSystem.score_win_enabled("both") and gf_host.ModeSystem.time_limit_enabled("both"), "Win rule 'both' enables both time and score")
+	_check(gf_host.ModeSystem.score_win_enabled("score") and not gf_host.ModeSystem.time_limit_enabled("score"), "Win rule 'score' disables time limit")
+	_check(not gf_host.ModeSystem.score_win_enabled("time") and gf_host.ModeSystem.time_limit_enabled("time"), "Win rule 'time' disables score cap")
+	# Tied-leader Sudden Death: only tied leaders stay alive at 1 HP; trailing players are eliminated
+	gf_host.game_mode = "ffa"
+	gf_host.sudden_death_enabled = true
+	gf_host.sudden_death_active = false
+	gf_host.players = {
+		1: {"hp": 100, "kills": 4, "deaths": 1, "es": 20.0, "respawn": 0.0, "team": 0, "class_idx": 0, "p": Vector2.ZERO, "name": "LeaderA"},
+		2: {"hp": 100, "kills": 4, "deaths": 1, "es": 20.0, "respawn": 0.0, "team": 0, "class_idx": 0, "p": Vector2(10, 0), "name": "LeaderB"},
+		3: {"hp": 100, "kills": 1, "deaths": 3, "es": 20.0, "respawn": 0.0, "team": 0, "class_idx": 0, "p": Vector2(-10, 0), "name": "TrailingC"},
+	}
+	var sd_ok: bool = gf_host.ModeSystem.try_trigger_sudden_death(gf_host)
+	_check(sd_ok and gf_host.sudden_death_active, "Tied top scorers trigger Sudden Death")
+	_check(int(gf_host.players[1]["hp"]) == 1 and int(gf_host.players[2]["hp"]) == 1 and int(gf_host.players[3]["hp"]) == 0, "Sudden Death keeps only tied leaders at 1 HP and eliminates trailing players")
+	_check(gf_host.sd_contenders.size() == 2 and gf_host.sd_contenders.has(1) and gf_host.sd_contenders.has(2), "sd_contenders tracks exact tied leaders")
+	# Team sector plateau base spawning (TDM / CTF)
+	gf_host.game_mode = "ctf"
+	gf_host.team_count = 2
+	var tcol_arr: Array[int] = [1, 2, 0, 3]
+	gf_host.team_colors = tcol_arr
+	var bases_map: Dictionary = gf_host.ModeSystem.get_ctf_bases(gf_host.map_data, gf_host.team_colors)
+	var blue_base: Vector2 = gf_host.ModeSystem.get_team_base_pos(gf_host.map_data, 1, gf_host.team_colors, "upper")
+	var red_base: Vector2 = gf_host.ModeSystem.get_team_base_pos(gf_host.map_data, 2, gf_host.team_colors, "upper")
+	_check(Vector2(bases_map[1]).distance_to(blue_base) < 0.5 and Vector2(bases_map[2]).distance_to(red_base) < 0.5, "CTF Flag bases align with selected team sector plateaus")
+	gf_host.queue_free()
 	await process_frame
 
 	print("RELEASE_CHECKS checks=%d failures=%s" % [checks, JSON.stringify(failures)])

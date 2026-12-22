@@ -793,120 +793,6 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	change_mode_btn.pressed.connect(host._open_mode_picker)
 	right_col.add_child(change_mode_btn)
 
-	# Shared 11-Mode Picker Modal (used by both Main Menu and Public/Private Room Lobby)
-	var mp_backdrop := ColorRect.new()
-	mp_backdrop.color = Color(0.02, 0.04, 0.07, 0.78)
-	mp_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	mp_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
-	mp_backdrop.visible = false
-	mp_backdrop.z_index = 45
-	screen.add_child(mp_backdrop)
-	host.mode_picker_modal = mp_backdrop
-
-	var mp_panel := PanelContainer.new()
-	mp_panel.set_anchors_preset(Control.PRESET_CENTER)
-	mp_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	mp_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	mp_panel.offset_left = -430
-	mp_panel.offset_right = 430
-	mp_panel.offset_top = 0
-	mp_panel.offset_bottom = 0
-	mp_panel.custom_minimum_size = Vector2(860, 0)
-	var mp_style := panel_style(Color(0.05, 0.09, 0.15, 0.98))
-	mp_style.corner_radius_top_left = 18
-	mp_style.corner_radius_top_right = 18
-	mp_style.corner_radius_bottom_left = 18
-	mp_style.corner_radius_bottom_right = 18
-	mp_style.border_width_left = 2
-	mp_style.border_width_top = 2
-	mp_style.border_width_right = 2
-	mp_style.border_width_bottom = 2
-	mp_style.border_color = Color("52e5ff")
-	mp_style.content_margin_left = 20
-	mp_style.content_margin_right = 20
-	mp_style.content_margin_top = 16
-	mp_style.content_margin_bottom = 16
-	mp_panel.add_theme_stylebox_override("panel", mp_style)
-	mp_backdrop.add_child(mp_panel)
-
-	var mp_stack := VBoxContainer.new()
-	mp_stack.add_theme_constant_override("separation", 10)
-	mp_panel.add_child(mp_stack)
-
-	var mp_hdr := HBoxContainer.new()
-	mp_hdr.add_theme_constant_override("separation", 10)
-	mp_stack.add_child(mp_hdr)
-	var mp_title := make_label("SELECT GAME MODE (%d)" % host.ModeSystem.MODES.size(), 24, Color("ffcf70"))
-	mp_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	mp_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	mp_title.add_theme_font_override("font", bold_font)
-	mp_hdr.add_child(mp_title)
-	var mp_close := Button.new()
-	mp_close.text = "✕ CLOSE"
-	mp_close.custom_minimum_size = Vector2(116, 40)
-	mp_close.focus_mode = Control.FOCUS_NONE
-	_style_ui_btn(mp_close, "btn_steel", "btn_steel_hover", bold_font, 15)
-	mp_close.pressed.connect(host._close_mode_picker)
-	mp_hdr.add_child(mp_close)
-
-	host.mode_group_btns.clear()
-	host.mode_picker_btns.clear()
-	for gi in range(host.MenuController.MODE_GROUPS.size()):
-		var grp_dict: Dictionary = host.MenuController.MODE_GROUPS[gi]
-		var grp_modes: Array = grp_dict["modes"]
-		var grp_lbl := make_label("%s (%d)" % [str(grp_dict["name"]), grp_modes.size()], 13, Color("74d8ff"))
-		grp_lbl.add_theme_font_override("font", bold_font)
-		mp_stack.add_child(grp_lbl)
-		var grp_row := HBoxContainer.new()
-		grp_row.add_theme_constant_override("separation", 8)
-		mp_stack.add_child(grp_row)
-		for mid_v in grp_modes:
-			var mid: String = str(mid_v)
-			var min_p: int = host.ModeSystem.min_players(mid)
-			var ico_path: String = host.MenuController.mode_icon_path(mid)
-			var mbtn := Button.new()
-			mbtn.text = ""
-			mbtn.custom_minimum_size = Vector2(0, 82)
-			mbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			mbtn.focus_mode = Control.FOCUS_NONE
-			_wire_btn_feel(mbtn, 1.022)
-			mbtn.pressed.connect(host._select_menu_mode.bind(mid))
-			var m_vb := VBoxContainer.new()
-			m_vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-			m_vb.alignment = BoxContainer.ALIGNMENT_CENTER
-			m_vb.add_theme_constant_override("separation", 2)
-			m_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			mbtn.add_child(m_vb)
-			var m_ico := TextureRect.new()
-			m_ico.texture = load(ico_path) as Texture2D
-			m_ico.custom_minimum_size = Vector2(34, 34)
-			m_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			m_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			m_ico.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-			m_ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			m_vb.add_child(m_ico)
-			var badge_suffix: String = (" (%d+)" % min_p) if min_p > 2 else ""
-			var m_lbl := make_label(host.ModeSystem.mode_short(mid) + badge_suffix, 14, Color("eef6ff"))
-			m_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			m_lbl.add_theme_font_override("font", bold_font)
-			m_lbl.add_theme_constant_override("outline_size", 2)
-			m_lbl.add_theme_color_override("font_outline_color", Color(0.04, 0.08, 0.13, 0.95))
-			m_vb.add_child(m_lbl)
-			var m_pill := _make_selected_pill(bold_font)
-			m_vb.add_child(m_pill)
-			mbtn.set_meta("mode_id", mid)
-			mbtn.set_meta("mode_group", gi)
-			mbtn.set_meta("card_label", m_lbl)
-			mbtn.set_meta("selected_badge", m_pill)
-			grp_row.add_child(mbtn)
-			host.mode_picker_btns.append(mbtn)
-
-	host.mode_picker_desc_label = make_label("", 14, Color("ffe08a"))
-	host.mode_picker_desc_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	host.mode_picker_desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	host.mode_picker_desc_label.add_theme_font_override("font", body_font)
-	mp_stack.add_child(host.mode_picker_desc_label)
-
 	# Collapsible ADVANCED section (AI Bots, Powerups, Arena Info) — keeps Match Setup clean by default
 	host.menu_advanced_btn = Button.new()
 	host.menu_advanced_btn.text = "▸  ADVANCED   (BOTS: OFF • PU: NORMAL)"
@@ -1774,17 +1660,71 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	host.solo_stats_label.visible = false
 	host.solo_practice_bar.add_child(host.solo_stats_label)
 
-	# --- Tank Forge Upgrade Button & Drawer ---
+	# --- Pre-Round Prep / Build Phase Banner ---
+	host.prep_banner = PanelContainer.new()
+	host.prep_banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	host.prep_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	host.prep_banner.offset_left = -260.0
+	host.prep_banner.offset_right = 260.0
+	host.prep_banner.offset_top = 64.0
+	host.prep_banner.offset_bottom = 128.0
+	host.prep_banner.mouse_filter = Control.MOUSE_FILTER_STOP
+	var pb_style := StyleBoxFlat.new()
+	pb_style.bg_color = Color(0.06, 0.10, 0.16, 0.94)
+	pb_style.border_width_left = 2
+	pb_style.border_width_top = 2
+	pb_style.border_width_right = 2
+	pb_style.border_width_bottom = 2
+	pb_style.border_color = Color("ffd859")
+	pb_style.corner_radius_top_left = 12
+	pb_style.corner_radius_top_right = 12
+	pb_style.corner_radius_bottom_left = 12
+	pb_style.corner_radius_bottom_right = 12
+	pb_style.content_margin_left = 16
+	pb_style.content_margin_right = 16
+	pb_style.content_margin_top = 8
+	pb_style.content_margin_bottom = 8
+	host.prep_banner.add_theme_stylebox_override("panel", pb_style)
+	host.prep_banner.visible = false
+	host.hud_safe.add_child(host.prep_banner)
+
+	var pb_row := HBoxContainer.new()
+	pb_row.add_theme_constant_override("separation", 12)
+	pb_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	host.prep_banner.add_child(pb_row)
+	var pb_col := VBoxContainer.new()
+	pb_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pb_col.add_theme_constant_override("separation", 1)
+	pb_row.add_child(pb_col)
+	host.prep_title_label = make_label("GET READY — 3", 20, Color("ffd859"))
+	host.prep_title_label.add_theme_font_override("font", bold_font)
+	host.prep_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pb_col.add_child(host.prep_title_label)
+	host.prep_sub_label = make_label("Spend your Upgrade Points!", 13, Color("dce7ef"))
+	host.prep_sub_label.add_theme_font_override("font", body_font)
+	host.prep_sub_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pb_col.add_child(host.prep_sub_label)
+	host.prep_ready_btn = Button.new()
+	host.prep_ready_btn.text = "READY"
+	host.prep_ready_btn.custom_minimum_size = Vector2(104, 42)
+	host.prep_ready_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.prep_ready_btn, "btn_green", "btn_green_hover", bold_font, 15, Color("f4fff7"), 10.0, 10.0, 4.0)
+	host.prep_ready_btn.pressed.connect(host._toggle_prep_ready)
+	host.prep_ready_btn.visible = false
+	pb_row.add_child(host.prep_ready_btn)
+
+	# --- Tank Forge Upgrade Button & Drawer (larger touch targets on mobile) ---
+	var fg_mob: bool = host._is_touch_ui()
 	host.forge_upgrade_btn = Button.new()
 	host.forge_upgrade_btn.text = "UPGRADE (+5)"
 	host.forge_upgrade_btn.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	host.forge_upgrade_btn.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	host.forge_upgrade_btn.offset_left = -88.0
-	host.forge_upgrade_btn.offset_right = 88.0
-	host.forge_upgrade_btn.offset_top = 148.0
-	host.forge_upgrade_btn.offset_bottom = 188.0
+	host.forge_upgrade_btn.offset_left = -104.0 if fg_mob else -88.0
+	host.forge_upgrade_btn.offset_right = 104.0 if fg_mob else 88.0
+	host.forge_upgrade_btn.offset_top = 136.0 if fg_mob else 148.0
+	host.forge_upgrade_btn.offset_bottom = 184.0 if fg_mob else 188.0
 	host.forge_upgrade_btn.focus_mode = Control.FOCUS_NONE
-	_style_ui_btn(host.forge_upgrade_btn, "btn_amber", "btn_amber_hover", bold_font, 15, Color("fff8dc"), 12.0, 12.0, 4.0)
+	_style_ui_btn(host.forge_upgrade_btn, "btn_amber", "btn_amber_hover", bold_font, 17 if fg_mob else 15, Color("fff8dc"), 12.0, 14.0, 5.0)
 	host.forge_upgrade_btn.visible = false
 	host.forge_upgrade_btn.pressed.connect(host._toggle_forge_drawer)
 	host.hud_safe.add_child(host.forge_upgrade_btn)
@@ -1792,46 +1732,46 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	host.forge_drawer = PanelContainer.new()
 	host.forge_drawer.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	host.forge_drawer.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	host.forge_drawer.offset_left = -196.0
-	host.forge_drawer.offset_right = 196.0
-	host.forge_drawer.offset_top = 194.0
-	host.forge_drawer.offset_bottom = 468.0
+	host.forge_drawer.offset_left = -280.0 if fg_mob else -220.0
+	host.forge_drawer.offset_right = 280.0 if fg_mob else 220.0
+	host.forge_drawer.offset_top = 134.0 if fg_mob else 192.0
+	host.forge_drawer.offset_bottom = 610.0 if fg_mob else 520.0
 	host.forge_drawer.mouse_filter = Control.MOUSE_FILTER_STOP
 	var fg_style := StyleBoxFlat.new()
-	fg_style.bg_color = Color(0.05, 0.09, 0.14, 0.92)
+	fg_style.bg_color = Color(0.05, 0.09, 0.14, 0.95)
 	fg_style.border_width_left = 2
 	fg_style.border_width_top = 2
 	fg_style.border_width_right = 2
 	fg_style.border_width_bottom = 2
 	fg_style.border_color = Color("ffd859")
-	fg_style.corner_radius_top_left = 12
-	fg_style.corner_radius_top_right = 12
-	fg_style.corner_radius_bottom_left = 12
-	fg_style.corner_radius_bottom_right = 12
-	fg_style.content_margin_left = 12
-	fg_style.content_margin_right = 12
-	fg_style.content_margin_top = 10
-	fg_style.content_margin_bottom = 10
+	fg_style.corner_radius_top_left = 14
+	fg_style.corner_radius_top_right = 14
+	fg_style.corner_radius_bottom_left = 14
+	fg_style.corner_radius_bottom_right = 14
+	fg_style.content_margin_left = 16 if fg_mob else 14
+	fg_style.content_margin_right = 16 if fg_mob else 14
+	fg_style.content_margin_top = 12 if fg_mob else 10
+	fg_style.content_margin_bottom = 12 if fg_mob else 10
 	host.forge_drawer.add_theme_stylebox_override("panel", fg_style)
 	host.forge_drawer.visible = false
 	host.hud_safe.add_child(host.forge_drawer)
 
 	var fg_vbox := VBoxContainer.new()
-	fg_vbox.add_theme_constant_override("separation", 5)
+	fg_vbox.add_theme_constant_override("separation", 8 if fg_mob else 6)
 	host.forge_drawer.add_child(fg_vbox)
 
 	var fg_hdr := HBoxContainer.new()
 	fg_hdr.add_theme_constant_override("separation", 8)
 	fg_vbox.add_child(fg_hdr)
-	host.forge_points_label = make_label("TANK FORGE  •  5 UP", 16, Color("ffd859"))
+	host.forge_points_label = make_label("TANK FORGE  •  5 UP", 19 if fg_mob else 16, Color("ffd859"))
 	host.forge_points_label.add_theme_font_override("font", bold_font)
 	host.forge_points_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fg_hdr.add_child(host.forge_points_label)
 	var fg_close_btn := Button.new()
 	fg_close_btn.text = "X"
-	fg_close_btn.custom_minimum_size = Vector2(30, 26)
+	fg_close_btn.custom_minimum_size = Vector2(42, 36) if fg_mob else Vector2(32, 28)
 	fg_close_btn.focus_mode = Control.FOCUS_NONE
-	_style_ui_btn(fg_close_btn, "btn_steel", "btn_steel_hover", bold_font, 13, Color("dce7ef"), 8.0, 6.0, 2.0, 1.0)
+	_style_ui_btn(fg_close_btn, "btn_steel", "btn_steel_hover", bold_font, 16 if fg_mob else 13, Color("dce7ef"), 8.0, 6.0, 2.0, 1.0)
 	fg_close_btn.pressed.connect(host._toggle_forge_drawer)
 	fg_hdr.add_child(fg_close_btn)
 
@@ -1840,35 +1780,35 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 		var smeta: Dictionary = host.UpgradeSystem.STAT_META[si]
 		var scol: Color = Color(str(smeta["color"]))
 		var rbox := HBoxContainer.new()
-		rbox.add_theme_constant_override("separation", 6)
+		rbox.add_theme_constant_override("separation", 10 if fg_mob else 8)
 		fg_vbox.add_child(rbox)
 		var lbl_col := VBoxContainer.new()
 		lbl_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		lbl_col.add_theme_constant_override("separation", 0)
+		lbl_col.add_theme_constant_override("separation", 1)
 		rbox.add_child(lbl_col)
-		var name_l := make_label("[%s] %s" % [str(smeta["key"]), str(smeta["label"])], 14, scol)
+		var name_l := make_label("[%s] %s" % [str(smeta["key"]), str(smeta["label"])], 17 if fg_mob else 15, scol)
 		name_l.add_theme_font_override("font", bold_font)
 		lbl_col.add_child(name_l)
-		var desc_l := make_label(str(smeta["desc"]), 11, Color("b9cad6"))
+		var desc_l := make_label(str(smeta["desc"]), 13 if fg_mob else 11, Color("b9cad6"))
 		desc_l.add_theme_font_override("font", body_font)
 		lbl_col.add_child(desc_l)
 		var pips_row := HBoxContainer.new()
-		pips_row.add_theme_constant_override("separation", 3)
+		pips_row.add_theme_constant_override("separation", 4 if fg_mob else 3)
 		pips_row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		rbox.add_child(pips_row)
 		var pips: Array[ColorRect] = []
 		for _pi in range(host.UpgradeSystem.MAX_LEVEL):
 			var pip := ColorRect.new()
-			pip.custom_minimum_size = Vector2(14, 14)
+			pip.custom_minimum_size = Vector2(20, 18) if fg_mob else Vector2(15, 14)
 			pip.color = Color(0.16, 0.22, 0.28, 0.85)
 			pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			pips_row.add_child(pip)
 			pips.append(pip)
 		var plus_btn := Button.new()
 		plus_btn.text = "+"
-		plus_btn.custom_minimum_size = Vector2(36, 30)
+		plus_btn.custom_minimum_size = Vector2(56, 46) if fg_mob else Vector2(42, 34)
 		plus_btn.focus_mode = Control.FOCUS_NONE
-		_style_ui_btn(plus_btn, "btn_cyan", "btn_cyan_hover", bold_font, 16, Color("f0fcff"), 8.0, 6.0, 2.0, 1.0)
+		_style_ui_btn(plus_btn, "btn_cyan", "btn_cyan_hover", bold_font, 22 if fg_mob else 17, Color("f0fcff"), 8.0, 6.0, 2.0, 1.0)
 		var stat_cap: int = si
 		plus_btn.pressed.connect(func() -> void:
 			host._request_forge_upgrade(stat_cap)
@@ -1877,6 +1817,15 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 		host.forge_rows.append({
 			"name": name_l, "desc": desc_l, "pips": pips, "btn": plus_btn, "color": scol
 		})
+
+	host.forge_prep_ready_btn = Button.new()
+	host.forge_prep_ready_btn.text = "READY TO FIGHT"
+	host.forge_prep_ready_btn.custom_minimum_size = Vector2(0, 44 if fg_mob else 36)
+	host.forge_prep_ready_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.forge_prep_ready_btn, "btn_green", "btn_green_hover", bold_font, 16 if fg_mob else 14, Color("f4fff7"), 10.0, 12.0, 4.0)
+	host.forge_prep_ready_btn.pressed.connect(host._toggle_prep_ready)
+	host.forge_prep_ready_btn.visible = false
+	fg_vbox.add_child(host.forge_prep_ready_btn)
 
 	host.forge_practice_row = HBoxContainer.new()
 	host.forge_practice_row.add_theme_constant_override("separation", 8)
@@ -1974,6 +1923,7 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	host.local_drive = Control.new()
 	host.local_drive.set_script(joystick_script)
 	host.local_drive.set("align_right", false)
+	host.local_drive.set("touch_guard", host._is_stick_touch_blocked)
 	host.local_drive.anchor_left = 0.0
 	host.local_drive.anchor_right = 0.30
 	host.local_drive.anchor_top = 0.52
@@ -1998,6 +1948,7 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	host.local_aim = Control.new()
 	host.local_aim.set_script(joystick_script)
 	host.local_aim.set("align_right", true)
+	host.local_aim.set("touch_guard", host._is_stick_touch_blocked)
 	host.local_aim.anchor_left = 0.70
 	host.local_aim.anchor_top = 0.52
 	host.local_aim.anchor_right = 1.0
@@ -2461,6 +2412,22 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	end_style.content_margin_right = 22
 	end_style.content_margin_top = 18
 	end_style.content_margin_bottom = 18
+	# Keep Forge upgrade drawer above touch sticks so tapping + upgrades never hits local_aim
+	if is_instance_valid(host.forge_drawer):
+		host.hud_safe.move_child(host.forge_drawer, host.hud_safe.get_child_count() - 1)
+	if is_instance_valid(host.prep_banner):
+		host.hud_safe.move_child(host.prep_banner, host.hud_safe.get_child_count() - 1)
+
+	# Shared full-screen backdrop scrim for all hud_safe modals (end_panel, lobby_panel, leave_confirm_panel, leaderboard_panel)
+	var hud_modal_scrim := ColorRect.new()
+	hud_modal_scrim.name = "HudModalBackdropScrim"
+	hud_modal_scrim.color = Color(0.02, 0.04, 0.07, 0.72)
+	hud_modal_scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hud_modal_scrim.mouse_filter = Control.MOUSE_FILTER_STOP
+	hud_modal_scrim.visible = false
+	host.hud_safe.add_child(hud_modal_scrim)
+
+	host.end_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	host.end_panel.add_theme_stylebox_override("panel", end_style)
 	host.end_panel.visible = false
 	host.hud_safe.add_child(host.end_panel)
@@ -2640,7 +2607,7 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	end_leave_btn.pressed.connect(host._connect_or_disconnect)
 	end_btns.add_child(end_leave_btn)
 
-	# Pre-match READY Lobby overlay
+	# Pre-match READY Lobby overlay (uses shared hud_modal_scrim so taps never leak to minimap/sticks)
 	host.lobby_panel = PanelContainer.new()
 	host.lobby_panel.set_anchors_preset(Control.PRESET_CENTER)
 	host.lobby_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -2650,6 +2617,7 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	host.lobby_panel.offset_top = -280
 	host.lobby_panel.offset_bottom = 280
 	host.lobby_panel.custom_minimum_size = Vector2(860, 560)
+	host.lobby_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	host.lobby_panel.add_theme_stylebox_override("panel", end_style)
 	host.lobby_panel.visible = false
 	host.hud_safe.add_child(host.lobby_panel)
@@ -2748,9 +2716,17 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	host.lobby_len_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	host.lobby_len_btn.custom_minimum_size.y = 42
 	host.lobby_len_btn.focus_mode = Control.FOCUS_NONE
-	_style_ui_btn(host.lobby_len_btn, "btn_steel", "btn_steel_hover", bold_font, 14)
+	_style_ui_btn(host.lobby_len_btn, "btn_steel", "btn_steel_hover", bold_font, 13)
 	host.lobby_len_btn.pressed.connect(host._cycle_match_length)
 	lobby_rules_row.add_child(host.lobby_len_btn)
+	host.lobby_wrule_btn = Button.new()
+	host.lobby_wrule_btn.text = "WIN: TIME+SCORE"
+	host.lobby_wrule_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.lobby_wrule_btn.custom_minimum_size.y = 42
+	host.lobby_wrule_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.lobby_wrule_btn, "btn_steel", "btn_steel_hover", bold_font, 13)
+	host.lobby_wrule_btn.pressed.connect(host._cycle_win_rule)
+	lobby_rules_row.add_child(host.lobby_wrule_btn)
 	host.lobby_crule_btn = Button.new()
 	host.lobby_crule_btn.text = "CLASSES: ALL"
 	host.lobby_crule_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -2979,6 +2955,18 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	host.leaderboard_panel.add_theme_stylebox_override("panel", end_style.duplicate())
 	host.leaderboard_panel.visible = false
 	host.hud_safe.add_child(host.leaderboard_panel)
+	var sync_hud_modal_scrim := func() -> void:
+		hud_modal_scrim.visible = (
+			(is_instance_valid(host.end_panel) and host.end_panel.visible)
+			or (is_instance_valid(host.lobby_panel) and host.lobby_panel.visible)
+			or (is_instance_valid(host.leave_confirm_panel) and host.leave_confirm_panel.visible)
+			or (is_instance_valid(host.leaderboard_panel) and host.leaderboard_panel.visible)
+		)
+		if host.has_method("_sync_stick_input_lock"):
+			host.call("_sync_stick_input_lock")
+	for hm in [host.end_panel, host.lobby_panel, host.leave_confirm_panel, host.leaderboard_panel]:
+		if is_instance_valid(hm):
+			hm.visibility_changed.connect(sync_hud_modal_scrim)
 	var lb_stack := VBoxContainer.new()
 	lb_stack.add_theme_constant_override("separation", 8)
 	host.leaderboard_panel.add_child(lb_stack)
@@ -3511,6 +3499,10 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 				host.mobile_code_sheet.visible = false
 	)
 
+	# Shared 11-Mode Picker Modal (built for BOTH Mobile & PC, shared by Main Menu and Lobby)
+	_build_mode_picker_modal(host, screen, bold_font, body_font, is_mob)
+	host._refresh_menu_mode_ui()
+
 	# Fullscreen startup loading screen (seamless continuation of boot_splash)
 	host.loading_overlay = Control.new()
 	host.loading_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -3579,6 +3571,132 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	host.loading_bar.add_theme_stylebox_override("background", load_bar_bg)
 	host.loading_bar.add_theme_stylebox_override("fill", load_bar_fill)
 	load_box.add_child(host.loading_bar)
+
+
+static func _build_mode_picker_modal(host: Node, screen: Control, bold_font: Font, body_font: Font, is_mob: bool) -> void:
+	var mp_backdrop := ColorRect.new()
+	mp_backdrop.name = "ModePickerModal"
+	mp_backdrop.color = Color(0.02, 0.04, 0.07, 0.80)
+	mp_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mp_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	mp_backdrop.visible = false
+	mp_backdrop.z_index = 45
+	mp_backdrop.gui_input.connect(func(ev: InputEvent) -> void:
+		if (ev is InputEventMouseButton and ev.device != InputEvent.DEVICE_ID_EMULATION and ev.button_index == MOUSE_BUTTON_LEFT and ev.pressed) or (ev is InputEventScreenTouch and ev.pressed):
+			mp_backdrop.accept_event()
+			host._close_mode_picker()
+	)
+	screen.add_child(mp_backdrop)
+	host.mode_picker_modal = mp_backdrop
+
+	var mp_w: float = 920.0 if is_mob else 860.0
+	var mp_panel := PanelContainer.new()
+	mp_panel.set_anchors_preset(Control.PRESET_CENTER)
+	mp_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	mp_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	mp_panel.offset_left = -mp_w * 0.5
+	mp_panel.offset_right = mp_w * 0.5
+	mp_panel.offset_top = 0.0
+	mp_panel.offset_bottom = 0.0
+	mp_panel.custom_minimum_size = Vector2(mp_w, 0)
+	mp_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	var mp_style := panel_style(Color(0.05, 0.09, 0.15, 0.985))
+	mp_style.corner_radius_top_left = 18
+	mp_style.corner_radius_top_right = 18
+	mp_style.corner_radius_bottom_left = 18
+	mp_style.corner_radius_bottom_right = 18
+	mp_style.border_width_left = 2
+	mp_style.border_width_top = 2
+	mp_style.border_width_right = 2
+	mp_style.border_width_bottom = 2
+	mp_style.border_color = Color("52e5ff")
+	mp_style.content_margin_left = 20
+	mp_style.content_margin_right = 20
+	mp_style.content_margin_top = 14
+	mp_style.content_margin_bottom = 14
+	mp_panel.add_theme_stylebox_override("panel", mp_style)
+	mp_backdrop.add_child(mp_panel)
+
+	var mp_stack := VBoxContainer.new()
+	mp_stack.add_theme_constant_override("separation", 8)
+	mp_panel.add_child(mp_stack)
+
+	var mp_hdr := HBoxContainer.new()
+	mp_hdr.add_theme_constant_override("separation", 10)
+	mp_stack.add_child(mp_hdr)
+	var mp_title := make_label("SELECT GAME MODE (%d)" % host.ModeSystem.MODES.size(), 26 if is_mob else 24, Color("ffcf70"))
+	mp_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mp_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	mp_title.add_theme_font_override("font", bold_font)
+	mp_hdr.add_child(mp_title)
+	var mp_close := Button.new()
+	mp_close.text = "✕ CLOSE"
+	mp_close.custom_minimum_size = Vector2(126 if is_mob else 116, 44 if is_mob else 40)
+	mp_close.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(mp_close, "btn_steel", "btn_steel_hover", bold_font, 17 if is_mob else 15)
+	mp_close.pressed.connect(host._close_mode_picker)
+	mp_hdr.add_child(mp_close)
+
+	host.mode_group_btns.clear()
+	host.mode_picker_btns.clear()
+	var card_h: float = 84.0 if is_mob else 80.0
+	var ico_sz: float = 34.0
+	var lbl_sz: int = 15 if is_mob else 14
+	for gi in range(host.MenuController.MODE_GROUPS.size()):
+		var grp_dict: Dictionary = host.MenuController.MODE_GROUPS[gi]
+		var grp_modes: Array = grp_dict["modes"]
+		var grp_lbl := make_label("%s (%d)" % [str(grp_dict["name"]), grp_modes.size()], 14 if is_mob else 13, Color("74d8ff"))
+		grp_lbl.add_theme_font_override("font", bold_font)
+		mp_stack.add_child(grp_lbl)
+		var grp_row := HBoxContainer.new()
+		grp_row.add_theme_constant_override("separation", 8)
+		mp_stack.add_child(grp_row)
+		for mid_v in grp_modes:
+			var mid: String = str(mid_v)
+			var min_p: int = host.ModeSystem.min_players(mid)
+			var ico_path: String = host.MenuController.mode_icon_path(mid)
+			var mbtn := Button.new()
+			mbtn.text = ""
+			mbtn.custom_minimum_size = Vector2(0, card_h)
+			mbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			mbtn.focus_mode = Control.FOCUS_NONE
+			_wire_btn_feel(mbtn, 1.022)
+			mbtn.pressed.connect(host._select_menu_mode.bind(mid))
+			var m_vb := VBoxContainer.new()
+			m_vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			m_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+			m_vb.add_theme_constant_override("separation", 2)
+			m_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			mbtn.add_child(m_vb)
+			var m_ico := TextureRect.new()
+			m_ico.texture = load(ico_path) as Texture2D
+			m_ico.custom_minimum_size = Vector2(ico_sz, ico_sz)
+			m_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			m_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			m_ico.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			m_ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			m_vb.add_child(m_ico)
+			var badge_suffix: String = (" (%d+)" % min_p) if min_p > 2 else ""
+			var m_lbl := make_label(host.ModeSystem.mode_short(mid) + badge_suffix, lbl_sz, Color("eef6ff"))
+			m_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			m_lbl.add_theme_font_override("font", bold_font)
+			m_lbl.add_theme_constant_override("outline_size", 2)
+			m_lbl.add_theme_color_override("font_outline_color", Color(0.04, 0.08, 0.13, 0.95))
+			m_vb.add_child(m_lbl)
+			var m_pill := _make_selected_pill(bold_font)
+			m_vb.add_child(m_pill)
+			mbtn.set_meta("mode_id", mid)
+			mbtn.set_meta("mode_group", gi)
+			mbtn.set_meta("card_label", m_lbl)
+			mbtn.set_meta("selected_badge", m_pill)
+			grp_row.add_child(mbtn)
+			host.mode_picker_btns.append(mbtn)
+
+	host.mode_picker_desc_label = make_label("", 15 if is_mob else 14, Color("ffe08a"))
+	host.mode_picker_desc_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	host.mode_picker_desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	host.mode_picker_desc_label.add_theme_font_override("font", body_font)
+	mp_stack.add_child(host.mode_picker_desc_label)
 
 
 static func update_hud(host: Node) -> void:
@@ -3951,11 +4069,16 @@ static func update_hud(host: Node) -> void:
 	elif is_active:
 		var live_mode_lbl: String = host.ModeSystem.mode_label(cur_mode)
 		if bool(host.current_result.get("sda", false)):
-			host.match_label.text = "SUDDEN DEATH — 1 HP — NEXT KILL WINS!"
+			host.match_label.text = "SUDDEN DEATH — TIED LEADERS 1 HP — NEXT KILL WINS!"
 		elif host.current_result.has("sdrop"):
 			var sda_arr: Array = host.current_result["sdrop"]
 			var sd_st: String = str(sda_arr[1]) if sda_arr.size() > 1 else "incoming"
 			host.match_label.text = "%s  •  %s" % [live_mode_lbl, "SUPPLY DROP LANDED!" if sd_st == "active" else "SUPPLY DROP INCOMING!"]
+		elif cur_mode == "evolution" and players_data.has(my_id):
+			var my_evo_cls: int = clampi(int(players_data[my_id][23]) if players_data[my_id].size() > 23 else 0, 0, host.TankClasses.CLASS_COUNT - 1)
+			var cur_cname: String = host.TankClasses.class_name_str(my_evo_cls)
+			var nxt_txt: String = ("NEXT: %s" % host.TankClasses.class_name_str(my_evo_cls + 1)) if (my_evo_cls + 1 < host.TankClasses.CLASS_COUNT) else "FINAL CLASS!"
+			host.match_label.text = "EVOLUTION %d/%d (%s)  •  %s" % [my_evo_cls + 1, host.TankClasses.CLASS_COUNT, cur_cname, nxt_txt]
 		elif cur_mode == "lts":
 			host.match_label.text = "LAST TANK STANDING  •  SAFE RING: %dm" % int(round(float(host.current_result.get("lts_r", 95.0))))
 		elif is_tm_active_hud:
@@ -3968,6 +4091,48 @@ static func update_hud(host: Node) -> void:
 		host.match_label.text = "SOLO PRACTICE (%d/%d)" % [players_data.size(), host.MAX_CLIENTS]
 		host.end_panel.visible = false
 		host.my_vote = false
+	var prep_t_val: float = float(host.current_result.get("prep_t", 0.0))
+	var cur_rid: int = int(host.current_result.get("round", 0))
+	var show_prep: bool = is_active and not in_lobby and not is_done and prep_t_val > 0.0
+	if show_prep and cur_rid != host.last_prep_round_id:
+		host.last_prep_round_id = cur_rid
+		host.my_prep_ready = false
+		if is_forge_mode:
+			host.forge_drawer_open = true
+	elif not show_prep and host.last_prep_round_id == cur_rid and cur_rid > 0:
+		if is_forge_mode and host.forge_drawer_open and host.my_prep_ready:
+			host.forge_drawer_open = false
+		host.my_prep_ready = false
+		host.last_prep_round_id = -cur_rid
+	if is_instance_valid(host.prep_banner):
+		host.prep_banner.visible = show_prep
+		if show_prep:
+			var secs_i: int = maxi(1, int(ceilf(prep_t_val)))
+			if is_forge_mode:
+				host.prep_title_label.text = "BUILD PHASE — %ds" % secs_i
+				host.prep_sub_label.text = "Spend your Upgrade Points (%d UP left)!" % my_fg_up
+			else:
+				host.prep_title_label.text = "GET READY — %d" % secs_i
+				var sub_txt: String = host.ModeSystem.mode_label(cur_mode)
+				if cur_mode == "juggernaut":
+					var b_id_p: int = int(host.current_result.get("boss", 0))
+					sub_txt = "YOU ARE THE BOSS! (3x HP)" if b_id_p == my_id else ("HUNT THE BOSS: %s" % str(players_data.get(b_id_p, [])[15] if (players_data.has(b_id_p) and players_data[b_id_p].size() > 15) else "BOSS"))
+				elif cur_mode == "vip":
+					var v_arr_p: Array = host.current_result.get("vip", [])
+					sub_txt = "YOU ARE THE VIP! STAY WITH YOUR TEAM!" if v_arr_p.has(my_id) else "PROTECT YOUR VIP — ELIMINATE ENEMY VIP!"
+				elif is_tm_active_hud and players_data.has(my_id) and players_data[my_id].size() > 22:
+					var my_tm_p: int = int(players_data[my_id][22])
+					if my_tm_p >= 1:
+						var sec_nm: String = host.ModeSystem.team_sector_name(my_tm_p, host.current_result.get("tcol", [1, 2, 0, 3]))
+						sub_txt = ("DEFEND %s FLAG & STEAL ENEMY FLAG!" % sec_nm) if cur_mode == "ctf" else ("%s BASE — MOVE OUT ON GO!" % sec_nm)
+				host.prep_sub_label.text = sub_txt
+			if is_instance_valid(host.prep_ready_btn):
+				host.prep_ready_btn.visible = is_forge_mode
+				host.prep_ready_btn.text = "READY ✓" if host.my_prep_ready else "READY"
+	if is_instance_valid(host.forge_prep_ready_btn):
+		host.forge_prep_ready_btn.visible = show_prep and is_forge_mode
+		if host.forge_prep_ready_btn.visible:
+			host.forge_prep_ready_btn.text = "WAITING FOR OTHERS... (%ds)" % maxi(1, int(ceilf(prep_t_val))) if host.my_prep_ready else ("READY TO FIGHT (%ds)" % maxi(1, int(ceilf(prep_t_val))))
 	var show_forge_ui: bool = is_forge_mode and not in_lobby and not is_done and players_data.has(my_id)
 	if is_instance_valid(host.forge_upgrade_btn):
 		host.forge_upgrade_btn.visible = show_forge_ui
@@ -4088,8 +4253,20 @@ static func update_hud(host: Node) -> void:
 				host.lobby_fill_bots_btn.disabled = not can_fill
 				host.lobby_fill_bots_btn.modulate.a = 1.0 if can_fill else 0.35
 			if is_instance_valid(host.lobby_len_btn):
-				host.lobby_len_btn.text = "TIME: %s" % host.ModeSystem.match_length_label(str(host.current_result.get("mlen", "normal")))
+				var ml_cur: String = str(host.current_result.get("mlen", "normal"))
+				var wr_cur: String = str(host.current_result.get("wrule", "both"))
+				var tgt_val: int = int(round(host.ModeSystem.score_target_for(cur_mode, ml_cur, tc_hud if is_tm_active_hud else 0)))
+				var unit_s: String = "s" if (cur_mode == "capture" or cur_mode == "koth") else ("pts" if cur_mode == "juggernaut" else ("R" if (cur_mode == "lts" or cur_mode == "vip") else ("F" if cur_mode == "ctf" else "K")))
+				if wr_cur == "time":
+					host.lobby_len_btn.text = "TIME: %s" % host.ModeSystem.match_length_label(ml_cur)
+				elif wr_cur == "score":
+					host.lobby_len_btn.text = "GOAL: %d%s" % [tgt_val, unit_s]
+				else:
+					host.lobby_len_btn.text = "%s / %d%s" % [host.ModeSystem.match_length_label(ml_cur), tgt_val, unit_s]
 				host.lobby_len_btn.disabled = not is_host
+			if is_instance_valid(host.lobby_wrule_btn):
+				host.lobby_wrule_btn.text = "WIN: %s" % host.ModeSystem.win_rule_label(str(host.current_result.get("wrule", "both")))
+				host.lobby_wrule_btn.disabled = not is_host
 			if is_instance_valid(host.lobby_crule_btn):
 				host.lobby_crule_btn.visible = true
 				host.lobby_crule_btn.text = "CLASS: FORGE" if is_forge_mode else ("CLASS: %s" % host.ModeSystem.class_rule_label(str(host.current_result.get("crule", "all"))))

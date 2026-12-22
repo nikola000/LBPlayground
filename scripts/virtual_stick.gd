@@ -9,6 +9,7 @@ signal changed(value: Vector2)
 @export var fire_only_mode: bool = false
 @export var compact_zone: bool = false
 var input_locked: bool = false
+var touch_guard: Callable = Callable()
 var value: Vector2 = Vector2.ZERO
 var touch_index: int = -1
 var mouse_active: bool = false
@@ -90,6 +91,8 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventScreenTouch:
 		if event.pressed and touch_index == -1 and get_global_rect().has_point(event.position):
+			if touch_guard.is_valid() and bool(touch_guard.call(event.position)):
+				return
 			touch_index = event.index
 			origin_local = _resting_center() if fire_only_mode else (get_global_transform_with_canvas().affine_inverse() * event.position)
 			_has_origin = true
@@ -101,6 +104,8 @@ func _input(event: InputEvent) -> void:
 			_set_at(get_global_transform_with_canvas().affine_inverse() * event.position)
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed and get_global_rect().has_point(event.position):
+			if touch_guard.is_valid() and bool(touch_guard.call(event.position)):
+				return
 			mouse_active = true
 			origin_local = _resting_center() if fire_only_mode else (get_global_transform_with_canvas().affine_inverse() * event.position)
 			_has_origin = true

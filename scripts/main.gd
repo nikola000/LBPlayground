@@ -154,10 +154,14 @@ var bot_brains: Dictionary = {}
 var game_mode: String = "ffa"
 var powerup_freq: String = "normal"
 var match_length: String = "normal"
+var win_rule: String = "both"
 var class_rule: String = "all"
 var friendly_fire: bool = false
 var sudden_death_enabled: bool = true
 var sudden_death_active: bool = false
+var sd_contenders: Array[int] = []
+var prep_timer: float = 0.0
+var prep_ready: Dictionary = {}
 var room_time_of_day: int = 0
 var minimap_enabled: bool = true
 var arena_layout: int = 0
@@ -171,9 +175,12 @@ var capture_zone_pos: Vector2 = Vector2(-2.3, 4.5)
 var capture_owner: int = 0
 var koth_timer: float = 0.0
 var koth_spot_idx: int = 0
+var koth_next_spot: Vector2 = Vector2.ZERO
+var koth_warned: bool = false
 var lts_round_timer: float = 0.0
 var lts_ring_radius: float = 110.0
 var lts_round_pause: float = 0.0
+var vip_round_pause: float = 0.0
 var boss_id: int = 0
 var vip_ids: Dictionary = {1: 0, 2: 0}
 var ctf_cores: Dictionary = {}
@@ -212,6 +219,7 @@ var visual_covers: Dictionary = {} # cover_id -> Dictionary view
 var visual_repair_pads: Dictionary = {} # pad_id -> Dictionary view
 var visual_mines: Dictionary = {}   # mine_id -> Node3D
 var capture_zone_view: Dictionary = {}
+var visual_team_bases: Dictionary = {}  # tm -> {root, ring, disc}
 var targets: Dictionary = {}       # peer -> [Vector2,hull_angle,turret_angle,hp,...]
 var tank_motion: Dictionary = {}   # peer -> {pos, yaw, vel, yaw_vel, recv_ms}
 var shell_targets: Dictionary = {}
@@ -287,6 +295,7 @@ var lobby_powerup_btn: Button
 var lobby_desc_label: Label
 var lobby_fill_bots_btn: Button
 var lobby_len_btn: Button
+var lobby_wrule_btn: Button
 var lobby_crule_btn: Button
 var lobby_ff_btn: Button
 var lobby_sd_btn: Button
@@ -485,8 +494,15 @@ var forge_drawer: PanelContainer
 var forge_rows: Array[Dictionary] = []
 var forge_points_label: Label
 var forge_practice_row: HBoxContainer
+var forge_prep_ready_btn: Button
 var forge_drawer_open: bool = false
 var forge_auto_opened_dead: bool = false
+var prep_banner: PanelContainer
+var prep_title_label: Label
+var prep_sub_label: Label
+var prep_ready_btn: Button
+var last_prep_round_id: int = -1
+var my_prep_ready: bool = false
 var input_sequence: int = 0
 var last_input: Vector2 = Vector2.ZERO
 var last_snapshot_ms: int = 0
@@ -962,29 +978,64 @@ func _initial_player(slot: int, class_idx: int = 0) -> Dictionary:
 		"last_lb_ms": 0
 	}
 
-func _pick_smart_spawn(spawning_id: int) -> Dictionary:
+func _pick_smart_spawn(spawning_id: int, team_override: int = -1) -> Dictionary:
 	var pool: Array = map_data.get("candidate_spots", [])
 	if pool.is_empty():
 		pool = _map_spawns()
-	var alive_others: Array[Vector2] = []
+	var my_team: int = team_override
+	if my_team < 0 and players.has(spawning_id):
+		my_team = int(players[spawning_id].get("team", 0))
+	var is_team_now: bool = ModeSystem.is_team_active(game_mode, team_count) and my_team >= 1
+	var alive_hostiles: Array[Vector2] = []
 	for oid in players.keys():
 		if oid == spawning_id:
 			continue
 		var os: Dictionary = players[oid]
-		if int(os.get("hp", 0)) > 0:
-			alive_others.append(Vector2(os["p"]))
+		if int(os.get("hp", 0)) <= 0:
+			continue
+		if is_team_now and int(os.get("team", 0)) == my_team:
+			continue
+		alive_hostiles.append(Vector2(os["p"]))
+	# In team modes, prefer spawning on the team's own sector plateau (upper, then lower) when safe.
+	if is_team_now:
+		for pkind in ["upper", "lower"]:
+			var base_c: Vector2 = ModeSystem.get_team_base_pos(map_data, my_team, team_colors, pkind)
+			var base_spots: Array[Dictionary] = []
+			for raw_p in pool:
+				var bp: Vector2 = Vector2(raw_p)
+				var bd: float = bp.distance_to(base_c)
+				if bd > 16.0:
+					continue
+				if _position_blocked(bp, spawning_id):
+					continue
+				var min_en: float = 1e9
+				for ep in alive_hostiles:
+					min_en = minf(min_en, bp.distance_to(ep))
+				if min_en >= 18.0:
+					base_spots.append({"pos": bp, "score": min_en - bd * 0.6})
+			if not base_spots.is_empty():
+				base_spots.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["score"]) > float(b["score"]))
+				var top_b: int = mini(6, base_spots.size())
+				return {"ok": true, "pos": Vector2(base_spots[bubble_rng.randi_range(0, top_b - 1)]["pos"])}
 	var safe_candidates: Array[Dictionary] = []
 	var fallback_candidates: Array[Dictionary] = []
+	var boss_pos := Vector2.ZERO
+	var avoid_boss: bool = (game_mode == "juggernaut" and boss_id != 0 and spawning_id != boss_id and players.has(boss_id) and int(players[boss_id].get("hp", 0)) > 0)
+	if avoid_boss:
+		boss_pos = Vector2(players[boss_id]["p"])
 	for raw_p in pool:
 		var p: Vector2 = Vector2(raw_p)
 		if _position_blocked(p, spawning_id):
 			continue
-		if alive_others.is_empty():
+		if alive_hostiles.is_empty():
 			safe_candidates.append({"pos": p, "score": 0.0})
 			continue
 		var min_dist: float = 1e9
-		for ep in alive_others:
+		for ep in alive_hostiles:
 			min_dist = minf(min_dist, p.distance_to(ep))
+		if avoid_boss and p.distance_to(boss_pos) < 26.0:
+			fallback_candidates.append({"pos": p, "score": min_dist * 0.5})
+			continue
 		var band_score: float = min_dist if min_dist <= 75.0 else (75.0 - (min_dist - 75.0) * 0.25)
 		if min_dist >= 22.0:
 			safe_candidates.append({"pos": p, "score": band_score})
@@ -993,9 +1044,9 @@ func _pick_smart_spawn(spawning_id: int) -> Dictionary:
 	var chosen_pool: Array[Dictionary] = safe_candidates if not safe_candidates.is_empty() else fallback_candidates
 	if chosen_pool.is_empty():
 		return {"ok": false, "pos": Vector2.ZERO}
-	if not alive_others.is_empty():
+	if not alive_hostiles.is_empty():
 		chosen_pool.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["score"]) > float(b["score"]))
-	var top_count: int = chosen_pool.size() if alive_others.is_empty() else mini(48, chosen_pool.size())
+	var top_count: int = chosen_pool.size() if alive_hostiles.is_empty() else mini(48, chosen_pool.size())
 	var idx: int = bubble_rng.randi_range(0, top_count - 1)
 	return {"ok": true, "pos": Vector2(chosen_pool[idx]["pos"])}
 
@@ -1003,7 +1054,7 @@ func _pick_smart_spawn(spawning_id: int) -> Dictionary:
 func _place_player_at_free_spawn(state: Dictionary, spawning_id: int) -> bool:
 	# Prefer a smart unblocked candidate spot with healthy enemy spacing, then fall back to _map_spawns().
 	# Strict collision checks here never use movement's overlap-escape exception.
-	var pick: Dictionary = _pick_smart_spawn(spawning_id)
+	var pick: Dictionary = _pick_smart_spawn(spawning_id, int(state.get("team", 0)))
 	var chosen := Vector2.ZERO
 	var found: bool = bool(pick["ok"])
 	if found:
@@ -1025,6 +1076,62 @@ func _place_player_at_free_spawn(state: Dictionary, spawning_id: int) -> bool:
 	state["p"] = chosen
 	return true
 
+
+func _place_all_players_for_round_start() -> void:
+	var is_tm: bool = ModeSystem.is_team_active(game_mode, team_count)
+	if not is_tm:
+		var ids: Array = players.keys()
+		ids.sort()
+		# Place Boss first in Juggernaut so hunters spawn safely away from the Boss.
+		if game_mode == "juggernaut" and boss_id != 0 and ids.has(boss_id):
+			ids.erase(boss_id)
+			ids.push_front(boss_id)
+		for id in ids:
+			_place_player_at_free_spawn(players[id], int(id))
+		return
+	var tc: int = ModeSystem.effective_team_count(game_mode, team_count)
+	for tm in range(1, tc + 1):
+		var members: Array[int] = []
+		for id in players.keys():
+			if int(players[id].get("team", 0)) == tm:
+				members.append(int(id))
+		members.sort()
+		if members.is_empty():
+			continue
+		# In VIP Escort, place the VIP in the center of the formation with escorts flanking them.
+		if game_mode == "vip":
+			var vid: int = int(vip_ids.get(tm, 0))
+			if vid != 0 and members.has(vid):
+				members.erase(vid)
+				members.insert(members.size() / 2, vid)
+		var base_c: Vector2 = ModeSystem.get_team_base_pos(map_data, tm, team_colors, "upper")
+		var fwd: Vector2 = (-base_c).normalized() if base_c.length_squared() > 1.0 else Vector2(0.0, -1.0)
+		var right: Vector2 = Vector2(-fwd.y, fwd.x)
+		var angle: float = atan2(-fwd.x, -fwd.y)
+		var n: int = members.size()
+		for mi in range(n):
+			var pid: int = members[mi]
+			var st: Dictionary = players[pid]
+			var lateral: float = (float(mi) - float(n - 1) * 0.5) * 4.2
+			var placed: bool = false
+			var try_offsets: Array[Vector2] = [
+				right * lateral,
+				right * lateral - fwd * 3.8,
+				right * lateral + fwd * 3.8,
+				Vector2(lateral * 0.7, 0.0),
+				Vector2(0.0, lateral * 0.7)
+			]
+			for off in try_offsets:
+				var cand: Vector2 = base_c + off
+				if not _position_blocked(cand, pid) and not MapData.step_blocked(map_data, base_c, cand):
+					st["p"] = cand
+					st["yaw"] = angle
+					st["turret"] = angle
+					placed = true
+					break
+			if not placed:
+				_place_player_at_free_spawn(st, pid)
+
 func _start_round(keep_positions: bool = false) -> void:
 	round_id += 1
 	shells.clear()
@@ -1042,6 +1149,7 @@ func _start_round(keep_positions: bool = false) -> void:
 	finished_match = false
 	winner_id = 0
 	time_left = ModeSystem.match_length_seconds(match_length)
+	ModeSystem.rebalance_teams(self)
 	for id in players.keys():
 		var slot: int = int(players[id]["slot"])
 		var cidx: int = TankClasses.clamp_class(int(players[id].get("pending_class_idx", players[id].get("class_idx", 0))))
@@ -1055,6 +1163,7 @@ func _start_round(keep_positions: bool = false) -> void:
 		elif game_mode == "instagib":
 			fresh["hp"] = 1
 			fresh["max_hp"] = 1
+			fresh["shield"] = 0.7
 		else:
 			fresh["max_hp"] = TankClasses.max_hp(cidx)
 		fresh["mode_pts"] = 0.0
@@ -1068,24 +1177,26 @@ func _start_round(keep_positions: bool = false) -> void:
 		fresh["color_idx"] = int(players[id].get("color_idx", -1))
 		fresh["team"] = int(players[id].get("team", 0))
 		fresh["is_bot"] = bool(players[id].get("is_bot", int(id) < 0))
-		# Joining starts the timer without teleporting or interrupting held input.
-		# An explicit rematch still resets tanks to their spawns.
-		if keep_positions:
-			if int(players[id]["hp"]) > 0:
-				for field in ["p", "yaw", "turret", "throttle", "steer", "aim", "fire", "input_ms"]:
-					fresh[field] = players[id][field]
-			elif not _place_player_at_free_spawn(fresh, id):
-				continue
-		elif not _place_player_at_free_spawn(fresh, id):
-			continue
+		if keep_positions and int(players[id]["hp"]) > 0:
+			for field in ["p", "yaw", "turret", "throttle", "steer", "aim", "fire", "input_ms"]:
+				fresh[field] = players[id][field]
 		players[id] = fresh
 		if int(id) < 0:
 			if UpgradeSystem.is_forge(self):
 				UpgradeSystem.bot_spend_points(self, int(id))
-			bot_brains[id] = BotAI._new_brain(Vector2(fresh["p"]), float(fresh["turret"]), int(id))
-	ModeSystem.rebalance_teams(self)
 	ModeSystem.init_round_mode_state(self)
-	print("ROUND_START mode=%s clients=%d" % [game_mode, players.size()])
+	if not keep_positions:
+		_place_all_players_for_round_start()
+	else:
+		for id in players.keys():
+			if int(players[id]["hp"]) <= 0:
+				_place_player_at_free_spawn(players[id], int(id))
+	for id in players.keys():
+		if int(id) < 0:
+			bot_brains[id] = BotAI._new_brain(Vector2(players[id]["p"]), float(players[id]["turret"]), int(id))
+	prep_ready.clear()
+	prep_timer = ModeSystem.prep_duration_for(game_mode) if (not keep_positions and players.size() >= 2) else 0.0
+	print("ROUND_START mode=%s clients=%d prep=%.1fs" % [game_mode, players.size(), prep_timer])
 	_send_lifecycle()
 
 @rpc("any_peer", "call_remote", "unreliable_ordered", 1)
@@ -1484,6 +1595,53 @@ func set_match_length(ml: String) -> void:
 	_unbind_room(room)
 
 @rpc("any_peer", "call_remote", "reliable")
+func set_win_rule(wr: String) -> void:
+	if not is_dedicated or not multiplayer.is_server():
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var room: RoomState = _get_peer_room(sender_id)
+	if room == null:
+		return
+	_bind_room(room)
+	if active_room_host_id != 0 and sender_id != active_room_host_id:
+		_unbind_room(room)
+		return
+	var valid: String = ModeSystem.sanitize_win_rule(wr)
+	if valid != win_rule:
+		win_rule = valid
+		var pname: String = str(players.get(sender_id, {}).get("name", "Host"))
+		_room_feed_event("%s set Win Rule: %s" % [pname, ModeSystem.win_rule_label(valid)], "ffd166")
+		if finished_match:
+			rematch_countdown = AUTO_REMATCH_SECONDS
+		_send_lifecycle()
+	_unbind_room(room)
+
+@rpc("any_peer", "call_remote", "reliable")
+func set_prep_ready(ready: bool = true) -> void:
+	if not is_dedicated or not multiplayer.is_server():
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var room: RoomState = _get_peer_room(sender_id)
+	if room == null:
+		return
+	_bind_room(room)
+	if active_match and prep_timer > 0.0 and players.has(sender_id):
+		if ready:
+			prep_ready[sender_id] = true
+		else:
+			prep_ready.erase(sender_id)
+		var humans: Array = _room_human_peers()
+		var all_ready: bool = not humans.is_empty()
+		for hid in humans:
+			if not prep_ready.has(hid):
+				all_ready = false
+				break
+		if all_ready:
+			prep_timer = minf(prep_timer, 0.5)
+		_send_lifecycle()
+	_unbind_room(room)
+
+@rpc("any_peer", "call_remote", "reliable")
 func set_class_rule(cr: String) -> void:
 	if not is_dedicated or not multiplayer.is_server():
 		return
@@ -1847,84 +2005,94 @@ func _server_tick(delta: float) -> void:
 
 func _server_tick_active_room(delta: float) -> void:
 	if not in_lobby and (active_match or (players.size() == 1 and not finished_match)):
-		if active_match:
-			time_left = maxf(0.0, time_left - delta)
-		BotAI.update_bots(self, delta)
-		for id in players.keys():
-			var s: Dictionary = players[id]
-			if int(id) > 0 and Time.get_ticks_msec() - int(s["input_ms"]) > 500:
-				s["throttle"] = 0.0
-				s["steer"] = 0.0
-				s["fire"] = false
-			s["cd"] = maxf(0.0, float(s["cd"]) - delta)
-			s["dash_cd"] = maxf(0.0, float(s.get("dash_cd", 0.0)) - delta)
-			s["dash_t"] = maxf(0.0, float(s.get("dash_t", 0.0)) - delta)
-			if UpgradeSystem.is_forge(self):
-				UpgradeSystem.tick_player(self, int(id), delta)
-				if int(id) < 0 and int(s.get("up", 0)) > 0:
+		if active_match and prep_timer > 0.0:
+			prep_timer = maxf(0.0, prep_timer - delta)
+			for id in players.keys():
+				var sp: Dictionary = players[id]
+				if UpgradeSystem.is_forge(self) and int(id) < 0 and int(sp.get("up", 0)) > 0:
 					UpgradeSystem.bot_spend_points(self, int(id))
-			if int(s["hp"]) <= 0:
-				if game_mode == "lts":
+			if prep_timer <= 0.0:
+				prep_ready.clear()
+				_send_lifecycle()
+		else:
+			if active_match and ModeSystem.time_limit_enabled(win_rule):
+				time_left = maxf(0.0, time_left - delta)
+			BotAI.update_bots(self, delta)
+			for id in players.keys():
+				var s: Dictionary = players[id]
+				if int(id) > 0 and Time.get_ticks_msec() - int(s["input_ms"]) > 500:
+					s["throttle"] = 0.0
+					s["steer"] = 0.0
+					s["fire"] = false
+				s["cd"] = maxf(0.0, float(s["cd"]) - delta)
+				s["dash_cd"] = maxf(0.0, float(s.get("dash_cd", 0.0)) - delta)
+				s["dash_t"] = maxf(0.0, float(s.get("dash_t", 0.0)) - delta)
+				if UpgradeSystem.is_forge(self):
+					UpgradeSystem.tick_player(self, int(id), delta)
+					if int(id) < 0 and int(s.get("up", 0)) > 0:
+						UpgradeSystem.bot_spend_points(self, int(id))
+				if int(s["hp"]) <= 0:
+					if game_mode == "lts" or (sudden_death_active and float(s.get("respawn", 0.0)) >= 900.0):
+						continue
+					s["respawn"] = maxf(0.0, float(s["respawn"]) - delta)
+					if float(s["respawn"]) <= 0.0:
+						_respawn(id)
 					continue
-				s["respawn"] = maxf(0.0, float(s["respawn"]) - delta)
-				if float(s["respawn"]) <= 0.0:
-					_respawn(id)
-				continue
-			s["shield"] = maxf(0.0, float(s["shield"]) - delta)
-			if float(s["fx_t"]) > 0.0:
-				s["fx_t"] = maxf(0.0, float(s["fx_t"]) - delta)
-				if float(s["fx_t"]) <= 0.0:
-					s["fx"] = ""
-			var fx: String = str(s["fx"])
-			var cdef: Dictionary = TankClasses.get_def(int(s.get("class_idx", 0)))
-			var speed_mult: float = 1.35 if fx == "overdrive" else (0.60 if fx == "slow" else 1.0)
-			if game_mode == "ctf":
-				for tm_k in ctf_cores.keys():
-					if int(ctf_cores[tm_k].get("carrier", 0)) == int(id):
-						speed_mult *= 0.84
-						break
-			var dashing: bool = float(s.get("dash_t", 0.0)) > 0.0
-			if dashing:
-				speed_mult *= UpgradeSystem.dash_mult(s) if UpgradeSystem.is_forge(self) else float(cdef["dash_mult"])
-			var steer: float = float(s["steer"])
-			var throttle: float = float(s["throttle"])
-			if dashing and absf(throttle) < 0.25:
-				throttle = 1.0
-			var yaw: float = wrapf(float(s["yaw"]) - steer * float(cdef["turn_speed"]) * delta, -PI, PI)
-			s["yaw"] = yaw
-			var heading: Vector2 = Vector2(-sin(yaw), -cos(yaw))
-			var base_spd: float = UpgradeSystem.move_speed(s) if UpgradeSystem.is_forge(self) else float(cdef["move_speed"])
-			var move: Vector2 = heading * throttle * base_spd * speed_mult * delta
-			var p: Vector2 = s["p"]
-			var candidate: Vector2 = Vector2(p.x + move.x, p.y)
-			if not _position_blocked(candidate, id, true) and not MapData.step_blocked(map_data, p, candidate):
-				p = candidate
-			candidate = Vector2(p.x, p.y + move.y)
-			if not _position_blocked(candidate, id, true) and not MapData.step_blocked(map_data, p, candidate):
-				p = candidate
-			if dashing:
-				CoverSystem.check_dash_ram(self, p, TankClasses.hitbox_radius(int(s.get("class_idx", 0))))
-			s["p"] = p
-			var aim: Vector2 = s["aim"]
-			if aim.length_squared() > 0.03:
-				var desired_turret: float = atan2(-aim.x, -aim.y)
-				var slew: float = TankClasses.turret_turn_speed(int(s.get("class_idx", 0)))
-				if slew > 0.0:
-					var t_diff: float = angle_difference(float(s["turret"]), desired_turret)
-					var max_step: float = slew * delta
-					s["turret"] = wrapf(float(s["turret"]) + clampf(t_diff, -max_step, max_step), -PI, PI)
-				else:
-					s["turret"] = desired_turret
-			if bool(s["fire"]) and float(s["cd"]) <= 0.0:
-				_fire_shell(id)
-		_update_shells(delta)
-		_update_mines(delta)
-		_update_bubbles(delta)
-		BarrelSystem.update_barrels(self, delta)
-		RepairPadSystem.update_pads(self, delta)
-		ModeSystem.update_mode_tick(self, delta)
-		if active_match and time_left <= 0.0 and not sudden_death_active:
-			_finish_time_limit()
+				s["shield"] = maxf(0.0, float(s["shield"]) - delta)
+				if float(s["fx_t"]) > 0.0:
+					s["fx_t"] = maxf(0.0, float(s["fx_t"]) - delta)
+					if float(s["fx_t"]) <= 0.0:
+						s["fx"] = ""
+				var fx: String = str(s["fx"])
+				var cdef: Dictionary = TankClasses.get_def(int(s.get("class_idx", 0)))
+				var speed_mult: float = 1.35 if fx == "overdrive" else (0.60 if fx == "slow" else 1.0)
+				if game_mode == "ctf":
+					for tm_k in ctf_cores.keys():
+						if int(ctf_cores[tm_k].get("carrier", 0)) == int(id):
+							speed_mult *= 0.84
+							break
+				var dashing: bool = float(s.get("dash_t", 0.0)) > 0.0
+				if dashing:
+					speed_mult *= UpgradeSystem.dash_mult(s) if UpgradeSystem.is_forge(self) else float(cdef["dash_mult"])
+				var steer: float = float(s["steer"])
+				var throttle: float = float(s["throttle"])
+				if dashing and absf(throttle) < 0.25:
+					throttle = 1.0
+				var yaw: float = wrapf(float(s["yaw"]) - steer * float(cdef["turn_speed"]) * delta, -PI, PI)
+				s["yaw"] = yaw
+				var heading: Vector2 = Vector2(-sin(yaw), -cos(yaw))
+				var base_spd: float = UpgradeSystem.move_speed(s) if UpgradeSystem.is_forge(self) else float(cdef["move_speed"])
+				var move: Vector2 = heading * throttle * base_spd * speed_mult * delta
+				var p: Vector2 = s["p"]
+				var candidate: Vector2 = Vector2(p.x + move.x, p.y)
+				if not _position_blocked(candidate, id, true) and not MapData.step_blocked(map_data, p, candidate):
+					p = candidate
+				candidate = Vector2(p.x, p.y + move.y)
+				if not _position_blocked(candidate, id, true) and not MapData.step_blocked(map_data, p, candidate):
+					p = candidate
+				if dashing:
+					CoverSystem.check_dash_ram(self, p, TankClasses.hitbox_radius(int(s.get("class_idx", 0))))
+				s["p"] = p
+				var aim: Vector2 = s["aim"]
+				if aim.length_squared() > 0.03:
+					var desired_turret: float = atan2(-aim.x, -aim.y)
+					var slew: float = TankClasses.turret_turn_speed(int(s.get("class_idx", 0)))
+					if slew > 0.0:
+						var t_diff: float = angle_difference(float(s["turret"]), desired_turret)
+						var max_step: float = slew * delta
+						s["turret"] = wrapf(float(s["turret"]) + clampf(t_diff, -max_step, max_step), -PI, PI)
+					else:
+						s["turret"] = desired_turret
+				if bool(s["fire"]) and float(s["cd"]) <= 0.0:
+					_fire_shell(id)
+			_update_shells(delta)
+			_update_mines(delta)
+			_update_bubbles(delta)
+			BarrelSystem.update_barrels(self, delta)
+			RepairPadSystem.update_pads(self, delta)
+			ModeSystem.update_mode_tick(self, delta)
+			if active_match and ModeSystem.time_limit_enabled(win_rule) and time_left <= 0.0 and not sudden_death_active:
+				_finish_time_limit()
 	elif finished_match and not in_lobby and players.size() >= 2:
 		if rematch_countdown > 0.0:
 			rematch_countdown = maxf(0.0, rematch_countdown - delta)
@@ -2101,6 +2269,7 @@ func _make_snapshot(include_static: bool = true, include_player_meta: bool = tru
 		out["mode"] = game_mode
 		out["pfreq"] = powerup_freq
 		out["mlen"] = match_length
+		out["wrule"] = win_rule
 		out["crule"] = class_rule
 		out["ff"] = friendly_fire
 		out["sd"] = sudden_death_enabled
@@ -2125,8 +2294,12 @@ func _make_snapshot(include_static: bool = true, include_player_meta: bool = tru
 				int(s_fg.get("max_hp", UpgradeSystem.BASE_HP))
 			]
 		out["fg"] = fg_data
+	if prep_timer > 0.0:
+		out["prep_t"] = snappedf(prep_timer, 0.1)
+		out["prep_r"] = prep_ready.size()
 	if sudden_death_active:
 		out["sda"] = true
+		out["sdc"] = sd_contenders.duplicate()
 	if not mines.is_empty():
 		var mine_data: Array = []
 		for m in mines:
@@ -2143,9 +2316,16 @@ func _make_snapshot(include_static: bool = true, include_player_meta: bool = tru
 			float(team_scores.get(3, 0.0)),
 			float(team_scores.get(4, 0.0))
 		]
+		var tbases_arr: Array = []
+		var tc_b: int = ModeSystem.effective_team_count(game_mode, team_count)
+		for tm_b in range(1, tc_b + 1):
+			tbases_arr.append([tm_b, ModeSystem.team_sector_idx(tm_b, team_colors), ModeSystem.get_team_base_pos(map_data, tm_b, team_colors, "upper")])
+		out["tbases"] = tbases_arr
 	if game_mode == "capture" or game_mode == "koth":
 		out["cz_pos"] = capture_zone_pos
 		out["cz_own"] = capture_owner
+		if game_mode == "koth" and koth_warned:
+			out["koth_next"] = koth_next_spot
 	if game_mode == "lts":
 		out["cz_pos"] = capture_zone_pos
 		out["lts_r"] = snappedf(lts_ring_radius, 0.1)
@@ -3106,11 +3286,50 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION and not free_look_rmb:
 		mouse_aim_used = true
 
+func _is_blocking_ui_open() -> bool:
+	return (
+		(is_instance_valid(lobby_panel) and lobby_panel.visible)
+		or (is_instance_valid(mode_picker_modal) and mode_picker_modal.visible)
+		or (is_instance_valid(settings_panel) and settings_panel.visible)
+		or (is_instance_valid(hud_editor_overlay) and hud_editor_overlay.visible)
+		or (is_instance_valid(end_panel) and end_panel.visible)
+		or (is_instance_valid(minimap_overlay) and minimap_overlay.visible)
+		or (is_instance_valid(scoreboard_overlay) and scoreboard_overlay.visible)
+		or (is_instance_valid(how_to_play_panel) and how_to_play_panel.visible)
+		or (is_instance_valid(update_modal) and update_modal.visible)
+		or (is_instance_valid(leave_confirm_panel) and leave_confirm_panel.visible)
+		or (is_instance_valid(leaderboard_panel) and leaderboard_panel.visible)
+		or (is_instance_valid(tank_stats_panel) and tank_stats_panel.visible)
+		or (is_instance_valid(rooms_panel) and rooms_panel.visible)
+	)
+
+
+func _is_stick_touch_blocked(pos: Vector2) -> bool:
+	if _is_blocking_ui_open():
+		return true
+	var guard_controls: Array[Control] = [
+		forge_drawer, forge_upgrade_btn, prep_banner, quick_chat_bar, respawn_class_bar,
+		dash_button, scope_button, chat_button, minimap, settings_button,
+		disconnect_btn, room_badge_btn, scores_panel
+	]
+	for ctrl in guard_controls:
+		if is_instance_valid(ctrl) and ctrl.visible and ctrl.get_global_rect().has_point(pos):
+			return true
+	return false
+
+
+func _sync_stick_input_lock() -> void:
+	var lock_sticks: bool = _is_blocking_ui_open()
+	if is_instance_valid(local_drive) and local_drive.has_method("set_input_locked") and bool(local_drive.get("input_locked")) != lock_sticks:
+		local_drive.call("set_input_locked", lock_sticks)
+	if is_instance_valid(local_aim) and local_aim.has_method("set_input_locked") and bool(local_aim.get("input_locked")) != lock_sticks:
+		local_aim.call("set_input_locked", lock_sticks)
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if is_dedicated or not connected or not input_focused:
 		return
-	var ui_open: bool = (is_instance_valid(settings_panel) and settings_panel.visible) or (is_instance_valid(hud_editor_overlay) and hud_editor_overlay.visible) or (is_instance_valid(mode_picker_modal) and mode_picker_modal.visible) or (is_instance_valid(end_panel) and end_panel.visible) or (is_instance_valid(minimap_overlay) and minimap_overlay.visible) or (is_instance_valid(scoreboard_overlay) and scoreboard_overlay.visible) or (is_instance_valid(how_to_play_panel) and how_to_play_panel.visible) or (is_instance_valid(update_modal) and update_modal.visible) or (is_instance_valid(leave_confirm_panel) and leave_confirm_panel.visible)
-	if ui_open:
+	if _is_blocking_ui_open():
 		free_look_touch_id = -1
 		free_look_rmb = false
 		return
@@ -3196,7 +3415,7 @@ func _update_local_aim(delta: float, my_id: int) -> void:
 		float(int(Input.is_physical_key_pressed(KEY_RIGHT)) - int(Input.is_physical_key_pressed(KEY_LEFT))),
 		float(int(Input.is_physical_key_pressed(KEY_DOWN)) - int(Input.is_physical_key_pressed(KEY_UP)))
 	)
-	var ui_open: bool = (is_instance_valid(settings_panel) and settings_panel.visible) or (is_instance_valid(end_panel) and end_panel.visible) or (is_instance_valid(minimap_overlay) and minimap_overlay.visible) or (is_instance_valid(how_to_play_panel) and how_to_play_panel.visible) or (is_instance_valid(update_modal) and update_modal.visible) or (is_instance_valid(leave_confirm_panel) and leave_confirm_panel.visible)
+	var ui_open: bool = _is_blocking_ui_open()
 	var can_mouse_aim: bool = not OS.has_feature("mobile") and mouse_aim_used and not free_look_rmb and not ui_open and not local_drive.get("mouse_active") and not local_aim.get("mouse_active")
 	var active_aim: bool = false
 	var my_cls: int = int(my_data[24]) if my_data.size() > 24 else preferred_class_idx
@@ -3302,6 +3521,7 @@ func _process(delta: float) -> void:
 			minimap.queue_redraw()
 		if is_instance_valid(minimap_expanded) and is_instance_valid(minimap_overlay) and minimap_overlay.visible:
 			minimap_expanded.queue_redraw()
+	_sync_stick_input_lock()
 	var my_id: int = multiplayer.get_unique_id() if connected else 0
 	_update_local_aim(delta, my_id)
 	var jitter_norm: float = clampf(net_jitter_ms / 60.0, 0.0, 1.0)
@@ -3463,6 +3683,33 @@ func _process(delta: float) -> void:
 			zroot.scale = Vector3.ONE
 	var zone_own_v: int = -1 if vmode == "lts" else int(current_result.get("cz_own", 0))
 	ArenaVisuals.update_capture_zone_view(capture_zone_view, show_zone, zone_own_v, bubble_anim_time)
+	# Team plateau base rings (TDM, Capture Zone, CTF, VIP, Forge Teams)
+	var tbases_snap: Array = current_result.get("tbases", []) if (connected and current_result.has("tbases")) else []
+	var seen_bases: Dictionary = {}
+	for binfo in tbases_snap:
+		if not (binfo is Array) or binfo.size() < 3:
+			continue
+		var btm: int = int(binfo[0])
+		var bsec: int = clampi(int(binfo[1]), 0, ModeSystem.TEAM_SECTOR_COLORS.size() - 1)
+		var bpos: Vector2 = Vector2(binfo[2])
+		var bcol: Color = ModeSystem.TEAM_SECTOR_COLORS[bsec]
+		var bname: String = "%s BASE" % ModeSystem.TEAM_SECTOR_NAMES[bsec]
+		seen_bases[btm] = true
+		var bgy: float = MapData.get_ground_height(map_data, bpos)
+		if not visual_team_bases.has(btm) or not is_instance_valid(visual_team_bases[btm].get("root")):
+			visual_team_bases[btm] = ArenaVisuals.create_team_base_view(world_root, bpos, bgy, bcol, bname)
+		var bv: Dictionary = visual_team_bases[btm]
+		var broot_b: Node3D = bv["root"]
+		broot_b.visible = true
+		broot_b.position = Vector3(bpos.x, bgy + 0.12, bpos.y)
+		var rmat_b: StandardMaterial3D = bv["ring_mat"]
+		rmat_b.albedo_color = Color(bcol.r, bcol.g, bcol.b, 0.42 + 0.12 * sin(bubble_anim_time * 2.5))
+		var blbl: Label3D = bv["label"]
+		blbl.text = bname
+		blbl.modulate = Color(bcol.r, bcol.g, bcol.b, 0.90)
+	for btm_old in visual_team_bases.keys():
+		if not seen_bases.has(btm_old) and is_instance_valid(visual_team_bases[btm_old].get("root")):
+			(visual_team_bases[btm_old]["root"] as Node3D).visible = false
 	for b in visual_bubbles.values():
 		var broot: Node3D = b["root"]
 		broot.position.y = float(b["base_y"]) + sin(bubble_anim_time * 3.0 + float(b["phase"])) * 0.16
@@ -4829,6 +5076,20 @@ func _cycle_match_length() -> void:
 		set_match_length.rpc_id(1, nxt)
 	_play_sound("ui_click", 0.02)
 
+func _cycle_win_rule() -> void:
+	var cur: String = str(current_result.get("wrule", "both"))
+	var idx: int = ModeSystem.WIN_RULES.find(cur)
+	var nxt: String = ModeSystem.WIN_RULES[(idx + 1) % ModeSystem.WIN_RULES.size()]
+	if connected:
+		set_win_rule.rpc_id(1, nxt)
+	_play_sound("ui_click", 0.02)
+
+func _toggle_prep_ready() -> void:
+	my_prep_ready = not my_prep_ready
+	if connected:
+		set_prep_ready.rpc_id(1, my_prep_ready)
+	_play_sound("ui_click", 0.05 if my_prep_ready else -0.02)
+
 func _cycle_class_rule() -> void:
 	var cur: String = str(current_result.get("crule", "all"))
 	var idx: int = ModeSystem.CLASS_RULES.find(cur)
@@ -4971,7 +5232,7 @@ func _toggle_minimap_expanded(force_state: Variant = null) -> void:
 	if not is_instance_valid(minimap_overlay):
 		return
 	var next_open: bool = (not minimap_overlay.visible) if force_state == null else bool(force_state)
-	if next_open and not _is_minimap_allowed():
+	if next_open and (not _is_minimap_allowed() or _is_blocking_ui_open()):
 		return
 	minimap_overlay.visible = next_open
 	if next_open:
@@ -4991,6 +5252,8 @@ func _toggle_scoreboard_overlay(force_state: Variant = null) -> void:
 	if not is_instance_valid(scoreboard_overlay):
 		return
 	var next_open: bool = (not scoreboard_overlay.visible) if force_state == null else bool(force_state)
+	if next_open and _is_blocking_ui_open():
+		return
 	scoreboard_overlay.visible = next_open
 	if next_open:
 		_clear_controls()
