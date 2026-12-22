@@ -49,9 +49,13 @@ func run_checks() -> void:
 	check(not game.minimap_overlay.visible, "minimap toggle(false) should close expanded map")
 	check(not game.dev_mode_enabled and not game.debug_button.visible and not game.debug_panel.visible, "dev mode should default OFF and hide debug controls")
 	game._toggle_dev_mode()
-	check(game.dev_mode_enabled and game.debug_button.visible and game.debug_panel.visible, "enabling dev mode should show debug button and panel")
+	check(not game.dev_mode_enabled and game.dev_unlock_modal.visible, "tapping locked dev mode should open code unlock modal")
+	game._submit_dev_code("LB2026")
+	if is_instance_valid(game.debug_button):
+		game.debug_button.button_pressed = true
+	check(game.dev_mode_enabled and game.debug_button.visible and game.debug_panel.visible, "unlocking dev mode with code should show debug button and panel")
 	game._toggle_dev_mode()
-	check(not game.dev_mode_enabled and not game.debug_button.visible and not game.debug_panel.visible, "disabling dev mode should hide debug button and panel")
+	check(not game.dev_mode_enabled and not game.debug_button.visible and not game.debug_panel.visible, "locking dev mode should hide debug button and panel")
 	game._update_safe_area()
 
 	# 3. Shield ring and aim sightline visibility (no root.visible blinking)

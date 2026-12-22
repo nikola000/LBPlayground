@@ -1448,30 +1448,104 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	sb_hint.add_theme_font_override("font", body_font)
 	sb_stack.add_child(sb_hint)
 
+	host.hud_menu_btn = Button.new()
+	host.hud_menu_btn.text = "☰"
+	host.hud_menu_btn.toggle_mode = true
+	host.hud_menu_btn.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	host.hud_menu_btn.offset_left = -76.0
+	host.hud_menu_btn.offset_right = -20.0
+	host.hud_menu_btn.offset_top = 20.0
+	host.hud_menu_btn.offset_bottom = 76.0
+	host.hud_menu_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.hud_menu_btn, "btn_steel", "btn_steel_hover", bold_font, 26, Color("f0f8ff"), 8.0, 8.0, 4.0)
+	host.hud_safe.add_child(host.hud_menu_btn)
+
+	host.hud_menu_panel = PanelContainer.new()
+	host.hud_menu_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	host.hud_menu_panel.offset_left = -268.0
+	host.hud_menu_panel.offset_right = -20.0
+	host.hud_menu_panel.offset_top = 84.0
+	host.hud_menu_panel.offset_bottom = 84.0
+	host.hud_menu_panel.grow_vertical = Control.GROW_DIRECTION_END
+	host.hud_menu_panel.z_index = 38
+	host.hud_menu_panel.visible = false
+	var hmenu_style := panel_style(Color(0.04, 0.09, 0.15, 0.96))
+	hmenu_style.corner_radius_top_left = 14
+	hmenu_style.corner_radius_top_right = 14
+	hmenu_style.corner_radius_bottom_left = 14
+	hmenu_style.corner_radius_bottom_right = 14
+	hmenu_style.border_color = Color(0.32, 0.72, 0.92, 0.55)
+	hmenu_style.border_width_left = 2
+	hmenu_style.border_width_top = 2
+	hmenu_style.border_width_right = 2
+	hmenu_style.border_width_bottom = 2
+	hmenu_style.content_margin_left = 12
+	hmenu_style.content_margin_right = 12
+	hmenu_style.content_margin_top = 12
+	hmenu_style.content_margin_bottom = 12
+	host.hud_menu_panel.add_theme_stylebox_override("panel", hmenu_style)
+	host.hud_safe.add_child(host.hud_menu_panel)
+
+	var hmenu_box := VBoxContainer.new()
+	hmenu_box.add_theme_constant_override("separation", 8)
+	host.hud_menu_panel.add_child(hmenu_box)
+
+	host.room_badge_btn = Button.new()
+	host.room_badge_btn.text = "ROOM #----"
+	host.room_badge_btn.custom_minimum_size = Vector2(220, 44)
+	host.room_badge_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.room_badge_btn, "btn_cyan", "btn_cyan_hover", bold_font, 14, Color("e8fbff"), 12.0, 8.0, 4.0)
+	host.room_badge_btn.pressed.connect(func() -> void:
+		host._copy_room_code()
+		host._close_hud_menu()
+	)
+	hmenu_box.add_child(host.room_badge_btn)
+
+	host.hud_menu_lobby_btn = Button.new()
+	host.hud_menu_lobby_btn.text = "GAME LOBBY"
+	host.hud_menu_lobby_btn.custom_minimum_size = Vector2(220, 46)
+	host.hud_menu_lobby_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.hud_menu_lobby_btn, "btn_steel", "btn_steel_hover", bold_font, 15, Color("f0f8ff"), 14.0, 8.0, 4.0)
+	host.hud_menu_lobby_btn.pressed.connect(host._request_open_lobby)
+	hmenu_box.add_child(host.hud_menu_lobby_btn)
+
 	host.settings_button = Button.new()
 	host.settings_button.text = "SETTINGS"
 	host.settings_button.toggle_mode = true
-	host.settings_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	host.settings_button.offset_left = -190
-	host.settings_button.offset_right = -20
-	host.settings_button.offset_top = 84
-	host.settings_button.offset_bottom = 136
+	host.settings_button.custom_minimum_size = Vector2(220, 46)
 	host.settings_button.focus_mode = Control.FOCUS_NONE
-	_style_ui_btn(host.settings_button, "btn_steel", "btn_steel_hover", bold_font, 15, Color("f0f8ff"), 14.0, 10.0, 4.0)
-	host.hud_safe.add_child(host.settings_button)
+	_style_ui_btn(host.settings_button, "btn_steel", "btn_steel_hover", bold_font, 15, Color("f0f8ff"), 14.0, 8.0, 4.0)
+	hmenu_box.add_child(host.settings_button)
 
 	host.debug_button = Button.new()
-	host.debug_button.text = "DEBUG"
+	host.debug_button.text = "DEBUG OVERLAY"
 	host.debug_button.toggle_mode = true
 	host.debug_button.visible = false
-	host.debug_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	host.debug_button.offset_left = -190
-	host.debug_button.offset_right = -20
-	host.debug_button.offset_top = 218
-	host.debug_button.offset_bottom = 266
+	host.debug_button.custom_minimum_size = Vector2(220, 44)
 	host.debug_button.focus_mode = Control.FOCUS_NONE
-	_style_ui_btn(host.debug_button, "btn_steel", "btn_steel_hover", bold_font, 14, Color("cde2f2"), 12.0, 10.0, 4.0)
-	host.hud_safe.add_child(host.debug_button)
+	_style_ui_btn(host.debug_button, "btn_steel", "btn_steel_hover", bold_font, 14, Color("cde2f2"), 12.0, 8.0, 4.0)
+	hmenu_box.add_child(host.debug_button)
+
+	host.disconnect_btn = Button.new()
+	host.disconnect_btn.text = "LEAVE ROOM"
+	host.disconnect_btn.custom_minimum_size = Vector2(220, 46)
+	host.disconnect_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.disconnect_btn, "btn_amber", "btn_amber_hover", bold_font, 15, Color("fff6dc"), 14.0, 8.0, 4.0)
+	host.disconnect_btn.pressed.connect(func() -> void:
+		host._close_hud_menu()
+		host._request_leave_room()
+	)
+	hmenu_box.add_child(host.disconnect_btn)
+
+	host.hud_menu_btn.toggled.connect(func(opened: bool) -> void:
+		host.hud_menu_panel.visible = opened
+		if opened:
+			host._clear_controls()
+			host._play_sound("ui_click", 0.04)
+		else:
+			host._play_sound("ui_click", -0.04)
+	)
+
 	host.debug_panel = PanelContainer.new()
 	host.debug_panel.position = Vector2(18, 224)
 	host.debug_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1482,40 +1556,15 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	host.debug_panel.add_child(host.debug_label)
 	host.debug_button.toggled.connect(func(enabled: bool) -> void:
 		host.debug_panel.visible = enabled
-		host.debug_button.text = "HIDE DEBUG" if enabled else "DEBUG"
+		host.debug_button.text = "HIDE DEBUG" if enabled else "DEBUG OVERLAY"
 	)
-
-	host.disconnect_btn = Button.new()
-	host.disconnect_btn.text = "LEAVE ROOM"
-	host.disconnect_btn.anchor_left = 1.0
-	host.disconnect_btn.anchor_right = 1.0
-	host.disconnect_btn.offset_left = -168.0
-	host.disconnect_btn.offset_right = -20.0
-	host.disconnect_btn.offset_top = 20.0
-	host.disconnect_btn.offset_bottom = 72.0
-	host.disconnect_btn.focus_mode = Control.FOCUS_NONE
-	_style_ui_btn(host.disconnect_btn, "btn_amber", "btn_amber_hover", bold_font, 15, Color("fff6dc"), 14.0, 10.0, 4.0)
-	host.disconnect_btn.pressed.connect(host._request_leave_room)
-	host.hud_safe.add_child(host.disconnect_btn)
-
-	host.room_badge_btn = Button.new()
-	host.room_badge_btn.text = "ROOM #----"
-	host.room_badge_btn.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	host.room_badge_btn.offset_left = -336.0
-	host.room_badge_btn.offset_right = -178.0
-	host.room_badge_btn.offset_top = 20.0
-	host.room_badge_btn.offset_bottom = 72.0
-	host.room_badge_btn.focus_mode = Control.FOCUS_NONE
-	_style_ui_btn(host.room_badge_btn, "btn_cyan", "btn_cyan_hover", bold_font, 14, Color("e8fbff"), 12.0, 8.0, 4.0)
-	host.room_badge_btn.pressed.connect(host._copy_room_code)
-	host.hud_safe.add_child(host.room_badge_btn)
 
 	host.feed_label = make_label("", 15, Color("f0f4ec"))
 	host.feed_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	host.feed_label.offset_left = -410
 	host.feed_label.offset_right = -20
-	host.feed_label.offset_top = 222
-	host.feed_label.offset_bottom = 340
+	host.feed_label.offset_top = 92
+	host.feed_label.offset_bottom = 210
 	host.feed_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	host.feed_label.visible = false
 	host.hud_safe.add_child(host.feed_label)
@@ -1547,13 +1596,17 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	host.killer_banner = PanelContainer.new()
 	host.killer_banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	host.killer_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	host.killer_banner.offset_left = -260
-	host.killer_banner.offset_right = 260
-	host.killer_banner.offset_top = 114
-	host.killer_banner.offset_bottom = 160
+	host.killer_banner.offset_left = -280
+	host.killer_banner.offset_right = 280
+	host.killer_banner.offset_top = 108
+	host.killer_banner.offset_bottom = 172
 	host.killer_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var kb_style := panel_style(Color(0.24, 0.05, 0.07, 0.88))
-	kb_style.border_color = Color("ff738a")
+	var kb_style := panel_style(Color(0.22, 0.05, 0.08, 0.94))
+	kb_style.border_width_left = 2
+	kb_style.border_width_top = 2
+	kb_style.border_width_right = 2
+	kb_style.border_width_bottom = 2
+	kb_style.border_color = Color("ff5c6c")
 	kb_style.content_margin_left = 18
 	kb_style.content_margin_right = 18
 	kb_style.content_margin_top = 8
@@ -1561,11 +1614,21 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	host.killer_banner.add_theme_stylebox_override("panel", kb_style)
 	host.killer_banner.visible = false
 	host.hud_safe.add_child(host.killer_banner)
-	host.killer_banner_label = make_label("", 17, Color("ffd6dc"))
+	var kb_vbox := VBoxContainer.new()
+	kb_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	kb_vbox.add_theme_constant_override("separation", 2)
+	kb_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	host.killer_banner.add_child(kb_vbox)
+	host.killer_banner_label = make_label("", 18, Color("ffd6dc"))
 	host.killer_banner_label.add_theme_font_override("font", bold_font)
 	host.killer_banner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	host.killer_banner_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	host.killer_banner.add_child(host.killer_banner_label)
+	kb_vbox.add_child(host.killer_banner_label)
+	host.killer_recap_detail_label = make_label("", 14, Color("ffcf70"))
+	host.killer_recap_detail_label.add_theme_font_override("font", bold_font)
+	host.killer_recap_detail_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	host.killer_recap_detail_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	kb_vbox.add_child(host.killer_recap_detail_label)
 
 	# Quick visual class switcher while dead (death cooldown) or at spawn before moving
 	# Unified Phone & PC 5x2 grid with large tank icons, raised above sticks so Ricochet (bottom-left) is always tappable
@@ -2007,14 +2070,68 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	host.dash_button.text = "DASH"
 	host.dash_button.anchor_left = 1.0
 	host.dash_button.anchor_right = 1.0
-	host.dash_button.anchor_top = 0.0
-	host.dash_button.anchor_bottom = 0.0
-	host.dash_button.offset_left = -132.0
-	host.dash_button.offset_right = -20.0
-	host.dash_button.offset_top = 150.0
-	host.dash_button.offset_bottom = 208.0
+	host.dash_button.anchor_top = 1.0
+	host.dash_button.anchor_bottom = 1.0
+	host.dash_button.offset_left = -110.0
+	host.dash_button.offset_right = -24.0
+	host.dash_button.offset_top = -442.0
+	host.dash_button.offset_bottom = -356.0
 	host.dash_button.focus_mode = Control.FOCUS_NONE
-	_style_ui_btn(host.dash_button, "btn_cyan", "btn_cyan_hover", bold_font, 17, Color("f0fcff"), 14.0, 10.0, 4.0)
+	var dash_circ_norm := StyleBoxFlat.new()
+	dash_circ_norm.bg_color = Color(0.05, 0.16, 0.25, 0.90)
+	dash_circ_norm.border_color = Color("52e5ff")
+	dash_circ_norm.border_width_left = 3
+	dash_circ_norm.border_width_top = 3
+	dash_circ_norm.border_width_right = 3
+	dash_circ_norm.border_width_bottom = 3
+	dash_circ_norm.corner_radius_top_left = 999
+	dash_circ_norm.corner_radius_top_right = 999
+	dash_circ_norm.corner_radius_bottom_left = 999
+	dash_circ_norm.corner_radius_bottom_right = 999
+	dash_circ_norm.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
+	dash_circ_norm.shadow_size = 6
+	var dash_circ_hover := dash_circ_norm.duplicate() as StyleBoxFlat
+	dash_circ_hover.bg_color = Color(0.09, 0.24, 0.36, 0.95)
+	dash_circ_hover.border_color = Color("99f4ff")
+	var dash_circ_press := dash_circ_norm.duplicate() as StyleBoxFlat
+	dash_circ_press.bg_color = Color(0.14, 0.34, 0.48, 0.98)
+	dash_circ_press.border_color = Color.WHITE
+	host.dash_button.add_theme_stylebox_override("normal", dash_circ_norm)
+	host.dash_button.add_theme_stylebox_override("hover", dash_circ_hover)
+	host.dash_button.add_theme_stylebox_override("pressed", dash_circ_press)
+	host.dash_button.add_theme_stylebox_override("focus", dash_circ_norm)
+	host.dash_button.add_theme_font_override("font", bold_font)
+	host.dash_button.add_theme_font_size_override("font_size", 16)
+	host.dash_button.add_theme_color_override("font_color", Color("f0fcff"))
+	host.dash_button.add_theme_color_override("font_hover_color", Color.WHITE)
+	host.dash_button.add_theme_color_override("font_pressed_color", Color.WHITE)
+	host.dash_button.set_meta("cd_ratio", 1.0)
+	host.dash_button.set_meta("cd_ready", true)
+	var dash_ring := Control.new()
+	dash_ring.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dash_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dash_ring.draw.connect(func() -> void:
+		var sz: Vector2 = dash_ring.size
+		var rad: float = minf(sz.x, sz.y) * 0.5 - 4.0
+		if rad <= 4.0:
+			return
+		var ctr: Vector2 = sz * 0.5
+		var ratio: float = clampf(float(host.dash_button.get_meta("cd_ratio", 1.0)), 0.0, 1.0)
+		var is_rdy: bool = bool(host.dash_button.get_meta("cd_ready", true))
+		var ab_col: Color = host.dash_button.get_meta("ability_color", Color("52e5ff"))
+		var ready_p: float = clampf(float(host.dash_ready_pulse) / 0.55, 0.0, 1.0)
+		if is_rdy:
+			dash_ring.draw_arc(ctr, rad, 0.0, TAU, 36, Color(ab_col.r, ab_col.g, ab_col.b, 0.58 + ready_p * 0.38), 3.4 + ready_p * 2.4, true)
+			if ready_p > 0.02:
+				var halo_r: float = rad + (1.0 - ready_p) * 14.0
+				dash_ring.draw_arc(ctr, halo_r, 0.0, TAU, 36, Color(ab_col.r, ab_col.g, ab_col.b, ready_p * 0.85), 3.0, true)
+		else:
+			dash_ring.draw_arc(ctr, rad, 0.0, TAU, 36, Color(0.08, 0.14, 0.20, 0.70), 4.0, true)
+			if ratio > 0.01:
+				dash_ring.draw_arc(ctr, rad, -PI * 0.5, -PI * 0.5 + TAU * ratio, 36, ab_col, 4.0, true)
+	)
+	host.dash_button.add_child(dash_ring)
+	host.dash_button.set_meta("ring_overlay", dash_ring)
 	host.dash_button.pressed.connect(host._trigger_dash)
 	host.hud_safe.add_child(host.dash_button)
 
@@ -2323,6 +2440,27 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	_style_ui_btn(host.time_of_day_btn, "btn_steel", "btn_steel_hover", bold_font, m_btn_font)
 	host.time_of_day_btn.pressed.connect(host._cycle_time_of_day)
 	tab_disp.add_child(host.time_of_day_btn)
+
+	var perf_row := HBoxContainer.new()
+	perf_row.add_theme_constant_override("separation", 12)
+	tab_disp.add_child(perf_row)
+	host.fps_limit_btn = Button.new()
+	host.fps_limit_btn.text = "FPS LIMIT: 60 FPS"
+	host.fps_limit_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.fps_limit_btn.custom_minimum_size.y = m_btn_h
+	host.fps_limit_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.fps_limit_btn, "btn_steel", "btn_steel_hover", bold_font, m_btn_font)
+	host.fps_limit_btn.pressed.connect(host._toggle_fps_limit)
+	perf_row.add_child(host.fps_limit_btn)
+	host.graphics_quality_btn = Button.new()
+	host.graphics_quality_btn.text = "GRAPHICS: HIGH"
+	host.graphics_quality_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.graphics_quality_btn.custom_minimum_size.y = m_btn_h
+	host.graphics_quality_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.graphics_quality_btn, "btn_steel", "btn_steel_hover", bold_font, m_btn_font)
+	host.graphics_quality_btn.pressed.connect(host._toggle_graphics_quality)
+	perf_row.add_child(host.graphics_quality_btn)
+
 	host.dev_mode_btn = Button.new()
 	host.dev_mode_btn.custom_minimum_size.y = m_btn_h
 	host.dev_mode_btn.focus_mode = Control.FOCUS_NONE
@@ -2399,7 +2537,7 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	_style_ui_btn(hud_reset_btn, "btn_steel", "btn_steel_hover", bold_font, 16 if is_mob else 13)
 	hud_reset_btn.pressed.connect(host._reset_hud_layout)
 	hud_row3.add_child(hud_reset_btn)
-	var disp_hint := make_label("Enable Dev Mode to show live FPS / ping / network debug panel.", 18 if is_mob else 15, Color("9cb8c9"))
+	var disp_hint := make_label("Unlock Dev Mode with code to access debug overlay & all experimental modes/tanks.", 18 if is_mob else 15, Color("9cb8c9"))
 	disp_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	disp_hint.add_theme_font_override("font", body_font)
 	tab_disp.add_child(disp_hint)
@@ -2414,12 +2552,84 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	close_settings_btn.pressed.connect(host._close_settings_panel)
 	settings_stack.add_child(close_settings_btn)
 	host.settings_button.toggled.connect(func(enabled: bool) -> void:
+		if enabled:
+			host._close_hud_menu()
 		host.settings_panel.visible = enabled
 		host.settings_button.text = "CLOSE SETTINGS" if enabled else "SETTINGS"
 		if enabled:
 			host._select_settings_tab(0)
 			host._clear_controls()
 	)
+
+	host.dev_unlock_modal = PanelContainer.new()
+	host.dev_unlock_modal.set_anchors_preset(Control.PRESET_CENTER)
+	host.dev_unlock_modal.offset_left = -210
+	host.dev_unlock_modal.offset_right = 210
+	host.dev_unlock_modal.offset_top = -118
+	host.dev_unlock_modal.offset_bottom = 118
+	host.dev_unlock_modal.z_index = 55
+	host.dev_unlock_modal.visible = false
+	var dev_m_style := panel_style(Color(0.05, 0.09, 0.16, 0.98))
+	dev_m_style.corner_radius_top_left = 16
+	dev_m_style.corner_radius_top_right = 16
+	dev_m_style.corner_radius_bottom_left = 16
+	dev_m_style.corner_radius_bottom_right = 16
+	dev_m_style.border_color = Color("52e5ff")
+	dev_m_style.border_width_left = 2
+	dev_m_style.border_width_top = 2
+	dev_m_style.border_width_right = 2
+	dev_m_style.border_width_bottom = 2
+	dev_m_style.content_margin_left = 22
+	dev_m_style.content_margin_right = 22
+	dev_m_style.content_margin_top = 18
+	dev_m_style.content_margin_bottom = 18
+	host.dev_unlock_modal.add_theme_stylebox_override("panel", dev_m_style)
+	screen.add_child(host.dev_unlock_modal)
+	var dev_box := VBoxContainer.new()
+	dev_box.add_theme_constant_override("separation", 10)
+	host.dev_unlock_modal.add_child(dev_box)
+	var dev_title := make_label("UNLOCK DEV MODE", 22, Color("ffcf70"))
+	dev_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	dev_title.add_theme_font_override("font", bold_font)
+	dev_box.add_child(dev_title)
+	var dev_sub := make_label("Enter developer access code:", 14, Color("b9d3e3"))
+	dev_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	dev_sub.add_theme_font_override("font", body_font)
+	dev_box.add_child(dev_sub)
+	host.dev_code_field = LineEdit.new()
+	host.dev_code_field.placeholder_text = "ENTER CODE..."
+	host.dev_code_field.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	host.dev_code_field.custom_minimum_size.y = 44
+	host.dev_code_field.add_theme_font_override("font", bold_font)
+	host.dev_code_field.add_theme_font_size_override("font_size", 18)
+	host.dev_code_field.text_submitted.connect(func(txt: String) -> void:
+		host._submit_dev_code(txt)
+	)
+	dev_box.add_child(host.dev_code_field)
+	host.dev_code_error_label = make_label("", 13, Color("ff7b7b"))
+	host.dev_code_error_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	dev_box.add_child(host.dev_code_error_label)
+	var dev_btns := HBoxContainer.new()
+	dev_btns.add_theme_constant_override("separation", 10)
+	dev_box.add_child(dev_btns)
+	var dev_cancel_btn := Button.new()
+	dev_cancel_btn.text = "CANCEL"
+	dev_cancel_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dev_cancel_btn.custom_minimum_size.y = 44
+	dev_cancel_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(dev_cancel_btn, "btn_steel", "btn_steel_hover", bold_font, 15)
+	dev_cancel_btn.pressed.connect(host._close_dev_unlock_modal)
+	dev_btns.add_child(dev_cancel_btn)
+	var dev_ok_btn := Button.new()
+	dev_ok_btn.text = "UNLOCK"
+	dev_ok_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dev_ok_btn.custom_minimum_size.y = 44
+	dev_ok_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(dev_ok_btn, "btn_green", "btn_green_hover", bold_font, 15, Color.WHITE)
+	dev_ok_btn.pressed.connect(func() -> void:
+		host._submit_dev_code("")
+	)
+	dev_btns.add_child(dev_ok_btn)
 
 	host.end_panel = PanelContainer.new()
 	host.end_panel.set_anchors_preset(Control.PRESET_CENTER)
@@ -2901,15 +3111,46 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	host.lobby_fill_bots_btn.pressed.connect(host._request_fill_bots_for_mode)
 	players_bottom.add_child(host.lobby_fill_bots_btn)
 
-	# --- PAGE 1: MATCH RULES (2x2 Card Grid with Independent Time Limit & Target) ---
+	# --- PAGE 1: MATCH RULES (1-Tap Presets Strip + 2x2 Card Grid) ---
+	var page_rules_root := VBoxContainer.new()
+	page_rules_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	page_rules_root.add_theme_constant_override("separation", 8)
+	page_rules_root.visible = false
+	lobby_body_box.add_child(page_rules_root)
+	host.lobby_tab_pages.append(page_rules_root)
+
+	var preset_row := HBoxContainer.new()
+	preset_row.add_theme_constant_override("separation", 6)
+	page_rules_root.add_child(preset_row)
+	var preset_lbl := make_label("PRESETS:", 13, Color("8fb4cc"))
+	preset_lbl.custom_minimum_size = Vector2(72, 36)
+	preset_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	preset_lbl.add_theme_font_override("font", bold_font)
+	preset_row.add_child(preset_lbl)
+	host.lobby_preset_btns.clear()
+	for pid in host.ModeSystem.LOBBY_PRESET_ORDER:
+		var pcfg: Dictionary = host.ModeSystem.LOBBY_PRESETS[pid]
+		var pbtn := Button.new()
+		pbtn.text = str(pcfg["label"])
+		pbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pbtn.custom_minimum_size = Vector2(0, 36)
+		pbtn.focus_mode = Control.FOCUS_NONE
+		pbtn.add_theme_font_override("font", bold_font)
+		pbtn.add_theme_font_size_override("font_size", 14)
+		pbtn.add_theme_color_override("font_color", Color("dceaf5"))
+		pbtn.set_meta("preset_id", pid)
+		_apply_slice_btn_styles(pbtn, "chip_default", "chip_hover", 10.0, 6.0, 4.0)
+		pbtn.pressed.connect(host._apply_lobby_preset.bind(pid))
+		preset_row.add_child(pbtn)
+		host.lobby_preset_btns.append(pbtn)
+
 	var page_rules := GridContainer.new()
 	page_rules.columns = 2
-	page_rules.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	page_rules.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	page_rules.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	page_rules.add_theme_constant_override("h_separation", 10)
 	page_rules.add_theme_constant_override("v_separation", 10)
-	page_rules.visible = false
-	lobby_body_box.add_child(page_rules)
-	host.lobby_tab_pages.append(page_rules)
+	page_rules_root.add_child(page_rules)
 
 	# Card 1: TIME LIMIT (Slider + -/+ + OFF toggle)
 	var c_time: Dictionary = _make_lobby_card.call("TIME LIMIT")
@@ -4297,15 +4538,17 @@ static func update_hud(host: Node) -> void:
 				var is_round_elim: bool = rem_s >= 900.0
 				if not host.killer_cam_name.is_empty():
 					var cls_part: String = (" (%s)" % host.TankClasses.class_short(host.killer_cam_class)) if host.killer_cam_class >= 0 else ""
-					if is_round_elim:
-						host.killer_banner_label.text = "ELIMINATED BY %s%s  •  SPECTATING ROUND" % [host.killer_cam_name, cls_part]
-					else:
-						host.killer_banner_label.text = "ELIMINATED BY %s%s  •  RESPAWN IN %.1fs" % [host.killer_cam_name, cls_part, rem_s]
+					host.killer_banner_label.text = "ELIMINATED BY %s%s" % [host.killer_cam_name, cls_part]
 				else:
-					if is_round_elim:
-						host.killer_banner_label.text = "ELIMINATED  •  SPECTATING ROUND"
-					else:
-						host.killer_banner_label.text = "ELIMINATED  •  RESPAWN IN %.1fs" % rem_s
+					host.killer_banner_label.text = "ELIMINATED"
+				var detail_parts: Array[String] = []
+				if host.killer_cam_dmg > 0:
+					detail_parts.append("%d DMG" % host.killer_cam_dmg)
+				if host.killer_cam_hp >= 0:
+					detail_parts.append("%d HP LEFT" % host.killer_cam_hp)
+				detail_parts.append("SPECTATING ROUND" if is_round_elim else ("RESPAWN IN %.1fs" % rem_s))
+				if is_instance_valid(host.killer_recap_detail_label):
+					host.killer_recap_detail_label.text = "  •  ".join(detail_parts)
 				host.killer_banner.visible = true
 			else:
 				host.killer_banner.visible = false
@@ -4868,6 +5111,19 @@ static func update_hud(host: Node) -> void:
 					dp.set_meta("is_sel", sel_d)
 					_apply_slice_btn_styles(dp, "chip_selected" if sel_d else "chip_default", "chip_selected_hover" if sel_d else "chip_hover", 10.0, 6.0, 4.0)
 					dp.add_theme_color_override("font_color", Color("ffdf7a") if sel_d else Color("dceaf5"))
+			# 1-Tap Lobby Preset strip (dirty-checked)
+			var active_preset: String = host.ModeSystem.detect_lobby_preset(host.current_result)
+			for pbtn in host.lobby_preset_btns:
+				if not is_instance_valid(pbtn):
+					continue
+				var pid_v: String = str(pbtn.get_meta("preset_id"))
+				pbtn.disabled = not is_host
+				var sel_p: bool = (pid_v == active_preset)
+				var prev_p: bool = bool(pbtn.get_meta("is_sel")) if pbtn.has_meta("is_sel") else false
+				if prev_p != sel_p or not pbtn.has_meta("is_sel"):
+					pbtn.set_meta("is_sel", sel_p)
+					_apply_slice_btn_styles(pbtn, "chip_selected" if sel_p else "chip_default", "chip_selected_hover" if sel_p else "chip_hover", 10.0, 6.0, 4.0)
+					pbtn.add_theme_color_override("font_color", Color("ffdf7a") if sel_p else Color("dceaf5"))
 			# Match Options & Arena & Extras buttons (dirty-checked)
 			if is_instance_valid(host.lobby_sd_btn):
 				var sd_txt: String = "SUDDEN DEATH: ON" if bool(host.current_result.get("sd", true)) else "SUDDEN DEATH: OFF"

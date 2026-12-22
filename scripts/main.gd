@@ -6,6 +6,7 @@ const ArenaVisuals = preload("res://scripts/arena_visuals.gd")
 const HudBuilder = preload("res://scripts/hud_builder.gd")
 const BubbleSystem = preload("res://scripts/bubble_system.gd")
 const SettingsStore = preload("res://scripts/settings_store.gd")
+const ProfileStore = preload("res://scripts/profile_store.gd")
 const MapData = preload("res://scripts/map_data.gd")
 const SoundSynth = preload("res://scripts/sound_synth.gd")
 const BotAI = preload("res://scripts/bot_ai.gd")
@@ -77,7 +78,11 @@ const BUBBLE_META = {
 	"shield": {"label": "SHIELD", "color": Color("8cf0ff"), "hud": "SHIELD"},
 	"slow": {"label": "SLOW", "color": Color("b87bff"), "hud": "SLOWED"},
 	"overheat": {"label": "OVERHEAT", "color": Color("ff6557"), "hud": "OVERHEAT"},
-	"mystery": {"label": "?", "color": Color("ffd859"), "hud": "MYSTERY"}
+	"mystery": {"label": "?", "color": Color("ffd859"), "hud": "MYSTERY"},
+	"iron_shield": {"label": "IRON SHD", "color": Color("60a5fa"), "hud": "IRON SHIELD"},
+	"cloak": {"label": "CLOAK", "color": Color("a78bfa"), "hud": "CLOAKED"},
+	"bank_shot": {"label": "BANK", "color": Color("38f2b6"), "hud": "BANK SHOT 3x"},
+	"salvo": {"label": "SALVO", "color": Color("ff9f43"), "hud": "MEGA SALVO"}
 }
 
 const CAMERA_PRESETS = [
@@ -99,7 +104,10 @@ const COLORS = [
 	Color("e0b341"), Color("4c8ec2"), Color("cf5c4e"), Color("4ea36b"),
 	Color("d8833b"), Color("8769b8"), Color("499ea3"), Color("d5dbd6")
 ]
+const DEV_UNLOCK_CODE: String = "LB2026"
 const QUICK_CHAT_COOLDOWN_MS: int = 1800
+const TEAM_PING_COOLDOWN_MS: int = 3000
+const TEAM_PING_DURATION: float = 5.0
 const CHAT_BUBBLE_SECONDS: float = 2.6
 const QUICK_CHAT_MESSAGES: Array[Dictionary] = [
 	{"label": "GG!", "text": "GG!", "color": "ffd166"},
@@ -132,7 +140,8 @@ var players: Dictionary = {}        # id -> {p,yaw,turret,hp,kills,deaths,slot,r
 var shells: Array[Dictionary] = [] # {id,p,dir,owner,life,dmg}
 var mines: Array[Dictionary] = []  # {id,pos,owner,arm,life}
 var bubbles: Array[Dictionary] = [] # {id,spot,pos,kind,mystery,active,respawn}
-var barrels: Array[Dictionary] = [] # {id,pos,active,respawn}
+var barrels: Array[Dictionary] = [] # {id,pos,active,respawn,fuse,fuse_owner,fuse_depth}
+var fire_zones: Array[Dictionary] = [] # {pos,ttl,tick_t,owner}
 var covers: Array[Dictionary] = []
 var repair_pads: Array[Dictionary] = [] # {id,pos,kind,hp,max_hp,r}
 var bubble_rng := RandomNumberGenerator.new()
@@ -293,6 +302,7 @@ var mode_picker_confirm_btn: Button
 var lobby_tab_idx: int = 0
 var lobby_tab_btns: Array[Button] = []
 var lobby_tab_pages: Array[Control] = []
+var lobby_preset_btns: Array[Button] = []
 var lobby_time_btns: Array[Button] = []
 var lobby_target_btns: Array[Button] = []
 var lobby_target_title: Label
@@ -361,6 +371,7 @@ var streak_banner_age: float = 0.0
 var last_announced_round: int = 0
 var killer_banner: PanelContainer
 var killer_banner_label: Label
+var killer_recap_detail_label: Label
 var respawn_class_bar: PanelContainer
 var respawn_class_title: Label
 var respawn_class_btns: Array[Button] = []
@@ -379,18 +390,29 @@ var chat_button: Button
 var quick_chat_bar: PanelContainer
 var chat_bubble_timers: Dictionary = {}
 var last_local_chat_ms: int = 0
+var last_local_ping_ms: int = 0
 var killer_cam_id: int = 0
 var killer_cam_name: String = ""
 var killer_cam_class: int = -1
+var killer_cam_dmg: int = 0
+var killer_cam_hp: int = -1
 var killer_cam_focus: Vector3 = Vector3.ZERO
 var debug_label: Label
 var debug_panel: PanelContainer
 var debug_button: Button
 var hud_safe: Control
+var hud_menu_btn: Button
+var hud_menu_panel: PanelContainer
+var hud_menu_lobby_btn: Button
 var settings_button: Button
 var settings_panel: PanelContainer
+var dev_unlock_modal: PanelContainer
+var dev_code_field: LineEdit
+var dev_code_error_label: Label
 var camera_mode_btn: Button
 var time_of_day_btn: Button
+var fps_limit_btn: Button
+var graphics_quality_btn: Button
 var sound_toggle_btn: Button
 var volume_slider: HSlider
 var volume_value_label: Label
@@ -429,6 +451,20 @@ var rooms_panel: PanelContainer
 var rooms_list_box: VBoxContainer
 var rooms_empty_label: Label
 var menu_tank_preview: Control
+var profile_stats: Dictionary = {}
+var profile_active_round: int = -1
+var profile_recorded_round: int = -1
+var profile_last_kills: int = 0
+var profile_last_deaths: int = 0
+var profile_last_dmg: int = 0
+var profile_live_streak: int = 0
+var profile_reset_armed: bool = false
+var profile_badge_btn: Button
+var profile_modal: PanelContainer
+var profile_modal_title: Label
+var profile_modal_kpi_labels: Dictionary = {}
+var profile_modal_tanks_label: Label
+var profile_reset_btn: Button
 var mobile_home_stack: Control
 var mobile_loadout_sheet: PanelContainer
 var mobile_match_sheet: PanelContainer
@@ -489,6 +525,8 @@ var scope_pitch_offset: float = 0.0
 var local_dash_cd: float = 0.0
 var combat_overlay: Control
 var damage_flash: float = 0.0
+var rear_hit_pulse: float = 0.0
+var special_hit_audio_t: float = 0.0
 var low_hp_pulse: float = 0.0
 var low_hp_phase: float = 0.0
 var hit_indicators: Array[Dictionary] = []
@@ -500,6 +538,8 @@ var hit_marker_kill: bool = false
 var player_name: String = ""
 var camera_preset_index: int = 0
 var time_of_day_idx: int = 0
+var fps_limit: int = 60
+var graphics_low: bool = false
 var sound_enabled: bool = true
 var master_volume: float = 0.50
 var haptic_enabled: bool = true
@@ -1408,20 +1448,86 @@ func request_dash() -> void:
 		return
 	var cidx: int = int(s.get("class_idx", 0))
 	var cdef: Dictionary = TankClasses.get_def(cidx)
-	s["dash_t"] = DASH_DURATION
+	s["spawn_swap_ok"] = false
 	if UpgradeSystem.is_forge(self):
+		s["dash_t"] = DASH_DURATION
 		s["dash_cd"] = UpgradeSystem.dash_cooldown(s)
 		UpgradeSystem.on_dash_triggered(s)
+		_room_combat_event(4, s["p"], id)
 	else:
+		var ab: String = TankClasses.ability_id(cidx)
 		s["dash_cd"] = float(cdef["dash_cd"])
-	_room_combat_event(4, s["p"], id)
-	if not UpgradeSystem.is_forge(self):
-		var dash_sp: String = str(cdef.get("dash_special", ""))
-		if dash_sp == "mine":
+		if ab == "dash":
+			s["dash_t"] = DASH_DURATION
+			_room_combat_event(4, s["p"], id)
+		elif ab == "turbo":
+			s["fx"] = "overdrive"
+			s["fx_t"] = 3.0
+			_room_combat_event(3, s["p"], id)
+		elif ab == "iron_shield":
+			s["fx"] = "iron_shield"
+			s["fx_t"] = 3.5
+			s["iron_shield_hp"] = 45
+			_room_combat_event(3, s["p"], id)
+		elif ab == "cloak":
+			s["fx"] = "cloak"
+			s["fx_t"] = 3.5
+			_room_combat_event(4, s["p"], id)
+		elif ab == "shockwave":
+			_trigger_brawler_shockwave(id, Vector2(s["p"]))
+		elif ab == "mine":
 			_drop_sapper_mine(id, Vector2(s["p"]))
-		elif dash_sp == "heal":
+			_room_combat_event(4, s["p"], id)
+		elif ab == "heal":
 			_trigger_engineer_heal(id, Vector2(s["p"]))
+		elif ab == "bank_shot":
+			s["fx"] = "bank_shot"
+			s["fx_t"] = 5.0
+			_room_combat_event(3, s["p"], id)
+		elif ab == "salvo":
+			s["fx"] = "salvo"
+			s["fx_t"] = 5.0
+			_room_combat_event(3, s["p"], id)
+		else:
+			s["dash_t"] = DASH_DURATION
+			_room_combat_event(4, s["p"], id)
 	_unbind_room(room)
+
+
+func _trigger_brawler_shockwave(owner_id: int, center: Vector2) -> void:
+	const BLAST_RADIUS: float = 5.2
+	const BLAST_DMG: int = 26
+	const KNOCKBACK_DIST: float = 2.4
+	# Clear hostile incoming shells within blast radius
+	for si in range(shells.size() - 1, -1, -1):
+		var sh: Dictionary = shells[si]
+		if int(sh.get("owner", 0)) != owner_id and center.distance_to(Vector2(sh["p"])) <= BLAST_RADIUS:
+			shells.remove_at(si)
+	# Damage & knockback nearby hostile tanks
+	for tid in players.keys():
+		var target_id: int = int(tid)
+		if target_id == owner_id or not ModeSystem.are_hostile(self, owner_id, target_id):
+			continue
+		var ts: Dictionary = players[target_id]
+		if int(ts["hp"]) <= 0 or float(ts.get("shield", 0.0)) > 0.0:
+			continue
+		var tpos: Vector2 = Vector2(ts["p"])
+		var dist: float = center.distance_to(tpos)
+		if dist > BLAST_RADIUS:
+			continue
+		var push_dir: Vector2 = (tpos - center).normalized() if dist > 0.05 else Vector2(0.0, -1.0)
+		var push_pos: Vector2 = tpos
+		for step_k in range(4):
+			var cand: Vector2 = push_pos + push_dir * (KNOCKBACK_DIST * 0.25)
+			if not _position_blocked(cand, target_id, true) and not MapData.step_blocked(map_data, push_pos, cand):
+				push_pos = cand
+			else:
+				break
+		ts["p"] = push_pos
+		CombatSim.damage_tank(self, target_id, owner_id, push_pos, BLAST_DMG, 2)
+		if finished_match:
+			break
+	_room_combat_event(6, center, owner_id)
 
 func _drop_sapper_mine(owner_id: int, pos: Vector2) -> void:
 	# Cap at 2 active mines per Sapper (remove oldest first).
@@ -1449,11 +1555,11 @@ func _trigger_engineer_heal(owner_id: int, center: Vector2) -> void:
 		var ts: Dictionary = players[target_id]
 		if int(ts["hp"]) <= 0:
 			continue
-		if target_id != owner_id and center.distance_to(Vector2(ts["p"])) > 5.0:
+		if target_id != owner_id and center.distance_to(Vector2(ts["p"])) > 5.5:
 			continue
 		var tmax: int = TankClasses.max_hp(int(ts.get("class_idx", 0)))
 		var before_hp: int = int(ts["hp"])
-		var after_hp: int = mini(tmax, before_hp + 14)
+		var after_hp: int = mini(tmax, before_hp + 24)
 		var delta_hp: int = after_hp - before_hp
 		if delta_hp > 0:
 			ts["hp"] = after_hp
@@ -1856,6 +1962,46 @@ func set_repair_pads_enabled(enabled: bool) -> void:
 		_send_lifecycle()
 	_unbind_room(room)
 
+func _apply_lobby_preset_to_bound_room(preset_id: String) -> Dictionary:
+	var cfg: Dictionary = ModeSystem.lobby_preset_config(preset_id)
+	if cfg.is_empty():
+		return {}
+	match_length = ModeSystem.sanitize_match_length(str(cfg["match_length"]))
+	win_rule = ModeSystem.sanitize_win_rule(str(cfg["win_rule"]))
+	score_target = int(cfg["score_target"])
+	powerup_freq = BubbleSystem.sanitize_freq(str(cfg["powerup_freq"]))
+	minimap_enabled = bool(cfg["minimap_enabled"])
+	friendly_fire = bool(cfg["friendly_fire"])
+	repair_pads_enabled = bool(cfg["repair_pads_enabled"])
+	arena_layout = clampi(int(cfg["arena_layout"]), 0, CoverSystem.LAYOUT_NAMES.size() - 1)
+	sudden_death_enabled = bool(cfg["sudden_death_enabled"])
+	_reset_bubbles()
+	BarrelSystem.reset_barrels(self)
+	CoverSystem.reset_covers(self)
+	RepairPadSystem.reset_pads(self)
+	if finished_match:
+		rematch_countdown = AUTO_REMATCH_SECONDS
+	return cfg
+
+@rpc("any_peer", "call_remote", "reliable")
+func apply_lobby_preset(preset_id: String) -> void:
+	if not is_dedicated or not multiplayer.is_server():
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var room: RoomState = _get_peer_room(sender_id)
+	if room == null:
+		return
+	_bind_room(room)
+	if active_room_host_id != 0 and sender_id != active_room_host_id:
+		_unbind_room(room)
+		return
+	var cfg: Dictionary = _apply_lobby_preset_to_bound_room(preset_id)
+	if not cfg.is_empty():
+		var pname: String = str(players.get(sender_id, {}).get("name", "Host"))
+		_room_feed_event("%s applied preset: %s" % [pname, str(cfg["label"])], str(cfg.get("color", "ffd859")))
+		_send_lifecycle()
+	_unbind_room(room)
+
 @rpc("any_peer", "call_remote", "reliable")
 func fill_bots_for_mode() -> void:
 	if not is_dedicated or not multiplayer.is_server():
@@ -2116,6 +2262,7 @@ func _server_tick_active_room(delta: float) -> void:
 					s["fx_t"] = maxf(0.0, float(s["fx_t"]) - delta)
 					if float(s["fx_t"]) <= 0.0:
 						s["fx"] = ""
+						s["iron_shield_hp"] = 0
 				var fx: String = str(s["fx"])
 				var cdef: Dictionary = TankClasses.get_def(int(s.get("class_idx", 0)))
 				var speed_mult: float = 1.35 if fx == "overdrive" else (0.60 if fx == "slow" else 1.0)
@@ -2688,6 +2835,8 @@ func _reset_connection(message: String) -> void:
 	reload_timer = 0.0
 	reload_duration = FIRE_COOLDOWN
 	damage_flash = 0.0
+	rear_hit_pulse = 0.0
+	special_hit_audio_t = 0.0
 	low_hp_pulse = 0.0
 	low_hp_phase = 0.0
 	hit_indicators.clear()
@@ -2711,7 +2860,17 @@ func _reset_connection(message: String) -> void:
 	killer_cam_id = 0
 	killer_cam_name = ""
 	killer_cam_class = -1
+	killer_cam_dmg = 0
+	killer_cam_hp = -1
 	killer_cam_focus = Vector3.ZERO
+	profile_active_round = -1
+	profile_recorded_round = -1
+	profile_last_kills = 0
+	profile_last_deaths = 0
+	profile_last_dmg = 0
+	profile_live_streak = 0
+	if is_instance_valid(profile_modal):
+		profile_modal.visible = false
 	if is_instance_valid(killer_banner):
 		killer_banner.visible = false
 	if is_instance_valid(respawn_class_bar):
@@ -2943,6 +3102,7 @@ func _apply_state(snapshot: Dictionary) -> void:
 	for id in visual_tanks.keys():
 		if not visible_now.has(id):
 			_release_tank(int(id))
+	_track_local_profile_stats(snapshot, my_id)
 	var seen_shells: Dictionary = {}
 	var incoming_shells: Array = snapshot.get("s", [])
 	for entry in incoming_shells:
@@ -3115,8 +3275,9 @@ func combat_event(kind: int, pos: Vector2, owner: int = 0) -> void:
 		var imp_key: String = "impact_2" if randf() < 0.5 else "impact"
 		_play_sound_at(imp_key, pos, 0.06, -0.5, false)
 		if is_my_hit:
-			_play_sound("hit", 0.03, -5.0)
-			_show_hit_marker("HIT", Color("fff0a6"))
+			if special_hit_audio_t <= 0.0:
+				_play_sound("hit", 0.03, -5.0)
+				_show_hit_marker("HIT", Color("fff0a6"))
 			_vibrate(22)
 			_record_practice_hit(pos)
 		elif owner != 0 and owner != my_id and targets.has(my_id) and Vector2(targets[my_id][0]).distance_to(pos) < 3.2:
@@ -3153,6 +3314,16 @@ func combat_event(kind: int, pos: Vector2, owner: int = 0) -> void:
 		ArenaVisuals.spawn_sparks(self, world_root, pos, Color("b5ff70"), 9, ground_y + 0.86)
 		ArenaVisuals.spawn_flash(self, world_root, pos, Color("b5ff70"), 1.05, ground_y + 0.86)
 		_play_sound_at("ricochet", pos, 0.08, -2.0, owner == my_id and my_id != 0)
+	elif kind == 6:
+		ArenaVisuals.spawn_bubble_vfx(self, world_root, pos, Color("ff5c77"), ground_y + 0.78)
+		ArenaVisuals.spawn_sparks(self, world_root, pos, Color("ff8c5a"), 14, ground_y + 0.75)
+		ArenaVisuals.spawn_flash(self, world_root, pos, Color("ff5c77"), 2.1, ground_y + 0.80)
+		_play_sound_at("boom", pos, 0.14, -2.5, owner == my_id and my_id != 0)
+		if owner == my_id:
+			_add_camera_shake(0.22)
+			_vibrate(32)
+	elif kind == 7:
+		ArenaVisuals.spawn_fire_zone_vfx(self, world_root, pos, ground_y + 0.06, BarrelSystem.FIRE_DURATION, BarrelSystem.FIRE_RADIUS)
 
 @rpc("authority", "call_remote", "reliable")
 func damage_number_event(pos: Vector2, amount: int, kind: int, shooter_id: int) -> void:
@@ -3164,9 +3335,19 @@ func damage_number_event(pos: Vector2, amount: int, kind: int, shooter_id: int) 
 	var is_crit: bool = kind == 1
 	var is_aoe: bool = kind == 2
 	var is_shield: bool = kind == 4
-	var txt: String = ("+%d" % amount) if is_heal else (("-%d!" % amount) if is_crit else ("-%d" % amount))
-	var col: Color = Color("6effb0") if is_heal else (Color("59c8ff") if is_shield else (Color("ffd84d") if is_crit else (Color("ff9447") if is_aoe else Color("ffffff"))))
-	var big: bool = is_crit or (shooter_id == my_id and my_id != 0 and amount >= 35)
+	var is_low_hp: bool = kind == 5
+	var txt: String = ("+%d" % amount) if is_heal else (("-%d!" % amount) if (is_crit or is_low_hp) else ("-%d" % amount))
+	var col: Color = Color("6effb0") if is_heal else (Color("59c8ff") if is_shield else (Color("ffd84d") if is_crit else (Color("ff5c42") if is_low_hp else (Color("ff9447") if is_aoe else Color("ffffff")))))
+	var big: bool = is_crit or is_low_hp or (shooter_id == my_id and my_id != 0 and amount >= 35)
+	if shooter_id == my_id and my_id != 0 and not is_heal:
+		if is_shield:
+			_play_sound("hit_shield", 0.03, -4.0)
+			_show_hit_marker("SHIELD", Color("59c8ff"))
+			special_hit_audio_t = 0.09
+		elif is_crit or is_low_hp:
+			_play_sound("hit_crit", 0.03, -3.5)
+			_show_hit_marker("CRIT!" if is_crit else "LOW HP!", Color("ffd84d") if is_crit else Color("ff7852"))
+			special_hit_audio_t = 0.09
 	damage_popups.append({
 		"world": Vector3(pos.x, gy + 1.65, pos.y),
 		"text": txt,
@@ -3379,6 +3560,8 @@ func _is_blocking_ui_open() -> bool:
 		or (is_instance_valid(mode_picker_modal) and mode_picker_modal.visible)
 		or (is_instance_valid(class_picker_modal) and class_picker_modal.visible)
 		or (is_instance_valid(settings_panel) and settings_panel.visible)
+		or (is_instance_valid(hud_menu_panel) and hud_menu_panel.visible)
+		or (is_instance_valid(dev_unlock_modal) and dev_unlock_modal.visible)
 		or (is_instance_valid(hud_editor_overlay) and hud_editor_overlay.visible)
 		or (is_instance_valid(end_panel) and end_panel.visible)
 		or (is_instance_valid(minimap_overlay) and minimap_overlay.visible)
@@ -3397,8 +3580,8 @@ func _is_stick_touch_blocked(pos: Vector2) -> bool:
 		return true
 	var guard_controls: Array[Control] = [
 		forge_drawer, forge_upgrade_btn, prep_banner, quick_chat_bar, respawn_class_bar,
-		dash_button, scope_button, chat_button, minimap, settings_button,
-		disconnect_btn, room_badge_btn, scores_panel
+		dash_button, scope_button, chat_button, minimap, hud_menu_btn, hud_menu_panel,
+		settings_button, disconnect_btn, room_badge_btn, scores_panel
 	]
 	for ctrl in guard_controls:
 		if is_instance_valid(ctrl) and ctrl.visible and ctrl.get_global_rect().has_point(pos):
@@ -3435,6 +3618,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				or (is_instance_valid(quick_chat_bar) and quick_chat_bar.visible and quick_chat_bar.get_global_rect().has_point(event.position))
 				or (is_instance_valid(dash_button) and dash_button.visible and dash_button.get_global_rect().has_point(event.position))
 				or (is_instance_valid(scope_button) and scope_button.visible and scope_button.get_global_rect().has_point(event.position))
+				or (is_instance_valid(hud_menu_btn) and hud_menu_btn.visible and hud_menu_btn.get_global_rect().has_point(event.position))
+				or (is_instance_valid(hud_menu_panel) and hud_menu_panel.visible and hud_menu_panel.get_global_rect().has_point(event.position))
 				or (is_instance_valid(settings_button) and settings_button.visible and settings_button.get_global_rect().has_point(event.position))
 				or (is_instance_valid(disconnect_btn) and disconnect_btn.visible and disconnect_btn.get_global_rect().has_point(event.position))
 				or (is_instance_valid(room_badge_btn) and room_badge_btn.visible and room_badge_btn.get_global_rect().has_point(event.position))
@@ -3708,7 +3893,16 @@ func _process(delta: float) -> void:
 		turret.rotation.y = wrapf(cur_world_turret - cur_hull_yaw, -PI, PI)
 		var bar: Label3D = v["health"]
 		var alive: bool = int(data[3]) > 0
+		var fx_now: String = str(data[12]) if data.size() > 12 else ""
 		var has_shield: bool = float(data[8]) > 0.0 and alive
+		var has_iron_shield: bool = alive and fx_now == "iron_shield"
+		var is_cloaked: bool = alive and fx_now == "cloak"
+		var cloak_hidden_from_me: bool = false
+		if is_cloaked and id != my_id:
+			var my_tm_c: int = int(targets[my_id][22]) if targets.has(my_id) and targets[my_id].size() > 22 else 0
+			var their_tm_c: int = int(data[22]) if data.size() > 22 else 0
+			var same_tm_c: bool = my_tm_c > 0 and their_tm_c == my_tm_c and str(current_result.get("mode", "ffa")) != "ffa"
+			cloak_hidden_from_me = not same_tm_c
 		var fg_es: int = 0
 		var fg_aegis: bool = false
 		if str(current_result.get("mode", "ffa")) == "forge" and forge_states.has(id):
@@ -3718,16 +3912,16 @@ func _process(delta: float) -> void:
 				var ulv_e: Variant = (fg_e as Array)[1]
 				if ulv_e is Array and (ulv_e as Array).size() > UpgradeSystem.STAT_SHIELD:
 					fg_aegis = int((ulv_e as Array)[UpgradeSystem.STAT_SHIELD]) >= UpgradeSystem.MAX_LEVEL and fg_es > 0
-		var hp_txt: String = ("%d HP SHIELD" % int(data[3])) if (alive and has_shield) else (("%d HP +%d SHD" % [int(data[3]), fg_es]) if (alive and fg_es > 0) else (("%d HP" % int(data[3])) if alive else "RESPAWNING"))
+		var hp_txt: String = ("%d HP SHIELD" % int(data[3])) if (alive and has_shield) else (("%d HP IRON" % int(data[3])) if has_iron_shield else (("%d HP [CLOAK]" % int(data[3])) if is_cloaked else (("%d HP +%d SHD" % [int(data[3]), fg_es]) if (alive and fg_es > 0) else (("%d HP" % int(data[3])) if alive else "RESPAWNING"))))
 		if bar.text != hp_txt:
 			bar.text = hp_txt
-		var hp_col: Color = Color("59c8ff") if (alive and fg_es > 0) else (Color("a2f3bd") if int(data[3]) > 35 else Color("ff8b79"))
+		var hp_col: Color = Color("a78bfa") if is_cloaked else (Color("60a5fa") if has_iron_shield else (Color("59c8ff") if (alive and fg_es > 0) else (Color("a2f3bd") if int(data[3]) > 35 else Color("ff8b79"))))
 		if bar.modulate != hp_col:
 			bar.modulate = hp_col
-		root.visible = alive
-		TankVisuals.animate(v, delta, cur_hull_yaw, alive, int(data[3]))
+		root.visible = alive and not cloak_hidden_from_me
+		TankVisuals.animate(v, delta, cur_hull_yaw, alive and not cloak_hidden_from_me, int(data[3]))
 		var shield_ring: MeshInstance3D = v["shield"]
-		var show_ring: bool = has_shield or (alive and fg_aegis)
+		var show_ring: bool = (has_shield or has_iron_shield or (alive and fg_aegis)) and not cloak_hidden_from_me
 		shield_ring.visible = show_ring
 		if show_ring:
 			shield_ring.rotation.y = wrapf(shield_ring.rotation.y + delta * (2.2 if has_shield else 1.2), -PI, PI)
@@ -3866,6 +4060,8 @@ func _process(delta: float) -> void:
 			killer_cam_id = 0
 			killer_cam_name = ""
 			killer_cam_class = -1
+			killer_cam_dmg = 0
+			killer_cam_hp = -1
 			spectate_target_id = 0
 		var is_match_done: bool = bool(current_result.get("finished", false))
 		var in_lobby_cam: bool = bool(current_result.get("lobby", false))
@@ -4486,13 +4682,85 @@ func _send_quick_chat(msg_idx: int) -> void:
 	if is_instance_valid(chat_button):
 		chat_button.button_pressed = false
 
+func _is_team_ping_available() -> bool:
+	if not connected or current_result.is_empty():
+		return false
+	if bool(current_result.get("lobby", false)) or bool(current_result.get("finished", false)):
+		return false
+	var mode_now: String = str(current_result.get("mode", "ffa"))
+	var tc_now: int = int(current_result.get("tc", 0))
+	return ModeSystem.is_team_active(mode_now, tc_now)
+
+func _send_team_ping(world_pos: Vector2) -> void:
+	if not _is_team_ping_available():
+		return
+	var now_ms: int = Time.get_ticks_msec()
+	if last_local_ping_ms > 0 and now_ms - last_local_ping_ms < TEAM_PING_COOLDOWN_MS:
+		return
+	last_local_ping_ms = now_ms
+	request_team_ping.rpc_id(1, world_pos)
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_team_ping(world_pos: Vector2) -> void:
+	if not is_dedicated or not multiplayer.is_server():
+		return
+	var id: int = multiplayer.get_remote_sender_id()
+	var room: RoomState = _get_peer_room(id)
+	if room == null:
+		return
+	_bind_room(room)
+	if not players.has(id) or in_lobby or finished_match or not ModeSystem.is_team_active(game_mode, team_count):
+		_unbind_room(room)
+		return
+	var s: Dictionary = players[id]
+	var now_ms: int = Time.get_ticks_msec()
+	var prev_ms: int = int(s.get("last_ping_ms", -10000))
+	if now_ms - prev_ms < TEAM_PING_COOLDOWN_MS:
+		_unbind_room(room)
+		return
+	s["last_ping_ms"] = now_ms
+	var hx: float = maxf(10.0, float(map_data.get("half_x", 100.0)))
+	var hz: float = maxf(10.0, float(map_data.get("half_z", 100.0)))
+	var clamped_pos := Vector2(clampf(world_pos.x, -hx, hx), clampf(world_pos.y, -hz, hz))
+	var sender_name: String = str(s.get("name", "P%d" % (int(s["slot"]) + 1)))
+	for pid in players.keys():
+		if int(pid) > 0 and _is_connected_enet_peer(int(pid)) and ModeSystem.is_same_team(self, id, int(pid)):
+			team_ping_event.rpc_id(int(pid), id, sender_name, clamped_pos)
+	_unbind_room(room)
+
 @rpc("authority", "call_remote", "reliable", 5)
-func killed_by_event(killer_id: int, killer_name: String, killer_class: int) -> void:
+func team_ping_event(sender_id: int, sender_name: String, world_pos: Vector2) -> void:
+	if is_dedicated:
+		return
+	var pcol: Color = Color("5ce1ff")
+	if targets.has(sender_id) and targets[sender_id].size() > 22:
+		var tm: int = int(targets[sender_id][22])
+		if tm > 0:
+			var tcols: Array = current_result.get("tcol", [1, 2, 0, 3])
+			pcol = ModeSystem.team_color(tm, tcols).lightened(0.18)
+	minimap_pings.append({
+		"pos": world_pos,
+		"color": pcol,
+		"ttl": TEAM_PING_DURATION,
+		"max_ttl": TEAM_PING_DURATION,
+		"team_ping": true,
+		"label": sender_name
+	})
+	while minimap_pings.size() > 14:
+		minimap_pings.remove_at(0)
+	ArenaVisuals.spawn_team_ping_vfx(self, world_root, map_data, world_pos, sender_name, pcol, TEAM_PING_DURATION)
+	_push_feed("[PING] %s marked a position" % sender_name, pcol)
+	_play_sound("team_ping", 0.03)
+
+@rpc("authority", "call_remote", "reliable", 5)
+func killed_by_event(killer_id: int, killer_name: String, killer_class: int, killing_dmg: int = 0, killer_hp: int = -1) -> void:
 	if is_dedicated:
 		return
 	killer_cam_id = killer_id
 	killer_cam_name = killer_name
 	killer_cam_class = killer_class
+	killer_cam_dmg = maxi(0, killing_dmg)
+	killer_cam_hp = killer_hp
 	killer_cam_focus = camera_follow_target
 	_update_hud()
 
@@ -4830,7 +5098,20 @@ func _show_hit_marker(text: String, color: Color, is_kill: bool = false) -> void
 
 func _add_hit_indicator(source_world: Vector2) -> void:
 	damage_flash = maxf(damage_flash, 0.55)
-	hit_indicators.append({"pos": source_world, "ttl": 0.95, "max_ttl": 0.95})
+	var is_rear: bool = false
+	var my_id: int = multiplayer.get_unique_id() if connected else 0
+	if targets.has(my_id):
+		var my_pos := Vector2(targets[my_id][0])
+		var d: Vector2 = source_world - my_pos
+		if d.length_squared() > 0.04:
+			var hit_yaw: float = atan2(-d.x, -d.y)
+			var ref_yaw: float = float(targets[my_id][2])
+			if absf(angle_difference(ref_yaw, hit_yaw)) >= deg_to_rad(115.0):
+				is_rear = true
+				rear_hit_pulse = 0.85
+				_play_sound("rear_warn", 0.03, -4.5)
+	var dur: float = 1.15 if is_rear else 0.95
+	hit_indicators.append({"pos": source_world, "ttl": dur, "max_ttl": dur, "rear": is_rear})
 	while hit_indicators.size() > 6:
 		hit_indicators.remove_at(0)
 	if is_instance_valid(combat_overlay):
@@ -4854,26 +5135,42 @@ func _update_feed_and_markers(delta: float) -> void:
 		var my_id_r: int = multiplayer.get_unique_id() if connected else 0
 		if connected and targets.has(my_id_r) and int(targets[my_id_r][3]) > 0:
 			dash_ready_pulse = 0.55
-			_play_sound("ability_ready", 0.02, -10.0)
+			_play_sound("ability_ready", 0.02, -6.5)
 	if dash_ready_pulse > 0.0:
 		dash_ready_pulse = maxf(0.0, dash_ready_pulse - delta)
+	var my_id_d: int = multiplayer.get_unique_id() if connected else 0
+	var my_cls_d: int = int(targets[my_id_d][24]) if targets.has(my_id_d) and targets[my_id_d].size() > 24 else preferred_class_idx
+	var max_dash_cd: float = float(TankClasses.get_def(my_cls_d)["dash_cd"])
+	if str(current_result.get("mode", "ffa")) == "forge" and forge_states.has(my_id_d):
+		var fg_d: Variant = forge_states[my_id_d]
+		if fg_d is Array and (fg_d as Array).size() > 1 and (fg_d as Array)[1] is Array:
+			var lv_d: Array = (fg_d as Array)[1]
+			if lv_d.size() > UpgradeSystem.STAT_MOBILITY:
+				max_dash_cd = maxf(1.6, UpgradeSystem.BASE_DASH_CD * (1.0 - 0.10 * float(clampi(int(lv_d[UpgradeSystem.STAT_MOBILITY]), 0, UpgradeSystem.MAX_LEVEL))))
+	var dratio: float = 1.0 if ready_dash_now else clampf(1.0 - local_dash_cd / maxf(0.1, max_dash_cd), 0.0, 1.0)
 	if is_instance_valid(dash_bar):
-		var my_id_d: int = multiplayer.get_unique_id() if connected else 0
-		var my_cls_d: int = int(targets[my_id_d][24]) if targets.has(my_id_d) and targets[my_id_d].size() > 24 else preferred_class_idx
-		var max_dash_cd: float = float(TankClasses.get_def(my_cls_d)["dash_cd"])
-		if str(current_result.get("mode", "ffa")) == "forge" and forge_states.has(my_id_d):
-			var fg_d: Variant = forge_states[my_id_d]
-			if fg_d is Array and (fg_d as Array).size() > 1 and (fg_d as Array)[1] is Array:
-				var lv_d: Array = (fg_d as Array)[1]
-				if lv_d.size() > UpgradeSystem.STAT_MOBILITY:
-					max_dash_cd = maxf(1.6, UpgradeSystem.BASE_DASH_CD * (1.0 - 0.10 * float(clampi(int(lv_d[UpgradeSystem.STAT_MOBILITY]), 0, UpgradeSystem.MAX_LEVEL))))
-		var dratio: float = clampf(1.0 - local_dash_cd / maxf(0.1, max_dash_cd), 0.0, 1.0)
 		dash_bar.value = dratio * 100.0
 		var dfill: StyleBoxFlat = dash_bar.get_theme_stylebox("fill") as StyleBoxFlat
 		if dfill != null:
 			dfill.bg_color = Color("52e5ff") if dratio >= 0.999 else Color("3b6a7d")
 	if is_instance_valid(dash_button):
-		dash_button.text = "DASH" if ready_dash_now else "%.1fs" % local_dash_cd
+		var is_forge_hud: bool = str(current_result.get("mode", "ffa")) == "forge"
+		var ab_lbl: String = "DASH" if is_forge_hud else TankClasses.ability_label(my_cls_d)
+		var ab_col: Color = Color("52e5ff") if is_forge_hud else TankClasses.ability_color(my_cls_d)
+		dash_button.text = ab_lbl if ready_dash_now else "%.1fs" % local_dash_cd
+		dash_button.set_meta("cd_ratio", dratio)
+		dash_button.set_meta("cd_ready", ready_dash_now)
+		if dash_button.get_meta("ability_color", Color.TRANSPARENT) != ab_col:
+			dash_button.set_meta("ability_color", ab_col)
+			var dst_n: StyleBoxFlat = dash_button.get_theme_stylebox("normal") as StyleBoxFlat
+			if dst_n != null:
+				dst_n.border_color = ab_col
+			var dst_h: StyleBoxFlat = dash_button.get_theme_stylebox("hover") as StyleBoxFlat
+			if dst_h != null:
+				dst_h.border_color = ab_col.lightened(0.28)
+		var ring_ctrl: Control = dash_button.get_meta("ring_overlay", null) as Control
+		if is_instance_valid(ring_ctrl):
+			ring_ctrl.queue_redraw()
 		if dash_ready_pulse > 0.0 and ready_dash_now:
 			var pw: float = sin((dash_ready_pulse / 0.55) * PI)
 			dash_button.pivot_offset = dash_button.size * 0.5
@@ -4882,7 +5179,7 @@ func _update_feed_and_markers(delta: float) -> void:
 			dash_button.modulate = Color(1.0 + pw * 0.25, 1.0 + pw * 0.35, 1.0 + pw * 0.40, 1.0)
 		else:
 			dash_button.scale = Vector2.ONE
-			dash_button.modulate = Color(1.0, 1.0, 1.0, 0.96) if ready_dash_now else Color(0.65, 0.72, 0.78, 0.72)
+			dash_button.modulate = Color(1.0, 1.0, 1.0, 0.96) if ready_dash_now else Color(0.72, 0.78, 0.84, 0.80)
 	if is_instance_valid(reload_bar):
 		var ratio: float = 1.0 if reload_timer <= 0.0 or reload_duration <= 0.001 else clampf(1.0 - reload_timer / reload_duration, 0.0, 1.0)
 		reload_bar.value = ratio * 100.0
@@ -4890,8 +5187,13 @@ func _update_feed_and_markers(delta: float) -> void:
 		if rfill != null:
 			rfill.bg_color = Color("ffd859") if ratio >= 0.999 else Color("63b4d1")
 	var redraw_combat: bool = false
+	if special_hit_audio_t > 0.0:
+		special_hit_audio_t = maxf(0.0, special_hit_audio_t - delta)
 	if damage_flash > 0.0:
 		damage_flash = maxf(0.0, damage_flash - delta * 1.45)
+		redraw_combat = true
+	if rear_hit_pulse > 0.0:
+		rear_hit_pulse = maxf(0.0, rear_hit_pulse - delta * 1.55)
 		redraw_combat = true
 	var want_low_hp: float = 0.0
 	if connected:
@@ -4975,6 +5277,134 @@ func _configure_input() -> void:
 
 func _load_settings() -> void:
 	SettingsStore.load_settings(self)
+	ProfileStore.load_profile(self)
+	_refresh_profile_ui()
+
+
+func _track_local_profile_stats(snapshot: Dictionary, my_id: int) -> void:
+	if is_dedicated or my_id == 0 or not targets.has(my_id):
+		return
+	var in_lobby_p: bool = bool(snapshot.get("lobby", false))
+	var snap_round: int = int(snapshot.get("round", 0))
+	var snap_done: bool = bool(snapshot.get("finished", false))
+	var mine: Array = targets[my_id]
+	if in_lobby_p or snap_round <= 0:
+		profile_active_round = -1
+		profile_last_kills = 0
+		profile_last_deaths = 0
+		profile_last_dmg = 0
+		profile_live_streak = 0
+		return
+	var cur_kills: int = int(mine[4])
+	var cur_deaths: int = int(mine[5])
+	var cur_dmg: int = int(mine[16]) if mine.size() > 16 else 0
+	var cur_cls: int = int(mine[24]) if mine.size() > 24 else 0
+	if snap_round != profile_active_round:
+		profile_active_round = snap_round
+		profile_last_kills = cur_kills
+		profile_last_deaths = cur_deaths
+		profile_last_dmg = cur_dmg
+		profile_live_streak = 0
+	else:
+		var dk: int = maxi(0, cur_kills - profile_last_kills)
+		var dd: int = maxi(0, cur_deaths - profile_last_deaths)
+		var ddmg: int = maxi(0, cur_dmg - profile_last_dmg)
+		if dd > 0:
+			profile_live_streak = 0
+		if dk > 0:
+			profile_live_streak += dk
+		profile_last_kills = cur_kills
+		profile_last_deaths = cur_deaths
+		profile_last_dmg = cur_dmg
+		if dk > 0 or dd > 0 or ddmg > 0:
+			if ProfileStore.record_combat_deltas(self, dk, dd, ddmg, cur_cls, profile_live_streak):
+				_refresh_profile_ui()
+	if snap_done and snap_round != profile_recorded_round:
+		profile_recorded_round = snap_round
+		var win_id: int = int(snapshot.get("winner", 0))
+		var win_tm: int = ModeSystem.win_id_to_team(win_id)
+		var i_won: bool = false
+		if win_tm > 0:
+			i_won = mine.size() > 22 and int(mine[22]) == win_tm
+		elif win_id == my_id:
+			i_won = true
+		ProfileStore.record_match_result(self, i_won)
+		_refresh_profile_ui()
+
+
+func _refresh_profile_ui() -> void:
+	if profile_stats.is_empty():
+		profile_stats = ProfileStore.default_stats()
+	if is_instance_valid(profile_badge_btn):
+		profile_badge_btn.text = ProfileStore.badge_text(profile_stats)
+	if is_instance_valid(profile_modal_title):
+		var cname: String = player_name.strip_edges()
+		if cname.is_empty() and is_instance_valid(name_field):
+			cname = name_field.text.strip_edges()
+		profile_modal_title.text = "CAREER PROFILE  •  %s" % (cname.to_upper() if not cname.is_empty() else "TANKER")
+	if not profile_modal_kpi_labels.is_empty():
+		var k_val: int = int(profile_stats.get("total_kills", 0))
+		var d_val: int = int(profile_stats.get("total_deaths", 0))
+		var m_val: int = int(profile_stats.get("matches_played", 0))
+		var w_val: int = int(profile_stats.get("matches_won", 0))
+		var bs_val: int = int(profile_stats.get("best_streak", 0))
+		var dmg_val: int = int(profile_stats.get("total_dmg", 0))
+		var kd_val: float = ProfileStore.kd_ratio(profile_stats)
+		var wr_val: int = ProfileStore.win_rate_pct(profile_stats)
+		if profile_modal_kpi_labels.has("kills") and is_instance_valid(profile_modal_kpi_labels["kills"]):
+			profile_modal_kpi_labels["kills"].text = str(k_val)
+		if profile_modal_kpi_labels.has("deaths") and is_instance_valid(profile_modal_kpi_labels["deaths"]):
+			profile_modal_kpi_labels["deaths"].text = str(d_val)
+		if profile_modal_kpi_labels.has("kd") and is_instance_valid(profile_modal_kpi_labels["kd"]):
+			profile_modal_kpi_labels["kd"].text = "%.2f" % kd_val
+		if profile_modal_kpi_labels.has("wins") and is_instance_valid(profile_modal_kpi_labels["wins"]):
+			profile_modal_kpi_labels["wins"].text = "%d / %d (%d%%)" % [w_val, m_val, wr_val] if m_val > 0 else "0 / 0"
+		if profile_modal_kpi_labels.has("streak") and is_instance_valid(profile_modal_kpi_labels["streak"]):
+			profile_modal_kpi_labels["streak"].text = str(bs_val)
+		if profile_modal_kpi_labels.has("dmg") and is_instance_valid(profile_modal_kpi_labels["dmg"]):
+			profile_modal_kpi_labels["dmg"].text = ("%d.%.1fk" % [int(dmg_val / 1000), int((dmg_val % 1000) / 100)]) if dmg_val >= 10000 else str(dmg_val)
+	if is_instance_valid(profile_modal_tanks_label):
+		var tops: Array[Dictionary] = ProfileStore.top_classes(profile_stats, 3)
+		if tops.is_empty():
+			profile_modal_tanks_label.text = "FAVORITE TANKS: Play a match to track your top tanks!"
+		else:
+			var parts: Array[String] = []
+			for i in range(tops.size()):
+				var entry: Dictionary = tops[i]
+				parts.append("#%d %s (%d K)" % [i + 1, TankClasses.class_name_str(int(entry["idx"])), int(entry["kills"])])
+			profile_modal_tanks_label.text = "TOP TANKS:  " + "   •   ".join(parts)
+	if is_instance_valid(profile_reset_btn) and not profile_reset_armed:
+		profile_reset_btn.text = "RESET STATS"
+
+
+func _open_profile_modal() -> void:
+	profile_reset_armed = false
+	_refresh_profile_ui()
+	if is_instance_valid(profile_modal):
+		profile_modal.visible = true
+	_play_sound("ui_click", 0.02)
+
+
+func _close_profile_modal() -> void:
+	profile_reset_armed = false
+	if is_instance_valid(profile_modal):
+		profile_modal.visible = false
+	if is_instance_valid(profile_reset_btn):
+		profile_reset_btn.text = "RESET STATS"
+	_play_sound("ui_click", 0.02)
+
+
+func _on_profile_reset_pressed() -> void:
+	if not profile_reset_armed:
+		profile_reset_armed = true
+		if is_instance_valid(profile_reset_btn):
+			profile_reset_btn.text = "CONFIRM RESET?"
+		_play_sound("ui_click", 0.02)
+		return
+	profile_reset_armed = false
+	ProfileStore.reset_profile(self)
+	_refresh_profile_ui()
+	_play_sound("ui_click", 0.02)
 
 func _save_settings() -> void:
 	SettingsStore.save_settings(self)
@@ -5063,6 +5493,18 @@ func _toggle_haptic() -> void:
 	if haptic_enabled:
 		_vibrate(25)
 
+func _toggle_fps_limit() -> void:
+	fps_limit = 30 if fps_limit > 30 else 60
+	_apply_settings()
+	_save_settings()
+	_play_sound("ui_click", 0.02)
+
+func _toggle_graphics_quality() -> void:
+	graphics_low = not graphics_low
+	_apply_settings()
+	_save_settings()
+	_play_sound("ui_click", 0.02)
+
 func _cycle_minimap_pos() -> void:
 	minimap_pos_idx = (minimap_pos_idx + 1) % 3
 	_apply_settings()
@@ -5119,12 +5561,58 @@ func _toggle_shake() -> void:
 	_apply_settings()
 	_save_settings()
 
+func _close_hud_menu() -> void:
+	if is_instance_valid(hud_menu_panel):
+		hud_menu_panel.visible = false
+	if is_instance_valid(hud_menu_btn):
+		hud_menu_btn.button_pressed = false
+
+
+func _open_dev_unlock_modal() -> void:
+	if is_instance_valid(dev_unlock_modal):
+		dev_unlock_modal.visible = true
+		if is_instance_valid(dev_code_error_label):
+			dev_code_error_label.text = ""
+		if is_instance_valid(dev_code_field):
+			dev_code_field.text = ""
+			dev_code_field.grab_focus()
+
+
+func _close_dev_unlock_modal() -> void:
+	if is_instance_valid(dev_unlock_modal):
+		dev_unlock_modal.visible = false
+	if is_instance_valid(dev_code_error_label):
+		dev_code_error_label.text = ""
+
+
+func _submit_dev_code(code_override: String = "") -> bool:
+	var raw: String = code_override
+	if raw.is_empty() and is_instance_valid(dev_code_field):
+		raw = dev_code_field.text
+	if raw.strip_edges().to_upper() == DEV_UNLOCK_CODE:
+		dev_mode_enabled = true
+		_close_dev_unlock_modal()
+		_apply_settings()
+		_save_settings()
+		_show_center_banner("DEV MODE UNLOCKED — ALL MODES, TANKS & DEBUG", Color("7ef59b"), 2.4)
+		_play_sound("buff", 0.08)
+		return true
+	if is_instance_valid(dev_code_error_label):
+		dev_code_error_label.text = "Invalid developer code."
+	_play_sound("nerf", -0.05)
+	return false
+
+
 func _toggle_dev_mode() -> void:
-	dev_mode_enabled = not dev_mode_enabled
-	_apply_settings()
-	if dev_mode_enabled and is_instance_valid(debug_button):
-		debug_button.button_pressed = true
-	_save_settings()
+	if dev_mode_enabled:
+		dev_mode_enabled = false
+		_apply_settings()
+		_save_settings()
+		_show_center_banner("DEV MODE LOCKED", Color("ffcf70"), 1.8)
+		_play_sound("ui_click", -0.04)
+	else:
+		_open_dev_unlock_modal()
+		_play_sound("ui_click", 0.04)
 
 func _cycle_bot_count() -> void:
 	var cur: int = int(current_result.get("bots", 0))
@@ -5200,7 +5688,9 @@ func _trigger_dash() -> void:
 	var my_id: int = multiplayer.get_unique_id()
 	if not targets.has(my_id) or int(targets[my_id][3]) <= 0:
 		return
-	local_pred_dash_t = DASH_DURATION
+	var my_cls_t: int = int(targets[my_id][24]) if targets[my_id].size() > 24 else preferred_class_idx
+	if str(current_result.get("mode", "ffa")) == "forge" or TankClasses.has_dash_impulse(my_cls_t):
+		local_pred_dash_t = DASH_DURATION
 	request_dash.rpc_id(1)
 
 func _cycle_game_mode() -> void:
@@ -5381,6 +5871,11 @@ func _toggle_repair_pads() -> void:
 		set_repair_pads_enabled.rpc_id(1, not cur)
 	_play_sound("ui_click", 0.02)
 
+func _apply_lobby_preset(preset_id: String) -> void:
+	if connected:
+		apply_lobby_preset.rpc_id(1, preset_id)
+	_play_sound("ui_click", 0.03)
+
 func _cycle_team_count() -> void:
 	var cur_mode: String = str(current_result.get("mode", "ffa"))
 	var next_tc: int = 2
@@ -5465,6 +5960,7 @@ func _request_fill_bots_for_mode() -> void:
 	_play_sound("ui_click", 0.02)
 
 func _request_open_lobby() -> void:
+	_close_hud_menu()
 	if is_instance_valid(settings_button):
 		settings_button.button_pressed = false
 	if connected:

@@ -23,14 +23,15 @@
 | `hud/custom_scales` | `hud_custom_scales` | `{}` | Dictionary of per-element scale floats (`0.65..1.65`) for `dash`, `scope`, `chat`, `minimap`, `drive`, `aim` |
 | `player/name`, `color_idx`, `class_idx` | `player_name`, `preferred_*` | `""`, `-1`, `0` | Player identity |
 | `match/powerup_freq` | `preferred_powerup_freq` | `"normal"` | `off`/`low`/`normal`/`high` |
-| `dev/dev_mode_enabled` | `dev_mode_enabled` | `false` | Shows FPS/ping debug panel and unlocks all 11 modes & 9 tank classes (default shows curated 6 core modes & 6 core tanks) |
+| `dev/dev_mode_enabled` | `dev_mode_enabled` | `false` | Locked behind developer access code (`LB2026`); once unlocked, persists until tapped to lock, enabling `DEBUG OVERLAY` in the `☰` menu and unlocking all 11 modes & 9 tank classes |
 
 ---
 
 ## 2. HUD Coordinates & Layout (`scripts/hud_builder.gd`, `scripts/settings_store.gd`)
 - Base resolution: `1280×720` safe-area container (`hud_safe`).
 - **Top-Center:** `scores_panel` (`x=425..855`). Below it when solo: `solo_practice_bar` (`top=104..144`).
-- **Top-Right:** `room_badge_btn` (`offset_left=-336..-178, top=20..72`) directly left of `disconnect_btn` (`-168..-20, top=20..72`). Below them (`top=84..136`): `settings_button` (`-190..-20`) and `chat_button` (`-304..-200`, dynamically shifted left of `minimap` when `TOP-RIGHT` minimap is active). `quick_chat_bar` opens centered at top (`offset_left=-290..290, top=148..204`).
+- **Top-Right (`hud_menu_btn` + `hud_menu_panel`):** Consolidated into a single `56×56` **`☰`** hamburger button (`-76..-20, top=20..76`) with `chat_button` (`-184..-88, top=22..74`, auto-shifted left when `TOP-RIGHT` minimap is active). Tapping `☰` opens `hud_menu_panel` containing Room Code copy badge (`room_badge_btn`), `GAME LOBBY` (`hud_menu_lobby_btn`), `SETTINGS` (`settings_button`), `DEBUG OVERLAY` (`debug_button`, visible only when DEV mode is unlocked), and `LEAVE ROOM` (`disconnect_btn`). `quick_chat_bar` opens centered at top (`offset_left=-290..290, top=148..204`).
+- **Circular Action Button (`dash_button`):** `86×86` circular button (`corner_radius=999`, cyan ring border + live radial cooldown `ring_overlay`) positioned in the lower-right combat zone above the Aim/Fire stick (mirrored left in Left-Handed mode), with `scope_button` (`92×46`) tucked cleanly above it. Both remain draggable & resizable in `EDIT HUD`.
 - **Minimap (`SettingsStore.apply_hud_layout`):**
   - Default `TOP-LEFT`: `x=20..(20+148*scale), y=160..(160+148*scale)` — clear of HP bar, `chat_button`, and thumbs.
   - `TOP-RIGHT` or `BOTTOM` selectable in *Settings → Display*; `DASH` & `SCOPE` auto-offset below minimap if on the same side.
@@ -68,3 +69,9 @@
 - **Lobby & Post-Match Tank Class Picker (`class_picker_modal`):** Fixed `920×510` 3×3 visual tank picker modal (`z_index = 46`, blocks touch sticks) with `104×72` tank thumbnails, class names, roles, and compact HP/DMG/Range stats for 1-tap selection instead of cycling.
 - **In-Game Quick Class Switcher (`respawn_class_bar`):** Unified 5×2 grid (`116×96` cards, `96×64` tank icons) raised above `local_drive` & `local_aim` (`z_index = 15` + child order) so the bottom-left **Ricochet** card is never swallowed by the drive joystick.
 - **Touch Button Feel & Main Menu Polish:** `_wire_btn_feel` uses press-down (`0.97`) -> `Vector2.ONE` only (no hover scale-up that gets stuck enlarged on Android touch); `mobile_loadout_sheet` compacted to fit cleanly without shifting left tank stats; Main Menu consolidated to a single `CREATE ROOM` button (host toggles Public/Private inside Lobby).
+- **Main Menu Career Profile Badge & Modal (`mobile_menu_builder.gd`, `profile_store.gd`):** Top-right Main Menu header includes a gold-accented `profile_badge_btn` (`K/D X.X • NW • TOP TANK` or `PROFILE • NEW`). Tapping opens the centered `profile_modal` (`700px` sheet) with a 3×2 KPI grid (`TOTAL KILLS`, `DEATHS`, `K/D RATIO`, `WINS / MATCHES`, `BEST STREAK`, `TOTAL DAMAGE`), Top 3 Tanks breakdown, and 2-tap `RESET STATS` confirmation.
+- **Expanded Minimap Team Ping Hint (`minimap_overlay.gd`):** In active team modes, tapping the expanded minimap immediately places a team-only tactical ping and closes the map; footer hint switches to `TAP MAP TO PING TEAM | TAP OUTSIDE TO CLOSE`.
+- **1-Tap Lobby Presets (`MATCH RULES` tab, Sprint 02 P5):** Compact 3-button preset strip (`CLASSIC`, `TURBO CHAOS`, `HARDCORE`) at the top of the Lobby `MATCH RULES` tab (host-only, disabled for non-host, dirty-checked active highlight via `ModeSystem.detect_lobby_preset`).
+- **Mobile Performance & Battery Controls (`Settings → Display`, Sprint 02 P5):** Added 2-column performance row under `TIME OF DAY`:
+  - `FPS LIMIT: 60 FPS` / `30 FPS` (`display/fps_limit`, applies `Engine.max_fps` on client builds).
+  - `GRAPHICS: HIGH` / `LOW` (`display/graphics_low`, disables directional shadows + world fog via `ArenaVisuals.apply_graphics_quality` and halves smoke puff count on LOW).

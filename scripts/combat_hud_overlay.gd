@@ -29,6 +29,23 @@ func _draw() -> void:
 			draw_rect(Rect2(edge, edge, maxf(0.0, size.x - edge * 2.0), inner), soft_col, true)
 			draw_rect(Rect2(edge, size.y - edge - inner, maxf(0.0, size.x - edge * 2.0), inner), soft_col, true)
 
+	var rear_p: float = float(host.get("rear_hit_pulse"))
+	if rear_p > 0.005:
+		var ra: float = clampf(rear_p, 0.0, 1.0)
+		var band_h: float = maxf(26.0, minf(size.x, size.y) * 0.075)
+		draw_rect(Rect2(0.0, size.y - band_h, size.x, band_h), Color(1.0, 0.38, 0.12, ra * 0.36), true)
+		var cx: float = size.x * 0.5
+		var by: float = size.y - band_h * 0.42
+		var chev := PackedVector2Array([
+			Vector2(cx, by + 11.0),
+			Vector2(cx - 22.0, by - 7.0),
+			Vector2(cx - 12.0, by - 7.0),
+			Vector2(cx, by + 3.0),
+			Vector2(cx + 12.0, by - 7.0),
+			Vector2(cx + 22.0, by - 7.0)
+		])
+		draw_colored_polygon(chev, Color(1.0, 0.62, 0.24, ra * 0.92))
+
 	var center := size * 0.5
 	var scope_b: float = float(host.get("scope_blend"))
 	if scope_b > 0.01:
@@ -108,13 +125,14 @@ func _draw() -> void:
 				var world_yaw: float = atan2(-d.x, -d.y)
 				# Positive screen angle goes clockwise from up (-Y)
 				var rel_angle: float = -angle_difference(ref_yaw, world_yaw) - PI * 0.5
-				var arc_span: float = 0.46
-				var col_arc := Color(1.0, 0.28, 0.24, alpha * 0.88)
-				draw_arc(center, radius, rel_angle - arc_span * 0.5, rel_angle + arc_span * 0.5, 14, col_arc, 7.0, true)
-				var tip := center + Vector2(cos(rel_angle), sin(rel_angle)) * (radius + 14.0)
-				var left := center + Vector2(cos(rel_angle - 0.14), sin(rel_angle - 0.14)) * (radius + 2.0)
-				var right := center + Vector2(cos(rel_angle + 0.14), sin(rel_angle + 0.14)) * (radius + 2.0)
-				draw_colored_polygon(PackedVector2Array([tip, left, right]), Color(1.0, 0.42, 0.34, alpha * 0.95))
+				var is_rear: bool = bool(item.get("rear", false))
+				var arc_span: float = 0.62 if is_rear else 0.46
+				var col_arc: Color = Color(1.0, 0.48, 0.16, alpha * 0.95) if is_rear else Color(1.0, 0.28, 0.24, alpha * 0.88)
+				draw_arc(center, radius, rel_angle - arc_span * 0.5, rel_angle + arc_span * 0.5, 14, col_arc, 9.0 if is_rear else 7.0, true)
+				var tip := center + Vector2(cos(rel_angle), sin(rel_angle)) * (radius + (18.0 if is_rear else 14.0))
+				var left := center + Vector2(cos(rel_angle - 0.16), sin(rel_angle - 0.16)) * (radius + 2.0)
+				var right := center + Vector2(cos(rel_angle + 0.16), sin(rel_angle + 0.16)) * (radius + 2.0)
+				draw_colored_polygon(PackedVector2Array([tip, left, right]), Color(1.0, 0.62, 0.24, alpha * 0.98) if is_rear else Color(1.0, 0.42, 0.34, alpha * 0.95))
 
 	var popups: Variant = host.get("damage_popups")
 	if popups is Array and not popups.is_empty():

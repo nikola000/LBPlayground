@@ -25,6 +25,9 @@ static func build_all() -> Dictionary:
 		"impact": _load_wav_asset("res://assets/audio/impact.wav", impact_fb),
 		"impact_2": _load_wav_asset("res://assets/audio/impact_2.wav", impact_fb),
 		"hit": _load_wav_asset("res://assets/audio/hit.wav", _make_hit_confirm(0.12)),
+		"hit_shield": _make_shield_hit(),
+		"hit_crit": _make_crit_hit(),
+		"rear_warn": _make_rear_warn(),
 		"kill_confirm": _make_kill_confirm(),
 		"boom": _load_wav_asset("res://assets/audio/boom.wav", _make_explosion(0.62)),
 		"buff": _make_chime(true),
@@ -34,6 +37,7 @@ static func build_all() -> Dictionary:
 		"dash": _make_dash_whoosh(),
 		"ability_ready": _make_ability_ready(),
 		"ricochet": _make_ricochet_ping(),
+		"team_ping": _make_team_ping(),
 		"engine": _make_engine_loop()
 	}
 
@@ -249,16 +253,62 @@ static func _make_sniper_crack(dur: float) -> AudioStreamWAV:
 
 
 static func _make_kill_confirm() -> AudioStreamWAV:
-	var dur: float = 0.22
+	var dur: float = 0.28
 	var n: int = int(dur * SAMPLE_RATE)
 	var out := PackedFloat32Array()
 	out.resize(n)
 	for i in range(n):
 		var t: float = float(i) / float(SAMPLE_RATE)
-		var note1: float = sin(TAU * 784.0 * t) * exp(-t * 32.0) * 0.55
-		var lt2: float = maxf(0.0, t - 0.065)
-		var note2: float = (sin(TAU * 1174.66 * lt2) * 0.65 + sin(TAU * 1568.0 * lt2) * 0.25) * exp(-lt2 * 22.0) if t >= 0.065 else 0.0
-		out[i] = clampf((note1 + note2) * 0.78, -0.92, 0.92)
+		var punch: float = sin(TAU * lerpf(150.0, 58.0, minf(1.0, t * 14.0)) * t) * exp(-t * 28.0) * 0.42
+		var note1: float = (sin(TAU * 784.0 * t) * 0.55 + sin(TAU * 1568.0 * t) * 0.18) * exp(-t * 28.0)
+		var lt2: float = maxf(0.0, t - 0.060)
+		var note2: float = (sin(TAU * 1174.66 * lt2) * 0.65 + sin(TAU * 1568.0 * lt2) * 0.30 + sin(TAU * 2349.32 * lt2) * 0.16) * exp(-lt2 * 16.0) if t >= 0.060 else 0.0
+		out[i] = clampf((punch + note1 + note2) * 0.85, -0.95, 0.95)
+	return _to_wav(out)
+
+
+static func _make_shield_hit() -> AudioStreamWAV:
+	var dur: float = 0.16
+	var n: int = int(dur * SAMPLE_RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var phase: float = 0.0
+	for i in range(n):
+		var t: float = float(i) / float(SAMPLE_RATE)
+		var freq: float = lerpf(1420.0, 2260.0, minf(1.0, t * 8.0))
+		phase += TAU * freq / float(SAMPLE_RATE)
+		var zing: float = (sin(phase) * 0.62 + sin(phase * 1.48) * 0.38) * exp(-t * 24.0)
+		var buzz: float = _noise(i + 811) * exp(-t * 58.0) * 0.32
+		out[i] = clampf((zing + buzz) * 0.82, -0.92, 0.92)
+	return _to_wav(out)
+
+
+static func _make_crit_hit() -> AudioStreamWAV:
+	var dur: float = 0.18
+	var n: int = int(dur * SAMPLE_RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	for i in range(n):
+		var t: float = float(i) / float(SAMPLE_RATE)
+		var snap: float = _noise(i + 619) * exp(-t * 110.0) * 0.45
+		var t1: float = sin(TAU * 987.77 * t) * exp(-t * 30.0) * 0.58
+		var lt: float = maxf(0.0, t - 0.042)
+		var t2: float = (sin(TAU * 1479.98 * lt) * 0.68 + sin(TAU * 2217.46 * lt) * 0.22) * exp(-lt * 22.0) if t >= 0.042 else 0.0
+		out[i] = clampf((snap + t1 + t2) * 0.84, -0.92, 0.92)
+	return _to_wav(out)
+
+
+static func _make_rear_warn() -> AudioStreamWAV:
+	var dur: float = 0.20
+	var n: int = int(dur * SAMPLE_RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	for i in range(n):
+		var t: float = float(i) / float(SAMPLE_RATE)
+		var p1: float = sin(TAU * 320.0 * t) * exp(-t * 26.0) * 0.62
+		var lt: float = maxf(0.0, t - 0.082)
+		var p2: float = (sin(TAU * 245.0 * lt) * 0.72 + sin(TAU * 490.0 * lt) * 0.22) * exp(-lt * 20.0) if t >= 0.082 else 0.0
+		out[i] = clampf((p1 + p2) * 0.78, -0.90, 0.90)
 	return _to_wav(out)
 
 
@@ -288,4 +338,18 @@ static func _make_ricochet_ping() -> AudioStreamWAV:
 		phase += TAU * freq / float(SAMPLE_RATE)
 		var s: float = (sin(phase) * 0.65 + sin(phase * 1.97) * 0.35) * exp(-t * 24.0)
 		out[i] = clampf(s * 0.75, -0.9, 0.9)
+	return _to_wav(out)
+
+
+static func _make_team_ping() -> AudioStreamWAV:
+	var dur: float = 0.24
+	var n: int = int(dur * SAMPLE_RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	for i in range(n):
+		var t: float = float(i) / float(SAMPLE_RATE)
+		var p1: float = (sin(TAU * 1174.66 * t) * 0.62 + sin(TAU * 2349.32 * t) * 0.18) * exp(-t * 28.0)
+		var lt: float = maxf(0.0, t - 0.075)
+		var p2: float = (sin(TAU * 1567.98 * lt) * 0.68 + sin(TAU * 3135.96 * lt) * 0.16) * exp(-lt * 18.0) if t >= 0.075 else 0.0
+		out[i] = clampf((p1 + p2) * 0.78, -0.90, 0.90)
 	return _to_wav(out)

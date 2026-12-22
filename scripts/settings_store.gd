@@ -43,6 +43,9 @@ static func load_settings(host: Node) -> void:
 			host.hud_custom_scales[str(sk)] = clampf(float(raw_scales[sk]), 0.65, 1.65)
 	host.camera_shake_enabled = bool(cfg.get_value("visuals", "camera_shake_enabled", true))
 	host.time_of_day_idx = clampi(int(cfg.get_value("visuals", "time_of_day", 0)), 0, host.ArenaVisuals.TIME_OF_DAY_NAMES.size() - 1)
+	var raw_fps: int = int(cfg.get_value("display", "fps_limit", 60))
+	host.fps_limit = 30 if raw_fps <= 30 else 60
+	host.graphics_low = bool(cfg.get_value("display", "graphics_low", false))
 	host.dev_mode_enabled = bool(cfg.get_value("dev", "dev_mode_enabled", false))
 	host.stick_deadzone = clampf(float(cfg.get_value("controls", "stick_deadzone", 0.12)), 0.06, 0.25)
 	host.player_name = str(cfg.get_value("player", "name", ""))
@@ -73,6 +76,8 @@ static func save_settings(host: Node) -> void:
 	cfg.set_value("visuals", "aim_guide_enabled", host.aim_guide_enabled)
 	cfg.set_value("visuals", "camera_shake_enabled", host.camera_shake_enabled)
 	cfg.set_value("visuals", "time_of_day", host.time_of_day_idx)
+	cfg.set_value("display", "fps_limit", 30 if int(host.fps_limit) <= 30 else 60)
+	cfg.set_value("display", "graphics_low", bool(host.graphics_low))
 	cfg.set_value("dev", "dev_mode_enabled", host.dev_mode_enabled)
 	cfg.set_value("controls", "stick_deadzone", host.stick_deadzone)
 	cfg.set_value("player", "name", host.player_name)
@@ -112,6 +117,15 @@ static func apply_settings(host: Node) -> void:
 			host.time_of_day_btn.disabled = false
 	var local_id: int = host.multiplayer.get_unique_id() if host.connected else 0
 	host.ArenaVisuals.apply_time_of_day(host.world_root, host.tank_pool, host.time_of_day_idx, local_id)
+	var clamped_fps: int = 30 if int(host.fps_limit) <= 30 else 60
+	host.fps_limit = clamped_fps
+	if not host.is_dedicated and DisplayServer.get_name() != "headless":
+		Engine.max_fps = clamped_fps
+	host.ArenaVisuals.apply_graphics_quality(host.world_root, bool(host.graphics_low))
+	if is_instance_valid(host.fps_limit_btn):
+		host.fps_limit_btn.text = "FPS LIMIT: %d FPS" % clamped_fps
+	if is_instance_valid(host.graphics_quality_btn):
+		host.graphics_quality_btn.text = "GRAPHICS: %s" % ("LOW" if bool(host.graphics_low) else "HIGH")
 	var vol_lin: float = clampf(float(host.master_volume), 0.0, 1.0)
 	if not host.is_dedicated and DisplayServer.get_name() != "headless":
 		AudioServer.set_bus_mute(0, not host.sound_enabled or vol_lin <= 0.001)
@@ -134,7 +148,7 @@ static func apply_settings(host: Node) -> void:
 	if is_instance_valid(host.shake_toggle_btn):
 		host.shake_toggle_btn.text = "CAMERA SHAKE: %s" % ("ON" if host.camera_shake_enabled else "OFF")
 	if is_instance_valid(host.dev_mode_btn):
-		host.dev_mode_btn.text = "DEV MODE: ON (ALL MODES & TANKS)" if host.dev_mode_enabled else "DEV MODE: OFF"
+		host.dev_mode_btn.text = "DEV MODE: UNLOCKED (TAP TO LOCK)" if host.dev_mode_enabled else "DEV MODE: LOCKED"
 	if not host.dev_mode_enabled:
 		if not host.TankClasses.is_core_class(host.preferred_class_idx):
 			host.preferred_class_idx = host.TankClasses.CLASS_MEDIUM
@@ -346,15 +360,13 @@ static func apply_hud_layout(host: Node) -> void:
 		host.local_drive.queue_redraw()
 		host.local_aim.queue_redraw()
 
-	var dash_w: float = round(112.0 * sc * dash_sc)
-	var dash_h: float = round(56.0 * sc * dash_sc)
-	var scope_w: float = round(112.0 * sc * scope_sc)
-	var scope_h: float = round(56.0 * sc * scope_sc)
-	var chat_w: float = round(104.0 * sc * chat_sc)
+	var dash_sz: float = round(86.0 * sc * dash_sc)
+	var scope_w: float = round(92.0 * sc * scope_sc)
+	var scope_h: float = round(46.0 * sc * scope_sc)
+	var chat_w: float = round(96.0 * sc * chat_sc)
 	var chat_h: float = round(52.0 * sc * chat_sc)
-	var mm_clash_y: float = (160.0 + mm_sz + 12.0) if (allow_mm and lh and mp == 0) else ((86.0 + mm_sz + 12.0) if (allow_mm and not lh and mp == 1) else 150.0)
 	if is_instance_valid(host.chat_button):
-		var chat_right: float = minf(-200.0, -20.0 - mm_sz - 12.0) if (allow_mm and mp == 1) else -200.0
+		var chat_right: float = minf(-88.0, -20.0 - mm_sz - 12.0) if (allow_mm and mp == 1) else -88.0
 		host.chat_button.modulate.a = op
 		host.chat_button.anchor_left = 1.0
 		host.chat_button.anchor_right = 1.0
@@ -362,8 +374,8 @@ static func apply_hud_layout(host: Node) -> void:
 		host.chat_button.anchor_bottom = 0.0
 		host.chat_button.offset_left = chat_right - chat_w + chat_off.x
 		host.chat_button.offset_right = chat_right + chat_off.x
-		host.chat_button.offset_top = 84.0 + chat_off.y
-		host.chat_button.offset_bottom = 84.0 + chat_h + chat_off.y
+		host.chat_button.offset_top = 22.0 + chat_off.y
+		host.chat_button.offset_bottom = 22.0 + chat_h + chat_off.y
 	if is_instance_valid(host.quick_chat_bar):
 		host.quick_chat_bar.anchor_left = 0.5
 		host.quick_chat_bar.anchor_right = 0.5
@@ -377,19 +389,19 @@ static func apply_hud_layout(host: Node) -> void:
 		host.dash_button.modulate.a = op
 		host.dash_button.anchor_left = 0.0 if lh else 1.0
 		host.dash_button.anchor_right = 0.0 if lh else 1.0
-		host.dash_button.anchor_top = 0.0
-		host.dash_button.anchor_bottom = 0.0
-		host.dash_button.offset_left = (20.0 if lh else (-20.0 - dash_w)) + dash_off.x
-		host.dash_button.offset_right = ((20.0 + dash_w) if lh else -20.0) + dash_off.x
-		host.dash_button.offset_top = mm_clash_y + dash_off.y
-		host.dash_button.offset_bottom = mm_clash_y + dash_h + dash_off.y
+		host.dash_button.anchor_top = 1.0
+		host.dash_button.anchor_bottom = 1.0
+		host.dash_button.offset_left = (24.0 if lh else (-24.0 - dash_sz)) + dash_off.x
+		host.dash_button.offset_right = ((24.0 + dash_sz) if lh else -24.0) + dash_off.x
+		host.dash_button.offset_top = -356.0 - dash_sz + dash_off.y
+		host.dash_button.offset_bottom = -356.0 + dash_off.y
 	if is_instance_valid(host.scope_button):
 		host.scope_button.modulate.a = op
 		host.scope_button.anchor_left = 0.0 if lh else 1.0
 		host.scope_button.anchor_right = 0.0 if lh else 1.0
-		host.scope_button.anchor_top = 0.0
-		host.scope_button.anchor_bottom = 0.0
-		host.scope_button.offset_left = (20.0 if lh else (-20.0 - scope_w)) + scope_off.x
-		host.scope_button.offset_right = ((20.0 + scope_w) if lh else -20.0) + scope_off.x
-		host.scope_button.offset_top = mm_clash_y + dash_h + 8.0 + scope_off.y
-		host.scope_button.offset_bottom = mm_clash_y + dash_h + 8.0 + scope_h + scope_off.y
+		host.scope_button.anchor_top = 1.0
+		host.scope_button.anchor_bottom = 1.0
+		host.scope_button.offset_left = (22.0 if lh else (-22.0 - scope_w)) + scope_off.x
+		host.scope_button.offset_right = ((22.0 + scope_w) if lh else -22.0) + scope_off.x
+		host.scope_button.offset_top = -356.0 - dash_sz - 10.0 - scope_h + scope_off.y
+		host.scope_button.offset_bottom = -356.0 - dash_sz - 10.0 + scope_off.y

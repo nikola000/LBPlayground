@@ -139,8 +139,9 @@ func _run() -> void:
 	host.hud_custom_scales = {"dash": 1.4, "chat": 1.3, "drive": 1.25}
 	host.SettingsStore.apply_hud_layout(host)
 	var dash_w_scaled: float = host.dash_button.offset_right - host.dash_button.offset_left
+	var dash_h_scaled: float = host.dash_button.offset_bottom - host.dash_button.offset_top
 	var chat_w_scaled: float = host.chat_button.offset_right - host.chat_button.offset_left
-	_check(dash_w_scaled > 140.0 and chat_w_scaled > 125.0, "Per-element hud_custom_scales resizes dash and chat buttons")
+	_check(dash_w_scaled > 115.0 and is_equal_approx(dash_w_scaled, dash_h_scaled) and chat_w_scaled > 120.0, "Per-element hud_custom_scales resizes circular dash and chat buttons")
 	_check(float(host.local_drive.get("stick_radius")) > un_r + 10.0, "Per-element hud_custom_scales resizes drive stick radius")
 	host.dash_button.free()
 	host.chat_button.free()
@@ -248,7 +249,19 @@ func _run() -> void:
 		if cb.visible:
 			vis_cls_norm += 1
 	_check(vis_modes_norm == 6 and vis_cls_norm == 6, "Non-DEV mode shows curated 6 core modes & 6 core tank classes (got modes=%d, cls=%d)" % [vis_modes_norm, vis_cls_norm])
+	# Top-right hamburger menu & circular ability action button
+	_check(is_instance_valid(mob_host.hud_menu_btn) and is_instance_valid(mob_host.hud_menu_panel) and is_instance_valid(mob_host.hud_menu_lobby_btn), "Top-right HUD uses unified hamburger menu with lobby/settings/debug/leave drawer")
+	mob_host.hud_menu_btn.button_pressed = true
+	_check(mob_host.hud_menu_panel.visible and mob_host._is_blocking_ui_open(), "Opening hamburger menu shows drawer and blocks touch sticks")
+	mob_host._close_hud_menu()
+	var dash_st: StyleBoxFlat = mob_host.dash_button.get_theme_stylebox("normal") as StyleBoxFlat
+	_check(dash_st != null and dash_st.corner_radius_top_left >= 900 and is_instance_valid(mob_host.dash_button.get_meta("ring_overlay", null) as Control), "Ability/Dash action button is styled as a circle with cooldown ring overlay")
+	# DEV mode requires secret unlock code (LB2026)
 	mob_host._toggle_dev_mode()
+	_check(not mob_host.dev_mode_enabled and mob_host.dev_unlock_modal.visible, "Tapping locked DEV MODE opens code unlock modal instead of unlocking immediately")
+	var bad_ok: bool = mob_host._submit_dev_code("WRONG")
+	_check(not bad_ok and not mob_host.dev_mode_enabled, "Invalid developer code is rejected")
+	var good_ok: bool = mob_host._submit_dev_code("LB2026")
 	var vis_modes_dev: int = 0
 	for mb in mob_host.mode_picker_btns:
 		if mb.visible:
@@ -257,7 +270,7 @@ func _run() -> void:
 	for cb in mob_host.class_picker_modal_btns:
 		if cb.visible:
 			vis_cls_dev += 1
-	_check(mob_host.dev_mode_enabled and vis_modes_dev == mob_host.ModeSystem.MODES.size() and vis_cls_dev == mob_host.TankClasses.CLASS_COUNT, "DEV MODE unlocks all 11 modes & 9 tank classes (got modes=%d, cls=%d)" % [vis_modes_dev, vis_cls_dev])
+	_check(good_ok and mob_host.dev_mode_enabled and not mob_host.dev_unlock_modal.visible and vis_modes_dev == mob_host.ModeSystem.MODES.size() and vis_cls_dev == mob_host.TankClasses.CLASS_COUNT, "Valid DEV code unlocks all 11 modes & 9 tank classes (got modes=%d, cls=%d)" % [vis_modes_dev, vis_cls_dev])
 	mob_host._open_class_picker()
 	_check(mob_host.class_picker_modal.visible and mob_host._is_blocking_ui_open(), "Opening class_picker_modal shows modal and blocks touch sticks")
 	mob_host._select_class_from_modal(mob_host.TankClasses.CLASS_RICOCHET)
@@ -387,6 +400,140 @@ func _run() -> void:
 	_check(gf_host.ModeSystem.effective_score_target("ffa", "off", 0, 25) == 25.0 and gf_host.ModeSystem.effective_score_target("ffa", "normal", 0, 0) == 0.0, "effective_score_target honors custom target independently of time limit")
 	var pv_facts: Dictionary = gf_host.ModeSystem.mode_preview_facts("forge")
 	_check(str(pv_facts.get("title", "")) == "TANK FORGE" and not str(pv_facts.get("desc", "")).is_empty() and not str(pv_facts.get("win", "")).is_empty(), "mode_preview_facts returns structured preview metadata for Mode Picker")
+	# 14. Per-class active abilities (only Scout has dash impulse; special tanks do not dash)
+	_check(gf_host.TankClasses.has_dash_impulse(gf_host.TankClasses.CLASS_SCOUT) and not gf_host.TankClasses.has_dash_impulse(gf_host.TankClasses.CLASS_HEAVY) and not gf_host.TankClasses.has_dash_impulse(gf_host.TankClasses.CLASS_ENGINEER) and not gf_host.TankClasses.has_dash_impulse(gf_host.TankClasses.CLASS_BRAWLER) and not gf_host.TankClasses.has_dash_impulse(gf_host.TankClasses.CLASS_SNIPER), "Only Scout has dash impulse; special ability tanks do not dash")
+	# Heavy Iron Shield absorbs up to 45 damage before HP drops
+	gf_host.game_mode = "ffa"
+	var hvy_p: Dictionary = gf_host._initial_player(0, gf_host.TankClasses.CLASS_HEAVY)
+	hvy_p["shield"] = 0.0
+	hvy_p["fx"] = "iron_shield"
+	hvy_p["fx_t"] = 3.5
+	hvy_p["iron_shield_hp"] = 45
+	var atk_p: Dictionary = gf_host._initial_player(1, gf_host.TankClasses.CLASS_MEDIUM)
+	atk_p["shield"] = 0.0
+	gf_host.players = {1: hvy_p, 2: atk_p}
+	gf_host.CombatSim.damage_tank(gf_host, 1, 2, Vector2.ZERO, 30, 0)
+	_check(int(gf_host.players[1]["hp"]) == gf_host.TankClasses.max_hp(gf_host.TankClasses.CLASS_HEAVY) and int(gf_host.players[1]["iron_shield_hp"]) == 15, "Heavy Iron Shield absorbs incoming damage before HP drops")
+	# Sniper Cloak breaks immediately on firing
+	var snp_p: Dictionary = gf_host._initial_player(0, gf_host.TankClasses.CLASS_SNIPER)
+	snp_p["fx"] = "cloak"
+	snp_p["fx_t"] = 3.5
+	gf_host.players[1] = snp_p
+	gf_host.shells.clear()
+	gf_host.CombatSim.fire_shell(gf_host, 1)
+	_check(str(gf_host.players[1]["fx"]) == "" and float(gf_host.players[1]["fx_t"]) == 0.0, "Sniper Cloak breaks immediately when firing")
+	# Brawler Shockwave damages nearby enemy and clears incoming enemy shells
+	var brw_p: Dictionary = gf_host._initial_player(0, gf_host.TankClasses.CLASS_BRAWLER)
+	brw_p["p"] = Vector2(0.0, 0.0)
+	atk_p["p"] = Vector2(3.0, 0.0)
+	atk_p["hp"] = 100
+	atk_p["shield"] = 0.0
+	gf_host.players = {1: brw_p, 2: atk_p}
+	gf_host.shells.clear()
+	gf_host.shells.append({"id": 999, "p": Vector2(2.0, 0.0), "owner": 2, "life": 1.0})
+	gf_host._trigger_brawler_shockwave(1, Vector2(0.0, 0.0))
+	_check(int(gf_host.players[2]["hp"]) == 74 and gf_host.shells.is_empty(), "Brawler Shockwave deals 26 AoE DMG and clears nearby hostile shells")
+
+	# 17) Sprint 02 Package 3: Pro Combat Audio, Rear-Hit Warning, Staggered Barrel Chain & 3s Fire Zones
+	var sfx_bank: Dictionary = gf_host.SoundSynth.build_all()
+	_check(sfx_bank.has("hit_shield") and sfx_bank.has("hit_crit") and sfx_bank.has("rear_warn") and sfx_bank.has("kill_confirm"), "SoundSynth exposes hit_shield, hit_crit, rear_warn, and kill_confirm")
+	# Staggered chain-reaction barrels + 3s fire zone DoT
+	gf_host.finished_match = false
+	gf_host.players.clear()
+	gf_host.fire_zones.clear()
+	gf_host.barrels.clear()
+	gf_host.barrels.append({"id": 1, "pos": Vector2(0.0, 0.0), "active": true, "respawn": 0.0, "fuse": 0.0, "fuse_owner": 0, "fuse_depth": 0})
+	gf_host.barrels.append({"id": 2, "pos": Vector2(3.5, 0.0), "active": true, "respawn": 0.0, "fuse": 0.0, "fuse_owner": 0, "fuse_depth": 0})
+	gf_host.BarrelSystem.detonate(gf_host, gf_host.barrels[0], 1, 0)
+	_check(not bool(gf_host.barrels[0]["active"]) and bool(gf_host.barrels[1]["active"]) and float(gf_host.barrels[1]["fuse"]) > 0.0, "Detonating a barrel queues nearby barrel with staggered fuse")
+	_check(gf_host.fire_zones.size() == 1 and is_equal_approx(float(gf_host.fire_zones[0]["ttl"]), gf_host.BarrelSystem.FIRE_DURATION), "Detonating a barrel spawns a 3s fire zone")
+	gf_host.BarrelSystem.update_barrels(gf_host, 0.20)
+	_check(not bool(gf_host.barrels[1]["active"]) and gf_host.fire_zones.size() == 2, "Queued barrel chain-detonates after 0.18s fuse and spawns second fire zone")
+	var burn_p: Dictionary = gf_host._initial_player(0, gf_host.TankClasses.CLASS_MEDIUM)
+	burn_p["p"] = Vector2(0.4, 0.0)
+	burn_p["hp"] = 100
+	burn_p["shield"] = 0.0
+	gf_host.players[3] = burn_p
+	gf_host.BarrelSystem.update_barrels(gf_host, 0.55)
+	_check(int(gf_host.players[3]["hp"]) == 100 - gf_host.BarrelSystem.FIRE_TICK_DAMAGE, "Fire zone ticks DoT damage on tanks standing inside")
+	gf_host.BarrelSystem.update_barrels(gf_host, 3.2)
+	_check(gf_host.fire_zones.is_empty(), "Fire zones expire after 3 seconds")
+	# Rear-hit detection relative to turret facing (yaw=0 faces -Y in 2D)
+	gf_host.connected = false
+	gf_host.hit_indicators.clear()
+	gf_host.rear_hit_pulse = 0.0
+	gf_host.targets[0] = [Vector2(0.0, 0.0), 0.0, 0.0, 100]
+	gf_host._add_hit_indicator(Vector2(0.0, 12.0))
+	_check(gf_host.rear_hit_pulse > 0.5 and bool(gf_host.hit_indicators[0].get("rear", false)), "Hit from behind turret triggers rear-hit warning pulse")
+	gf_host.hit_indicators.clear()
+	gf_host.rear_hit_pulse = 0.0
+	gf_host._add_hit_indicator(Vector2(0.0, -12.0))
+	_check(gf_host.rear_hit_pulse == 0.0 and not bool(gf_host.hit_indicators[0].get("rear", false)), "Frontal hit does not trigger rear-hit warning pulse")
+
+	# 18) Sprint 02 Package 4: Death Recap, Local Player Profile/Stats & Team Tactical Ping
+	gf_host.is_dedicated = false
+	gf_host.killed_by_event(2, "Marko", gf_host.TankClasses.CLASS_SNIPER, 48, 22)
+	_check(gf_host.killer_cam_name == "Marko" and gf_host.killer_cam_class == gf_host.TankClasses.CLASS_SNIPER and gf_host.killer_cam_dmg == 48 and gf_host.killer_cam_hp == 22, "Death Recap stores killer name, class, killing damage, and killer remaining HP")
+	# Local Profile persistence (isolated test file)
+	var tmp_prof_path: String = "user://test_profile_stats_p4.cfg"
+	gf_host.ProfileStore.reset_profile(gf_host, tmp_prof_path)
+	gf_host.ProfileStore.record_combat_deltas(gf_host, 3, 1, 140, gf_host.TankClasses.CLASS_SNIPER, 3, tmp_prof_path)
+	gf_host.ProfileStore.record_combat_deltas(gf_host, 1, 1, 60, gf_host.TankClasses.CLASS_HEAVY, 1, tmp_prof_path)
+	gf_host.ProfileStore.record_match_result(gf_host, true, tmp_prof_path)
+	gf_host.profile_stats = {}
+	var loaded_prof: Dictionary = gf_host.ProfileStore.load_profile(gf_host, tmp_prof_path)
+	_check(int(loaded_prof.get("total_kills", 0)) == 4 and int(loaded_prof.get("total_deaths", 0)) == 2 and int(loaded_prof.get("matches_won", 0)) == 1 and int(loaded_prof.get("best_streak", 0)) == 3, "ProfileStore persists kills, deaths, wins, and best streak")
+	_check(is_equal_approx(gf_host.ProfileStore.kd_ratio(loaded_prof), 2.0) and gf_host.ProfileStore.win_rate_pct(loaded_prof) == 100 and gf_host.ProfileStore.favorite_class_name(loaded_prof) == "SNIPER", "ProfileStore computes K/D ratio, win rate, and favorite tank class")
+	_check("K/D 2.0" in gf_host.ProfileStore.badge_text(loaded_prof) and "SNIPER" in gf_host.ProfileStore.badge_text(loaded_prof), "ProfileStore formats compact Main Menu badge summary")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_prof_path))
+	# Team Tactical Ping
+	_check(sfx_bank.has("team_ping"), "SoundSynth exposes team_ping radio SFX")
+	gf_host.connected = true
+	gf_host.current_result = {"mode": "tdm", "tc": 2, "lobby": false, "finished": false, "tcol": [1, 2, 0, 3]}
+	_check(gf_host._is_team_ping_available(), "Team tactical ping is available in active TDM match")
+	gf_host.current_result["mode"] = "ffa"
+	gf_host.current_result["tc"] = 0
+	_check(not gf_host._is_team_ping_available(), "Team tactical ping is disabled in solo FFA match")
+	gf_host.minimap_pings.clear()
+	gf_host.team_ping_event(2, "Marko", Vector2(12.0, -8.0))
+	_check(gf_host.minimap_pings.size() == 1 and bool(gf_host.minimap_pings[0].get("team_ping", false)) and is_equal_approx(float(gf_host.minimap_pings[0].get("ttl", 0.0)), gf_host.TEAM_PING_DURATION), "team_ping_event adds a 5s tactical ping to minimap_pings")
+
+	# 19) Sprint 02 Package 5: 1-Tap Lobby Presets & Mobile Performance Settings (FPS / Graphics)
+	_check(gf_host.ModeSystem.LOBBY_PRESET_ORDER.size() == 3 and gf_host.ModeSystem.LOBBY_PRESETS.has("classic") and gf_host.ModeSystem.LOBBY_PRESETS.has("turbo") and gf_host.ModeSystem.LOBBY_PRESETS.has("hardcore"), "ModeSystem defines CLASSIC, TURBO CHAOS, and HARDCORE lobby presets")
+	var turbo_cfg: Dictionary = gf_host._apply_lobby_preset_to_bound_room("turbo")
+	_check(not turbo_cfg.is_empty() and gf_host.match_length == "3m" and gf_host.powerup_freq == "high" and gf_host.repair_pads_enabled and gf_host.arena_layout == 2 and gf_host.minimap_enabled and not gf_host.friendly_fire, "TURBO CHAOS preset applies 3m, high powerups, repair pads ON, CQB layout")
+	_check(gf_host.ModeSystem.detect_lobby_preset({"ml": gf_host.match_length, "pfreq": gf_host.powerup_freq, "mmap": gf_host.minimap_enabled, "ff": gf_host.friendly_fire, "rpad": gf_host.repair_pads_enabled, "lay": gf_host.arena_layout, "sd": gf_host.sudden_death_enabled}) == "turbo", "detect_lobby_preset recognizes TURBO CHAOS state")
+	var hc_cfg: Dictionary = gf_host._apply_lobby_preset_to_bound_room("hardcore")
+	_check(not hc_cfg.is_empty() and gf_host.powerup_freq == "off" and not gf_host.minimap_enabled and gf_host.friendly_fire and not gf_host.repair_pads_enabled and gf_host.arena_layout == 0, "HARDCORE preset applies no minimap, friendly fire ON, powerups OFF")
+	_check(gf_host.ModeSystem.detect_lobby_preset({"ml": gf_host.match_length, "pfreq": gf_host.powerup_freq, "mmap": gf_host.minimap_enabled, "ff": gf_host.friendly_fire, "rpad": gf_host.repair_pads_enabled, "lay": gf_host.arena_layout, "sd": gf_host.sudden_death_enabled}) == "hardcore", "detect_lobby_preset recognizes HARDCORE state")
+	var cl_cfg: Dictionary = gf_host._apply_lobby_preset_to_bound_room("classic")
+	_check(not cl_cfg.is_empty() and gf_host.match_length == "normal" and gf_host.powerup_freq == "normal" and gf_host.minimap_enabled and not gf_host.friendly_fire and not gf_host.repair_pads_enabled and gf_host.arena_layout == 0, "CLASSIC preset restores 5m standard rules")
+	_check(gf_host.ModeSystem.detect_lobby_preset({"ml": "long", "pfreq": "normal", "mmap": true, "ff": false, "rpad": false, "lay": 0, "sd": true}) == "", "detect_lobby_preset returns empty string for custom rule combinations")
+	# Graphics quality & FPS limit
+	var gfx_root := Node3D.new()
+	var gfx_sun := DirectionalLight3D.new()
+	gfx_sun.shadow_enabled = true
+	var gfx_env := Environment.new()
+	gfx_env.fog_enabled = true
+	gfx_root.set_meta("lighting_rig", {"sun": gfx_sun, "sky_mat": ProceduralSkyMaterial.new(), "env": gfx_env})
+	gf_host.ArenaVisuals.apply_graphics_quality(gfx_root, true)
+	_check(not gfx_sun.shadow_enabled and not gfx_env.fog_enabled and bool(gfx_root.get_meta("graphics_low", false)), "Graphics LOW disables directional shadows and world fog")
+	gf_host.ArenaVisuals.apply_time_of_day(gfx_root, [], 2, 0)
+	_check(not gfx_sun.shadow_enabled and not gfx_env.fog_enabled, "apply_time_of_day preserves Graphics LOW shadow/fog state")
+	gf_host.ArenaVisuals.apply_graphics_quality(gfx_root, false)
+	_check(gfx_sun.shadow_enabled and gfx_env.fog_enabled and not bool(gfx_root.get_meta("graphics_low", true)), "Graphics HIGH restores directional shadows and world fog")
+	gfx_sun.free()
+	gfx_root.free()
+	gf_host.fps_limit = 60
+	gf_host._toggle_fps_limit()
+	var fps_toggled_30: bool = (gf_host.fps_limit == 30)
+	gf_host._toggle_fps_limit()
+	_check(fps_toggled_30 and gf_host.fps_limit == 60, "_toggle_fps_limit alternates cleanly between 60 and 30 FPS")
+	gf_host.graphics_low = false
+	gf_host._toggle_graphics_quality()
+	var gfx_toggled_low: bool = gf_host.graphics_low
+	gf_host._toggle_graphics_quality()
+	_check(gfx_toggled_low and not gf_host.graphics_low, "_toggle_graphics_quality alternates cleanly between HIGH and LOW")
 	gf_host.queue_free()
 	await process_frame
 

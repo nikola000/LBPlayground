@@ -11,6 +11,7 @@ var shells: Array[Dictionary] = []
 var mines: Array[Dictionary] = []
 var bubbles: Array[Dictionary] = []
 var barrels: Array[Dictionary] = []
+var fire_zones: Array[Dictionary] = []
 var covers: Array[Dictionary] = []
 var repair_pads: Array[Dictionary] = []
 var bot_brains: Dictionary = {}

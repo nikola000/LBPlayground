@@ -1638,6 +1638,11 @@ static func apply_time_of_day(world_root: Node3D, tank_pool: Array, preset_idx: 
 				env.tonemap_exposure = 0.90
 				env.fog_density = 0.0022
 				env.fog_light_color = Color("142238")
+		var low_gfx: bool = bool(world_root.get_meta("graphics_low", false))
+		if sun != null:
+			sun.shadow_enabled = not low_gfx
+		if env != null:
+			env.fog_enabled = not low_gfx
 		if world_root.has_meta("lamp_halos"):
 			var halos: Node3D = world_root.get_meta("lamp_halos")
 			if is_instance_valid(halos):
@@ -1661,6 +1666,24 @@ static func apply_time_of_day(world_root: Node3D, tank_pool: Array, preset_idx: 
 		if spot != null:
 			var is_local: bool = (local_peer_id != 0 and int(view.get("peer", 0)) == local_peer_id)
 			spot.visible = (idx == 2 and is_local)
+
+
+static func apply_graphics_quality(world_root: Node3D, low: bool) -> void:
+	if not is_instance_valid(world_root):
+		return
+	world_root.set_meta("graphics_low", low)
+	if world_root.has_meta("lighting_rig"):
+		var rig: Dictionary = world_root.get_meta("lighting_rig")
+		var sun: DirectionalLight3D = rig.get("sun")
+		var env: Environment = rig.get("env")
+		if sun != null:
+			sun.shadow_enabled = not low
+		if env != null:
+			env.fog_enabled = not low
+			env.glow_enabled = false
+			env.ssao_enabled = false
+			env.ssr_enabled = false
+			env.volumetric_fog_enabled = false
 
 
 static func set_tank_class(visual: Dictionary, class_idx: int) -> void:
@@ -2056,9 +2079,10 @@ static func spawn_flash(host: Node, world_root: Node3D, p: Vector2, color: Color
 
 
 static func spawn_smoke_puffs(host: Node, world_root: Node3D, p: Vector2, color: Color, count: int, height: float, spread: float, rise: float, dur: float, start_scale: float = 0.35, end_scale: float = 1.45, dir_bias: Vector2 = Vector2.ZERO) -> void:
+	var eff_count: int = maxi(1, int(ceil(float(count) * 0.5))) if (host != null and bool(host.get("graphics_low"))) else count
 	var mesh: SphereMesh = _get_vfx_sphere()
-	for i in range(count):
-		var ang: float = TAU * float(i) / float(maxi(1, count)) + randf_range(-0.35, 0.35)
+	for i in range(eff_count):
+		var ang: float = TAU * float(i) / float(maxi(1, eff_count)) + randf_range(-0.35, 0.35)
 		var puff := MeshInstance3D.new()
 		puff.mesh = mesh
 		var m := StandardMaterial3D.new()
@@ -2184,6 +2208,77 @@ static func spawn_bubble_vfx(host: Node, world_root: Node3D, p: Vector2, color: 
 static func spawn_dash_vfx(host: Node, world_root: Node3D, p: Vector2, height: float) -> void:
 	spawn_shockwave_ring(host, world_root, p, Color(0.32, 0.90, 1.0, 0.85), maxf(0.15, height - 0.35), 2.5, 0.26)
 	spawn_smoke_puffs(host, world_root, p, Color(0.55, 0.92, 1.0, 0.55), 3, height - 0.1, 0.95, 0.65, 0.30, 0.28, 1.05)
+
+
+static func spawn_fire_zone_vfx(host: Node, world_root: Node3D, p: Vector2, height: float, dur: float = 3.0, radius: float = 2.8) -> void:
+	if not is_instance_valid(world_root):
+		return
+	var root := Node3D.new()
+	root.position = Vector3(p.x, height, p.y)
+	world_root.add_child(root)
+	# Glowing hazard perimeter ring on the ground
+	var ring_mesh := TorusMesh.new()
+	ring_mesh.inner_radius = maxf(0.4, radius - 0.28)
+	ring_mesh.outer_radius = radius
+	ring_mesh.rings = 24
+	ring_mesh.ring_segments = 6
+	var ring_mat := StandardMaterial3D.new()
+	ring_mat.albedo_color = Color(1.0, 0.42, 0.10, 0.72)
+	ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var ring := MeshInstance3D.new()
+	ring.mesh = ring_mesh
+	ring.material_override = ring_mat
+	ring.scale = Vector3(1.0, 0.22, 1.0)
+	root.add_child(ring)
+	# Warm inner scorched ember disc
+	var disc_mesh := CylinderMesh.new()
+	disc_mesh.top_radius = radius * 0.88
+	disc_mesh.bottom_radius = radius * 0.92
+	disc_mesh.height = 0.05
+	disc_mesh.radial_segments = 18
+	var disc_mat := StandardMaterial3D.new()
+	disc_mat.albedo_color = Color(0.95, 0.26, 0.06, 0.34)
+	disc_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	disc_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var disc := MeshInstance3D.new()
+	disc.mesh = disc_mesh
+	disc.material_override = disc_mat
+	root.add_child(disc)
+	# Flickering flame tongues inside the patch
+	var flame_mats: Array[StandardMaterial3D] = []
+	var flame_nodes: Array[MeshInstance3D] = []
+	var offsets: Array[Vector2] = [
+		Vector2(0.0, 0.0), Vector2(1.1, 0.65), Vector2(-1.05, 0.75),
+		Vector2(0.85, -1.05), Vector2(-0.95, -0.85), Vector2(0.15, 1.45)
+	]
+	for fi in range(offsets.size()):
+		var fmat := StandardMaterial3D.new()
+		fmat.albedo_color = Color(1.0, 0.68, 0.16, 0.85) if fi % 2 == 0 else Color(1.0, 0.34, 0.08, 0.80)
+		fmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		fmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		var cone := MeshInstance3D.new()
+		cone.mesh = _get_vfx_cone()
+		cone.material_override = fmat
+		var off: Vector2 = offsets[fi]
+		var sc: float = 1.15 if fi == 0 else randf_range(0.75, 1.05)
+		cone.position = Vector3(off.x, 0.55 * sc, off.y)
+		cone.scale = Vector3(sc * 1.4, sc * 1.1, sc * 1.4)
+		root.add_child(cone)
+		flame_mats.append(fmat)
+		flame_nodes.append(cone)
+	var tw := host.create_tween()
+	tw.set_parallel(true)
+	# Subtle flame flicker loop via scale pulse + smooth fade-out in final 0.7s
+	for fi in range(flame_nodes.size()):
+		var fn: MeshInstance3D = flame_nodes[fi]
+		var base_s: Vector3 = fn.scale
+		tw.tween_property(fn, "scale", Vector3(base_s.x * 0.85, base_s.y * 1.32, base_s.z * 0.85), dur * 0.45).set_trans(Tween.TRANS_SINE)
+		tw.tween_property(fn, "scale", Vector3(base_s.x * 0.35, 0.08, base_s.z * 0.35), dur * 0.55).set_delay(dur * 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_property(flame_mats[fi], "albedo_color", Color(1.0, 0.3, 0.05, 0.0), 0.75).set_delay(maxf(0.1, dur - 0.75))
+	tw.tween_property(ring_mat, "albedo_color", Color(1.0, 0.35, 0.08, 0.0), 0.75).set_delay(maxf(0.1, dur - 0.75))
+	tw.tween_property(disc_mat, "albedo_color", Color(0.95, 0.24, 0.05, 0.0), 0.75).set_delay(maxf(0.1, dur - 0.75))
+	tw.finished.connect(root.queue_free)
 
 
 static func create_barrel_view(world_root: Node3D, p: Vector2, ground_y: float) -> Node3D:
@@ -2434,3 +2529,63 @@ static func spawn_floating_text(host: Node, world_root: Node3D, p: Vector2, heig
 	tween.tween_property(lbl, "modulate", clear_c, dur).set_delay(dur * 0.32)
 	tween.tween_property(lbl, "outline_modulate", clear_o, dur).set_delay(dur * 0.32)
 	tween.finished.connect(lbl.queue_free)
+
+
+static func spawn_team_ping_vfx(host: Node, world_root: Node3D, map_data: Dictionary, world_pos: Vector2, sender_name: String, color: Color, dur: float = 5.0) -> void:
+	if not is_instance_valid(world_root):
+		return
+	var gy: float = MapData.get_ground_height(map_data, world_pos)
+	var root := Node3D.new()
+	root.position = Vector3(world_pos.x, gy + 0.08, world_pos.y)
+	world_root.add_child(root)
+
+	var ring_mesh := TorusMesh.new()
+	ring_mesh.inner_radius = 1.65
+	ring_mesh.outer_radius = 2.15
+	ring_mesh.rings = 24
+	ring_mesh.ring_segments = 8
+	var ring_mat := StandardMaterial3D.new()
+	ring_mat.albedo_color = Color(color.r, color.g, color.b, 0.88)
+	ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var ring := MeshInstance3D.new()
+	ring.mesh = ring_mesh
+	ring.material_override = ring_mat
+	ring.scale = Vector3(1.0, 0.25, 1.0)
+	root.add_child(ring)
+
+	var pillar_mesh := CylinderMesh.new()
+	pillar_mesh.top_radius = 0.22
+	pillar_mesh.bottom_radius = 0.42
+	pillar_mesh.height = 14.0
+	pillar_mesh.radial_segments = 12
+	var pillar_mat := StandardMaterial3D.new()
+	pillar_mat.albedo_color = Color(color.r, color.g, color.b, 0.38)
+	pillar_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pillar_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var pillar := MeshInstance3D.new()
+	pillar.mesh = pillar_mesh
+	pillar.material_override = pillar_mat
+	pillar.position.y = 7.0
+	root.add_child(pillar)
+
+	var lbl := Label3D.new()
+	lbl.text = "PING  •  %s" % sender_name.to_upper()
+	lbl.font_size = 56
+	lbl.outline_size = 10
+	lbl.outline_modulate = Color(0.03, 0.05, 0.08, 0.94)
+	lbl.pixel_size = 0.016
+	lbl.modulate = color.lightened(0.22)
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.no_depth_test = true
+	lbl.position.y = 6.2
+	root.add_child(lbl)
+
+	var tw := host.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(ring, "scale", Vector3(1.45, 0.25, 1.45), 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_property(ring_mat, "albedo_color", Color(color.r, color.g, color.b, 0.0), 0.9).set_delay(maxf(0.1, dur - 0.9))
+	tw.tween_property(pillar_mat, "albedo_color", Color(color.r, color.g, color.b, 0.0), 0.9).set_delay(maxf(0.1, dur - 0.9))
+	tw.tween_property(lbl, "modulate", Color(color.r, color.g, color.b, 0.0), 0.8).set_delay(maxf(0.1, dur - 0.8))
+	tw.tween_property(lbl, "outline_modulate", Color(0.03, 0.05, 0.08, 0.0), 0.8).set_delay(maxf(0.1, dur - 0.8))
+	tw.finished.connect(root.queue_free)
