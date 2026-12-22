@@ -1,7 +1,7 @@
 # Sprint 04 — Stabilnost, Mreža, Osećaj igre, Napredak (plan)
 
 Baseline: `main` @ `3219211` (`v1.0.29`, `code 49`, `PROTOCOL_VERSION=8`).
-Status: **IN PROGRESS** — P1 i P2 završeni (merged u `main`), P3 završen (headless + 2-client ENet + Phone UI verifikovano na branchu `feat/s04-p3-split-monoliths`).
+Status: **IN PROGRESS** — P1, P2, P3 završeni (merged u `main`), P4 implementiran na branchu `feat/s04-p4-qa-hardening`.
 
 Pravila koja važe za svaki paket:
 - Poseban branch po paketu (`feat/s04-pN-...`) iz `main`; merge tek kad `tools/verify.ps1` prođe bez grešaka.
@@ -93,6 +93,8 @@ Redosled i release tačke:
   - **Rate limit po igraču** za chat, ping, preset, lobby promene (token bucket), i odbacivanje prevelikih / nevalidnih RPC argumenata.
   - Ograničenje broja soba i igrača po IP-u.
 - Testovi: AFK prelaz, rate limit odbacuje spam, legitimni input nikad nije odbačen.
+
+**Status (2026-12):** **DONE** na branchu `feat/s04-p4-qa-hardening` (`scripts/server_hardening.gd`, `tests/hardening_checks.gd`, osvežena `v1.0.30` checklista u `docs/BACKLOG_AND_KNOWN_ISSUES.md`).
 
 **Release kandidat v1.0.30** (P1–P4).
 

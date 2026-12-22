@@ -8,6 +8,7 @@ const BotAI = preload("res://scripts/bot_ai.gd")
 const BarrelSystem = preload("res://scripts/barrel_system.gd")
 const CoverSystem = preload("res://scripts/cover_system.gd")
 const RepairPadSystem = preload("res://scripts/repair_pad_system.gd")
+const ServerHardening = preload("res://scripts/server_hardening.gd")
 
 
 static func bind_room(host: Node, room: RoomState) -> void:
@@ -404,6 +405,7 @@ static func start_round(host: Node, keep_positions: bool = false) -> void:
 	host.finished_match = false
 	host.winner_id = 0
 	host.time_left = ModeSystem.match_length_seconds(host.match_length) if ModeSystem.is_time_limit_active(host.match_length, host.win_rule) else 300.0
+	ServerHardening.reset_room_afk(host.players)
 	ModeSystem.rebalance_teams(host)
 	for id in host.players.keys():
 		var slot: int = int(host.players[id]["slot"])

@@ -68,3 +68,9 @@
 - **Rooms:** `request_quick_play`, `request_create_room`, `request_join_room`, `request_room_list`, `request_set_room_privacy`
 - **Lobby / Host Settings:** `set_game_mode`, `set_bot_count`, `set_bot_difficulty`, `set_powerup_freq`, `set_match_length`, `set_class_rule`, `set_friendly_fire`, `set_sudden_death`, `set_time_of_day`, `set_minimap_enabled`, `set_arena_layout`, `set_repair_pads_enabled`, `set_team_count`, `set_team_color`, `set_player_team`, `kick_player`, `set_lobby_ready`, `request_start_match`, `request_return_to_lobby`
 - **Gameplay:** `submit_input`, `request_dash`, `set_player_class`, `set_player_color`, `send_quick_chat`, `request_rematch`, `request_leaderboard`, `submit_client_report` (≤64 KB, 1/60s per peer → `report_result` returns `R-XXXX` code)
+
+### Server Hardening (`scripts/server_hardening.gd`)
+- **Per-peer token-bucket rate limits:** `chat`, `ping`, `preset`, `lobby`, `room_req` (`submit_input` stays on `MAX_INPUT_INTERVAL_MS` so gameplay input is never token-bucket dropped).
+- **RPC argument validation:** string length bounds (`name`, `code`, `token`, `mode`, `preset`, `rule`) and finite/bounded `Vector2` checks for `request_team_ping`.
+- **Per-IP limits:** `MAX_PEERS_PER_IP = 6`, `MAX_ROOMS_PER_IP = 3` (loopback `127.0.0.1` / `::1` exempted for local testing).
+- **Active-match AFK transitions:** `90s` no meaningful input → moved to spectator (`afk_spectator = true`, skipped in respawn loop; returns on meaningful input); `+90s` → kicked. Never counts in lobby, prep timer, or death cooldown.
