@@ -1599,10 +1599,11 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	host.respawn_class_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rcb_vb.add_child(host.respawn_class_title)
 	var rcb_grid := GridContainer.new()
-	rcb_grid.columns = 5
+	rcb_grid.columns = 5 if host.dev_mode_enabled else 3
 	rcb_grid.add_theme_constant_override("h_separation", 6)
 	rcb_grid.add_theme_constant_override("v_separation", 6)
 	rcb_vb.add_child(rcb_grid)
+	host.respawn_class_bar.set_meta("class_grid", rcb_grid)
 	host.respawn_class_btns.clear()
 	for rcls_i in range(host.TankClasses.CLASS_COUNT):
 		var rbtn := Button.new()
@@ -3905,6 +3906,8 @@ static func _build_mode_picker_modal(host: Node, screen: Control, bold_font: Fon
 
 	host.mode_group_btns.clear()
 	host.mode_picker_btns.clear()
+	var mp_grp_headers: Array[Label] = []
+	var mp_grp_rows: Array[Control] = []
 	for gi in range(host.MenuController.MODE_GROUPS.size()):
 		var grp_dict: Dictionary = host.MenuController.MODE_GROUPS[gi]
 		var grp_modes: Array = grp_dict["modes"]
@@ -3915,6 +3918,8 @@ static func _build_mode_picker_modal(host: Node, screen: Control, bold_font: Fon
 		grp_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		grp_row.add_theme_constant_override("separation", 7)
 		left_col.add_child(grp_row)
+		mp_grp_headers.append(grp_lbl)
+		mp_grp_rows.append(grp_row)
 		for mid_v in grp_modes:
 			var mid: String = str(mid_v)
 			var min_p: int = host.ModeSystem.min_players(mid)
@@ -3956,6 +3961,8 @@ static func _build_mode_picker_modal(host: Node, screen: Control, bold_font: Fon
 			mbtn.set_meta("selected_badge", m_pill)
 			grp_row.add_child(mbtn)
 			host.mode_picker_btns.append(mbtn)
+	host.mode_picker_modal.set_meta("mode_group_headers", mp_grp_headers)
+	host.mode_picker_modal.set_meta("mode_group_rows", mp_grp_rows)
 
 	# RIGHT PANEL: Live Preview Card + Rule Chips + CONFIRM MODE button
 	var pv_panel := PanelContainer.new()
@@ -4111,11 +4118,12 @@ static func _build_class_picker_modal(host: Node, screen: Control, bold_font: Fo
 	var cp_hdr := HBoxContainer.new()
 	cp_hdr.add_theme_constant_override("separation", 10)
 	cp_stack.add_child(cp_hdr)
-	var cp_title := make_label("SELECT TANK CLASS (%d)" % host.TankClasses.CLASS_COUNT, 24, Color("ffcf70"))
+	var cp_title := make_label("SELECT TANK CLASS (%d)" % host.TankClasses.available_classes(host.dev_mode_enabled).size(), 24, Color("ffcf70"))
 	cp_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cp_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	cp_title.add_theme_font_override("font", bold_font)
 	cp_hdr.add_child(cp_title)
+	host.class_picker_modal.set_meta("title_label", cp_title)
 	var cp_close := Button.new()
 	cp_close.text = "✕ CLOSE"
 	cp_close.custom_minimum_size = Vector2(116, 40)

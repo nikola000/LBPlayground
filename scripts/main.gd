@@ -3361,8 +3361,9 @@ func _input(event: InputEvent) -> void:
 		var qc_ui_open: bool = (is_instance_valid(settings_panel) and settings_panel.visible) or (is_instance_valid(end_panel) and end_panel.visible) or (is_instance_valid(leaderboard_panel) and leaderboard_panel.visible) or (is_instance_valid(lobby_panel) and lobby_panel.visible) or (is_instance_valid(how_to_play_panel) and how_to_play_panel.visible) or (is_instance_valid(update_modal) and update_modal.visible) or (is_instance_valid(leave_confirm_panel) and leave_confirm_panel.visible)
 		if not qc_ui_open:
 			var kc: int = event.physical_keycode
-			if is_instance_valid(respawn_class_bar) and respawn_class_bar.visible and kc >= KEY_1 and kc < KEY_1 + TankClasses.CLASS_COUNT:
-				_select_respawn_class(kc - KEY_1)
+			var avail_cls: Array[int] = TankClasses.available_classes(dev_mode_enabled)
+			if is_instance_valid(respawn_class_bar) and respawn_class_bar.visible and kc >= KEY_1 and kc < KEY_1 + avail_cls.size():
+				_select_respawn_class(avail_cls[kc - KEY_1])
 				return
 			if kc >= KEY_1 and kc < KEY_1 + QUICK_CHAT_MESSAGES.size():
 				_send_quick_chat(kc - KEY_1)
@@ -4646,7 +4647,10 @@ func _quick_add_bot() -> void:
 	_play_sound("ui_click", 0.02)
 
 func _cycle_tank_class() -> void:
-	_select_tank_class((preferred_class_idx + 1) % TankClasses.CLASS_COUNT)
+	var avail: Array[int] = TankClasses.available_classes(dev_mode_enabled)
+	var pos: int = avail.find(preferred_class_idx)
+	var nxt: int = avail[(pos + 1) % avail.size()] if not avail.is_empty() else 0
+	_select_tank_class(nxt)
 
 func _select_menu_mode(mode_id: String) -> void:
 	MenuController.select_menu_mode(self, mode_id)
@@ -4743,20 +4747,38 @@ func _place_scorch(pos: Vector2, size_xz: float) -> void:
 
 func _update_damage_smoke(delta: float) -> void:
 	damage_smoke_clock += delta
-	if damage_smoke_clock < 0.24:
+	if damage_smoke_clock < 0.16:
 		return
 	damage_smoke_clock = 0.0
 	for id in targets.keys():
 		var data: Array = targets[id]
 		var hp_val: int = int(data[3])
 		var max_hp_val: int = TankClasses.max_hp(int(data[24]) if data.size() > 24 else 0)
-		if hp_val <= 0 or hp_val >= int(round(float(max_hp_val) * 0.35)):
+		if hp_val <= 0 or max_hp_val <= 0:
+			continue
+		var hp_ratio: float = float(hp_val) / float(max_hp_val)
+		if hp_ratio > 0.40:
 			continue
 		var p: Vector2 = data[0]
-		var gy: float = MapData.get_ground_height(map_data, p)
-		ArenaVisuals.spawn_smoke_puffs(self, world_root, p, Color(0.18, 0.19, 0.21, 0.65), 1, gy + 0.85, 0.38, 1.35, 0.65, 0.22, 0.88)
-		if randf() < 0.35:
-			ArenaVisuals.spawn_sparks(self, world_root, p, Color("ff9e42"), 2, gy + 0.82)
+		var hyaw: float = float(data[1])
+		var engine_p: Vector2 = p + Vector2(sin(hyaw), cos(hyaw)) * 0.72
+		var gy: float = MapData.get_ground_height(map_data, engine_p)
+		var is_critical: bool = hp_ratio <= 0.22
+		var smoke_col: Color = Color(0.11, 0.11, 0.13, 0.84) if is_critical else Color(0.20, 0.21, 0.23, 0.72)
+		ArenaVisuals.spawn_smoke_puffs(
+			self, world_root, engine_p, smoke_col,
+			2 if is_critical else 1, gy + 0.82,
+			0.54 if is_critical else 0.44,
+			1.95 if is_critical else 1.55,
+			0.82 if is_critical else 0.70,
+			0.26, 0.96
+		)
+		if is_critical:
+			ArenaVisuals.spawn_sparks(self, world_root, engine_p, Color("ffb347"), 4, gy + 0.84)
+			if randf() < 0.45:
+				ArenaVisuals.spawn_smoke_puffs(self, world_root, engine_p, Color(1.0, 0.42, 0.12, 0.85), 1, gy + 0.78, 0.28, 0.95, 0.30, 0.18, 0.65)
+		elif randf() < 0.55:
+			ArenaVisuals.spawn_sparks(self, world_root, engine_p, Color("ff9e42"), 3, gy + 0.82)
 
 func _update_engine_audio(_delta: float, _my_id: int) -> void:
 	# Disabled synthetic buzzing engine loop per user feedback.
@@ -5183,8 +5205,9 @@ func _trigger_dash() -> void:
 
 func _cycle_game_mode() -> void:
 	var cur: String = str(current_result.get("mode", "ffa"))
-	var idx: int = ModeSystem.MODES.find(cur)
-	var nxt: String = ModeSystem.MODES[(idx + 1) % ModeSystem.MODES.size()]
+	var avail: Array[String] = ModeSystem.available_modes(dev_mode_enabled)
+	var idx: int = avail.find(cur)
+	var nxt: String = avail[(idx + 1) % avail.size()] if not avail.is_empty() else "ffa"
 	if connected:
 		set_game_mode.rpc_id(1, nxt)
 	_play_sound("ui_click", 0.02)

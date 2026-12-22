@@ -23,7 +23,7 @@
 | `hud/custom_scales` | `hud_custom_scales` | `{}` | Dictionary of per-element scale floats (`0.65..1.65`) for `dash`, `scope`, `chat`, `minimap`, `drive`, `aim` |
 | `player/name`, `color_idx`, `class_idx` | `player_name`, `preferred_*` | `""`, `-1`, `0` | Player identity |
 | `match/powerup_freq` | `preferred_powerup_freq` | `"normal"` | `off`/`low`/`normal`/`high` |
-| `dev/dev_mode_enabled` | `dev_mode_enabled` | `false` | Shows FPS / ping / network debug panel |
+| `dev/dev_mode_enabled` | `dev_mode_enabled` | `false` | Shows FPS/ping debug panel and unlocks all 11 modes & 9 tank classes (default shows curated 6 core modes & 6 core tanks) |
 
 ---
 

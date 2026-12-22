@@ -134,7 +134,13 @@ static func apply_settings(host: Node) -> void:
 	if is_instance_valid(host.shake_toggle_btn):
 		host.shake_toggle_btn.text = "CAMERA SHAKE: %s" % ("ON" if host.camera_shake_enabled else "OFF")
 	if is_instance_valid(host.dev_mode_btn):
-		host.dev_mode_btn.text = "DEV MODE: %s" % ("ON" if host.dev_mode_enabled else "OFF")
+		host.dev_mode_btn.text = "DEV MODE: ON (ALL MODES & TANKS)" if host.dev_mode_enabled else "DEV MODE: OFF"
+	if not host.dev_mode_enabled:
+		if not host.TankClasses.is_core_class(host.preferred_class_idx):
+			host.preferred_class_idx = host.TankClasses.CLASS_MEDIUM
+		if not host.connected and not host.ModeSystem.is_core_mode(host.preferred_mode):
+			host.preferred_mode = "ffa"
+			host.mode_picker_preview_id = "ffa"
 	if is_instance_valid(host.debug_button):
 		host.debug_button.visible = host.dev_mode_enabled
 		if not host.dev_mode_enabled:
@@ -147,6 +153,8 @@ static func apply_settings(host: Node) -> void:
 		host.name_field.text = host.player_name
 	host._refresh_color_picker_ui()
 	host._refresh_class_picker_ui()
+	host._refresh_respawn_class_ui()
+	host._refresh_menu_mode_ui()
 
 
 static func deadzone_label(host: Node) -> String:

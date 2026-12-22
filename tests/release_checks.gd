@@ -236,10 +236,34 @@ func _run() -> void:
 	_check(mob_host.ModeSystem.sanitize_match_length("7m") == "7m" and mob_host.ModeSystem.match_length_seconds("7m") == 420.0 and mob_host.ModeSystem.match_length_from_minutes(7) == "7m", "Arbitrary minute match lengths (e.g. 7m = 420s) sanitize and convert cleanly")
 	# Lobby Tank Class Picker modal (1-tap selection instead of 8-click cycling)
 	_check(is_instance_valid(mob_host.class_picker_modal) and mob_host.class_picker_modal_btns.size() == mob_host.TankClasses.CLASS_COUNT, "Unified Lobby Tank Class Picker modal builds all 9 tank cards")
+	# Curated roster by default (6 core modes, 6 core tank classes); DEV MODE unlocks all 11 modes & 9 tanks
+	mob_host.dev_mode_enabled = false
+	mob_host._apply_settings()
+	var vis_modes_norm: int = 0
+	for mb in mob_host.mode_picker_btns:
+		if mb.visible:
+			vis_modes_norm += 1
+	var vis_cls_norm: int = 0
+	for cb in mob_host.class_picker_modal_btns:
+		if cb.visible:
+			vis_cls_norm += 1
+	_check(vis_modes_norm == 6 and vis_cls_norm == 6, "Non-DEV mode shows curated 6 core modes & 6 core tank classes (got modes=%d, cls=%d)" % [vis_modes_norm, vis_cls_norm])
+	mob_host._toggle_dev_mode()
+	var vis_modes_dev: int = 0
+	for mb in mob_host.mode_picker_btns:
+		if mb.visible:
+			vis_modes_dev += 1
+	var vis_cls_dev: int = 0
+	for cb in mob_host.class_picker_modal_btns:
+		if cb.visible:
+			vis_cls_dev += 1
+	_check(mob_host.dev_mode_enabled and vis_modes_dev == mob_host.ModeSystem.MODES.size() and vis_cls_dev == mob_host.TankClasses.CLASS_COUNT, "DEV MODE unlocks all 11 modes & 9 tank classes (got modes=%d, cls=%d)" % [vis_modes_dev, vis_cls_dev])
 	mob_host._open_class_picker()
 	_check(mob_host.class_picker_modal.visible and mob_host._is_blocking_ui_open(), "Opening class_picker_modal shows modal and blocks touch sticks")
 	mob_host._select_class_from_modal(mob_host.TankClasses.CLASS_RICOCHET)
 	_check(mob_host.preferred_class_idx == mob_host.TankClasses.CLASS_RICOCHET and not mob_host.class_picker_modal.visible, "Selecting tank from class_picker_modal updates class and closes modal")
+	mob_host._toggle_dev_mode()
+	_check((not mob_host.dev_mode_enabled) and mob_host.preferred_class_idx == mob_host.TankClasses.CLASS_MEDIUM, "Turning DEV MODE off resets DEV-only tank selection back to core Medium")
 	# Respawn class bar sits above local_drive in child order so Ricochet (bottom-left) is always tappable
 	_check(mob_host.respawn_class_bar.get_index() > mob_host.local_drive.get_index() and mob_host.respawn_class_bar.z_index >= 10, "respawn_class_bar sits above local_drive in Z/child order so Ricochet is never blocked")
 	mob_host._set_lobby_tab(0)

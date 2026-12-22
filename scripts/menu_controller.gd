@@ -84,10 +84,16 @@ static func select_tank_class(host: Node, idx: int) -> void:
 
 
 static func refresh_respawn_class_ui(host: Node) -> void:
+	var dev_on: bool = bool(host.dev_mode_enabled)
+	if is_instance_valid(host.respawn_class_bar) and host.respawn_class_bar.has_meta("class_grid"):
+		var rgrid: GridContainer = host.respawn_class_bar.get_meta("class_grid")
+		if is_instance_valid(rgrid):
+			rgrid.columns = 5 if dev_on else 3
 	for i in range(host.respawn_class_btns.size()):
 		var btn: Button = host.respawn_class_btns[i]
 		if not is_instance_valid(btn):
 			continue
+		btn.visible = dev_on or host.TankClasses.is_core_class(i)
 		var selected: bool = (i == host.preferred_class_idx)
 		host.HudBuilder._apply_slice_btn_styles(
 			btn,
@@ -200,12 +206,21 @@ static func refresh_mode_picker_preview(host: Node) -> void:
 			host.mode_picker_preview_chips[ci].text = chip_texts[ci]
 	if is_instance_valid(host.mode_picker_confirm_btn):
 		host.mode_picker_confirm_btn.text = "✓ CONFIRM %s" % str(facts["short"])
+	var dev_on: bool = bool(host.dev_mode_enabled)
+	var grp_counts: Array[int] = []
+	for _gi in range(MODE_GROUPS.size()):
+		grp_counts.append(0)
 	for i in range(host.mode_picker_btns.size()):
 		var btn: Button = host.mode_picker_btns[i]
 		if not is_instance_valid(btn):
 			continue
 		var mid: String = str(btn.get_meta("mode_id")) if btn.has_meta("mode_id") else (host.ModeSystem.MODES[i] if i < host.ModeSystem.MODES.size() else "")
-		btn.visible = true
+		var allowed: bool = dev_on or host.ModeSystem.is_core_mode(mid)
+		btn.visible = allowed
+		if allowed and btn.has_meta("mode_group"):
+			var mg: int = int(btn.get_meta("mode_group"))
+			if mg >= 0 and mg < grp_counts.size():
+				grp_counts[mg] += 1
 		var selected: bool = (mid == pv_m)
 		host.HudBuilder._apply_slice_btn_styles(
 			btn,
@@ -221,6 +236,18 @@ static func refresh_mode_picker_preview(host: Node) -> void:
 			var badge: Control = btn.get_meta("selected_badge")
 			if is_instance_valid(badge):
 				badge.modulate.a = 1.0 if selected else 0.0
+	if is_instance_valid(host.mode_picker_modal) and host.mode_picker_modal.has_meta("mode_group_headers"):
+		var hdrs: Array = host.mode_picker_modal.get_meta("mode_group_headers")
+		var rows: Array = host.mode_picker_modal.get_meta("mode_group_rows")
+		for gi in range(mini(hdrs.size(), grp_counts.size())):
+			var cnt: int = grp_counts[gi]
+			var show_grp: bool = cnt > 0
+			if is_instance_valid(hdrs[gi]):
+				hdrs[gi].visible = show_grp
+				var gname: String = str(MODE_GROUPS[gi]["name"])
+				hdrs[gi].text = "%s (%d)%s" % [gname, cnt, "  •  DEV" if (dev_on and gi == 2) else ""]
+			if gi < rows.size() and is_instance_valid(rows[gi]):
+				rows[gi].visible = show_grp
 
 
 static func select_menu_mode(host: Node, mode_id: String) -> void:
@@ -365,10 +392,17 @@ static func close_class_picker(host: Node) -> void:
 
 
 static func refresh_class_picker_modal(host: Node) -> void:
+	var dev_on: bool = bool(host.dev_mode_enabled)
+	if is_instance_valid(host.class_picker_modal) and host.class_picker_modal.has_meta("title_label"):
+		var tlbl: Label = host.class_picker_modal.get_meta("title_label")
+		if is_instance_valid(tlbl):
+			var c_cnt: int = host.TankClasses.available_classes(dev_on).size()
+			tlbl.text = "SELECT TANK CLASS (%d%s)" % [c_cnt, " • DEV" if dev_on else ""]
 	for i in range(host.class_picker_modal_btns.size()):
 		var btn: Button = host.class_picker_modal_btns[i]
 		if not is_instance_valid(btn):
 			continue
+		btn.visible = dev_on or host.TankClasses.is_core_class(i)
 		var selected: bool = (host.preferred_class_idx == i)
 		host.HudBuilder._apply_slice_btn_styles(
 			btn,
@@ -396,10 +430,17 @@ static func refresh_class_picker_ui(host: Node) -> void:
 		host.lobby_class_btn.text = "CLASS: %s" % cname
 	if is_instance_valid(host.end_class_btn):
 		host.end_class_btn.text = "CLASS: %s" % cname
+	var dev_on: bool = bool(host.dev_mode_enabled)
+	if is_instance_valid(host.mobile_loadout_sheet) and host.mobile_loadout_sheet.has_meta("class_header_label"):
+		var chdr: Label = host.mobile_loadout_sheet.get_meta("class_header_label")
+		if is_instance_valid(chdr):
+			var c_cnt: int = host.TankClasses.available_classes(dev_on).size()
+			chdr.text = "TANK CLASS (%d%s)" % [c_cnt, " • DEV" if dev_on else ""]
 	for i in range(host.class_picker_btns.size()):
 		var btn: Button = host.class_picker_btns[i]
 		if not is_instance_valid(btn):
 			continue
+		btn.visible = dev_on or host.TankClasses.is_core_class(i)
 		var selected: bool = (host.preferred_class_idx == i)
 		host.HudBuilder._apply_slice_btn_styles(
 			btn,
