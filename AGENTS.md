@@ -22,6 +22,7 @@ The complete source plan is Labudovo_Brdo_Playground_Complete_Development_Plan.m
 - Record physical Android testing separately from synthetic/headless tests.
 - No invented neighborhood map, large rewrite, new modes or matchmaking in this sprint.
 - Never deploy or modify the VPS/PM2 apps without explicit authorization.
+- NEVER run manual `godot --export-*`, `gh release create`, or `scp/ssh` deploy one-liners. ALWAYS use `tools/release.ps1` (which wraps `tools/publish_release.ps1` and `tools/deploy_vps.ps1`) so `--import`, debug-signed APK, `-latest-` auto-updater aliases, live URL verification, and atomic VPS backup/swap are never skipped.
 - Report causes, changed files, commands, test results, limitations and next issue.
 - Product names: LBPlayground is the platform; LBTanks is the tank game.
 - Preserve legacy terrace-tanks.service/binary paths. The user authorized renaming the startup marker to LBPLAYGROUND_READY; keep active checks consistent. Historical reports/deployed old builds may still show TERRACE_V02_READY.

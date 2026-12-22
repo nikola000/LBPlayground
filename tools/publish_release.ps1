@@ -46,13 +46,23 @@ if ($Code -gt 0) {
     Write-Host "[Release] Updated export_presets.cfg -> version/code=$Code, version/name=$CleanVer"
 }
 
-$MainGdPath = Join-Path $RepoRoot "scripts\main.gd"
+    $MainGdPath = Join-Path $RepoRoot "scripts\main.gd"
 if (Test-Path $MainGdPath) {
     $MainText = Get-Content $MainGdPath -Raw
     $UpdatedMain = [regex]::Replace($MainText, 'const APP_VERSION: String = "[^"]+"', "const APP_VERSION: String = `"$CleanVer`"")
     if ($UpdatedMain -ne $MainText) {
         Set-Content -Path $MainGdPath -Value $UpdatedMain -NoNewline
         Write-Host "[Release] Synced scripts/main.gd APP_VERSION -> $CleanVer"
+    }
+}
+
+$IndexDocPath = Join-Path $RepoRoot "docs\INDEX.md"
+if ($Code -gt 0 -and (Test-Path $IndexDocPath)) {
+    $IdxText = Get-Content $IndexDocPath -Raw
+    $UpdatedIdx = [regex]::Replace($IdxText, '\*\*Current Version:\*\* `v[^`]+` \(`version/code=\d+`', "**Current Version:** ``$Tag`` (``version/code=$Code``")
+    if ($UpdatedIdx -ne $IdxText) {
+        Set-Content -Path $IndexDocPath -Value $UpdatedIdx -NoNewline
+        Write-Host "[Release] Synced docs/INDEX.md -> $Tag (code=$Code)"
     }
 }
 
@@ -67,6 +77,11 @@ $LatestApk = Join-Path $OutDir "LBTanks-latest-Android.apk"
 if (-not $SkipExport) {
     if (-not (Test-Path $Godot)) {
         throw "Godot binary not found at $Godot"
+    }
+    Write-Host "[Release] Running Godot --import --quit (refreshing .godot cache)..."
+    & $Godot --headless --path $RepoRoot --import --quit
+    if ($LASTEXITCODE -ne 0) {
+        throw "Godot --import failed (exit $LASTEXITCODE)"
     }
     Write-Host "[Release] Exporting Windows Desktop -> $ExePath"
     & $Godot --headless --path $RepoRoot --export-release "Windows Desktop" $ExePath
@@ -83,6 +98,8 @@ if (-not $SkipExport) {
 if (-not (Test-Path $ExePath) -or -not (Test-Path $ApkPath)) {
     throw "Missing exported binaries in $OutDir. Run without -SkipExport first."
 }
+if ((Get-Item $ExePath).Length -lt 30MB) { throw "Windows EXE looks truncated (<30MB): $ExePath" }
+if ((Get-Item $ApkPath).Length -lt 30MB) { throw "Android APK looks truncated (<30MB): $ApkPath" }
 
 Copy-Item -Force $ExePath $LatestExe
 Copy-Item -Force $ApkPath $LatestApk
@@ -137,6 +154,20 @@ if (-not $SkipPush) {
         Write-Host "[Release] Creating GitHub Release $Tag..."
         & $Gh release create $Tag $ExePath $ApkPath $LatestExe $LatestApk --title "LBTanks $Tag" --notes $Notes --latest
         if ($LASTEXITCODE -ne 0) { throw "gh release create failed" }
+    }
+
+    Write-Host "[Release] Verifying permanent in-app auto-updater download URLs..."
+    $CheckUrls = @(
+        "https://github.com/nikola000/LBPlayground/releases/latest/download/LBTanks-latest-Android.apk",
+        "https://github.com/nikola000/LBPlayground/releases/latest/download/LBTanks-latest-Windows.exe"
+    )
+    foreach ($Url in $CheckUrls) {
+        $Resp = Invoke-WebRequest -Uri $Url -Method Head -MaximumRedirection 0 -ErrorAction SilentlyContinue
+        $Status = if ($null -ne $Resp) { [int]$Resp.StatusCode } else { 0 }
+        if ($Status -ne 302 -and $Status -ne 200) {
+            throw "Auto-updater URL check FAILED ($Status): $Url"
+        }
+        Write-Host "[Release] OK ($Status): $Url"
     }
 
     Write-Host "[Release] Published! Download latest at:"

@@ -42,11 +42,19 @@ Export preset names in `export_presets.cfg`:
 - `"LBTanks"` → Android `.apk`
 - `"Linux Server"` → Linux dedicated server (`terrace-tanks.x86_64` + `terrace-tanks.pck`)
 
-**One-command client release (Windows + Android + GitHub tag/release):**
+**One-command foolproof release & optional VPS deploy (ALWAYS use this — never run manual export/upload one-liners):**
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools\publish_release.ps1 -Version 1.0.19 -Code 39
+# Client release only (verify + version sync + --import + Win/Android export + 4-asset GitHub Release + live URL check):
+powershell -ExecutionPolicy Bypass -File tools\release.ps1 -Version 1.0.26 -Code 46 -Notes "Release notes"
+
+# Client release + VPS Linux Server deploy (only when explicitly authorized):
+powershell -ExecutionPolicy Bypass -File tools\release.ps1 -Version 1.0.26 -Code 46 -DeployVps -Notes "Release notes"
 ```
-*(Afterward, commit the `APP_VERSION` bump in `scripts/main.gd` and push to `origin`.)*
+`tools/release.ps1` orchestrates:
+1. `tools/verify.ps1` (all scripts, structural checks, 4 unit suites, solo & 2-client ENet tests)
+2. `tools/publish_release.ps1` (syncs `APP_VERSION`, `export_presets.cfg`, `docs/INDEX.md`, runs Godot `--import --quit`, exports Windows release `.exe` + debug-signed Android `.apk`, uploads all 4 assets including `LBTanks-latest-Android.apk` & `LBTanks-latest-Windows.exe`, and verifies HTTP `302/200` on both permanent auto-updater URLs)
+3. Commits & pushes the version bump on `main`
+4. `tools/deploy_vps.ps1` (when `-DeployVps` is passed: exports Linux Server, backs up `/opt/terrace-tanks/backup-prev/`, atomically swaps via `.new`, restarts `terrace-tanks.service`, and verifies `active` + UDP `2456` + disk space)
 
 ---
 
