@@ -6,6 +6,8 @@ const RoomState = preload("res://scripts/room_state.gd")
 
 
 static func _host_room_check(host: Node, sender_id: int, deny_msg: String = "") -> RoomState:
+	if not host.ServerHardening.check_rate_limit(host, sender_id, "lobby"):
+		return null
 	var room: RoomState = host._get_peer_room(sender_id)
 	if room == null:
 		return null
@@ -69,6 +71,9 @@ static func set_powerup_freq(host: Node, freq: String) -> void:
 	if not host.is_dedicated or not host.multiplayer.is_server():
 		return
 	var sender_id: int = host.multiplayer.get_remote_sender_id()
+	if not host.ServerHardening.is_valid_string_arg(freq, host.ServerHardening.MAX_RULE_ARG_LEN):
+		host.ServerHardening.record_invalid_arg(host, sender_id)
+		return
 	var room: RoomState = _host_room_check(host, sender_id, "Only the Room Host can change powerup frequency.")
 	if room == null:
 		return
@@ -93,6 +98,9 @@ static func set_game_mode(host: Node, mode_name: String) -> void:
 	if not host.is_dedicated or not host.multiplayer.is_server():
 		return
 	var sender_id: int = host.multiplayer.get_remote_sender_id()
+	if not host.ServerHardening.is_valid_string_arg(mode_name, host.ServerHardening.MAX_MODE_ARG_LEN):
+		host.ServerHardening.record_invalid_arg(host, sender_id)
+		return
 	var room: RoomState = _host_room_check(host, sender_id, "Only the Room Host can change game mode.")
 	if room == null:
 		return
@@ -407,6 +415,11 @@ static func apply_lobby_preset(host: Node, preset_id: String) -> void:
 	if not host.is_dedicated or not host.multiplayer.is_server():
 		return
 	var sender_id: int = host.multiplayer.get_remote_sender_id()
+	if not host.ServerHardening.check_rate_limit(host, sender_id, "preset"):
+		return
+	if not host.ServerHardening.is_valid_string_arg(preset_id, host.ServerHardening.MAX_PRESET_ARG_LEN):
+		host.ServerHardening.record_invalid_arg(host, sender_id)
+		return
 	var room: RoomState = _host_room_check(host, sender_id)
 	if room == null:
 		return

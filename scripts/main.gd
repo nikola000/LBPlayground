@@ -30,6 +30,7 @@ const RoomLobbyController = preload("res://scripts/room_lobby_controller.gd")
 const SnapshotClient = preload("res://scripts/snapshot_client.gd")
 const ScopeController = preload("res://scripts/scope_controller.gd")
 const SpectatorController = preload("res://scripts/spectator_controller.gd")
+const ServerHardening = preload("res://scripts/server_hardening.gd")
 const JOYSTICK_SCRIPT: Script = preload("res://scripts/virtual_stick.gd")
 
 const PORT: int = 2456
@@ -208,6 +209,7 @@ var supply_drop_next_t: float = 0.0
 var mvp_awards: Array[Dictionary] = []
 var disconnected_seats: Dictionary = {}
 var peer_session_tokens: Dictionary = {}
+var hardening_state: Dictionary = {"buckets": {}, "peer_ips": {}, "rate_drops": {}, "invalid_args": {}}
 var leaderboard: Dictionary = {}
 var leaderboard_path: String = LeaderboardStore.DEFAULT_PATH
 var rooms: Dictionary = {}          # code -> RoomState
@@ -824,23 +826,43 @@ func _remove_peer_from_room(id: int, allow_grace: bool = false) -> void:
 func _peer_connected(id: int) -> void:
 	if not is_dedicated:
 		return
-	print("PEER_CONNECTED peer=%d (awaiting room request)" % id)
+	var ip: String = ServerHardening.get_enet_peer_ip(self, id)
+	if not ServerHardening.can_connect_ip(self, ip):
+		print("PEER_REJECTED_IP_LIMIT peer=%d ip=%s" % [id, ip])
+		var enet: ENetMultiplayerPeer = multiplayer.multiplayer_peer as ENetMultiplayerPeer
+		if enet != null:
+			var peer_obj: ENetPacketPeer = enet.get_peer(id)
+			if peer_obj != null:
+				peer_obj.peer_disconnect_later()
+		return
+	ServerHardening.register_peer_ip(self, id, ip)
+	print("PEER_CONNECTED peer=%d ip=%s (awaiting room request)" % [id, ip])
 
 func _peer_disconnected(id: int) -> void:
 	if not is_dedicated:
 		return
 	_remove_peer_from_room(id, true)
 	peer_session_tokens.erase(id)
+	ServerHardening.clear_peer(self, id)
 
 @rpc("any_peer", "call_remote", "reliable", 4)
 func request_quick_play(_mode_name: String = "ffa", bots: int = 0, req_name: String = "", req_color: int = -1, req_class: int = 0, pfreq: String = "normal") -> void:
 	if not is_dedicated or not multiplayer.is_server():
 		return
 	var id: int = multiplayer.get_remote_sender_id()
+	if not ServerHardening.check_rate_limit(self, id, "room_req"):
+		return
+	if not ServerHardening.is_valid_string_arg(_mode_name, ServerHardening.MAX_MODE_ARG_LEN) or not ServerHardening.is_valid_string_arg(req_name, ServerHardening.MAX_NAME_ARG_LEN) or not ServerHardening.is_valid_string_arg(pfreq, ServerHardening.MAX_RULE_ARG_LEN):
+		ServerHardening.record_invalid_arg(self, id)
+		return
 	# Quick Play always matches into FFA so players never fragment across modes.
 	var valid_mode: String = "ffa"
 	var room: RoomState = _find_quick_play_room(valid_mode)
 	if room == null:
+		if not ServerHardening.can_create_room_ip(self, id):
+			if _is_connected_enet_peer(id):
+				room_join_error.rpc_id(id, "Too many active rooms from your IP (max %d)." % ServerHardening.MAX_ROOMS_PER_IP)
+			return
 		var use_bots: int = bots if bots > 0 else server_default_bots
 		room = _create_room_internal(id, false, valid_mode, use_bots, pfreq, false)
 		if room == null:
@@ -856,6 +878,15 @@ func request_create_room(is_private: bool = true, mode_name: String = "ffa", bot
 	if not is_dedicated or not multiplayer.is_server():
 		return
 	var id: int = multiplayer.get_remote_sender_id()
+	if not ServerHardening.check_rate_limit(self, id, "room_req"):
+		return
+	if not ServerHardening.is_valid_string_arg(mode_name, ServerHardening.MAX_MODE_ARG_LEN) or not ServerHardening.is_valid_string_arg(req_name, ServerHardening.MAX_NAME_ARG_LEN) or not ServerHardening.is_valid_string_arg(pfreq, ServerHardening.MAX_RULE_ARG_LEN):
+		ServerHardening.record_invalid_arg(self, id)
+		return
+	if not ServerHardening.can_create_room_ip(self, id):
+		if _is_connected_enet_peer(id):
+			room_join_error.rpc_id(id, "Too many active rooms from your IP (max %d)." % ServerHardening.MAX_ROOMS_PER_IP)
+		return
 	# Custom rooms open in Match Lobby so players can configure mode, rules, bots, and teams.
 	var room: RoomState = _create_room_internal(id, is_private, mode_name, bots, pfreq, true)
 	if room == null:
@@ -872,6 +903,11 @@ func request_join_room(raw_code: String, req_name: String = "", req_color: int =
 	if not is_dedicated or not multiplayer.is_server():
 		return
 	var id: int = multiplayer.get_remote_sender_id()
+	if not ServerHardening.check_rate_limit(self, id, "room_req"):
+		return
+	if not ServerHardening.is_valid_string_arg(raw_code, ServerHardening.MAX_CODE_ARG_LEN) or not ServerHardening.is_valid_string_arg(req_name, ServerHardening.MAX_NAME_ARG_LEN):
+		ServerHardening.record_invalid_arg(self, id)
+		return
 	var code: String = _sanitize_room_code(raw_code)
 	if code.length() != 4 or not rooms.has(code):
 		if _is_connected_enet_peer(id):
@@ -891,6 +927,8 @@ func request_room_list() -> void:
 	if not is_dedicated or not multiplayer.is_server():
 		return
 	var id: int = multiplayer.get_remote_sender_id()
+	if not ServerHardening.check_rate_limit(self, id, "room_req"):
+		return
 	if _is_connected_enet_peer(id):
 		receive_room_list.rpc_id(id, _build_public_room_list())
 
@@ -899,6 +937,8 @@ func request_set_room_privacy(is_private: bool) -> void:
 	if not is_dedicated or not multiplayer.is_server():
 		return
 	var sender_id: int = multiplayer.get_remote_sender_id()
+	if not ServerHardening.check_rate_limit(self, sender_id, "lobby"):
+		return
 	var room: RoomState = _get_peer_room(sender_id)
 	if room == null:
 		return
@@ -920,6 +960,9 @@ func register_session_token(raw_token: String) -> void:
 	if not is_dedicated or not multiplayer.is_server():
 		return
 	var sender_id: int = multiplayer.get_remote_sender_id()
+	if not ServerHardening.is_valid_string_arg(raw_token, ServerHardening.MAX_TOKEN_ARG_LEN):
+		ServerHardening.record_invalid_arg(self, sender_id)
+		return
 	var tok: String = _sanitize_session_token(raw_token)
 	if tok.is_empty():
 		return
@@ -941,6 +984,11 @@ func request_reconnect(raw_code: String, raw_token: String, req_name: String = "
 	if not is_dedicated or not multiplayer.is_server():
 		return
 	var id: int = multiplayer.get_remote_sender_id()
+	if not ServerHardening.check_rate_limit(self, id, "room_req"):
+		return
+	if not ServerHardening.is_valid_string_arg(raw_code, ServerHardening.MAX_CODE_ARG_LEN) or not ServerHardening.is_valid_string_arg(raw_token, ServerHardening.MAX_TOKEN_ARG_LEN) or not ServerHardening.is_valid_string_arg(req_name, ServerHardening.MAX_NAME_ARG_LEN):
+		ServerHardening.record_invalid_arg(self, id)
+		return
 	var code: String = _sanitize_room_code(raw_code)
 	var tok: String = _sanitize_session_token(raw_token)
 	if not tok.is_empty():
@@ -1105,6 +1153,8 @@ func submit_input(throttle: float, steer: float, aim: Vector2, firing: bool, seq
 	state["steer"] = clampf(steer, -1.0, 1.0)
 	state["aim"] = aim.limit_length(1.0) if aim.length_squared() > 0.01 else Vector2.ZERO
 	state["fire"] = firing
+	if ServerHardening.is_meaningful_input(float(state["throttle"]), float(state["steer"]), Vector2(state["aim"]), firing):
+		ServerHardening.mark_active(state)
 	_unbind_room(room)
 
 func _all_humans_voted_rematch() -> bool:
@@ -1506,7 +1556,7 @@ func _server_tick_active_room(delta: float) -> void:
 					if int(id) < 0 and int(s.get("up", 0)) > 0:
 						UpgradeSystem.bot_spend_points(self, int(id))
 				if int(s["hp"]) <= 0:
-					if game_mode == "lts" or (sudden_death_active and float(s.get("respawn", 0.0)) >= 900.0):
+					if game_mode == "lts" or bool(s.get("afk_spectator", false)) or (sudden_death_active and float(s.get("respawn", 0.0)) >= 900.0):
 						continue
 					s["respawn"] = maxf(0.0, float(s["respawn"]) - delta)
 					if float(s["respawn"]) <= 0.0:
@@ -1570,6 +1620,17 @@ func _server_tick_active_room(delta: float) -> void:
 			BarrelSystem.update_barrels(self, delta)
 			RepairPadSystem.update_pads(self, delta)
 			ModeSystem.update_mode_tick(self, delta)
+			var afk_kicks: Array[int] = ServerHardening.tick_afk(self, delta)
+			if not afk_kicks.is_empty():
+				for kpid in afk_kicks:
+					_remove_peer_from_room(kpid, false)
+					peer_session_tokens.erase(kpid)
+					ServerHardening.clear_peer(self, kpid)
+					var enet_k: ENetMultiplayerPeer = multiplayer.multiplayer_peer as ENetMultiplayerPeer
+					if enet_k != null and _is_connected_enet_peer(kpid):
+						var kp_obj: ENetPacketPeer = enet_k.get_peer(kpid)
+						if kp_obj != null:
+							kp_obj.peer_disconnect_later()
 			if active_match and ModeSystem.is_time_limit_active(match_length, win_rule) and time_left <= 0.0 and not sudden_death_active:
 				_finish_time_limit()
 	elif finished_match and not in_lobby and players.size() >= 2:
@@ -2342,6 +2403,11 @@ func set_player_name(raw_name: String) -> void:
 	if not is_dedicated or not multiplayer.is_server():
 		return
 	var id: int = multiplayer.get_remote_sender_id()
+	if not ServerHardening.check_rate_limit(self, id, "lobby"):
+		return
+	if not ServerHardening.is_valid_string_arg(raw_name, ServerHardening.MAX_NAME_ARG_LEN):
+		ServerHardening.record_invalid_arg(self, id)
+		return
 	var room: RoomState = _get_peer_room(id)
 	if room == null:
 		return
@@ -2371,14 +2437,18 @@ func send_quick_chat(msg_idx: int) -> void:
 	if not is_dedicated or not multiplayer.is_server():
 		return
 	var id: int = multiplayer.get_remote_sender_id()
+	if not ServerHardening.check_rate_limit(self, id, "chat"):
+		return
 	var room: RoomState = _get_peer_room(id)
 	if room == null:
 		return
 	_bind_room(room)
 	if not players.has(id) or msg_idx < 0 or msg_idx >= QUICK_CHAT_MESSAGES.size():
+		ServerHardening.record_invalid_arg(self, id)
 		_unbind_room(room)
 		return
 	var s: Dictionary = players[id]
+	ServerHardening.mark_active(s)
 	var now_ms: int = Time.get_ticks_msec()
 	if int(s.get("last_chat_ms", 0)) > 0 and now_ms - int(s["last_chat_ms"]) < QUICK_CHAT_COOLDOWN_MS:
 		s["rate_drops"] = int(s.get("rate_drops", 0)) + 1
@@ -2443,6 +2513,11 @@ func request_team_ping(world_pos: Vector2) -> void:
 	if not is_dedicated or not multiplayer.is_server():
 		return
 	var id: int = multiplayer.get_remote_sender_id()
+	if not ServerHardening.check_rate_limit(self, id, "ping"):
+		return
+	if not ServerHardening.is_valid_vec2(world_pos):
+		ServerHardening.record_invalid_arg(self, id)
+		return
 	var room: RoomState = _get_peer_room(id)
 	if room == null:
 		return
@@ -2451,6 +2526,7 @@ func request_team_ping(world_pos: Vector2) -> void:
 		_unbind_room(room)
 		return
 	var s: Dictionary = players[id]
+	ServerHardening.mark_active(s)
 	var now_ms: int = Time.get_ticks_msec()
 	var prev_ms: int = int(s.get("last_ping_ms", -10000))
 	if now_ms - prev_ms < TEAM_PING_COOLDOWN_MS:
