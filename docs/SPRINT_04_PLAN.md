@@ -1,7 +1,7 @@
 # Sprint 04 — Stabilnost, Mreža, Osećaj igre, Napredak (plan)
 
 Baseline: `main` @ `3219211` (`v1.0.29`, `code 49`, `PROTOCOL_VERSION=8`).
-Status: **IN PROGRESS** — P1 završen (merged u `main`), P2 završen (headless + 2-client ENet verifikovano na branchu `feat/s04-p2-device-logs`).
+Status: **IN PROGRESS** — P1 i P2 završeni (merged u `main`), P3 završen (headless + 2-client ENet + Phone UI verifikovano na branchu `feat/s04-p3-split-monoliths`).
 
 Pravila koja važe za svaki paket:
 - Poseban branch po paketu (`feat/s04-pN-...`) iz `main`; merge tek kad `tools/verify.ps1` prođe bez grešaka.
@@ -81,7 +81,7 @@ Redosled i release tačke:
 `hud_builder.gd` →
 - `lobby_ui_builder.gd`, `settings_ui_builder.gd`, `match_hud_builder.gd`, `mode_picker_ui.gd`.
 
-**Gotovo kad:** `main.gd` < 3500 linija, `hud_builder.gd` < 2500, svi testovi zeleni, solo + 2-client test ponašanje identično. `docs/ARCHITECTURE.md` ažuriran sa novom mapom fajlova.
+**Status (2026-12):** **DONE** na branchu `feat/s04-p3-split-monoliths` — `main.gd` spušten sa `6506` → `3485` linija (`net_session.gd`, `room_lobby_controller.gd`, `snapshot_client.gd`, `scope_controller.gd`, `spectator_controller.gd` + proširen `room_manager.gd`), a `hud_builder.gd` sa `5461` → `1074` linije (`mode_picker_ui.gd`, `lobby_ui_builder.gd`, `settings_ui_builder.gd`, `match_hud_builder.gd`). Svaki modul komitovan pojedinačno i prošao pun `tools/verify.ps1` (`UI_PHONE_CHECKS=4367`, solo + 2-client ENet). `docs/ARCHITECTURE.md` ažuriran.
 
 ---
 
