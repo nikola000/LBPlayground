@@ -426,9 +426,10 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 	host.name_field.text_changed.connect(func(_t: String) -> void: host._refresh_mobile_summaries())
 	name_row.add_child(host.name_field)
 
-	var cls_hdr := HudBuilder.make_label("TANK CLASS (9)", 14, Color("cde2f2"))
+	var cls_hdr := HudBuilder.make_label("TANK CLASS (%d)" % host.TankClasses.available_classes(host.dev_mode_enabled).size(), 14, Color("cde2f2"))
 	cls_hdr.add_theme_font_override("font", bold_font)
 	lo_stack.add_child(cls_hdr)
+	host.mobile_loadout_sheet.set_meta("class_header_label", cls_hdr)
 	var class_grid := GridContainer.new()
 	class_grid.columns = 3
 	class_grid.add_theme_constant_override("h_separation", 6)

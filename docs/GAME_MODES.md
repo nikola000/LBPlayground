@@ -20,6 +20,7 @@ Source of truth: [scripts/mode_system.gd](../scripts/mode_system.gd), [scripts/r
 
 - **Quick Play:** Always joins/creates public `ffa` rooms.
 - **Custom / Private Rooms:** Start in Lobby where Host configures all settings; team modes show a `FILL BOTS` button if player count is below `min_players`.
+- **Curated Core Modes vs DEV Mode (`ModeSystem.CORE_MODES`):** By default (DEV Mode OFF), pickers show the **6 curated core modes**: `ffa`, `tdm`, `forge`, `ctf`, `lts`, `evolution`. Enabling **DEV MODE** in *Settings → Display* unlocks the remaining **5 extra modes** (`koth`, `capture`, `juggernaut`, `instagib`, `vip`) while keeping full multiplayer compatibility if a DEV host creates a room.
 
 ---
 

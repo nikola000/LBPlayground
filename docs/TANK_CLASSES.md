@@ -15,6 +15,7 @@ Source of truth: [scripts/tank_classes.gd](../scripts/tank_classes.gd)
 | 8 | **ENGINEER** | ENG | Field Medic | 110 | 7.4 | 0.68s | 29 | 42 | 42.6 | 28.0m | 23.5 | Dash emits `+14 HP` repair pulse (self + allies) | 5.5s | 1.05 |
 
 ## Notes
+- **Curated Core Roster vs DEV Mode (`TankClasses.CORE_CLASSES`):** By default (DEV Mode OFF), all class pickers & cycling expose **6 distinct core classes** (`MEDIUM`, `SCOUT`, `HEAVY`, `SNIPER`, `BRAWLER`, `ENGINEER`) in clean 3×2 grids. Enabling **DEV MODE** in *Settings → Display* unlocks the remaining **3 experimental classes** (`RICOCHET`, `ARTILLERY`, `SAPPER`).
 - **Index `0` (`MEDIUM`)** preserves legacy baseline constants for all automated tests.
 - **Overdrive / Overheat** multiply reload speed via per-class `overdrive_cd` and `overheat_cd`.
 - **Class switching:** Instant in Lobby, during respawn/spawn-shield, and anytime in **Solo Practice** (`humans <= 1`). Otherwise queued as `pending_class_idx` for next respawn.

@@ -13,6 +13,9 @@ const CLASS_ARTILLERY: int = 6
 const CLASS_SAPPER: int = 7
 const CLASS_ENGINEER: int = 8
 const CLASS_COUNT: int = 9
+const CORE_CLASSES: Array[int] = [
+	CLASS_MEDIUM, CLASS_SCOUT, CLASS_HEAVY, CLASS_SNIPER, CLASS_BRAWLER, CLASS_ENGINEER
+]
 
 const DEFINITIONS: Array[Dictionary] = [
 	{
@@ -335,6 +338,19 @@ const DEFINITIONS: Array[Dictionary] = [
 
 static func clamp_class(idx: int) -> int:
 	return clampi(idx, 0, CLASS_COUNT - 1)
+
+
+static func is_core_class(idx: int) -> bool:
+	return clamp_class(idx) in CORE_CLASSES
+
+
+static func available_classes(dev_mode: bool) -> Array[int]:
+	if dev_mode:
+		var all_c: Array[int] = []
+		for i in range(CLASS_COUNT):
+			all_c.append(i)
+		return all_c
+	return CORE_CLASSES.duplicate()
 
 
 static func get_def(idx: int) -> Dictionary:

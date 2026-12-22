@@ -9,6 +9,9 @@ const MODES: Array[String] = [
 	"ffa", "forge", "evolution", "lts", "koth", "juggernaut", "instagib",
 	"tdm", "capture", "ctf", "vip"
 ]
+const CORE_MODES: Array[String] = [
+	"ffa", "tdm", "forge", "ctf", "lts", "evolution"
+]
 
 const MODE_META: Dictionary = {
 	"ffa": {
@@ -123,6 +126,14 @@ const TEAM_SECTOR_COLORS: Array[Color] = [
 	Color("2ecc71"),  # 3: ZELENE (Zelene zgrade)
 ]
 const DEFAULT_TEAM_COLORS: Array[int] = [1, 2, 0, 3]
+
+
+static func is_core_mode(mode_id: String) -> bool:
+	return mode_id in CORE_MODES
+
+
+static func available_modes(dev_mode: bool) -> Array[String]:
+	return MODES.duplicate() if dev_mode else CORE_MODES.duplicate()
 
 
 static func is_team_active(mode: String, requested_teams: int = 2) -> bool:
