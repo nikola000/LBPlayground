@@ -26,7 +26,7 @@ const UpgradeSystem = preload("res://scripts/upgrade_system.gd")
 const JOYSTICK_SCRIPT: Script = preload("res://scripts/virtual_stick.gd")
 
 const PORT: int = 2456
-const APP_VERSION: String = "1.0.20"
+const APP_VERSION: String = "1.0.21"
 const GITHUB_REPO: String = "nikola000/LBPlayground"
 const PROTOCOL_VERSION: int = 8
 const MAX_CLIENTS: int = 8
