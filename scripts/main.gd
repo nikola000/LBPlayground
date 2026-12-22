@@ -36,7 +36,7 @@ const JOYSTICK_SCRIPT: Script = preload("res://scripts/virtual_stick.gd")
 const PORT: int = 2456
 const APP_VERSION: String = "1.0.30"
 const GITHUB_REPO: String = "nikola000/LBPlayground"
-const PROTOCOL_VERSION: int = 8
+const PROTOCOL_VERSION: int = 9
 const MAX_CLIENTS: int = 8
 const MAX_ROOMS: int = 8
 const MAX_TOTAL_PEERS: int = 32
@@ -248,6 +248,22 @@ var tank_motion: Dictionary = {}   # peer -> {pos, yaw, vel, yaw_vel, recv_ms}
 var shell_targets: Dictionary = {}
 var shell_motion: Dictionary = {}   # shell_id -> {pos, vel, recv_ms}
 var shell_launches: Dictionary = {} # Short cosmetic bridge; never used for hits.
+# Sprint 04 P5 interpolation buffer (remote tanks + remote shells render at server tick - delay).
+var interp_bufs: Dictionary = {}     # peer -> Array[{t, p, y, tu}]
+var shell_interp: Dictionary = {}    # shell_id -> Array[{t, p, y, tu}]
+var shell_dying: Dictionary = {}     # shell_id -> free deadline ms (remote shell finishing its buffered path)
+var interp_clock: Dictionary = {}    # {off, init} server tick vs local clock
+var interp_delay_ms: float = 0.0
+var interp_render_tick: float = -1.0
+var interp_depth: int = 0
+var interp_frames: int = 0
+var interp_extrap_frames: int = 0
+var server_phys_tick: int = 0        # dedicated server only; sent as snapshot "st"
+# Dev/test-only simulated network (local_client --sim-lag=ms,jitter,loss%). Never enabled in builds.
+var sim_lag_ms: float = 0.0
+var sim_jitter_ms: float = 0.0
+var sim_loss: float = 0.0
+var sim_queue: Array = []
 var current_result: Dictionary = {}
 var last_state_serial: int = -1
 var last_lifecycle_serial: int = -1
@@ -1487,6 +1503,7 @@ func request_practice_up() -> void:
 
 func _physics_process(delta: float) -> void:
 	if is_dedicated:
+		server_phys_tick += 1
 		_server_tick(delta)
 		return
 	if not connected or not in_room:
@@ -2017,6 +2034,8 @@ func _process(delta: float) -> void:
 			minimap_expanded.queue_redraw()
 	_sync_stick_input_lock()
 	var my_id: int = multiplayer.get_unique_id() if connected else 0
+	if not sim_queue.is_empty():
+		SnapshotClient.pump_sim_lag(self)
 	_update_local_aim(delta, my_id)
 	SnapshotClient.step_world_visuals(self, delta, my_id)
 	camera_shake = maxf(0.0, camera_shake - delta * 1.8)
@@ -2099,6 +2118,7 @@ func _release_tank(id: int) -> void:
 	visual_tanks.erase(id)
 	targets.erase(id)
 	tank_motion.erase(id)
+	interp_bufs.erase(id)
 	turret_world_yaws.erase(id)
 
 func _build_tank_view(slot: int) -> Dictionary:

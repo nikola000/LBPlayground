@@ -21,7 +21,8 @@ try:
         time.sleep(0.1)
     first = launch('client1', ['--script', 'res://tests/local_client.gd', '--', '--keyboard'])
     time.sleep(3)
-    second = launch('client2', ['--script', 'res://tests/local_client.gd'])
+    # client2 simulates 4G: 120 ms +/- 40 ms latency and 3% snapshot loss (Sprint 04 P5 interp buffer).
+    second = launch('client2', ['--script', 'res://tests/local_client.gd', '--', '--sim-lag=120,40,3'])
     codes = [p.wait(timeout=25) for p in [first, second]]
     for log in logs: log.flush()
     outputs = [(root / 'tests' / (name + '.log')).read_text(encoding='utf-8') for name in ['client1', 'client2']]

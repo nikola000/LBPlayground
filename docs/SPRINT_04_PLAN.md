@@ -1,7 +1,7 @@
 # Sprint 04 — Stabilnost, Mreža, Osećaj igre, Napredak (plan)
 
-Baseline: `main` @ `3219211` (`v1.0.29`, `code 49`, `PROTOCOL_VERSION=8`).
-Status: **IN PROGRESS** — P1, P2, P3 završeni (merged u `main`), P4 implementiran na branchu `feat/s04-p4-qa-hardening`.
+Baseline: `main` @ `f634272` (`v1.0.30`, `code 50`, `PROTOCOL_VERSION=8`; P5 bumps `PROTOCOL_VERSION=9`).
+Status: **IN PROGRESS** — P1–P4 završeni (merged u `main`, `v1.0.30` objavljen), P5 implementiran na branchu `feat/s04-p5-interp-buffer`.
 
 Pravila koja važe za svaki paket:
 - Poseban branch po paketu (`feat/s04-pN-...`) iz `main`; merge tek kad `tools/verify.ps1` prođe bez grešaka.

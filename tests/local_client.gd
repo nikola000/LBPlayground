@@ -16,6 +16,10 @@ var remote_origins: Dictionary = {}
 var remote_moved: bool = false
 var aim_confirmed: bool = false
 var report_sent: bool = false
+var sim_lag_on: bool = false
+var remote_visual_prev: Dictionary = {}
+var remote_visual_travel: float = 0.0
+var remote_max_step: float = 0.0
 
 func _initialize() -> void:
 	game = load("res://scenes/main.tscn").instantiate()
@@ -25,6 +29,14 @@ func _initialize() -> void:
 func begin() -> void:
 	game.camera_preset_index = 1
 	game._apply_settings()
+	for a in OS.get_cmdline_user_args():
+		if str(a).begins_with("--sim-lag="):
+			var parts: PackedStringArray = str(a).substr(10).split(",")
+			game.sim_lag_ms = float(parts[0])
+			game.sim_jitter_ms = float(parts[1]) if parts.size() > 1 else 0.0
+			game.sim_loss = (float(parts[2]) / 100.0) if parts.size() > 2 else 0.0
+			sim_lag_on = true
+			seed(4242)
 	game.server_field.text = "127.0.0.1"
 	game._connect_or_disconnect()
 	print("BEGIN status=", game.menu_status.text, " dedicated=", game.is_dedicated)
@@ -82,6 +94,15 @@ func _process(delta: float) -> bool:
 				if not remote_origins.has(peer):
 					remote_origins[peer] = remote_pos
 				remote_moved = remote_moved or remote_pos.distance_to(remote_origins[peer]) > 0.5
+				if game.visual_tanks.has(peer):
+					var vp: Vector3 = game.visual_tanks[peer]["root"].position
+					var vp2 := Vector2(vp.x, vp.z)
+					if remote_visual_prev.has(peer):
+						var stp: float = vp2.distance_to(remote_visual_prev[peer])
+						if stp < 6.0:
+							remote_visual_travel += stp
+							remote_max_step = maxf(remote_max_step, stp)
+					remote_visual_prev[peer] = vp2
 		if elapsed > 5.0 and not stopped:
 			stopped = true
 			stop_position = mine[0]
@@ -99,6 +120,13 @@ func _process(delta: float) -> bool:
 		if game.ping_ms < 0: failures.append("no ping reply")
 		if "--keyboard" in OS.get_cmdline_user_args() and not game.client_last_report_code.begins_with("R-"):
 			failures.append("device report RPC failed (%s)" % game.client_last_report_code)
+		if game.interp_frames <= 0:
+			failures.append("interpolation buffer never engaged for remote tank")
+		if sim_lag_on and remote_visual_travel < 0.5:
+			failures.append("remote tank visual did not move under simulated lag")
+		if sim_lag_on and game.interp_frames > 0 and float(game.interp_extrap_frames) / float(game.interp_frames) > 0.25:
+			failures.append("interp buffer starved too often (%d/%d)" % [game.interp_extrap_frames, game.interp_frames])
+		print("INTERP_TEST sim_lag=%s delay=%dms buf=%d extrap=%d/%d travel=%.2f max_step=%.3f jitter=%.0fms" % [sim_lag_on, int(round(game.interp_delay_ms)), game.interp_depth, game.interp_extrap_frames, game.interp_frames, remote_visual_travel, remote_max_step, game.net_jitter_ms])
 		print("LOCAL_TEST moved=%s ack=%s two=%s remote=%s aim=%s ping=%d report=%s failures=%s" % [moved, acknowledged, saw_two, remote_moved, aim_confirmed, game.ping_ms, game.client_last_report_code, failures])
 		game._reset_connection("test complete")
 		quit(0 if failures.is_empty() else 1)

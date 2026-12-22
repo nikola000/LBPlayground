@@ -24,7 +24,7 @@ func _run() -> void:
 
 	# 1. Version metadata & updater helpers
 	_check(host.APP_VERSION.split(".").size() == 3, "APP_VERSION should be semver X.Y.Z")
-	_check(host.PROTOCOL_VERSION == 8, "PROTOCOL_VERSION should be 8")
+	_check(host.PROTOCOL_VERSION == 9, "PROTOCOL_VERSION should be 9")
 	_check(host._is_newer_version("1.0.16", "1.0.15"), "_is_newer_version detects newer patch")
 	_check(not host._is_newer_version("1.0.15", "1.0.15"), "_is_newer_version rejects equal version")
 	_check(not host._is_newer_version("1.0.14", "1.0.15"), "_is_newer_version rejects older version")
