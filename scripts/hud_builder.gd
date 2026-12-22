@@ -151,20 +151,13 @@ static func _make_htp_card(title_text: String, body_text: String, accent_col: Co
 	return card
 
 
-static func _wire_btn_feel(btn: Button, hover_scale: float = 1.024) -> void:
+static func _wire_btn_feel(btn: Button, _hover_scale: float = 1.0) -> void:
 	btn.resized.connect(func() -> void:
 		btn.pivot_offset = btn.size * 0.5
 	)
-	btn.mouse_entered.connect(func() -> void:
-		if btn.disabled:
-			return
-		btn.pivot_offset = btn.size * 0.5
-		var tw := btn.create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tw.tween_property(btn, "scale", Vector2(hover_scale, hover_scale), 0.10)
-	)
 	btn.mouse_exited.connect(func() -> void:
 		var tw := btn.create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tw.tween_property(btn, "scale", Vector2.ONE, 0.12)
+		tw.tween_property(btn, "scale", Vector2.ONE, 0.10)
 	)
 	btn.button_down.connect(func() -> void:
 		if btn.disabled:
@@ -174,9 +167,8 @@ static func _wire_btn_feel(btn: Button, hover_scale: float = 1.024) -> void:
 		tw.tween_property(btn, "scale", Vector2(0.97, 0.97), 0.06)
 	)
 	btn.button_up.connect(func() -> void:
-		var target := Vector2(hover_scale, hover_scale) if btn.is_hovered() and not btn.disabled else Vector2.ONE
 		var tw := btn.create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tw.tween_property(btn, "scale", target, 0.10)
+		tw.tween_property(btn, "scale", Vector2.ONE, 0.10)
 	)
 
 
@@ -944,9 +936,9 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	host.private_room_btn.custom_minimum_size.y = 56
 	host.private_room_btn.focus_mode = Control.FOCUS_NONE
 	_apply_slice_btn_styles(host.private_room_btn, "btn_amber", "btn_amber_hover", 16.0, 14.0, 6.0)
-	_populate_centered_icon_btn(host.private_room_btn, "res://assets/ui/icon_lock.svg", "PRIVATE ROOM", 18, 20, Color("fff7e0"), Color("2b1704"), bold_font)
-	_wire_btn_feel(host.private_room_btn, 1.024)
-	host.private_room_btn.pressed.connect(host._start_private_room)
+	_populate_centered_icon_btn(host.private_room_btn, "res://assets/ui/icon_rooms.svg", "CREATE ROOM", 18, 20, Color("fff7e0"), Color("2b1704"), bold_font)
+	_wire_btn_feel(host.private_room_btn, 1.0)
+	host.private_room_btn.pressed.connect(host._start_public_room)
 	action_row.add_child(host.private_room_btn)
 
 	host.browse_rooms_btn = Button.new()
@@ -1084,7 +1076,7 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	rooms_btns.add_theme_constant_override("separation", 12)
 	rooms_stack.add_child(rooms_btns)
 	var rooms_create_btn := Button.new()
-	rooms_create_btn.text = "CREATE PUBLIC"
+	rooms_create_btn.text = "CREATE ROOM"
 	rooms_create_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rooms_create_btn.custom_minimum_size.y = m_btn_h
 	rooms_create_btn.focus_mode = Control.FOCUS_NONE
@@ -1576,21 +1568,22 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	host.killer_banner.add_child(host.killer_banner_label)
 
 	# Quick visual class switcher while dead (death cooldown) or at spawn before moving
+	# Unified Phone & PC 5x2 grid with large tank icons, raised above sticks so Ricochet (bottom-left) is always tappable
 	host.respawn_class_bar = PanelContainer.new()
 	host.respawn_class_bar.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	host.respawn_class_bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	var is_touch_rcb: bool = host._is_touch_ui()
-	host.respawn_class_bar.offset_left = -268 if is_touch_rcb else -418
-	host.respawn_class_bar.offset_right = 268 if is_touch_rcb else 418
-	host.respawn_class_bar.offset_top = 158
-	host.respawn_class_bar.offset_bottom = 342 if is_touch_rcb else 264
+	host.respawn_class_bar.offset_left = -318
+	host.respawn_class_bar.offset_right = 318
+	host.respawn_class_bar.offset_top = 148
+	host.respawn_class_bar.offset_bottom = 382
+	host.respawn_class_bar.z_index = 15
 	host.respawn_class_bar.mouse_filter = Control.MOUSE_FILTER_STOP
-	var rcb_style := panel_style(Color(0.05, 0.10, 0.17, 0.94))
+	var rcb_style := panel_style(Color(0.05, 0.10, 0.17, 0.95))
 	rcb_style.border_width_left = 2
 	rcb_style.border_width_top = 2
 	rcb_style.border_width_right = 2
 	rcb_style.border_width_bottom = 2
-	rcb_style.border_color = Color(1.0, 0.81, 0.44, 0.65)
+	rcb_style.border_color = Color(1.0, 0.81, 0.44, 0.72)
 	rcb_style.content_margin_left = 12
 	rcb_style.content_margin_right = 12
 	rcb_style.content_margin_top = 8
@@ -1601,12 +1594,12 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	var rcb_vb := VBoxContainer.new()
 	rcb_vb.add_theme_constant_override("separation", 6)
 	host.respawn_class_bar.add_child(rcb_vb)
-	host.respawn_class_title = make_label("SWITCH TANK:", 14, Color("ffcf70"))
+	host.respawn_class_title = make_label("SWITCH TANK:", 15, Color("ffcf70"))
 	host.respawn_class_title.add_theme_font_override("font", bold_font)
 	host.respawn_class_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rcb_vb.add_child(host.respawn_class_title)
 	var rcb_grid := GridContainer.new()
-	rcb_grid.columns = 5 if is_touch_rcb else host.TankClasses.CLASS_COUNT
+	rcb_grid.columns = 5
 	rcb_grid.add_theme_constant_override("h_separation", 6)
 	rcb_grid.add_theme_constant_override("v_separation", 6)
 	rcb_vb.add_child(rcb_grid)
@@ -1614,10 +1607,10 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	for rcls_i in range(host.TankClasses.CLASS_COUNT):
 		var rbtn := Button.new()
 		rbtn.text = ""
-		rbtn.custom_minimum_size = Vector2(96, 74) if is_touch_rcb else Vector2(84, 72)
+		rbtn.custom_minimum_size = Vector2(116, 96)
 		rbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		rbtn.focus_mode = Control.FOCUS_NONE
-		_wire_btn_feel(rbtn, 1.03)
+		_wire_btn_feel(rbtn, 1.0)
 		rbtn.pressed.connect(host._select_respawn_class.bind(rcls_i))
 		var rcard_vb := VBoxContainer.new()
 		rcard_vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1627,13 +1620,13 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 		rbtn.add_child(rcard_vb)
 		var r_ico := TextureRect.new()
 		r_ico.texture = load(host.TankClasses.class_thumb(rcls_i)) as Texture2D
-		r_ico.custom_minimum_size = Vector2(72, 46) if is_touch_rcb else Vector2(66, 42)
+		r_ico.custom_minimum_size = Vector2(96, 64)
 		r_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		r_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		r_ico.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		r_ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		rcard_vb.add_child(r_ico)
-		var r_lbl := make_label(host.TankClasses.class_short(rcls_i) if is_touch_rcb else "[%d] %s" % [rcls_i + 1, host.TankClasses.class_short(rcls_i)], 12, Color("eef6ff"))
+		var r_lbl := make_label(host.TankClasses.class_short(rcls_i), 13, Color("eef6ff"))
 		r_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		r_lbl.add_theme_font_override("font", bold_font)
 		r_lbl.add_theme_constant_override("outline_size", 2)
@@ -2096,7 +2089,8 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 		host.chat_button.text = "CLOSE" if enabled else "CHAT"
 	)
 
-	# Keep full-screen overlays above HUD buttons & joysticks so taps close them cleanly
+	# Keep full-screen overlays and respawn class bar above HUD buttons & joysticks so taps are never swallowed
+	host.hud_safe.move_child(host.respawn_class_bar, host.hud_safe.get_child_count() - 1)
 	host.hud_safe.move_child(host.scoreboard_overlay, host.hud_safe.get_child_count() - 1)
 	host.hud_safe.move_child(host.minimap_overlay, host.hud_safe.get_child_count() - 1)
 
@@ -2609,7 +2603,7 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	host.end_class_btn.custom_minimum_size = Vector2(166, 44)
 	host.end_class_btn.focus_mode = Control.FOCUS_NONE
 	_style_ui_btn(host.end_class_btn, "btn_steel", "btn_steel_hover", bold_font, 15)
-	host.end_class_btn.pressed.connect(host._cycle_tank_class)
+	host.end_class_btn.pressed.connect(host._open_class_picker)
 	end_cfg_row.add_child(host.end_class_btn)
 	var end_btns := HBoxContainer.new()
 	end_btns.add_theme_constant_override("separation", 8)
@@ -2916,55 +2910,109 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	lobby_body_box.add_child(page_rules)
 	host.lobby_tab_pages.append(page_rules)
 
-	# Card 1: TIME LIMIT (Independent)
-	var c_time: Dictionary = _make_lobby_card.call("TIME LIMIT (INDEPENDENT)")
+	# Card 1: TIME LIMIT (Slider + -/+ + OFF toggle)
+	var c_time: Dictionary = _make_lobby_card.call("TIME LIMIT")
 	page_rules.add_child(c_time["panel"])
-	var time_row := HBoxContainer.new()
-	time_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	time_row.add_theme_constant_override("separation", 6)
-	(c_time["vbox"] as VBoxContainer).add_child(time_row)
+	var time_vb: VBoxContainer = c_time["vbox"]
+	var time_hdr_row := HBoxContainer.new()
+	time_hdr_row.add_theme_constant_override("separation", 8)
+	time_vb.add_child(time_hdr_row)
+	host.lobby_time_val_lbl = make_label("5m", 20, Color("ffd859"))
+	host.lobby_time_val_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.lobby_time_val_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	host.lobby_time_val_lbl.add_theme_font_override("font", bold_font)
+	time_hdr_row.add_child(host.lobby_time_val_lbl)
+	host.lobby_time_off_btn = Button.new()
+	host.lobby_time_off_btn.text = "ON"
+	host.lobby_time_off_btn.custom_minimum_size = Vector2(64, 32)
+	host.lobby_time_off_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.lobby_time_off_btn, "chip_selected", "chip_selected_hover", bold_font, 13, Color("ffdf7a"), 8.0, 6.0, 2.0, 1.0)
+	host.lobby_time_off_btn.pressed.connect(host._toggle_lobby_time_off)
+	time_hdr_row.add_child(host.lobby_time_off_btn)
+	var time_ctrl_row := HBoxContainer.new()
+	time_ctrl_row.add_theme_constant_override("separation", 8)
+	time_vb.add_child(time_ctrl_row)
+	host.lobby_time_minus_btn = Button.new()
+	host.lobby_time_minus_btn.text = "−"
+	host.lobby_time_minus_btn.custom_minimum_size = Vector2(44, 42)
+	host.lobby_time_minus_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.lobby_time_minus_btn, "btn_steel", "btn_steel_hover", bold_font, 22, Color("eef6ff"), 10.0, 6.0, 2.0, 1.0)
+	host.lobby_time_minus_btn.pressed.connect(host._step_lobby_time_limit.bind(-1))
+	time_ctrl_row.add_child(host.lobby_time_minus_btn)
+	host.lobby_time_slider = HSlider.new()
+	host.lobby_time_slider.min_value = 0.0
+	host.lobby_time_slider.max_value = 20.0
+	host.lobby_time_slider.step = 1.0
+	host.lobby_time_slider.value = 5.0
+	host.lobby_time_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.lobby_time_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	host.lobby_time_slider.custom_minimum_size = Vector2(0, 36)
+	host.lobby_time_slider.focus_mode = Control.FOCUS_NONE
+	host.lobby_time_slider.drag_started.connect(func() -> void: host.lobby_time_dragging = true)
+	host.lobby_time_slider.value_changed.connect(host._on_lobby_time_slider_changed)
+	host.lobby_time_slider.drag_ended.connect(host._on_lobby_time_slider_drag_ended)
+	time_ctrl_row.add_child(host.lobby_time_slider)
+	host.lobby_time_plus_btn = Button.new()
+	host.lobby_time_plus_btn.text = "+"
+	host.lobby_time_plus_btn.custom_minimum_size = Vector2(44, 42)
+	host.lobby_time_plus_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.lobby_time_plus_btn, "btn_steel", "btn_steel_hover", bold_font, 22, Color("eef6ff"), 10.0, 6.0, 2.0, 1.0)
+	host.lobby_time_plus_btn.pressed.connect(host._step_lobby_time_limit.bind(1))
+	time_ctrl_row.add_child(host.lobby_time_plus_btn)
 	host.lobby_time_btns.clear()
-	for ml_id in host.ModeSystem.MATCH_LENGTHS:
-		var tbtn := Button.new()
-		tbtn.text = host.ModeSystem.match_length_label(ml_id)
-		tbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tbtn.custom_minimum_size = Vector2(0, 46)
-		tbtn.focus_mode = Control.FOCUS_NONE
-		tbtn.add_theme_font_override("font", bold_font)
-		tbtn.add_theme_font_size_override("font_size", 15)
-		tbtn.add_theme_color_override("font_color", Color("eef6ff"))
-		tbtn.set_meta("ml_id", ml_id)
-		_apply_slice_btn_styles(tbtn, "chip_default", "chip_hover", 10.0, 6.0, 4.0)
-		tbtn.pressed.connect(host._set_lobby_time_limit.bind(ml_id))
-		time_row.add_child(tbtn)
-		host.lobby_time_btns.append(tbtn)
-	host.lobby_len_btn = host.lobby_time_btns[2] if host.lobby_time_btns.size() > 2 else host.lobby_time_btns[0]
+	host.lobby_len_btn = host.lobby_time_off_btn
 
-	# Card 2: KILL / SCORE TARGET (Independent)
-	var c_tgt: Dictionary = _make_lobby_card.call("KILL TARGET (INDEPENDENT)")
+	# Card 2: KILL / SCORE TARGET (Slider + -/+ + OFF toggle)
+	var c_tgt: Dictionary = _make_lobby_card.call("KILLS TARGET")
 	host.lobby_target_title = c_tgt["title"]
 	page_rules.add_child(c_tgt["panel"])
-	var tgt_row := HBoxContainer.new()
-	tgt_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	tgt_row.add_theme_constant_override("separation", 6)
-	(c_tgt["vbox"] as VBoxContainer).add_child(tgt_row)
+	var tgt_vb: VBoxContainer = c_tgt["vbox"]
+	var tgt_hdr_row := HBoxContainer.new()
+	tgt_hdr_row.add_theme_constant_override("separation", 8)
+	tgt_vb.add_child(tgt_hdr_row)
+	host.lobby_target_val_lbl = make_label("8 K", 20, Color("ffd859"))
+	host.lobby_target_val_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.lobby_target_val_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	host.lobby_target_val_lbl.add_theme_font_override("font", bold_font)
+	tgt_hdr_row.add_child(host.lobby_target_val_lbl)
+	host.lobby_target_off_btn = Button.new()
+	host.lobby_target_off_btn.text = "ON"
+	host.lobby_target_off_btn.custom_minimum_size = Vector2(64, 32)
+	host.lobby_target_off_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.lobby_target_off_btn, "chip_selected", "chip_selected_hover", bold_font, 13, Color("ffdf7a"), 8.0, 6.0, 2.0, 1.0)
+	host.lobby_target_off_btn.pressed.connect(host._toggle_lobby_target_off)
+	tgt_hdr_row.add_child(host.lobby_target_off_btn)
+	var tgt_ctrl_row := HBoxContainer.new()
+	tgt_ctrl_row.add_theme_constant_override("separation", 8)
+	tgt_vb.add_child(tgt_ctrl_row)
+	host.lobby_target_minus_btn = Button.new()
+	host.lobby_target_minus_btn.text = "−"
+	host.lobby_target_minus_btn.custom_minimum_size = Vector2(44, 42)
+	host.lobby_target_minus_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.lobby_target_minus_btn, "btn_steel", "btn_steel_hover", bold_font, 22, Color("eef6ff"), 10.0, 6.0, 2.0, 1.0)
+	host.lobby_target_minus_btn.pressed.connect(host._step_lobby_score_target.bind(-1))
+	tgt_ctrl_row.add_child(host.lobby_target_minus_btn)
+	host.lobby_target_slider = HSlider.new()
+	host.lobby_target_slider.min_value = 0.0
+	host.lobby_target_slider.max_value = 50.0
+	host.lobby_target_slider.step = 1.0
+	host.lobby_target_slider.value = 8.0
+	host.lobby_target_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.lobby_target_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	host.lobby_target_slider.custom_minimum_size = Vector2(0, 36)
+	host.lobby_target_slider.focus_mode = Control.FOCUS_NONE
+	host.lobby_target_slider.drag_started.connect(func() -> void: host.lobby_target_dragging = true)
+	host.lobby_target_slider.value_changed.connect(host._on_lobby_target_slider_changed)
+	host.lobby_target_slider.drag_ended.connect(host._on_lobby_target_slider_drag_ended)
+	tgt_ctrl_row.add_child(host.lobby_target_slider)
+	host.lobby_target_plus_btn = Button.new()
+	host.lobby_target_plus_btn.text = "+"
+	host.lobby_target_plus_btn.custom_minimum_size = Vector2(44, 42)
+	host.lobby_target_plus_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.lobby_target_plus_btn, "btn_steel", "btn_steel_hover", bold_font, 22, Color("eef6ff"), 10.0, 6.0, 2.0, 1.0)
+	host.lobby_target_plus_btn.pressed.connect(host._step_lobby_score_target.bind(1))
+	tgt_ctrl_row.add_child(host.lobby_target_plus_btn)
 	host.lobby_target_btns.clear()
-	for _ti in range(6):
-		var sbtn := Button.new()
-		sbtn.text = "10"
-		sbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		sbtn.custom_minimum_size = Vector2(0, 46)
-		sbtn.focus_mode = Control.FOCUS_NONE
-		sbtn.add_theme_font_override("font", bold_font)
-		sbtn.add_theme_font_size_override("font_size", 15)
-		sbtn.add_theme_color_override("font_color", Color("eef6ff"))
-		sbtn.set_meta("tgt_val", 0)
-		_apply_slice_btn_styles(sbtn, "chip_default", "chip_hover", 10.0, 6.0, 4.0)
-		sbtn.pressed.connect(func() -> void:
-			host._set_lobby_score_target(int(sbtn.get_meta("tgt_val")))
-		)
-		tgt_row.add_child(sbtn)
-		host.lobby_target_btns.append(sbtn)
 	host.lobby_wrule_btn = null
 
 	# Card 3: AI BOTS & DIFFICULTY
@@ -3076,7 +3124,7 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	host.lobby_class_btn.custom_minimum_size = Vector2(168, 52)
 	host.lobby_class_btn.focus_mode = Control.FOCUS_NONE
 	_style_ui_btn(host.lobby_class_btn, "btn_steel", "btn_steel_hover", bold_font, 15, Color("eef6ff"), 10.0, 8.0, 4.0)
-	host.lobby_class_btn.pressed.connect(host._cycle_tank_class)
+	host.lobby_class_btn.pressed.connect(host._open_class_picker)
 	lobby_action_row.add_child(host.lobby_class_btn)
 	host.lobby_invite_btn = Button.new()
 	host.lobby_invite_btn.text = "INVITE"
@@ -3699,6 +3747,7 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 
 	# Shared 11-Mode Picker Modal (built for BOTH Mobile & PC, shared by Main Menu and Lobby)
 	_build_mode_picker_modal(host, screen, bold_font, body_font, is_mob)
+	_build_class_picker_modal(host, screen, bold_font, body_font)
 	host._refresh_menu_mode_ui()
 
 	# Fullscreen startup loading screen (seamless continuation of boot_splash)
@@ -3881,19 +3930,19 @@ static func _build_mode_picker_modal(host: Node, screen: Control, bold_font: Fon
 			var m_vb := VBoxContainer.new()
 			m_vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 			m_vb.alignment = BoxContainer.ALIGNMENT_CENTER
-			m_vb.add_theme_constant_override("separation", 2)
+			m_vb.add_theme_constant_override("separation", 1)
 			m_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			mbtn.add_child(m_vb)
 			var m_ico := TextureRect.new()
 			m_ico.texture = load(ico_path) as Texture2D
-			m_ico.custom_minimum_size = Vector2(32, 32)
+			m_ico.custom_minimum_size = Vector2(62, 62)
 			m_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			m_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			m_ico.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			m_ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			m_vb.add_child(m_ico)
 			var badge_suffix: String = (" (%d+)" % min_p) if min_p > 2 else ""
-			var m_lbl := make_label(host.ModeSystem.mode_short(mid) + badge_suffix, 13, Color("eef6ff"))
+			var m_lbl := make_label(host.ModeSystem.mode_short(mid) + badge_suffix, 14, Color("eef6ff"))
 			m_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			m_lbl.add_theme_font_override("font", bold_font)
 			m_lbl.add_theme_constant_override("outline_size", 2)
@@ -3943,7 +3992,7 @@ static func _build_mode_picker_modal(host: Node, screen: Control, bold_font: Fon
 	pv_vb.add_child(pv_top)
 	host.mode_picker_preview_icon = TextureRect.new()
 	host.mode_picker_preview_icon.texture = load(host.MenuController.mode_icon_path("ffa")) as Texture2D
-	host.mode_picker_preview_icon.custom_minimum_size = Vector2(52, 52)
+	host.mode_picker_preview_icon.custom_minimum_size = Vector2(68, 68)
 	host.mode_picker_preview_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	host.mode_picker_preview_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	pv_top.add_child(host.mode_picker_preview_icon)
@@ -4005,6 +4054,147 @@ static func _build_mode_picker_modal(host: Node, screen: Control, bold_font: Fon
 	_style_ui_btn(host.mode_picker_confirm_btn, "btn_green", "btn_green_hover", bold_font, 18, Color.WHITE, 14.0, 10.0, 5.0)
 	host.mode_picker_confirm_btn.pressed.connect(host._confirm_mode_picker)
 	pv_vb.add_child(host.mode_picker_confirm_btn)
+
+
+static func _build_class_picker_modal(host: Node, screen: Control, bold_font: Font, body_font: Font) -> void:
+	var cp_backdrop := ColorRect.new()
+	cp_backdrop.name = "ClassPickerModal"
+	cp_backdrop.color = Color(0.02, 0.04, 0.07, 0.82)
+	cp_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	cp_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	cp_backdrop.visible = false
+	cp_backdrop.z_index = 46
+	cp_backdrop.gui_input.connect(func(ev: InputEvent) -> void:
+		if (ev is InputEventMouseButton and ev.device != InputEvent.DEVICE_ID_EMULATION and ev.button_index == MOUSE_BUTTON_LEFT and ev.pressed) or (ev is InputEventScreenTouch and ev.pressed):
+			cp_backdrop.accept_event()
+			host._close_class_picker()
+	)
+	screen.add_child(cp_backdrop)
+	host.class_picker_modal = cp_backdrop
+
+	var cp_w: float = 920.0
+	var cp_h: float = 510.0
+	var cp_panel := PanelContainer.new()
+	cp_panel.set_anchors_preset(Control.PRESET_CENTER)
+	cp_panel.grow_horizontal = Control.GROW_DIRECTION_END
+	cp_panel.grow_vertical = Control.GROW_DIRECTION_END
+	cp_panel.offset_left = -cp_w * 0.5
+	cp_panel.offset_right = cp_w * 0.5
+	cp_panel.offset_top = -cp_h * 0.5
+	cp_panel.offset_bottom = cp_h * 0.5
+	cp_panel.custom_minimum_size = Vector2(cp_w, cp_h)
+	cp_panel.clip_contents = true
+	cp_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	var cp_style := panel_style(Color(0.05, 0.09, 0.15, 0.985))
+	cp_style.corner_radius_top_left = 18
+	cp_style.corner_radius_top_right = 18
+	cp_style.corner_radius_bottom_left = 18
+	cp_style.corner_radius_bottom_right = 18
+	cp_style.border_width_left = 2
+	cp_style.border_width_top = 2
+	cp_style.border_width_right = 2
+	cp_style.border_width_bottom = 2
+	cp_style.border_color = Color("ffd859")
+	cp_style.content_margin_left = 18
+	cp_style.content_margin_right = 18
+	cp_style.content_margin_top = 12
+	cp_style.content_margin_bottom = 14
+	cp_panel.add_theme_stylebox_override("panel", cp_style)
+	cp_backdrop.add_child(cp_panel)
+
+	var cp_stack := VBoxContainer.new()
+	cp_stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cp_stack.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cp_stack.add_theme_constant_override("separation", 10)
+	cp_panel.add_child(cp_stack)
+
+	var cp_hdr := HBoxContainer.new()
+	cp_hdr.add_theme_constant_override("separation", 10)
+	cp_stack.add_child(cp_hdr)
+	var cp_title := make_label("SELECT TANK CLASS (%d)" % host.TankClasses.CLASS_COUNT, 24, Color("ffcf70"))
+	cp_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cp_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	cp_title.add_theme_font_override("font", bold_font)
+	cp_hdr.add_child(cp_title)
+	var cp_close := Button.new()
+	cp_close.text = "✕ CLOSE"
+	cp_close.custom_minimum_size = Vector2(116, 40)
+	cp_close.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(cp_close, "btn_steel", "btn_steel_hover", bold_font, 15)
+	cp_close.pressed.connect(host._close_class_picker)
+	cp_hdr.add_child(cp_close)
+
+	var cp_grid := GridContainer.new()
+	cp_grid.columns = 3
+	cp_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cp_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cp_grid.add_theme_constant_override("h_separation", 10)
+	cp_grid.add_theme_constant_override("v_separation", 10)
+	cp_stack.add_child(cp_grid)
+
+	host.class_picker_modal_btns.clear()
+	for cls_i in range(host.TankClasses.CLASS_COUNT):
+		var cdef: Dictionary = host.TankClasses.get_def(cls_i)
+		var hp_v: int = int(cdef["max_hp"])
+		var dmg_v: int = int(cdef["shell_dmg"])
+		var pel_v: int = int(cdef.get("pellets", 1))
+		var rng_v: int = int(round(host.TankClasses.shell_range(cls_i)))
+		var dmg_s: String = ("%dx%d" % [pel_v, dmg_v]) if pel_v > 1 else ("%d" % dmg_v)
+		var cbtn := Button.new()
+		cbtn.text = ""
+		cbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cbtn.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		cbtn.custom_minimum_size = Vector2(260, 120)
+		cbtn.focus_mode = Control.FOCUS_NONE
+		_wire_btn_feel(cbtn, 1.0)
+		cbtn.pressed.connect(host._select_class_from_modal.bind(cls_i))
+
+		var row := HBoxContainer.new()
+		row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		row.offset_left = 10
+		row.offset_right = -10
+		row.offset_top = 6
+		row.offset_bottom = -6
+		row.add_theme_constant_override("separation", 10)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cbtn.add_child(row)
+
+		var ico := TextureRect.new()
+		ico.texture = load(host.TankClasses.class_thumb(cls_i)) as Texture2D
+		ico.custom_minimum_size = Vector2(104, 72)
+		ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ico.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(ico)
+
+		var info_vb := VBoxContainer.new()
+		info_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		info_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+		info_vb.add_theme_constant_override("separation", 2)
+		info_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(info_vb)
+
+		var n_lbl := make_label(host.TankClasses.class_name_str(cls_i), 19, Color("eef6ff"))
+		n_lbl.add_theme_font_override("font", bold_font)
+		info_vb.add_child(n_lbl)
+
+		var r_lbl := make_label(host.TankClasses.class_role(cls_i), 12, Color("74d8ff"))
+		r_lbl.add_theme_font_override("font", bold_font)
+		info_vb.add_child(r_lbl)
+
+		var s_lbl := make_label("%d HP • %s DMG • %dm" % [hp_v, dmg_s, rng_v], 12, Color("d4e6f5"))
+		s_lbl.add_theme_font_override("font", body_font)
+		info_vb.add_child(s_lbl)
+
+		var pill := _make_selected_pill(bold_font)
+		pill.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		info_vb.add_child(pill)
+
+		cbtn.set_meta("card_label", n_lbl)
+		cbtn.set_meta("selected_badge", pill)
+		cp_grid.add_child(cbtn)
+		host.class_picker_modal_btns.append(cbtn)
 
 
 static func update_hud(host: Node) -> void:
@@ -4584,45 +4774,69 @@ static func update_hud(host: Node) -> void:
 				if host.lobby_desc_label.text != next_desc:
 					host.lobby_desc_label.text = next_desc
 					host.lobby_desc_label.add_theme_color_override("font_color", Color("ff8a7a") if need_more else Color("ffd859"))
-			# Independent TIME LIMIT pills
-			for tbtn in host.lobby_time_btns:
-				if not is_instance_valid(tbtn):
-					continue
-				var ml_id: String = str(tbtn.get_meta("ml_id"))
-				var sel_t: bool = (ml_id == ml_cur)
-				tbtn.disabled = not is_host
-				var prev_sel: bool = bool(tbtn.get_meta("is_sel")) if tbtn.has_meta("is_sel") else false
-				if prev_sel != sel_t or not tbtn.has_meta("is_sel"):
-					tbtn.set_meta("is_sel", sel_t)
-					_apply_slice_btn_styles(tbtn, "chip_selected" if sel_t else "chip_default", "chip_selected_hover" if sel_t else "chip_hover", 10.0, 6.0, 4.0)
-					tbtn.add_theme_color_override("font_color", Color("ffdf7a") if sel_t else Color("dceaf5"))
-			# Independent SCORE / KILL TARGET pills
+			# Independent TIME LIMIT slider + -/+ + OFF toggle
+			var time_mins: int = host.ModeSystem.match_length_minutes(ml_cur)
+			var time_on: bool = time_mins > 0 and host.ModeSystem.is_time_limit_active(ml_cur, wr_cur)
+			if is_instance_valid(host.lobby_time_slider):
+				host.lobby_time_slider.editable = is_host
+				if not host.lobby_time_dragging and int(round(host.lobby_time_slider.value)) != (time_mins if time_on else 0):
+					host.lobby_time_slider.set_value_no_signal(float(time_mins if time_on else 0))
+			if is_instance_valid(host.lobby_time_val_lbl) and not host.lobby_time_dragging:
+				var t_val_s: String = ("%dm" % time_mins) if time_on else "OFF"
+				if host.lobby_time_val_lbl.text != t_val_s:
+					host.lobby_time_val_lbl.text = t_val_s
+			if is_instance_valid(host.lobby_time_off_btn):
+				var toff_txt: String = "ON" if time_on else "OFF"
+				if host.lobby_time_off_btn.text != toff_txt:
+					host.lobby_time_off_btn.text = toff_txt
+				host.lobby_time_off_btn.disabled = not is_host
+				var prev_ton: bool = bool(host.lobby_time_off_btn.get_meta("is_sel")) if host.lobby_time_off_btn.has_meta("is_sel") else false
+				if prev_ton != time_on or not host.lobby_time_off_btn.has_meta("is_sel"):
+					host.lobby_time_off_btn.set_meta("is_sel", time_on)
+					_apply_slice_btn_styles(host.lobby_time_off_btn, "chip_selected" if time_on else "chip_default", "chip_selected_hover" if time_on else "chip_hover", 8.0, 6.0, 2.0)
+					host.lobby_time_off_btn.add_theme_color_override("font_color", Color("ffdf7a") if time_on else Color("9db4c8"))
+			if is_instance_valid(host.lobby_time_minus_btn):
+				host.lobby_time_minus_btn.disabled = (not is_host) or (not time_on)
+			if is_instance_valid(host.lobby_time_plus_btn):
+				host.lobby_time_plus_btn.disabled = (not is_host) or (time_mins >= 20)
+			# Independent SCORE / KILL TARGET slider + -/+ + OFF toggle
 			if is_instance_valid(host.lobby_target_title):
-				var t_hdr: String = "%s TARGET (INDEPENDENT)" % host.ModeSystem.score_target_unit_long(cur_mode)
+				var t_hdr: String = "%s TARGET" % host.ModeSystem.score_target_unit_long(cur_mode)
 				if host.lobby_target_title.text != t_hdr:
 					host.lobby_target_title.text = t_hdr
-			var tgt_opts: Array[int] = host.ModeSystem.score_target_options(cur_mode, tc_hud if is_tm_active_hud else 0)
+			var tspec: Dictionary = host.ModeSystem.score_target_slider_spec(cur_mode, tc_hud if is_tm_active_hud else 0)
 			var active_tgt_val: int = 0 if (stgt_cur == 0 or not host.ModeSystem.is_score_target_active(stgt_cur, wr_cur)) else eff_tgt
-			for bi in range(host.lobby_target_btns.size()):
-				var sbtn: Button = host.lobby_target_btns[bi]
-				if not is_instance_valid(sbtn):
-					continue
-				if bi >= tgt_opts.size():
-					sbtn.visible = false
-					continue
-				sbtn.visible = true
-				var ov: int = tgt_opts[bi]
-				var stxt: String = "OFF" if ov == 0 else str(ov)
-				if sbtn.text != stxt:
-					sbtn.text = stxt
-				sbtn.set_meta("tgt_val", ov)
-				sbtn.disabled = not is_host
-				var sel_s: bool = (ov == active_tgt_val)
-				var prev_s: bool = bool(sbtn.get_meta("is_sel")) if sbtn.has_meta("is_sel") else false
-				if prev_s != sel_s or not sbtn.has_meta("is_sel"):
-					sbtn.set_meta("is_sel", sel_s)
-					_apply_slice_btn_styles(sbtn, "chip_selected" if sel_s else "chip_default", "chip_selected_hover" if sel_s else "chip_hover", 10.0, 6.0, 4.0)
-					sbtn.add_theme_color_override("font_color", Color("ffdf7a") if sel_s else Color("dceaf5"))
+			var tgt_on: bool = active_tgt_val > 0
+			if is_instance_valid(host.lobby_target_slider):
+				host.lobby_target_slider.editable = is_host
+				if not host.lobby_target_dragging:
+					var tmax_f: float = float(int(tspec["max"]))
+					var tstep_f: float = float(int(tspec["step"]))
+					if host.lobby_target_slider.max_value != tmax_f:
+						host.lobby_target_slider.max_value = tmax_f
+					if host.lobby_target_slider.step != tstep_f:
+						host.lobby_target_slider.step = tstep_f
+					if int(round(host.lobby_target_slider.value)) != active_tgt_val:
+						host.lobby_target_slider.set_value_no_signal(float(active_tgt_val))
+			if is_instance_valid(host.lobby_target_val_lbl) and not host.lobby_target_dragging:
+				var unit_s_hud: String = host.ModeSystem.score_target_unit(cur_mode)
+				var s_val_s: String = ("%d %s" % [active_tgt_val, unit_s_hud]) if tgt_on else "OFF"
+				if host.lobby_target_val_lbl.text != s_val_s:
+					host.lobby_target_val_lbl.text = s_val_s
+			if is_instance_valid(host.lobby_target_off_btn):
+				var soff_txt: String = "ON" if tgt_on else "OFF"
+				if host.lobby_target_off_btn.text != soff_txt:
+					host.lobby_target_off_btn.text = soff_txt
+				host.lobby_target_off_btn.disabled = not is_host
+				var prev_son: bool = bool(host.lobby_target_off_btn.get_meta("is_sel")) if host.lobby_target_off_btn.has_meta("is_sel") else false
+				if prev_son != tgt_on or not host.lobby_target_off_btn.has_meta("is_sel"):
+					host.lobby_target_off_btn.set_meta("is_sel", tgt_on)
+					_apply_slice_btn_styles(host.lobby_target_off_btn, "chip_selected" if tgt_on else "chip_default", "chip_selected_hover" if tgt_on else "chip_hover", 8.0, 6.0, 2.0)
+					host.lobby_target_off_btn.add_theme_color_override("font_color", Color("ffdf7a") if tgt_on else Color("9db4c8"))
+			if is_instance_valid(host.lobby_target_minus_btn):
+				host.lobby_target_minus_btn.disabled = (not is_host) or (not tgt_on)
+			if is_instance_valid(host.lobby_target_plus_btn):
+				host.lobby_target_plus_btn.disabled = (not is_host) or (active_tgt_val >= int(tspec["max"]))
 			# AI Bots & Difficulty pills
 			for bp in host.lobby_bot_pills:
 				if not is_instance_valid(bp):

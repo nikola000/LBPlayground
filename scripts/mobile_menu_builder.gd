@@ -49,10 +49,10 @@ static func _make_drawer_panel(border_col: Color) -> PanelContainer:
 	st.border_width_right = 2
 	st.border_width_bottom = 2
 	st.border_color = border_col
-	st.content_margin_left = 22
-	st.content_margin_right = 22
-	st.content_margin_top = 16
-	st.content_margin_bottom = 18
+	st.content_margin_left = 18
+	st.content_margin_right = 18
+	st.content_margin_top = 12
+	st.content_margin_bottom = 12
 	panel.add_theme_stylebox_override("panel", st)
 	panel.visible = false
 	return panel
@@ -343,9 +343,9 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 	host.private_room_btn.custom_minimum_size.y = 66
 	host.private_room_btn.focus_mode = Control.FOCUS_NONE
 	HudBuilder._apply_slice_btn_styles(host.private_room_btn, "btn_amber", "btn_amber_hover", 16.0, 10.0, 6.0)
-	HudBuilder._populate_centered_icon_btn(host.private_room_btn, "res://assets/ui/icon_lock.svg", "PRIVATE", 22, 22, Color("fff7e0"), Color("2b1704"), bold_font)
-	HudBuilder._wire_btn_feel(host.private_room_btn, 1.024)
-	host.private_room_btn.pressed.connect(host._start_private_room)
+	HudBuilder._populate_centered_icon_btn(host.private_room_btn, "res://assets/ui/icon_rooms.svg", "CREATE ROOM", 21, 22, Color("fff7e0"), Color("2b1704"), bold_font)
+	HudBuilder._wire_btn_feel(host.private_room_btn, 1.0)
+	host.private_room_btn.pressed.connect(host._start_public_room)
 	sec_row.add_child(host.private_room_btn)
 
 	host.browse_rooms_btn = Button.new()
@@ -384,14 +384,14 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 	host.mobile_loadout_sheet = _make_drawer_panel(Color("5cc8ff"))
 	right_slot.add_child(host.mobile_loadout_sheet)
 	var lo_stack := VBoxContainer.new()
-	lo_stack.add_theme_constant_override("separation", 11)
+	lo_stack.add_theme_constant_override("separation", 6)
 	host.mobile_loadout_sheet.add_child(lo_stack)
 
 	var lo_stats_btn := Button.new()
 	lo_stats_btn.text = "STATS"
-	lo_stats_btn.custom_minimum_size = Vector2(114, 48)
+	lo_stats_btn.custom_minimum_size = Vector2(106, 42)
 	lo_stats_btn.focus_mode = Control.FOCUS_NONE
-	HudBuilder._style_ui_btn(lo_stats_btn, "btn_cyan", "btn_cyan_hover", bold_font, 18, Color("f0fcff"), 12.0, 10.0, 4.0)
+	HudBuilder._style_ui_btn(lo_stats_btn, "btn_cyan", "btn_cyan_hover", bold_font, 17, Color("f0fcff"), 12.0, 10.0, 4.0)
 	lo_stats_btn.pressed.connect(host._open_tank_stats)
 	lo_stack.add_child(_make_drawer_header("TANK LOADOUT", Color("ffd86b"), bold_font, func() -> void:
 		host._close_mobile_sheets()
@@ -404,9 +404,9 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 	inp_focus.border_color = Color("5cc8ff")
 
 	var name_row := HBoxContainer.new()
-	name_row.add_theme_constant_override("separation", 12)
+	name_row.add_theme_constant_override("separation", 10)
 	lo_stack.add_child(name_row)
-	var name_lbl := HudBuilder.make_label("NAME:", 18, Color("cde2f2"))
+	var name_lbl := HudBuilder.make_label("NAME:", 16, Color("cde2f2"))
 	name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	name_lbl.add_theme_font_override("font", bold_font)
 	name_row.add_child(name_lbl)
@@ -418,40 +418,40 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 	host.name_field.select_all_on_focus = true
 	host.name_field.clear_button_enabled = true
 	host.name_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host.name_field.custom_minimum_size = Vector2(0, 48)
+	host.name_field.custom_minimum_size = Vector2(0, 40)
 	host.name_field.add_theme_font_override("font", body_font)
-	host.name_field.add_theme_font_size_override("font_size", 20)
+	host.name_field.add_theme_font_size_override("font_size", 18)
 	host.name_field.add_theme_stylebox_override("normal", inp_st)
 	host.name_field.add_theme_stylebox_override("focus", inp_focus)
 	host.name_field.text_changed.connect(func(_t: String) -> void: host._refresh_mobile_summaries())
 	name_row.add_child(host.name_field)
 
-	var cls_hdr := HudBuilder.make_label("TANK CLASS (9)", 16, Color("cde2f2"))
+	var cls_hdr := HudBuilder.make_label("TANK CLASS (9)", 14, Color("cde2f2"))
 	cls_hdr.add_theme_font_override("font", bold_font)
 	lo_stack.add_child(cls_hdr)
 	var class_grid := GridContainer.new()
 	class_grid.columns = 3
-	class_grid.add_theme_constant_override("h_separation", 8)
-	class_grid.add_theme_constant_override("v_separation", 8)
+	class_grid.add_theme_constant_override("h_separation", 6)
+	class_grid.add_theme_constant_override("v_separation", 6)
 	lo_stack.add_child(class_grid)
 	host.class_picker_btns.clear()
 	for cls_i in range(host.TankClasses.CLASS_COUNT):
 		var cls_btn := Button.new()
 		cls_btn.text = ""
-		cls_btn.custom_minimum_size = Vector2(146, 92)
+		cls_btn.custom_minimum_size = Vector2(142, 74)
 		cls_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cls_btn.focus_mode = Control.FOCUS_NONE
-		HudBuilder._wire_btn_feel(cls_btn, 1.02)
+		HudBuilder._wire_btn_feel(cls_btn, 1.0)
 		cls_btn.pressed.connect(host._select_tank_class.bind(cls_i))
 		var card_hb := HBoxContainer.new()
 		card_hb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		card_hb.alignment = BoxContainer.ALIGNMENT_CENTER
-		card_hb.add_theme_constant_override("separation", 6)
+		card_hb.add_theme_constant_override("separation", 5)
 		card_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cls_btn.add_child(card_hb)
 		var t_ico := TextureRect.new()
 		t_ico.texture = load(host.TankClasses.class_thumb(cls_i)) as Texture2D
-		t_ico.custom_minimum_size = Vector2(78, 54)
+		t_ico.custom_minimum_size = Vector2(68, 46)
 		t_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		t_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		t_ico.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -462,7 +462,7 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 		txt_vb.add_theme_constant_override("separation", 0)
 		txt_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card_hb.add_child(txt_vb)
-		var t_lbl := HudBuilder.make_label(host.TankClasses.class_name_str(cls_i), 17, Color("eef6ff"))
+		var t_lbl := HudBuilder.make_label(host.TankClasses.class_name_str(cls_i), 16, Color("eef6ff"))
 		t_lbl.add_theme_font_override("font", bold_font)
 		txt_vb.add_child(t_lbl)
 		var r_lbl := HudBuilder.make_label(host.TankClasses.class_role(cls_i), 11, Color("9ec5de"))
@@ -472,35 +472,35 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 		class_grid.add_child(cls_btn)
 		host.class_picker_btns.append(cls_btn)
 
-	var col_hdr := HudBuilder.make_label("TANK COLOR", 17, Color("cde2f2"))
+	var col_hdr := HudBuilder.make_label("TANK COLOR", 14, Color("cde2f2"))
 	col_hdr.add_theme_font_override("font", bold_font)
 	lo_stack.add_child(col_hdr)
 	var color_grid := GridContainer.new()
 	color_grid.columns = 5
-	color_grid.add_theme_constant_override("h_separation", 10)
-	color_grid.add_theme_constant_override("v_separation", 10)
+	color_grid.add_theme_constant_override("h_separation", 8)
+	color_grid.add_theme_constant_override("v_separation", 6)
 	lo_stack.add_child(color_grid)
 	host.color_picker_btns.clear()
 	var auto_btn := Button.new()
 	auto_btn.text = "AUTO"
-	auto_btn.custom_minimum_size = Vector2(0, 50)
+	auto_btn.custom_minimum_size = Vector2(0, 38)
 	auto_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	auto_btn.focus_mode = Control.FOCUS_NONE
 	auto_btn.add_theme_font_override("font", bold_font)
-	auto_btn.add_theme_font_size_override("font_size", 18)
-	HudBuilder._wire_btn_feel(auto_btn, 1.04)
+	auto_btn.add_theme_font_size_override("font_size", 16)
+	HudBuilder._wire_btn_feel(auto_btn, 1.0)
 	auto_btn.pressed.connect(host._select_tank_color.bind(-1))
 	color_grid.add_child(auto_btn)
 	host.color_picker_btns.append(auto_btn)
 	for ci in range(host.COLORS.size()):
 		var cbtn := Button.new()
 		cbtn.text = ""
-		cbtn.custom_minimum_size = Vector2(0, 50)
+		cbtn.custom_minimum_size = Vector2(0, 38)
 		cbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cbtn.focus_mode = Control.FOCUS_NONE
 		cbtn.add_theme_font_override("font", bold_font)
-		cbtn.add_theme_font_size_override("font_size", 22)
-		HudBuilder._wire_btn_feel(cbtn, 1.05)
+		cbtn.add_theme_font_size_override("font_size", 20)
+		HudBuilder._wire_btn_feel(cbtn, 1.0)
 		cbtn.pressed.connect(host._select_tank_color.bind(ci))
 		color_grid.add_child(cbtn)
 		host.color_picker_btns.append(cbtn)
