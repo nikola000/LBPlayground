@@ -99,6 +99,7 @@ const COLORS = [
 	Color("e0b341"), Color("4c8ec2"), Color("cf5c4e"), Color("4ea36b"),
 	Color("d8833b"), Color("8769b8"), Color("499ea3"), Color("d5dbd6")
 ]
+const DEV_UNLOCK_CODE: String = "LB2026"
 const QUICK_CHAT_COOLDOWN_MS: int = 1800
 const CHAT_BUBBLE_SECONDS: float = 2.6
 const QUICK_CHAT_MESSAGES: Array[Dictionary] = [
@@ -387,8 +388,14 @@ var debug_label: Label
 var debug_panel: PanelContainer
 var debug_button: Button
 var hud_safe: Control
+var hud_menu_btn: Button
+var hud_menu_panel: PanelContainer
+var hud_menu_lobby_btn: Button
 var settings_button: Button
 var settings_panel: PanelContainer
+var dev_unlock_modal: PanelContainer
+var dev_code_field: LineEdit
+var dev_code_error_label: Label
 var camera_mode_btn: Button
 var time_of_day_btn: Button
 var sound_toggle_btn: Button
@@ -3379,6 +3386,8 @@ func _is_blocking_ui_open() -> bool:
 		or (is_instance_valid(mode_picker_modal) and mode_picker_modal.visible)
 		or (is_instance_valid(class_picker_modal) and class_picker_modal.visible)
 		or (is_instance_valid(settings_panel) and settings_panel.visible)
+		or (is_instance_valid(hud_menu_panel) and hud_menu_panel.visible)
+		or (is_instance_valid(dev_unlock_modal) and dev_unlock_modal.visible)
 		or (is_instance_valid(hud_editor_overlay) and hud_editor_overlay.visible)
 		or (is_instance_valid(end_panel) and end_panel.visible)
 		or (is_instance_valid(minimap_overlay) and minimap_overlay.visible)
@@ -3397,8 +3406,8 @@ func _is_stick_touch_blocked(pos: Vector2) -> bool:
 		return true
 	var guard_controls: Array[Control] = [
 		forge_drawer, forge_upgrade_btn, prep_banner, quick_chat_bar, respawn_class_bar,
-		dash_button, scope_button, chat_button, minimap, settings_button,
-		disconnect_btn, room_badge_btn, scores_panel
+		dash_button, scope_button, chat_button, minimap, hud_menu_btn, hud_menu_panel,
+		settings_button, disconnect_btn, room_badge_btn, scores_panel
 	]
 	for ctrl in guard_controls:
 		if is_instance_valid(ctrl) and ctrl.visible and ctrl.get_global_rect().has_point(pos):
@@ -3435,6 +3444,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				or (is_instance_valid(quick_chat_bar) and quick_chat_bar.visible and quick_chat_bar.get_global_rect().has_point(event.position))
 				or (is_instance_valid(dash_button) and dash_button.visible and dash_button.get_global_rect().has_point(event.position))
 				or (is_instance_valid(scope_button) and scope_button.visible and scope_button.get_global_rect().has_point(event.position))
+				or (is_instance_valid(hud_menu_btn) and hud_menu_btn.visible and hud_menu_btn.get_global_rect().has_point(event.position))
+				or (is_instance_valid(hud_menu_panel) and hud_menu_panel.visible and hud_menu_panel.get_global_rect().has_point(event.position))
 				or (is_instance_valid(settings_button) and settings_button.visible and settings_button.get_global_rect().has_point(event.position))
 				or (is_instance_valid(disconnect_btn) and disconnect_btn.visible and disconnect_btn.get_global_rect().has_point(event.position))
 				or (is_instance_valid(room_badge_btn) and room_badge_btn.visible and room_badge_btn.get_global_rect().has_point(event.position))
@@ -4857,23 +4868,28 @@ func _update_feed_and_markers(delta: float) -> void:
 			_play_sound("ability_ready", 0.02, -10.0)
 	if dash_ready_pulse > 0.0:
 		dash_ready_pulse = maxf(0.0, dash_ready_pulse - delta)
+	var my_id_d: int = multiplayer.get_unique_id() if connected else 0
+	var my_cls_d: int = int(targets[my_id_d][24]) if targets.has(my_id_d) and targets[my_id_d].size() > 24 else preferred_class_idx
+	var max_dash_cd: float = float(TankClasses.get_def(my_cls_d)["dash_cd"])
+	if str(current_result.get("mode", "ffa")) == "forge" and forge_states.has(my_id_d):
+		var fg_d: Variant = forge_states[my_id_d]
+		if fg_d is Array and (fg_d as Array).size() > 1 and (fg_d as Array)[1] is Array:
+			var lv_d: Array = (fg_d as Array)[1]
+			if lv_d.size() > UpgradeSystem.STAT_MOBILITY:
+				max_dash_cd = maxf(1.6, UpgradeSystem.BASE_DASH_CD * (1.0 - 0.10 * float(clampi(int(lv_d[UpgradeSystem.STAT_MOBILITY]), 0, UpgradeSystem.MAX_LEVEL))))
+	var dratio: float = 1.0 if ready_dash_now else clampf(1.0 - local_dash_cd / maxf(0.1, max_dash_cd), 0.0, 1.0)
 	if is_instance_valid(dash_bar):
-		var my_id_d: int = multiplayer.get_unique_id() if connected else 0
-		var my_cls_d: int = int(targets[my_id_d][24]) if targets.has(my_id_d) and targets[my_id_d].size() > 24 else preferred_class_idx
-		var max_dash_cd: float = float(TankClasses.get_def(my_cls_d)["dash_cd"])
-		if str(current_result.get("mode", "ffa")) == "forge" and forge_states.has(my_id_d):
-			var fg_d: Variant = forge_states[my_id_d]
-			if fg_d is Array and (fg_d as Array).size() > 1 and (fg_d as Array)[1] is Array:
-				var lv_d: Array = (fg_d as Array)[1]
-				if lv_d.size() > UpgradeSystem.STAT_MOBILITY:
-					max_dash_cd = maxf(1.6, UpgradeSystem.BASE_DASH_CD * (1.0 - 0.10 * float(clampi(int(lv_d[UpgradeSystem.STAT_MOBILITY]), 0, UpgradeSystem.MAX_LEVEL))))
-		var dratio: float = clampf(1.0 - local_dash_cd / maxf(0.1, max_dash_cd), 0.0, 1.0)
 		dash_bar.value = dratio * 100.0
 		var dfill: StyleBoxFlat = dash_bar.get_theme_stylebox("fill") as StyleBoxFlat
 		if dfill != null:
 			dfill.bg_color = Color("52e5ff") if dratio >= 0.999 else Color("3b6a7d")
 	if is_instance_valid(dash_button):
 		dash_button.text = "DASH" if ready_dash_now else "%.1fs" % local_dash_cd
+		dash_button.set_meta("cd_ratio", dratio)
+		dash_button.set_meta("cd_ready", ready_dash_now)
+		var ring_ctrl: Control = dash_button.get_meta("ring_overlay", null) as Control
+		if is_instance_valid(ring_ctrl):
+			ring_ctrl.queue_redraw()
 		if dash_ready_pulse > 0.0 and ready_dash_now:
 			var pw: float = sin((dash_ready_pulse / 0.55) * PI)
 			dash_button.pivot_offset = dash_button.size * 0.5
@@ -4882,7 +4898,7 @@ func _update_feed_and_markers(delta: float) -> void:
 			dash_button.modulate = Color(1.0 + pw * 0.25, 1.0 + pw * 0.35, 1.0 + pw * 0.40, 1.0)
 		else:
 			dash_button.scale = Vector2.ONE
-			dash_button.modulate = Color(1.0, 1.0, 1.0, 0.96) if ready_dash_now else Color(0.65, 0.72, 0.78, 0.72)
+			dash_button.modulate = Color(1.0, 1.0, 1.0, 0.96) if ready_dash_now else Color(0.72, 0.78, 0.84, 0.80)
 	if is_instance_valid(reload_bar):
 		var ratio: float = 1.0 if reload_timer <= 0.0 or reload_duration <= 0.001 else clampf(1.0 - reload_timer / reload_duration, 0.0, 1.0)
 		reload_bar.value = ratio * 100.0
@@ -5119,12 +5135,58 @@ func _toggle_shake() -> void:
 	_apply_settings()
 	_save_settings()
 
+func _close_hud_menu() -> void:
+	if is_instance_valid(hud_menu_panel):
+		hud_menu_panel.visible = false
+	if is_instance_valid(hud_menu_btn):
+		hud_menu_btn.button_pressed = false
+
+
+func _open_dev_unlock_modal() -> void:
+	if is_instance_valid(dev_unlock_modal):
+		dev_unlock_modal.visible = true
+		if is_instance_valid(dev_code_error_label):
+			dev_code_error_label.text = ""
+		if is_instance_valid(dev_code_field):
+			dev_code_field.text = ""
+			dev_code_field.grab_focus()
+
+
+func _close_dev_unlock_modal() -> void:
+	if is_instance_valid(dev_unlock_modal):
+		dev_unlock_modal.visible = false
+	if is_instance_valid(dev_code_error_label):
+		dev_code_error_label.text = ""
+
+
+func _submit_dev_code(code_override: String = "") -> bool:
+	var raw: String = code_override
+	if raw.is_empty() and is_instance_valid(dev_code_field):
+		raw = dev_code_field.text
+	if raw.strip_edges().to_upper() == DEV_UNLOCK_CODE:
+		dev_mode_enabled = true
+		_close_dev_unlock_modal()
+		_apply_settings()
+		_save_settings()
+		_show_center_banner("DEV MODE UNLOCKED — ALL MODES, TANKS & DEBUG", Color("7ef59b"), 2.4)
+		_play_sound("buff", 0.08)
+		return true
+	if is_instance_valid(dev_code_error_label):
+		dev_code_error_label.text = "Invalid developer code."
+	_play_sound("nerf", -0.05)
+	return false
+
+
 func _toggle_dev_mode() -> void:
-	dev_mode_enabled = not dev_mode_enabled
-	_apply_settings()
-	if dev_mode_enabled and is_instance_valid(debug_button):
-		debug_button.button_pressed = true
-	_save_settings()
+	if dev_mode_enabled:
+		dev_mode_enabled = false
+		_apply_settings()
+		_save_settings()
+		_show_center_banner("DEV MODE LOCKED", Color("ffcf70"), 1.8)
+		_play_sound("ui_click", -0.04)
+	else:
+		_open_dev_unlock_modal()
+		_play_sound("ui_click", 0.04)
 
 func _cycle_bot_count() -> void:
 	var cur: int = int(current_result.get("bots", 0))
@@ -5465,6 +5527,7 @@ func _request_fill_bots_for_mode() -> void:
 	_play_sound("ui_click", 0.02)
 
 func _request_open_lobby() -> void:
+	_close_hud_menu()
 	if is_instance_valid(settings_button):
 		settings_button.button_pressed = false
 	if connected:

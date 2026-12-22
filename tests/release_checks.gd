@@ -139,8 +139,9 @@ func _run() -> void:
 	host.hud_custom_scales = {"dash": 1.4, "chat": 1.3, "drive": 1.25}
 	host.SettingsStore.apply_hud_layout(host)
 	var dash_w_scaled: float = host.dash_button.offset_right - host.dash_button.offset_left
+	var dash_h_scaled: float = host.dash_button.offset_bottom - host.dash_button.offset_top
 	var chat_w_scaled: float = host.chat_button.offset_right - host.chat_button.offset_left
-	_check(dash_w_scaled > 140.0 and chat_w_scaled > 125.0, "Per-element hud_custom_scales resizes dash and chat buttons")
+	_check(dash_w_scaled > 115.0 and is_equal_approx(dash_w_scaled, dash_h_scaled) and chat_w_scaled > 120.0, "Per-element hud_custom_scales resizes circular dash and chat buttons")
 	_check(float(host.local_drive.get("stick_radius")) > un_r + 10.0, "Per-element hud_custom_scales resizes drive stick radius")
 	host.dash_button.free()
 	host.chat_button.free()
@@ -248,7 +249,19 @@ func _run() -> void:
 		if cb.visible:
 			vis_cls_norm += 1
 	_check(vis_modes_norm == 6 and vis_cls_norm == 6, "Non-DEV mode shows curated 6 core modes & 6 core tank classes (got modes=%d, cls=%d)" % [vis_modes_norm, vis_cls_norm])
+	# Top-right hamburger menu & circular ability action button
+	_check(is_instance_valid(mob_host.hud_menu_btn) and is_instance_valid(mob_host.hud_menu_panel) and is_instance_valid(mob_host.hud_menu_lobby_btn), "Top-right HUD uses unified hamburger menu with lobby/settings/debug/leave drawer")
+	mob_host.hud_menu_btn.button_pressed = true
+	_check(mob_host.hud_menu_panel.visible and mob_host._is_blocking_ui_open(), "Opening hamburger menu shows drawer and blocks touch sticks")
+	mob_host._close_hud_menu()
+	var dash_st: StyleBoxFlat = mob_host.dash_button.get_theme_stylebox("normal") as StyleBoxFlat
+	_check(dash_st != null and dash_st.corner_radius_top_left >= 900 and is_instance_valid(mob_host.dash_button.get_meta("ring_overlay", null) as Control), "Ability/Dash action button is styled as a circle with cooldown ring overlay")
+	# DEV mode requires secret unlock code (LB2026)
 	mob_host._toggle_dev_mode()
+	_check(not mob_host.dev_mode_enabled and mob_host.dev_unlock_modal.visible, "Tapping locked DEV MODE opens code unlock modal instead of unlocking immediately")
+	var bad_ok: bool = mob_host._submit_dev_code("WRONG")
+	_check(not bad_ok and not mob_host.dev_mode_enabled, "Invalid developer code is rejected")
+	var good_ok: bool = mob_host._submit_dev_code("LB2026")
 	var vis_modes_dev: int = 0
 	for mb in mob_host.mode_picker_btns:
 		if mb.visible:
@@ -257,7 +270,7 @@ func _run() -> void:
 	for cb in mob_host.class_picker_modal_btns:
 		if cb.visible:
 			vis_cls_dev += 1
-	_check(mob_host.dev_mode_enabled and vis_modes_dev == mob_host.ModeSystem.MODES.size() and vis_cls_dev == mob_host.TankClasses.CLASS_COUNT, "DEV MODE unlocks all 11 modes & 9 tank classes (got modes=%d, cls=%d)" % [vis_modes_dev, vis_cls_dev])
+	_check(good_ok and mob_host.dev_mode_enabled and not mob_host.dev_unlock_modal.visible and vis_modes_dev == mob_host.ModeSystem.MODES.size() and vis_cls_dev == mob_host.TankClasses.CLASS_COUNT, "Valid DEV code unlocks all 11 modes & 9 tank classes (got modes=%d, cls=%d)" % [vis_modes_dev, vis_cls_dev])
 	mob_host._open_class_picker()
 	_check(mob_host.class_picker_modal.visible and mob_host._is_blocking_ui_open(), "Opening class_picker_modal shows modal and blocks touch sticks")
 	mob_host._select_class_from_modal(mob_host.TankClasses.CLASS_RICOCHET)

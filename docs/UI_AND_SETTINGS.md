@@ -23,14 +23,15 @@
 | `hud/custom_scales` | `hud_custom_scales` | `{}` | Dictionary of per-element scale floats (`0.65..1.65`) for `dash`, `scope`, `chat`, `minimap`, `drive`, `aim` |
 | `player/name`, `color_idx`, `class_idx` | `player_name`, `preferred_*` | `""`, `-1`, `0` | Player identity |
 | `match/powerup_freq` | `preferred_powerup_freq` | `"normal"` | `off`/`low`/`normal`/`high` |
-| `dev/dev_mode_enabled` | `dev_mode_enabled` | `false` | Shows FPS/ping debug panel and unlocks all 11 modes & 9 tank classes (default shows curated 6 core modes & 6 core tanks) |
+| `dev/dev_mode_enabled` | `dev_mode_enabled` | `false` | Locked behind developer access code (`LB2026`); once unlocked, persists until tapped to lock, enabling `DEBUG OVERLAY` in the `☰` menu and unlocking all 11 modes & 9 tank classes |
 
 ---
 
 ## 2. HUD Coordinates & Layout (`scripts/hud_builder.gd`, `scripts/settings_store.gd`)
 - Base resolution: `1280×720` safe-area container (`hud_safe`).
 - **Top-Center:** `scores_panel` (`x=425..855`). Below it when solo: `solo_practice_bar` (`top=104..144`).
-- **Top-Right:** `room_badge_btn` (`offset_left=-336..-178, top=20..72`) directly left of `disconnect_btn` (`-168..-20, top=20..72`). Below them (`top=84..136`): `settings_button` (`-190..-20`) and `chat_button` (`-304..-200`, dynamically shifted left of `minimap` when `TOP-RIGHT` minimap is active). `quick_chat_bar` opens centered at top (`offset_left=-290..290, top=148..204`).
+- **Top-Right (`hud_menu_btn` + `hud_menu_panel`):** Consolidated into a single `56×56` **`☰`** hamburger button (`-76..-20, top=20..76`) with `chat_button` (`-184..-88, top=22..74`, auto-shifted left when `TOP-RIGHT` minimap is active). Tapping `☰` opens `hud_menu_panel` containing Room Code copy badge (`room_badge_btn`), `GAME LOBBY` (`hud_menu_lobby_btn`), `SETTINGS` (`settings_button`), `DEBUG OVERLAY` (`debug_button`, visible only when DEV mode is unlocked), and `LEAVE ROOM` (`disconnect_btn`). `quick_chat_bar` opens centered at top (`offset_left=-290..290, top=148..204`).
+- **Circular Action Button (`dash_button`):** `86×86` circular button (`corner_radius=999`, cyan ring border + live radial cooldown `ring_overlay`) positioned in the lower-right combat zone above the Aim/Fire stick (mirrored left in Left-Handed mode), with `scope_button` (`92×46`) tucked cleanly above it. Both remain draggable & resizable in `EDIT HUD`.
 - **Minimap (`SettingsStore.apply_hud_layout`):**
   - Default `TOP-LEFT`: `x=20..(20+148*scale), y=160..(160+148*scale)` — clear of HP bar, `chat_button`, and thumbs.
   - `TOP-RIGHT` or `BOTTOM` selectable in *Settings → Display*; `DASH` & `SCOPE` auto-offset below minimap if on the same side.

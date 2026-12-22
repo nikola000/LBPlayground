@@ -191,6 +191,8 @@ func open_editor() -> void:
 		_hud_was_hidden = not host.hud.visible
 		if _hud_was_hidden:
 			host.hud.visible = true
+	if host.has_method("_close_hud_menu"):
+		host.call("_close_hud_menu")
 	if is_instance_valid(host.settings_button) and host.settings_button.button_pressed:
 		host.settings_button.button_pressed = false
 	if is_instance_valid(host.settings_panel):
