@@ -60,7 +60,7 @@
 ---
 
 ## 6. Unified Match Lobby & Mode Picker (Identical on Phone & PC)
-- **Unified Tabbed Match Lobby (`lobby_panel`):** Fixed `900×560` centered modal (`GROW_DIRECTION_END`, `clip_contents = true`) with dirty-checked HUD updates and cached mode icon textures (`lobby_icon_cache`), eliminating layout jitter/flicker on 15 Hz snapshots.
+- **Unified Tabbed Match Lobby (`lobby_panel`):** Fixed `900×640` centered modal (`GROW_DIRECTION_END`, `clip_contents = true`) with dirty-checked HUD updates, cached mode icon textures (`lobby_icon_cache`), `≥ 44px` phone touch targets across all header/tab/preset/rule/roster buttons, and `MOUSE_FILTER_PASS` on scrollable roster rows (`lobby_roster_scroll`) so Android finger-drag scrolling works cleanly.
   - **Header:** Room `#CODE • PUBLIC/PRIVATE`, `COPY`, `PUBLIC/PRIVATE` toggle.
   - **Mode Summary Strip:** Mode icon, live summary (`MODE • TIME • TARGET • BOTS`), rule/player-count subtitle, and `CHANGE MODE ▾` button.
   - **3 Tabs:** `PLAYERS (N)` (roster, team colors, `SWAP TEAM`, `FILL BOTS`), `MATCH RULES` (2×2 touch-card grid: independent `TIME LIMIT` slider `OFF / 1m–20m` + `−`/`+` + `ON/OFF` toggle, independent `TARGET` slider per mode + `−`/`+` + `ON/OFF` toggle, `AI BOTS & DIFFICULTY`, `SUDDEN DEATH` & `POWERUPS`), and `ARENA & EXTRAS` (2-col grid: Arena Layout, Sky, Minimap, Repair Pads, Classes, Teams, Friendly Fire).

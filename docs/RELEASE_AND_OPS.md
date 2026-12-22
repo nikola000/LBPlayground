@@ -10,16 +10,21 @@
 
 ---
 
-## 2. Verification Suite (`tools/verify.ps1`)
+## 2. Verification Suite (`tools/verify.ps1` & `tools/ui_screens.ps1`)
 
-**One-command full verification (scripts + structural + 4 unit suites + solo & 2-client ENet):**
+**One-command full verification (scripts + structural + 5 unit suites incl. phone UI checks + solo & 2-client ENet):**
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\verify.ps1
 ```
 
-**Fast check during iteration (skips live ENet tests, ~25s):**
+**Fast check during iteration (skips live ENet tests, ~45s):**
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\verify.ps1 -Quick
+```
+
+**Visual UI screenshot export (windowed, exports PNGs for every screen across 2400×1080, 2340×1080, 1600×720 phone & 1920×1080 PC into `build/ui-shots/<res>/`):**
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\ui_screens.ps1
 ```
 
 ---

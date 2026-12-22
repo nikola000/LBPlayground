@@ -26,12 +26,13 @@ try {
     python tools/check_project.py
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-    Write-Host "`n=== [3/4] Headless Unit Tests (rooms, modes, ux, release) ===" -ForegroundColor Cyan
+    Write-Host "`n=== [3/4] Headless Unit Tests (rooms, modes, ux, release, ui_phone) ===" -ForegroundColor Cyan
     $tests = @(
         @("res://tests/rooms_checks.gd", "--server"),
         @("res://tests/modes_checks.gd", "--server"),
         @("res://tests/v04_ux_checks.gd", ""),
-        @("res://tests/release_checks.gd", "")
+        @("res://tests/release_checks.gd", ""),
+        @("res://tests/ui_phone_checks.gd", "")
     )
     foreach ($t in $tests) {
         $scriptPath = $t[0]
