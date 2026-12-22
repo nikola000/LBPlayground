@@ -24,6 +24,7 @@ const HudLayoutEditor = preload("res://scripts/hud_layout_editor.gd")
 const CombatSim = preload("res://scripts/combat_sim.gd")
 const RoomManager = preload("res://scripts/room_manager.gd")
 const UpgradeSystem = preload("res://scripts/upgrade_system.gd")
+const DeviceLogScript = preload("res://scripts/device_log.gd")
 const JOYSTICK_SCRIPT: Script = preload("res://scripts/virtual_stick.gd")
 
 const PORT: int = 2456
@@ -410,8 +411,10 @@ var hud_safe: Control
 var hud_menu_btn: Button
 var hud_menu_panel: PanelContainer
 var hud_menu_lobby_btn: Button
+var hud_menu_report_btn: Button
 var settings_button: Button
 var settings_panel: PanelContainer
+var send_report_btn: Button
 var dev_unlock_modal: PanelContainer
 var dev_code_field: LineEdit
 var dev_code_error_label: Label
@@ -626,6 +629,12 @@ var net_jitter_ms: float = 0.0
 var frame_ms: float = 0.0
 var peak_frame_ms: float = 0.0
 var peak_snapshot_work_us: int = 0
+var report_last_sent_ms: Dictionary = {}
+var client_last_report_code: String = ""
+var client_report_pending: bool = false
+var _perf_log_clock: float = 0.0
+var _perf_fps_sum: float = 0.0
+var _perf_fps_samples: int = 0
 
 func _ready() -> void:
 	map_data = MapData.load_map()
@@ -649,6 +658,8 @@ func _ready() -> void:
 	_prepare_tank_pool()
 	_build_ui()
 	_apply_settings()
+	_update_device_log_meta()
+	_device_log("BOOT", "ready ver=%s fps_lim=%d gfx=%s" % [APP_VERSION, fps_limit, "LOW" if graphics_low else "HIGH"])
 	_update_safe_area()
 	get_viewport().size_changed.connect(_update_safe_area)
 	_warm_tank_pool()
@@ -1215,6 +1226,7 @@ func room_joined(code: String, is_private: bool, host_id: int) -> void:
 		hud.visible = true
 	my_vote = false
 	print("CLIENT_JOINED_ROOM code=%s priv=%s host=%d" % [code, str(is_private), host_id])
+	_device_log("ROOM", "joined code=%s priv=%s host=%d" % [code, str(is_private), host_id])
 
 @rpc("authority", "call_remote", "reliable", 4)
 func room_join_error(reason: String) -> void:
@@ -2850,8 +2862,10 @@ func _connected_to_server() -> void:
 	else:
 		request_quick_play.rpc_id(1, preferred_mode, preferred_bots, player_name, preferred_color_idx, preferred_class_idx, preferred_powerup_freq)
 	print("CLIENT_CONNECTED peer=%d action=%s" % [multiplayer.get_unique_id(), pending_room_action])
+	_device_log("NET", "connected peer=%d action=%s" % [multiplayer.get_unique_id(), pending_room_action])
 
 func _connection_failed() -> void:
+	_device_log("NET", "connection_failed reconnecting=%s attempt=%d" % [str(reconnecting), reconnect_attempts])
 	if reconnecting:
 		multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 		connected = false
@@ -2860,6 +2874,7 @@ func _connection_failed() -> void:
 	_reset_connection("Connection failed. Check the IP and UDP 2456.")
 
 func _server_disconnected() -> void:
+	_device_log("NET", "server_disconnected in_room=%s room=%s intentional=%s" % [str(in_room), current_room_code, str(intentional_disconnect)])
 	if not is_dedicated and in_room and not current_room_code.is_empty() and not intentional_disconnect and DisplayServer.get_name() != "headless":
 		var lost_code: String = current_room_code
 		_reset_connection("Connection lost. Reconnecting...")
@@ -2950,6 +2965,7 @@ func _begin_auto_reconnect(code: String, is_cold_start: bool) -> void:
 		reconnect_overlay.visible = true
 	if is_instance_valid(reconnect_status_label):
 		reconnect_status_label.text = "Returning to Room #%s..." % clean_code
+	_device_log("NET", "reconnect_start room=%s cold=%s" % [clean_code, str(is_cold_start)])
 
 func _cancel_auto_reconnect() -> void:
 	reconnecting = false
@@ -4085,6 +4101,16 @@ func _update_local_aim(delta: float, my_id: int) -> void:
 func _process(delta: float) -> void:
 	if is_dedicated:
 		return
+	_perf_log_clock += delta
+	if delta > 0.0:
+		_perf_fps_sum += 1.0 / delta
+		_perf_fps_samples += 1
+	if _perf_log_clock >= 30.0:
+		var avg_fps: float = (_perf_fps_sum / float(maxi(1, _perf_fps_samples)))
+		_device_log("PERF", "avg_fps=%.1f ping=%dms room=%s in_room=%s" % [avg_fps, ping_ms, current_room_code, str(in_room)])
+		_perf_log_clock = 0.0
+		_perf_fps_sum = 0.0
+		_perf_fps_samples = 0
 	if reconnecting:
 		var rem_ms: int = reconnect_deadline_ms - Time.get_ticks_msec()
 		if rem_ms <= 0:
@@ -4822,8 +4848,12 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
 		input_focused = false
 		_clear_controls()
+		if what == NOTIFICATION_APPLICATION_PAUSED:
+			_device_log("APP", "paused room=%s" % current_room_code)
 	elif what == NOTIFICATION_APPLICATION_FOCUS_IN or what == NOTIFICATION_APPLICATION_RESUMED:
 		input_focused = true
+		if what == NOTIFICATION_APPLICATION_RESUMED:
+			_device_log("APP", "resumed room=%s" % current_room_code)
 		if not is_dedicated and DisplayServer.get_name() != "headless":
 			if reconnecting:
 				reconnect_timer = minf(reconnect_timer, 0.1)
@@ -5861,13 +5891,101 @@ func _toggle_fps_limit() -> void:
 	fps_limit = 30 if fps_limit > 30 else 60
 	_apply_settings()
 	_save_settings()
+	_update_device_log_meta()
+	_device_log("CFG", "fps_limit=%d" % fps_limit)
 	_play_sound("ui_click", 0.02)
 
 func _toggle_graphics_quality() -> void:
 	graphics_low = not graphics_low
 	_apply_settings()
 	_save_settings()
+	_update_device_log_meta()
+	_device_log("CFG", "graphics=%s" % ("LOW" if graphics_low else "HIGH"))
 	_play_sound("ui_click", 0.02)
+
+func _device_log(tag: String, msg: String) -> void:
+	var dl: Node = get_node_or_null("/root/DeviceLog")
+	if dl != null and dl.has_method("log_event"):
+		dl.call("log_event", tag, msg)
+
+func _update_device_log_meta() -> void:
+	var dl: Node = get_node_or_null("/root/DeviceLog")
+	if dl != null and dl.has_method("set_meta_header"):
+		dl.call("set_meta_header", APP_VERSION, fps_limit, graphics_low, "room=%s" % current_room_code)
+
+func _set_report_btn_text(txt: String) -> void:
+	if is_instance_valid(send_report_btn):
+		send_report_btn.text = txt
+	if is_instance_valid(hud_menu_report_btn):
+		hud_menu_report_btn.text = txt
+
+func _request_send_report() -> void:
+	if is_dedicated:
+		return
+	_update_device_log_meta()
+	var dl: Node = get_node_or_null("/root/DeviceLog")
+	var payload: String = ""
+	if dl != null and dl.has_method("build_report_payload"):
+		payload = str(dl.call("build_report_payload", DeviceLogScript.MAX_REPORT_BYTES))
+	else:
+		payload = "app=%s\nno_device_log_autoload\n" % APP_VERSION
+	if not connected or multiplayer.multiplayer_peer == null or multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
+		_set_report_btn_text("SAVED LOCAL")
+		if is_instance_valid(menu_status):
+			menu_status.text = "Log saved locally (connect to send)."
+		_device_log("REPORT", "saved_local_offline bytes=%d" % payload.to_utf8_buffer().size())
+		return
+	if client_report_pending:
+		return
+	client_report_pending = true
+	_set_report_btn_text("SENDING...")
+	_device_log("REPORT", "sending bytes=%d room=%s" % [payload.to_utf8_buffer().size(), current_room_code])
+	submit_client_report.rpc_id(1, payload, current_room_code)
+
+@rpc("any_peer", "call_remote", "reliable", 4)
+func submit_client_report(payload: String, room_code: String = "") -> void:
+	if not is_dedicated or not multiplayer.is_server():
+		return
+	var sender: int = multiplayer.get_remote_sender_id()
+	if sender <= 0 or not _is_connected_enet_peer(sender):
+		return
+	var now_ms: int = Time.get_ticks_msec()
+	if not DeviceLogScript.can_accept_report(report_last_sent_ms, sender, now_ms):
+		var prev_ms: int = int(report_last_sent_ms.get(sender, 0))
+		var wait_s: int = maxi(1, int(ceil(float(DeviceLogScript.REPORT_COOLDOWN_MS - (now_ms - prev_ms)) / 1000.0)))
+		report_result.rpc_id(sender, false, "Wait %ds before next report." % wait_s)
+		return
+	report_last_sent_ms[sender] = now_ms
+	var pname: String = "peer_%d" % sender
+	var room: RoomState = _get_peer_room(sender)
+	if room != null and room.players.has(sender):
+		pname = str(room.players[sender].get("name", pname))
+	var clean_room: String = _sanitize_room_code(room_code)
+	if clean_room.is_empty() and room != null:
+		clean_room = room.code
+	var code: String = DeviceLogScript.save_server_report(sender, pname, clean_room, payload)
+	if code.is_empty():
+		report_result.rpc_id(sender, false, "Failed to save report.")
+		return
+	print("SERVER_REPORT_SAVED code=%s peer=%d room=%s bytes=%d" % [code, sender, clean_room, mini(payload.to_utf8_buffer().size(), DeviceLogScript.MAX_REPORT_BYTES)])
+	report_result.rpc_id(sender, true, code)
+
+@rpc("authority", "call_remote", "reliable", 4)
+func report_result(ok: bool, code_or_reason: String) -> void:
+	if is_dedicated:
+		return
+	client_report_pending = false
+	if ok:
+		client_last_report_code = code_or_reason
+		_set_report_btn_text("SENT: %s" % code_or_reason)
+		if is_instance_valid(menu_status):
+			menu_status.text = "Report sent! Code: %s" % code_or_reason
+		_device_log("REPORT", "accepted code=%s" % code_or_reason)
+	else:
+		_set_report_btn_text("SEND REPORT")
+		if is_instance_valid(menu_status):
+			menu_status.text = "Report failed: %s" % code_or_reason
+		_device_log("REPORT", "rejected reason=%s" % code_or_reason)
 
 func _cycle_minimap_pos() -> void:
 	minimap_pos_idx = (minimap_pos_idx + 1) % 3

@@ -30,6 +30,7 @@
 | `update_manager.gd` | GitHub Releases auto-updater (semver check, Android browser APK link, Windows EXE download & self-replace) |
 | `sound_synth.gd` | Procedural 16-bit PCM WAV SFX + WAV asset loader (class-specific cannons, kill confirm, engine loop) |
 | `leaderboard_store.gd` | Persistent server-side leaderboard & player profile stats |
+| `device_log.gd` | Autoload `DeviceLog`: ring buffer (500 lines), rotating `user://logs/lbtanks.log` (2×256 KB), Godot `Logger` error/warning capture, 64 KB report payload builder, server report storage (`user://reports/`, max 200 files) & 60s rate limit |
 
 ---
 
@@ -57,4 +58,4 @@
 ### Key Client → Server RPCs (`main.gd`)
 - **Rooms:** `request_quick_play`, `request_create_room`, `request_join_room`, `request_room_list`, `request_set_room_privacy`
 - **Lobby / Host Settings:** `set_game_mode`, `set_bot_count`, `set_bot_difficulty`, `set_powerup_freq`, `set_match_length`, `set_class_rule`, `set_friendly_fire`, `set_sudden_death`, `set_time_of_day`, `set_minimap_enabled`, `set_arena_layout`, `set_repair_pads_enabled`, `set_team_count`, `set_team_color`, `set_player_team`, `kick_player`, `set_lobby_ready`, `request_start_match`, `request_return_to_lobby`
-- **Gameplay:** `submit_input`, `request_dash`, `set_player_class`, `set_player_color`, `send_quick_chat`, `request_rematch`, `request_leaderboard`
+- **Gameplay:** `submit_input`, `request_dash`, `set_player_class`, `set_player_color`, `send_quick_chat`, `request_rematch`, `request_leaderboard`, `submit_client_report` (≤64 KB, 1/60s per peer → `report_result` returns `R-XXXX` code)
