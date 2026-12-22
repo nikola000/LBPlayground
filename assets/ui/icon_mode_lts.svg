@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80" width="80" height="80">
+  <defs>
+    <linearGradient id="sh" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#74f2ce"/>
+      <stop offset="100%" stop-color="#1e8a75"/>
+    </linearGradient>
+  </defs>
+  <!-- Survivor Shield -->
+  <path d="M40 10 L65 20 L62 45 C60 58 51 66 40 71 C29 66 20 58 18 45 L15 20 Z"
+    fill="url(#sh)" stroke="#0d1520" stroke-width="3.4" stroke-linejoin="round"/>
+  <path d="M40 17 L58 24 L56 44 C54 53 48 60 40 64 C32 60 26 53 24 44 L22 24 Z"
+    fill="#102838" opacity="0.45"/>
+  <!-- Vector #1 / Champion Star -->
+  <polygon points="40,23 44.5,33.5 56,34.5 47.2,42 50,53 40,47 30,53 32.8,42 24,34.5 35.5,33.5"
+    fill="#ffe066" stroke="#14100a" stroke-width="2.4" stroke-linejoin="round"/>
+</svg>

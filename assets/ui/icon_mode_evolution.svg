@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80" width="80" height="80">
+  <!-- Triple Ascending Evolution Chevrons -->
+  <path d="M16 58 L40 42 L64 58 L58 67 L40 54 L22 67 Z"
+    fill="#35a7ff" stroke="#0d1520" stroke-width="2.8" stroke-linejoin="round"/>
+  <path d="M16 41 L40 25 L64 41 L58 50 L40 37 L22 50 Z"
+    fill="#74f2ce" stroke="#0d1520" stroke-width="2.8" stroke-linejoin="round"/>
+  <path d="M16 24 L40 8 L64 24 L58 33 L40 20 L22 33 Z"
+    fill="#ffe066" stroke="#14100a" stroke-width="2.8" stroke-linejoin="round"/>
+</svg>

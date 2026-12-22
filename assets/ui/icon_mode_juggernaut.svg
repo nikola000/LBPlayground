@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80" width="80" height="80">
+  <defs>
+    <linearGradient id="jg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ff6b4a"/>
+      <stop offset="100%" stop-color="#9e1c28"/>
+    </linearGradient>
+  </defs>
+  <!-- Armored Juggernaut Helmet with Horns -->
+  <path d="M18 32 L8 14 L26 22 Z" fill="#ffd859" stroke="#14100a" stroke-width="2.8" stroke-linejoin="round"/>
+  <path d="M62 32 L72 14 L54 22 Z" fill="#ffd859" stroke="#14100a" stroke-width="2.8" stroke-linejoin="round"/>
+  <path d="M20 26 C20 16 60 16 60 26 L64 54 L52 67 L28 67 L16 54 Z"
+    fill="url(#jg)" stroke="#14100a" stroke-width="3.4" stroke-linejoin="round"/>
+  <!-- Visor slit -->
+  <polygon points="23,36 57,36 53,46 27,46" fill="#140c10" stroke="#14100a" stroke-width="2"/>
+  <polygon points="27,39 37,41 29,44" fill="#ffe066"/>
+  <polygon points="53,39 43,41 51,44" fill="#ffe066"/>
+  <!-- Chin grille -->
+  <line x1="33" y1="53" x2="33" y2="63" stroke="#140c10" stroke-width="3" stroke-linecap="round"/>
+  <line x1="40" y1="53" x2="40" y2="63" stroke="#140c10" stroke-width="3" stroke-linecap="round"/>
+  <line x1="47" y1="53" x2="47" y2="63" stroke="#140c10" stroke-width="3" stroke-linecap="round"/>
+</svg>

@@ -233,61 +233,104 @@ static func apply_hud_layout(host: Node) -> void:
 
 	if is_instance_valid(host.local_drive) and is_instance_valid(host.local_aim):
 		var scoped: bool = bool(host.get("scope_active"))
-		# Keep the joystick / FIRE visual radius full-size in Scope mode; only shrink the
-		# floating trigger zone and inset it from screen corners so thumbs hit it reliably.
-		var stick_w: float = clampf(0.22 * sc, 0.19, 0.26) if scoped else clampf(0.30 * sc, 0.24, 0.36)
-		var stick_top: float = clampf(1.0 - 0.36 * sc, 0.58, 0.68) if scoped else clampf(1.0 - 0.48 * sc, 0.40, 0.60)
-		var edge_x: float = 28.0 if scoped else 8.0
-		var edge_y: float = 24.0 if scoped else 8.0
-		var s_rad: float = round(82.0 * clampf(sc, 0.85, 1.18))
-		host.local_drive.set("stick_radius", s_rad)
-		host.local_aim.set("stick_radius", s_rad)
+		var fire_only_aim: bool = scoped and bool(host.get("scope_stick_fire_only"))
+		var drive_off: Vector2 = Vector2(custom_offs.get("drive", Vector2.ZERO))
+		var aim_off: Vector2 = Vector2(custom_offs.get("aim", Vector2.ZERO))
+		var drive_sc: float = clampf(float(custom_scales.get("drive", 1.0)), 0.65, 1.65)
+		var aim_sc: float = clampf(float(custom_scales.get("aim", 1.0)), 0.65, 1.65)
+		# Keep joystick / FIRE visual radius full-size in Scope mode (scaled by user HUD + per-stick scale).
+		var drive_rad: float = round(82.0 * clampf(sc, 0.85, 1.18) * drive_sc)
+		var aim_rad: float = round(82.0 * clampf(sc, 0.85, 1.18) * aim_sc)
+		host.local_drive.set("stick_radius", drive_rad)
+		host.local_aim.set("stick_radius", aim_rad)
 		host.local_drive.set("compact_zone", scoped)
 		host.local_aim.set("compact_zone", scoped)
 		if host.local_drive.has_method("set_fire_only_mode"):
 			host.local_drive.call("set_fire_only_mode", false)
 		if host.local_aim.has_method("set_fire_only_mode"):
-			host.local_aim.call("set_fire_only_mode", scoped and bool(host.get("scope_stick_fire_only")))
+			host.local_aim.call("set_fire_only_mode", fire_only_aim)
 		host.local_drive.modulate.a = op
 		host.local_aim.modulate.a = op
+
+		# Drive trigger zone: 34% x 52% normal, 25% x 42% (24px inset) in Scope.
+		var drv_w: float = clampf(0.25 * sc, 0.21, 0.30) if scoped else clampf(0.34 * sc, 0.28, 0.40)
+		var drv_top: float = clampf(1.0 - 0.42 * sc, 0.52, 0.64) if scoped else clampf(1.0 - 0.52 * sc, 0.38, 0.56)
+		var drv_edge_x: float = 24.0 if scoped else 8.0
+		var drv_edge_y: float = 24.0 if scoped else 8.0
 		if lh:
 			host.local_drive.set("align_right", true)
-			host.local_drive.anchor_left = 1.0 - stick_w
+			host.local_drive.anchor_left = 1.0 - drv_w
 			host.local_drive.anchor_right = 1.0
-			host.local_drive.anchor_top = stick_top
+			host.local_drive.anchor_top = drv_top
 			host.local_drive.anchor_bottom = 1.0
-			host.local_drive.offset_left = -edge_x
-			host.local_drive.offset_right = -edge_x
-			host.local_drive.offset_top = -edge_y
-			host.local_drive.offset_bottom = -edge_y
-			host.local_aim.set("align_right", false)
-			host.local_aim.anchor_left = 0.0
-			host.local_aim.anchor_right = stick_w
-			host.local_aim.anchor_top = stick_top
-			host.local_aim.anchor_bottom = 1.0
-			host.local_aim.offset_left = edge_x
-			host.local_aim.offset_right = edge_x
-			host.local_aim.offset_top = -edge_y
-			host.local_aim.offset_bottom = -edge_y
+			host.local_drive.offset_left = -drv_edge_x + drive_off.x
+			host.local_drive.offset_right = -drv_edge_x + drive_off.x
+			host.local_drive.offset_top = -drv_edge_y + drive_off.y
+			host.local_drive.offset_bottom = -drv_edge_y + drive_off.y
 		else:
 			host.local_drive.set("align_right", false)
 			host.local_drive.anchor_left = 0.0
-			host.local_drive.anchor_right = stick_w
-			host.local_drive.anchor_top = stick_top
+			host.local_drive.anchor_right = drv_w
+			host.local_drive.anchor_top = drv_top
 			host.local_drive.anchor_bottom = 1.0
-			host.local_drive.offset_left = edge_x
-			host.local_drive.offset_right = edge_x
-			host.local_drive.offset_top = -edge_y
-			host.local_drive.offset_bottom = -edge_y
-			host.local_aim.set("align_right", true)
-			host.local_aim.anchor_left = 1.0 - stick_w
-			host.local_aim.anchor_right = 1.0
-			host.local_aim.anchor_top = stick_top
-			host.local_aim.anchor_bottom = 1.0
-			host.local_aim.offset_left = -edge_x
-			host.local_aim.offset_right = -edge_x
-			host.local_aim.offset_top = -edge_y
-			host.local_aim.offset_bottom = -edge_y
+			host.local_drive.offset_left = drv_edge_x + drive_off.x
+			host.local_drive.offset_right = drv_edge_x + drive_off.x
+			host.local_drive.offset_top = -drv_edge_y + drive_off.y
+			host.local_drive.offset_bottom = -drv_edge_y + drive_off.y
+
+		# Aim / FIRE zone:
+		# - Scope FIRE ONLY: compact fixed FIRE button (~192x192px) placed at natural thumb position so ~80% of screen is open for touch-drag aiming.
+		# - Scope AIM+FIRE: compact 25% x 42% (24px inset).
+		# - Normal: 30% x 48%.
+		if fire_only_aim:
+			var fire_box: float = maxf(156.0, round(192.0 * clampf(sc, 0.85, 1.18) * aim_sc))
+			var f_pad_x: float = 54.0
+			var f_pad_y: float = 44.0
+			if lh:
+				host.local_aim.set("align_right", false)
+				host.local_aim.anchor_left = 0.0
+				host.local_aim.anchor_right = 0.0
+				host.local_aim.anchor_top = 1.0
+				host.local_aim.anchor_bottom = 1.0
+				host.local_aim.offset_left = f_pad_x + aim_off.x
+				host.local_aim.offset_right = f_pad_x + fire_box + aim_off.x
+				host.local_aim.offset_top = -f_pad_y - fire_box + aim_off.y
+				host.local_aim.offset_bottom = -f_pad_y + aim_off.y
+			else:
+				host.local_aim.set("align_right", true)
+				host.local_aim.anchor_left = 1.0
+				host.local_aim.anchor_right = 1.0
+				host.local_aim.anchor_top = 1.0
+				host.local_aim.anchor_bottom = 1.0
+				host.local_aim.offset_left = -f_pad_x - fire_box + aim_off.x
+				host.local_aim.offset_right = -f_pad_x + aim_off.x
+				host.local_aim.offset_top = -f_pad_y - fire_box + aim_off.y
+				host.local_aim.offset_bottom = -f_pad_y + aim_off.y
+		else:
+			var aim_w: float = clampf(0.25 * sc, 0.21, 0.30) if scoped else clampf(0.30 * sc, 0.24, 0.36)
+			var aim_top: float = clampf(1.0 - 0.42 * sc, 0.52, 0.64) if scoped else clampf(1.0 - 0.48 * sc, 0.40, 0.60)
+			var aim_edge_x: float = 24.0 if scoped else 8.0
+			var aim_edge_y: float = 24.0 if scoped else 8.0
+			if lh:
+				host.local_aim.set("align_right", false)
+				host.local_aim.anchor_left = 0.0
+				host.local_aim.anchor_right = aim_w
+				host.local_aim.anchor_top = aim_top
+				host.local_aim.anchor_bottom = 1.0
+				host.local_aim.offset_left = aim_edge_x + aim_off.x
+				host.local_aim.offset_right = aim_edge_x + aim_off.x
+				host.local_aim.offset_top = -aim_edge_y + aim_off.y
+				host.local_aim.offset_bottom = -aim_edge_y + aim_off.y
+			else:
+				host.local_aim.set("align_right", true)
+				host.local_aim.anchor_left = 1.0 - aim_w
+				host.local_aim.anchor_right = 1.0
+				host.local_aim.anchor_top = aim_top
+				host.local_aim.anchor_bottom = 1.0
+				host.local_aim.offset_left = -aim_edge_x + aim_off.x
+				host.local_aim.offset_right = -aim_edge_x + aim_off.x
+				host.local_aim.offset_top = -aim_edge_y + aim_off.y
+				host.local_aim.offset_bottom = -aim_edge_y + aim_off.y
 		if host.local_drive.has_method("_on_resized"):
 			host.local_drive.call("_on_resized")
 		if host.local_aim.has_method("_on_resized"):

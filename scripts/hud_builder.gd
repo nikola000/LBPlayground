@@ -730,76 +730,118 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	gm_hdr.add_theme_constant_override("outline_size", 2)
 	gm_hdr.add_theme_color_override("font_outline_color", Color(0.02, 0.05, 0.09, 0.9))
 	right_col.add_child(gm_hdr)
+
+	# 3 Category Tabs (SOLO / TEAMS / PARTY) to keep 11 modes clean and scannable
+	var group_row := HBoxContainer.new()
+	group_row.add_theme_constant_override("separation", 6)
+	right_col.add_child(group_row)
+	host.mode_group_btns.clear()
+	for gi in range(host.MenuController.MODE_GROUPS.size()):
+		var gbtn := Button.new()
+		gbtn.text = str(host.MenuController.MODE_GROUPS[gi]["name"])
+		gbtn.custom_minimum_size = Vector2(0, 34)
+		gbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		gbtn.focus_mode = Control.FOCUS_NONE
+		gbtn.add_theme_font_override("font", bold_font)
+		gbtn.add_theme_font_size_override("font_size", 13)
+		gbtn.add_theme_constant_override("outline_size", 2)
+		gbtn.add_theme_color_override("font_outline_color", Color(0.03, 0.07, 0.12, 0.9))
+		_wire_btn_feel(gbtn, 1.02)
+		gbtn.pressed.connect(host._select_menu_mode_group.bind(gi))
+		group_row.add_child(gbtn)
+		host.mode_group_btns.append(gbtn)
+
+	# 2-column spacious mode card grid (shows only the active group's 3-4 modes)
 	var mode_row := GridContainer.new()
-	mode_row.columns = 5
-	mode_row.add_theme_constant_override("h_separation", 6)
-	mode_row.add_theme_constant_override("v_separation", 6)
+	mode_row.columns = 2
+	mode_row.add_theme_constant_override("h_separation", 8)
+	mode_row.add_theme_constant_override("v_separation", 8)
 	right_col.add_child(mode_row)
 	host.mode_picker_btns.clear()
-	for mi in range(host.ModeSystem.MODES.size()):
-		var mid: String = host.ModeSystem.MODES[mi]
-		var is_tm: bool = host.ModeSystem.is_team_mode(mid)
-		var min_p: int = host.ModeSystem.min_players(mid)
-		var ico_path: String = "res://assets/ui/icon_mode_capture.svg" if (mid == "capture" or mid == "koth" or mid == "ctf") else ("res://assets/ui/icon_mode_tdm.svg" if is_tm else "res://assets/ui/icon_mode_ffa.svg")
-		var mbtn := Button.new()
-		mbtn.text = ""
-		mbtn.custom_minimum_size = Vector2(64, 72)
-		mbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		mbtn.focus_mode = Control.FOCUS_NONE
-		_wire_btn_feel(mbtn, 1.022)
-		mbtn.pressed.connect(host._select_menu_mode.bind(mid))
-		var m_vb := VBoxContainer.new()
-		m_vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		m_vb.alignment = BoxContainer.ALIGNMENT_CENTER
-		m_vb.add_theme_constant_override("separation", 1)
-		m_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		mbtn.add_child(m_vb)
-		var m_ico := TextureRect.new()
-		m_ico.texture = load(ico_path) as Texture2D
-		m_ico.custom_minimum_size = Vector2(26, 26)
-		m_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		m_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		m_ico.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		m_ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		m_vb.add_child(m_ico)
-		var badge_suffix: String = (" %d+" % min_p) if min_p > 2 else ""
-		var m_lbl := make_label(host.ModeSystem.mode_short(mid) + badge_suffix, 12, Color("eef6ff"))
-		m_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		m_lbl.add_theme_font_override("font", bold_font)
-		m_lbl.add_theme_constant_override("outline_size", 2)
-		m_lbl.add_theme_color_override("font_outline_color", Color(0.04, 0.08, 0.13, 0.95))
-		m_vb.add_child(m_lbl)
-		var m_pill := _make_selected_pill(bold_font)
-		m_vb.add_child(m_pill)
-		mbtn.set_meta("card_label", m_lbl)
-		mbtn.set_meta("selected_badge", m_pill)
-		mode_row.add_child(mbtn)
-		host.mode_picker_btns.append(mbtn)
+	for gi in range(host.MenuController.MODE_GROUPS.size()):
+		var grp_modes: Array = host.MenuController.MODE_GROUPS[gi]["modes"]
+		for mid_v in grp_modes:
+			var mid: String = str(mid_v)
+			var min_p: int = host.ModeSystem.min_players(mid)
+			var ico_path: String = host.MenuController.mode_icon_path(mid)
+			var mbtn := Button.new()
+			mbtn.text = ""
+			mbtn.custom_minimum_size = Vector2(0, 68)
+			mbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			mbtn.focus_mode = Control.FOCUS_NONE
+			_wire_btn_feel(mbtn, 1.022)
+			mbtn.pressed.connect(host._select_menu_mode.bind(mid))
+			var m_vb := VBoxContainer.new()
+			m_vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			m_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+			m_vb.add_theme_constant_override("separation", 2)
+			m_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			mbtn.add_child(m_vb)
+			var m_ico := TextureRect.new()
+			m_ico.texture = load(ico_path) as Texture2D
+			m_ico.custom_minimum_size = Vector2(30, 30)
+			m_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			m_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			m_ico.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			m_ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			m_vb.add_child(m_ico)
+			var badge_suffix: String = (" (%d+)" % min_p) if min_p > 2 else ""
+			var m_lbl := make_label(host.ModeSystem.mode_short(mid) + badge_suffix, 13, Color("eef6ff"))
+			m_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			m_lbl.add_theme_font_override("font", bold_font)
+			m_lbl.add_theme_constant_override("outline_size", 2)
+			m_lbl.add_theme_color_override("font_outline_color", Color(0.04, 0.08, 0.13, 0.95))
+			m_vb.add_child(m_lbl)
+			var m_pill := _make_selected_pill(bold_font)
+			m_vb.add_child(m_pill)
+			mbtn.set_meta("mode_id", mid)
+			mbtn.set_meta("mode_group", gi)
+			mbtn.set_meta("card_label", m_lbl)
+			mbtn.set_meta("selected_badge", m_pill)
+			mode_row.add_child(mbtn)
+			host.mode_picker_btns.append(mbtn)
 
 	host.mode_desc_label = make_label("", 12, Color("cbe2f2"))
 	host.mode_desc_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	host.mode_desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	host.mode_desc_label.add_theme_font_override("font", body_font)
 	host.mode_desc_label.add_theme_constant_override("outline_size", 2)
 	host.mode_desc_label.add_theme_color_override("font_outline_color", Color(0.02, 0.05, 0.09, 0.88))
 	right_col.add_child(host.mode_desc_label)
 
-	var bots_hdr := make_label("AI BOTS (PRACTICE / FILL)", 13, Color("cde2f2"))
+	# Collapsible ADVANCED section (AI Bots, Powerups, Arena Info) — keeps Match Setup clean by default
+	host.menu_advanced_btn = Button.new()
+	host.menu_advanced_btn.text = "▸  ADVANCED   (BOTS: OFF • PU: NORMAL)"
+	host.menu_advanced_btn.custom_minimum_size = Vector2(0, 36)
+	host.menu_advanced_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.menu_advanced_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.menu_advanced_btn, "btn_steel", "btn_steel_hover", bold_font, 12, Color("d4e8f8"), 10.0, 10.0, 4.0)
+	host.menu_advanced_btn.pressed.connect(host._toggle_menu_advanced)
+	right_col.add_child(host.menu_advanced_btn)
+
+	var adv_box := VBoxContainer.new()
+	adv_box.add_theme_constant_override("separation", 7)
+	adv_box.visible = bool(host.menu_advanced_open)
+	right_col.add_child(adv_box)
+	host.menu_advanced_box = adv_box
+
+	var bots_hdr := make_label("AI BOTS (PRACTICE / FILL)", 12, Color("cde2f2"))
 	bots_hdr.add_theme_font_override("font", bold_font)
 	bots_hdr.add_theme_constant_override("outline_size", 2)
 	bots_hdr.add_theme_color_override("font_outline_color", Color(0.02, 0.05, 0.09, 0.9))
-	right_col.add_child(bots_hdr)
+	adv_box.add_child(bots_hdr)
 	var bots_row := HBoxContainer.new()
 	bots_row.add_theme_constant_override("separation", 6)
-	right_col.add_child(bots_row)
+	adv_box.add_child(bots_row)
 	host.bot_picker_btns.clear()
 	for bi in range(4):
 		var bbtn := Button.new()
 		bbtn.text = "OFF" if bi == 0 else "%d BOT%s" % [bi, "" if bi == 1 else "S"]
-		bbtn.custom_minimum_size = Vector2(0, 42)
+		bbtn.custom_minimum_size = Vector2(0, 36)
 		bbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		bbtn.focus_mode = Control.FOCUS_NONE
 		bbtn.add_theme_font_override("font", bold_font)
-		bbtn.add_theme_font_size_override("font_size", 15)
+		bbtn.add_theme_font_size_override("font_size", 13)
 		bbtn.add_theme_constant_override("outline_size", 2)
 		bbtn.add_theme_color_override("font_outline_color", Color(0.03, 0.07, 0.12, 0.9))
 		_wire_btn_feel(bbtn, 1.025)
@@ -807,23 +849,23 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 		bots_row.add_child(bbtn)
 		host.bot_picker_btns.append(bbtn)
 
-	var pu_hdr := make_label("POWERUPS ON MAP", 13, Color("cde2f2"))
+	var pu_hdr := make_label("POWERUPS ON MAP", 12, Color("cde2f2"))
 	pu_hdr.add_theme_font_override("font", bold_font)
 	pu_hdr.add_theme_constant_override("outline_size", 2)
 	pu_hdr.add_theme_color_override("font_outline_color", Color(0.02, 0.05, 0.09, 0.9))
-	right_col.add_child(pu_hdr)
+	adv_box.add_child(pu_hdr)
 	var pu_row := HBoxContainer.new()
 	pu_row.add_theme_constant_override("separation", 6)
-	right_col.add_child(pu_row)
+	adv_box.add_child(pu_row)
 	host.powerup_picker_btns.clear()
 	for pfreq in host.BubbleSystem.POWERUP_FREQS:
 		var pbtn := Button.new()
 		pbtn.text = host.BubbleSystem.freq_label(pfreq)
-		pbtn.custom_minimum_size = Vector2(0, 38)
+		pbtn.custom_minimum_size = Vector2(0, 34)
 		pbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		pbtn.focus_mode = Control.FOCUS_NONE
 		pbtn.add_theme_font_override("font", bold_font)
-		pbtn.add_theme_font_size_override("font_size", 14)
+		pbtn.add_theme_font_size_override("font_size", 13)
 		pbtn.add_theme_constant_override("outline_size", 2)
 		pbtn.add_theme_color_override("font_outline_color", Color(0.03, 0.07, 0.12, 0.9))
 		_wire_btn_feel(pbtn, 1.025)
@@ -831,7 +873,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 		pu_row.add_child(pbtn)
 		host.powerup_picker_btns.append(pbtn)
 
-	# Compact Arena Info Strip (balances Left/Right glass panel height & shows active arena metadata)
+	# Compact Arena Info Strip (inside Advanced to save space on main hangar view)
 	var arena_pill := PanelContainer.new()
 	arena_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var arena_pill_st := StyleBoxFlat.new()
@@ -847,10 +889,10 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	arena_pill_st.corner_radius_bottom_right = 8
 	arena_pill_st.content_margin_left = 12
 	arena_pill_st.content_margin_right = 12
-	arena_pill_st.content_margin_top = 8
-	arena_pill_st.content_margin_bottom = 8
+	arena_pill_st.content_margin_top = 6
+	arena_pill_st.content_margin_bottom = 6
 	arena_pill.add_theme_stylebox_override("panel", arena_pill_st)
-	right_col.add_child(arena_pill)
+	adv_box.add_child(arena_pill)
 	var arena_row := HBoxContainer.new()
 	arena_row.add_theme_constant_override("separation", 8)
 	arena_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -867,7 +909,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	dot_st.corner_radius_bottom_right = 4
 	arena_dot.add_theme_stylebox_override("panel", dot_st)
 	arena_row.add_child(arena_dot)
-	var arena_lbl := make_label("ARENA: LABUDOVO BRDO", 13, Color("e4f3ff"))
+	var arena_lbl := make_label("ARENA: LABUDOVO BRDO", 12, Color("e4f3ff"))
 	arena_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	arena_lbl.add_theme_font_override("font", bold_font)
 	arena_row.add_child(arena_lbl)

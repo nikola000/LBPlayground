@@ -268,6 +268,11 @@ var preferred_powerup_freq: String = "normal"
 var menu_mode_touched: bool = false
 var menu_bots_touched: bool = false
 var mode_picker_btns: Array[Button] = []
+var mode_group_btns: Array[Button] = []
+var menu_mode_group_idx: int = 0
+var menu_advanced_open: bool = false
+var menu_advanced_btn: Button
+var menu_advanced_box: Control
 var mode_desc_label: Label
 var bot_picker_btns: Array[Button] = []
 var powerup_picker_btns: Array[Button] = []
@@ -4276,6 +4281,12 @@ func _cycle_tank_class() -> void:
 
 func _select_menu_mode(mode_id: String) -> void:
 	MenuController.select_menu_mode(self, mode_id)
+
+func _select_menu_mode_group(group_idx: int) -> void:
+	MenuController.select_menu_mode_group(self, group_idx)
+
+func _toggle_menu_advanced() -> void:
+	MenuController.toggle_menu_advanced(self)
 
 func _refresh_menu_mode_ui() -> void:
 	MenuController.refresh_menu_mode_ui(self)
