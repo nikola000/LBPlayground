@@ -24,6 +24,7 @@ static func bind_room(host: Node, room: RoomState) -> void:
 	host.covers = room.covers
 	host.repair_pads = room.repair_pads
 	host.bot_brains = room.bot_brains
+	host.lag_hist = room.lag_hist
 	host.bot_target_count = room.bot_target_count
 	host.bot_difficulty = room.bot_difficulty
 	host.next_shell_id = room.next_shell_id
@@ -90,6 +91,7 @@ static func unbind_room(host: Node, room: RoomState) -> void:
 	room.covers = host.covers
 	room.repair_pads = host.repair_pads
 	room.bot_brains = host.bot_brains
+	room.lag_hist = host.lag_hist
 	room.bot_target_count = host.bot_target_count
 	room.bot_difficulty = host.bot_difficulty
 	room.next_shell_id = host.next_shell_id

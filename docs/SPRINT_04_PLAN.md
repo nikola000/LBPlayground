@@ -1,7 +1,7 @@
 # Sprint 04 — Stabilnost, Mreža, Osećaj igre, Napredak (plan)
 
 Baseline: `main` @ `f634272` (`v1.0.30`, `code 50`, `PROTOCOL_VERSION=8`; P5 bumps `PROTOCOL_VERSION=9`).
-Status: **IN PROGRESS** — P1–P4 završeni (merged u `main`, `v1.0.30` objavljen), P5 implementiran na branchu `feat/s04-p5-interp-buffer`.
+Status: **IN PROGRESS** — P1–P4 završeni (merged u `main`, `v1.0.30` objavljen), P5 merged u `main` (`4dc1e9c`), P6 implementiran na branchu `feat/s04-p6-lag-comp`.
 
 Pravila koja važe za svaki paket:
 - Poseban branch po paketu (`feat/s04-pN-...`) iz `main`; merge tek kad `tools/verify.ps1` prođe bez grešaka.
@@ -127,6 +127,8 @@ Redosled i release tačke:
 - **Sniper / vrlo brze granate:** provera pogotka prema pozicijama mete u trenutku `vt` (rewind), maks. 200 ms unazad.
 - Zaštita: preko limita se koristi limit (nema gađanja iza zaklona sa ogromnim pingom); zaklon/zid se proverava u sadašnjem stanju.
 - Testovi: sa 120 ms simulacije, pogodak na metu koja se kreće bočno se priznaje kao što je klijent video; preko 200 ms se ne priznaje.
+
+**Urađeno (P6):** `scripts/lag_comp.gd` + `CombatSim.step_shell` (fast-forward), `submit_input(..., vt)`, istorija po sobi (`RoomState.lag_hist`). Odstupanje od plana: rewind se primenjuje na SVE granate (ne samo sniper), jer klijent uvek vidi tuđe tenkove `oneway + interp delay` u prošlosti; sopstvena granata se i dalje crta iz snapshot-a + lead (poklapa se sa fast-forward-om). Splash koristi trenutno stanje. Test: `tests/lag_comp_checks.gd` (120 ms: pogodak priznat, bez komp. promašaj; 400 ms: ne priznaje se; zid blokira i uz maks. rewind + 150 ms fast-forward).
 
 **Release kandidat v1.0.31** (P5–P6), obavezno 4G test na telefonu protiv VPS-a.
 

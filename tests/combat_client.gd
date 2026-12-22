@@ -135,7 +135,7 @@ func _process(_delta: float) -> bool:
         var packet: Dictionary = pending[index]
         if now >= int(packet["due"]):
             if packet["fire"]: sent_fire += 1
-            game.submit_input.rpc_id(1, 0.0, 0.0, packet["aim"], packet["fire"], packet["seq"])
+            game.submit_input.rpc_id(1, 0.0, 0.0, packet["aim"], packet["fire"], packet["seq"], -1.0)
             pending.remove_at(index)
     if now - last_heartbeat > 5000:
         last_heartbeat = now
