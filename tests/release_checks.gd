@@ -180,9 +180,9 @@ func _run() -> void:
 		_check(US.spend_point(host, 1, US.STAT_SHIELD), "Spending UP on Shield succeeds")
 	_check(int(host.players[1]["up"]) == 0 and US.has_capstone(host.players[1], US.STAT_SHIELD), "Shield Lv 5 unlocks Aegis Aura Capstone")
 	_check(int(host.players[1]["esm"]) == 80 and is_equal_approx(float(host.players[1]["es"]), 80.0), "Shield Lv 5 grants 80 Energy Shield")
-	# Aegis Aura reduces incoming damage by 15% while shield > 0 (40 -> 34)
+	# Aegis Aura reduces incoming damage by 12% while shield > 0 (40 -> 35)
 	var sh_abs: Dictionary = US.absorb_shield_damage(host.players[1], 40)
-	_check(int(sh_abs["shield_dmg"]) == 34 and int(sh_abs["hp_dmg"]) == 0, "Aegis Aura absorbs -15% reduced damage into shield")
+	_check(int(sh_abs["shield_dmg"]) == 35 and int(sh_abs["hp_dmg"]) == 0, "Aegis Aura absorbs -12% reduced damage into shield")
 	# Shield regens after 4s delay
 	US.tick_player(host, 1, 3.0)
 	var es_before_regen: float = float(host.players[1]["es"])
@@ -247,9 +247,49 @@ func _run() -> void:
 	_check(bool(mob_host.local_drive.get("input_locked")), "Visible leave_confirm_panel locks touch sticks")
 	mob_host.leave_confirm_panel.visible = false
 	mob_host._sync_stick_input_lock()
+	# Enlarged Mobile Forge Drawer & Prep Banner checks
+	_check(is_instance_valid(mob_host.prep_banner) and is_instance_valid(mob_host.forge_prep_ready_btn), "Mobile UI builds prep_banner and forge_prep_ready_btn")
+	_check((mob_host.forge_drawer.offset_right - mob_host.forge_drawer.offset_left) >= 520.0, "Mobile Forge drawer is enlarged for touch ergonomics")
 	mob_host.queue_free()
 	await process_frame
 	OS.set_environment("LBTANKS_MOBILE_UI", "")
+
+	# 11. Gameflow overhaul: Prep Phase, Win Rules, Target Scaling, Tied-Leader Sudden Death, Team Plato Bases, CTF rename
+	var gf_host := MAIN_SCENE.instantiate()
+	gf_host.is_dedicated = true
+	root.add_child(gf_host)
+	await process_frame
+	_check(gf_host.ModeSystem.mode_label("ctf") == "CAPTURE THE FLAG", "CTF mode renamed to CAPTURE THE FLAG")
+	_check(gf_host.ModeSystem.prep_duration_for("forge") == 12.0 and gf_host.ModeSystem.prep_duration_for("tdm") == 3.0, "Prep durations: 12s for Forge, 3s for standard modes")
+	_check(gf_host.ModeSystem.score_target_for("ffa", "short", 0) == 5.0 and gf_host.ModeSystem.score_target_for("ffa", "normal", 0) == 8.0 and gf_host.ModeSystem.score_target_for("ffa", "long", 0) == 12.0, "FFA target scales with match_length (5/8/12)")
+	_check(gf_host.ModeSystem.score_target_for("tdm", "short", 2) == 8.0 and gf_host.ModeSystem.score_target_for("tdm", "normal", 2) == 12.0 and gf_host.ModeSystem.score_target_for("tdm", "long", 2) == 18.0, "TDM target scales with match_length (8/12/18)")
+	_check(gf_host.ModeSystem.score_win_enabled("both") and gf_host.ModeSystem.time_limit_enabled("both"), "Win rule 'both' enables both time and score")
+	_check(gf_host.ModeSystem.score_win_enabled("score") and not gf_host.ModeSystem.time_limit_enabled("score"), "Win rule 'score' disables time limit")
+	_check(not gf_host.ModeSystem.score_win_enabled("time") and gf_host.ModeSystem.time_limit_enabled("time"), "Win rule 'time' disables score cap")
+	# Tied-leader Sudden Death: only tied leaders stay alive at 1 HP; trailing players are eliminated
+	gf_host.game_mode = "ffa"
+	gf_host.sudden_death_enabled = true
+	gf_host.sudden_death_active = false
+	gf_host.players = {
+		1: {"hp": 100, "kills": 4, "deaths": 1, "es": 20.0, "respawn": 0.0, "team": 0, "class_idx": 0, "p": Vector2.ZERO, "name": "LeaderA"},
+		2: {"hp": 100, "kills": 4, "deaths": 1, "es": 20.0, "respawn": 0.0, "team": 0, "class_idx": 0, "p": Vector2(10, 0), "name": "LeaderB"},
+		3: {"hp": 100, "kills": 1, "deaths": 3, "es": 20.0, "respawn": 0.0, "team": 0, "class_idx": 0, "p": Vector2(-10, 0), "name": "TrailingC"},
+	}
+	var sd_ok: bool = gf_host.ModeSystem.try_trigger_sudden_death(gf_host)
+	_check(sd_ok and gf_host.sudden_death_active, "Tied top scorers trigger Sudden Death")
+	_check(int(gf_host.players[1]["hp"]) == 1 and int(gf_host.players[2]["hp"]) == 1 and int(gf_host.players[3]["hp"]) == 0, "Sudden Death keeps only tied leaders at 1 HP and eliminates trailing players")
+	_check(gf_host.sd_contenders.size() == 2 and gf_host.sd_contenders.has(1) and gf_host.sd_contenders.has(2), "sd_contenders tracks exact tied leaders")
+	# Team sector plateau base spawning (TDM / CTF)
+	gf_host.game_mode = "ctf"
+	gf_host.team_count = 2
+	var tcol_arr: Array[int] = [1, 2, 0, 3]
+	gf_host.team_colors = tcol_arr
+	var bases_map: Dictionary = gf_host.ModeSystem.get_ctf_bases(gf_host.map_data, gf_host.team_colors)
+	var blue_base: Vector2 = gf_host.ModeSystem.get_team_base_pos(gf_host.map_data, 1, gf_host.team_colors, "upper")
+	var red_base: Vector2 = gf_host.ModeSystem.get_team_base_pos(gf_host.map_data, 2, gf_host.team_colors, "upper")
+	_check(Vector2(bases_map[1]).distance_to(blue_base) < 0.5 and Vector2(bases_map[2]).distance_to(red_base) < 0.5, "CTF Flag bases align with selected team sector plateaus")
+	gf_host.queue_free()
+	await process_frame
 
 	print("RELEASE_CHECKS checks=%d failures=%s" % [checks, JSON.stringify(failures)])
 	quit(0 if failures.is_empty() else 1)

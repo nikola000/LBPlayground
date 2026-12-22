@@ -6,17 +6,17 @@ Source of truth: [scripts/mode_system.gd](../scripts/mode_system.gd), [scripts/r
 
 | ID | Label | Short | Type | Min Players | Win Condition / Mechanics |
 | --- | --- | :-: | :-: | :-: | --- |
-| `ffa` | Free For All | FFA | Solo | 2 | First to `5` kills |
-| `forge` | Tank Forge | FORGE | FFA / 2–4 Teams | 2 | Basic tank + Upgrade Points (`5` start, up to `20` earned) across 6 stats + `Lv 5` Capstones. First to `8` kills (FFA) or `12` (Teams) |
-| `evolution` | Tank Evolution | EVO | Solo | 2 | Gun Game: each kill upgrades through all 9 classes |
-| `lts` | Last Tank Standing | LTS | Solo | 2 | 1 life/round + shrinking zone (`95m → 9m`). First to `3` round wins |
-| `koth` | King of the Hill | KOTH | Solo | 2 | Moving zone rotates every `35s`. Hold `45s` to win |
-| `juggernaut` | Boss Hunt | BOSS | Solo | 3 | 1 vs All: golden Boss (`3× HP`, `+30% DMG`). First to `50` pts |
-| `instagib` | One-Shot | 1-HIT | Solo | 2 | `1 HP`, `0.42s` reload, instant kills. First to `7` kills |
-| `tdm` | Team Deathmatch | TDM | Team | 4 | Blue vs Red (2v2+). First team to `10` kills |
-| `capture` | Capture Zone | ZONE | Team | 4 | Blue vs Red. Control center pitch for `60s` |
-| `ctf` | Capture the Core | CTF | Team | 4 | Steal enemy Energy Core & return to base (`15s` drop return). First to `3` |
-| `vip` | VIP Escort | VIP | Team | 4 | Crowned VIP (`2.2× HP`) per team; eliminate enemy VIP. First to `3` |
+| `ffa` | Free For All | FFA | Solo | 2 | First to `5 / 8 / 12` kills (scales with Match Length) |
+| `forge` | Tank Forge | FORGE | FFA / 2–4 Teams | 2 | `12s` Build Phase + Basic tank + Upgrade Points (`5` start, up to `20` earned) across 6 stats + `Lv 5` Capstones. First to `6/8/12` (FFA) or `8/12/18` (Teams) |
+| `evolution` | Tank Evolution | EVO | Solo | 2 | Gun Game: each kill upgrades through all 9 classes (HUD shows `N/9` + next class) |
+| `lts` | Last Tank Standing | LTS | Solo | 2 | 1 life/round + random storm center shrinking (`95m → 9m`). First to `2 / 3 / 5` round wins |
+| `koth` | King of the Hill | KOTH | Solo | 2 | Moving zone rotates every `35s` with `5s` next-hill minimap warning. Hold `30 / 45 / 65s` to win |
+| `juggernaut` | Boss Hunt | BOSS | Solo | 3 | 1 vs All: golden Boss (`3× HP`, `+30% DMG`, announced at start). First to `35 / 50 / 75` pts |
+| `instagib` | One-Shot | 1-HIT | Solo | 2 | `1 HP`, `0.42s` reload, firing strips spawn shield. First to `5 / 7 / 12` kills |
+| `tdm` | Team Deathmatch | TDM | Team | 4 | 2–4 teams spawn in formation on their sector plateaus. First team to `8 / 12 / 18` total kills |
+| `capture` | Capture Zone | ZONE | Team | 4 | 2–4 teams from sector plateaus. Control center pitch for `45 / 60 / 90s` |
+| `ctf` | Capture the Flag | CTF | Team | 4 | Steal enemy Flag from their sector plateau & return to your base (`15s` drop return). First to `2 / 3 / 5` |
+| `vip` | VIP Escort | VIP | Team | 4 | Crowned VIP (`2.2× HP`) spawns flanked by escorts on sector plateau; `2.4s` pause between rounds. First to `2 / 3 / 5` |
 
 - **Quick Play:** Always joins/creates public `ffa` rooms.
 - **Custom / Private Rooms:** Start in Lobby where Host configures all settings; team modes show a `FILL BOTS` button if player count is below `min_players`.
@@ -31,10 +31,11 @@ Source of truth: [scripts/mode_system.gd](../scripts/mode_system.gd), [scripts/r
 | AI Bots | `bots` | `0..4` (`OFF`, `1..4`) | `0` |
 | AI Difficulty | `bdiff` | `0=EASY`, `1=NORMAL`, `2=HARD`, `3=INSANE` | `2` (`HARD`) |
 | Powerup Freq | `pfreq` | `off`, `low`, `normal`, `high` | `normal` |
-| Match Length | `mlen` | `short` (2m), `normal` (5m), `long` (8m) | `normal` |
+| Match Length / Goal | `mlen` | `short` (2m), `normal` (5m), `long` (8m) — also scales mode score targets | `normal` |
+| Win Rule | `wrule` | `both` (`TIME+SCORE`), `score` (`SCORE ONLY`), `time` (`TIME ONLY`) | `both` |
 | Class Rule | `crule` | `all`, `random`, `sniper`, `heavy` | `all` |
 | Friendly Fire | `ff` | `false` / `true` | `false` |
-| Sudden Death | `sd` | `true` / `false` | `true` |
+| Sudden Death | `sd` | `true` / `false` — tied leaders only enter 1-HP tie-breaker | `true` |
 | Time of Day | `tod` | `0=DAY`, `1=SUNSET`, `2=NIGHT` | `0` (`DAY`) |
 | Minimap | `mmap` | `true` (`MAP: ON`) / `false` (`MAP: OFF`) | `true` |
 | Arena Layout | `lay` | `0=STD` (10 covers/6 barrels), `1=OPEN` (4/4), `2=CQB` (18/8) | `0` (`STD`) |
@@ -47,7 +48,10 @@ Source of truth: [scripts/mode_system.gd](../scripts/mode_system.gd), [scripts/r
 
 ---
 
-## 3. Mid-Match & Post-Match Systems
+## 3. Pre-Round Prep Phase, Team Plateau Bases & Post-Match Systems
+- **Pre-Round Prep Phase (`prep_t`):** Every Lobby/Rematch round begins with a server-authoritative buffer where movement/firing/timer are paused: `12s` **BUILD PHASE** in Tank Forge (auto-opens the Forge drawer + `READY` skip when all humans ready up) and `3s` **GET READY** countdown with role/base briefing in all other modes.
+- **Team Sector Plateau Bases (`tbases`):** In team modes (`TDM`, `ZONE`, `CTF`, `VIP`, `FORGE Teams`), teams spawn in side-by-side formation on their chosen Labudovo Brdo sector plateau (`yellow_upper`, `blue_upper`, `red_upper`, `green_upper`) marked by a glowing 3D ring and minimap indicator. Mid-match respawns prefer the team's upper plateau (falling back to lower plateau or safe spawn if enemies are within `18m`). In `VIP`, escorts flank the VIP; in `CTF`, Flags sit directly on each team's plateau.
+- **Tied-Leader Sudden Death (`sda`, `sdc`):** When time expires in a tie, only the tied 1st-place players or teams enter 1-HP Sudden Death (`sd_contenders`); trailing players spectate until the next hostile kill decides the match.
 - **Supply Drop:** Periodic high-value drop (`sdrop` in snapshot); bots actively contest it.
 - **Post-Match Stats & MVP:** End-match table displays Rank, Name + Badges (`YOU`, `MVP`, `TOP DMG`, `MEDIC`), `K / D`, `DMG (ACC%)`, `Taken`, `Healed`, and `Rematch` ready status + auto-rematch countdown.
 - **Public Room Browser:** Lists open public rooms with `#CODE`, Mode, Host + Time of Day, `humans/max (+bots diff)`, and one-click `JOIN`.
@@ -57,11 +61,11 @@ Source of truth: [scripts/mode_system.gd](../scripts/mode_system.gd), [scripts/r
 ## 4. Tank Forge (`forge`) Upgrade System
 Source of truth: [scripts/upgrade_system.gd](../scripts/upgrade_system.gd)
 - **Economy (Hybrid + Anti-Snowball):** Start with `5 UP`; earn up to `20 UP` total per match (`+2 UP` per kill, `+1 UP` per `140` damage dealt, `+3 UP` on Supply Drop, `+1 UP` catch-up every `2` deaths without a kill). Solo Practice includes `+5 UP (TEST)` and `RESET BUILD` controls.
-- **6 Attributes (`Lv 0..5`) + `Lv 5` Capstones:**
-  1. **POWER** (`+18%` DMG/lv) → *HE Splash* (`2.0m` AoE splash + heavy orange shell)
-  2. **FIRE RATE** (`-12%` reload/lv) → *Twin Volley* (`2` parallel shells at `60%` DMG each = `+20%` DPS)
-  3. **HEALTH** (`+22` Max HP/lv) → *Field Regen* (`+4 HP/s` after `5s` out of combat)
-  4. **SHIELD** (`+16` regenerating Energy Shield/lv, `12/s` after `4s` delay) → *Aegis Aura* (`-15%` incoming DMG while shielded + energy shield ring)
-  5. **RANGE** (`+18%` range & `+15%` shell speed/lv) → *Rail Shot* (sniper rail tracer + `+10%` crit past `28m`)
-  6. **MOBILITY** (`+8%` speed & `-10%` Dash CD/lv) → *Turbo Dash* (`+35%` dash boost + `1.15s` speed burst)
-- **Controls:** Tap `UPGRADE (+N)` button (or press `U` / quick-spend keys `1–6` on PC). Auto-offers on death when points are unspent. Bots automatically invest points along 5 archetypes.
+- **6 Rebalanced Attributes (`Lv 0..5`) + `Lv 5` Capstones:**
+  1. **POWER** (`+14%` DMG/lv) → *HE Splash* (`2.2m` AoE splash + heavy orange shell)
+  2. **FIRE RATE** (`-9%` reload/lv) → *Twin Volley* (`2` parallel shells at `55%` DMG each = `+10%` DPS)
+  3. **HEALTH** (`+22` Max HP/lv) → *Field Regen* (`+5 HP/s` after `4.5s` out of combat)
+  4. **SHIELD** (`+16` regenerating Energy Shield/lv, `12/s` after `4s` delay) → *Aegis Aura* (`-12%` incoming DMG while shielded + energy shield ring)
+  5. **RANGE** (`+15%` range & `+12%` shell speed/lv) → *Rail Shot* (sniper rail tracer + `+15%` crit past `26m`)
+  6. **MOBILITY** (`+7%` speed & `-9%` Dash CD/lv) → *Turbo Dash* (`+35%` dash boost + `1.15s` `+18%` speed burst)
+- **Controls:** Tap `UPGRADE (+N)` button (or press `U` / quick-spend keys `1–6` on PC). Enlarged touch-friendly drawer on mobile (`560px` wide, `56×46px` `+` buttons); auto-opens during the `12s` Build Phase and on death when points are unspent. Bots automatically invest points along 5 archetypes.

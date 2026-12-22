@@ -1660,17 +1660,71 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	host.solo_stats_label.visible = false
 	host.solo_practice_bar.add_child(host.solo_stats_label)
 
-	# --- Tank Forge Upgrade Button & Drawer ---
+	# --- Pre-Round Prep / Build Phase Banner ---
+	host.prep_banner = PanelContainer.new()
+	host.prep_banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	host.prep_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	host.prep_banner.offset_left = -260.0
+	host.prep_banner.offset_right = 260.0
+	host.prep_banner.offset_top = 64.0
+	host.prep_banner.offset_bottom = 128.0
+	host.prep_banner.mouse_filter = Control.MOUSE_FILTER_STOP
+	var pb_style := StyleBoxFlat.new()
+	pb_style.bg_color = Color(0.06, 0.10, 0.16, 0.94)
+	pb_style.border_width_left = 2
+	pb_style.border_width_top = 2
+	pb_style.border_width_right = 2
+	pb_style.border_width_bottom = 2
+	pb_style.border_color = Color("ffd859")
+	pb_style.corner_radius_top_left = 12
+	pb_style.corner_radius_top_right = 12
+	pb_style.corner_radius_bottom_left = 12
+	pb_style.corner_radius_bottom_right = 12
+	pb_style.content_margin_left = 16
+	pb_style.content_margin_right = 16
+	pb_style.content_margin_top = 8
+	pb_style.content_margin_bottom = 8
+	host.prep_banner.add_theme_stylebox_override("panel", pb_style)
+	host.prep_banner.visible = false
+	host.hud_safe.add_child(host.prep_banner)
+
+	var pb_row := HBoxContainer.new()
+	pb_row.add_theme_constant_override("separation", 12)
+	pb_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	host.prep_banner.add_child(pb_row)
+	var pb_col := VBoxContainer.new()
+	pb_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pb_col.add_theme_constant_override("separation", 1)
+	pb_row.add_child(pb_col)
+	host.prep_title_label = make_label("GET READY — 3", 20, Color("ffd859"))
+	host.prep_title_label.add_theme_font_override("font", bold_font)
+	host.prep_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pb_col.add_child(host.prep_title_label)
+	host.prep_sub_label = make_label("Spend your Upgrade Points!", 13, Color("dce7ef"))
+	host.prep_sub_label.add_theme_font_override("font", body_font)
+	host.prep_sub_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pb_col.add_child(host.prep_sub_label)
+	host.prep_ready_btn = Button.new()
+	host.prep_ready_btn.text = "READY"
+	host.prep_ready_btn.custom_minimum_size = Vector2(104, 42)
+	host.prep_ready_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.prep_ready_btn, "btn_green", "btn_green_hover", bold_font, 15, Color("f4fff7"), 10.0, 10.0, 4.0)
+	host.prep_ready_btn.pressed.connect(host._toggle_prep_ready)
+	host.prep_ready_btn.visible = false
+	pb_row.add_child(host.prep_ready_btn)
+
+	# --- Tank Forge Upgrade Button & Drawer (larger touch targets on mobile) ---
+	var fg_mob: bool = host._is_touch_ui()
 	host.forge_upgrade_btn = Button.new()
 	host.forge_upgrade_btn.text = "UPGRADE (+5)"
 	host.forge_upgrade_btn.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	host.forge_upgrade_btn.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	host.forge_upgrade_btn.offset_left = -88.0
-	host.forge_upgrade_btn.offset_right = 88.0
-	host.forge_upgrade_btn.offset_top = 148.0
-	host.forge_upgrade_btn.offset_bottom = 188.0
+	host.forge_upgrade_btn.offset_left = -104.0 if fg_mob else -88.0
+	host.forge_upgrade_btn.offset_right = 104.0 if fg_mob else 88.0
+	host.forge_upgrade_btn.offset_top = 136.0 if fg_mob else 148.0
+	host.forge_upgrade_btn.offset_bottom = 184.0 if fg_mob else 188.0
 	host.forge_upgrade_btn.focus_mode = Control.FOCUS_NONE
-	_style_ui_btn(host.forge_upgrade_btn, "btn_amber", "btn_amber_hover", bold_font, 15, Color("fff8dc"), 12.0, 12.0, 4.0)
+	_style_ui_btn(host.forge_upgrade_btn, "btn_amber", "btn_amber_hover", bold_font, 17 if fg_mob else 15, Color("fff8dc"), 12.0, 14.0, 5.0)
 	host.forge_upgrade_btn.visible = false
 	host.forge_upgrade_btn.pressed.connect(host._toggle_forge_drawer)
 	host.hud_safe.add_child(host.forge_upgrade_btn)
@@ -1678,46 +1732,46 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	host.forge_drawer = PanelContainer.new()
 	host.forge_drawer.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	host.forge_drawer.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	host.forge_drawer.offset_left = -196.0
-	host.forge_drawer.offset_right = 196.0
-	host.forge_drawer.offset_top = 194.0
-	host.forge_drawer.offset_bottom = 468.0
+	host.forge_drawer.offset_left = -280.0 if fg_mob else -220.0
+	host.forge_drawer.offset_right = 280.0 if fg_mob else 220.0
+	host.forge_drawer.offset_top = 134.0 if fg_mob else 192.0
+	host.forge_drawer.offset_bottom = 610.0 if fg_mob else 520.0
 	host.forge_drawer.mouse_filter = Control.MOUSE_FILTER_STOP
 	var fg_style := StyleBoxFlat.new()
-	fg_style.bg_color = Color(0.05, 0.09, 0.14, 0.92)
+	fg_style.bg_color = Color(0.05, 0.09, 0.14, 0.95)
 	fg_style.border_width_left = 2
 	fg_style.border_width_top = 2
 	fg_style.border_width_right = 2
 	fg_style.border_width_bottom = 2
 	fg_style.border_color = Color("ffd859")
-	fg_style.corner_radius_top_left = 12
-	fg_style.corner_radius_top_right = 12
-	fg_style.corner_radius_bottom_left = 12
-	fg_style.corner_radius_bottom_right = 12
-	fg_style.content_margin_left = 12
-	fg_style.content_margin_right = 12
-	fg_style.content_margin_top = 10
-	fg_style.content_margin_bottom = 10
+	fg_style.corner_radius_top_left = 14
+	fg_style.corner_radius_top_right = 14
+	fg_style.corner_radius_bottom_left = 14
+	fg_style.corner_radius_bottom_right = 14
+	fg_style.content_margin_left = 16 if fg_mob else 14
+	fg_style.content_margin_right = 16 if fg_mob else 14
+	fg_style.content_margin_top = 12 if fg_mob else 10
+	fg_style.content_margin_bottom = 12 if fg_mob else 10
 	host.forge_drawer.add_theme_stylebox_override("panel", fg_style)
 	host.forge_drawer.visible = false
 	host.hud_safe.add_child(host.forge_drawer)
 
 	var fg_vbox := VBoxContainer.new()
-	fg_vbox.add_theme_constant_override("separation", 5)
+	fg_vbox.add_theme_constant_override("separation", 8 if fg_mob else 6)
 	host.forge_drawer.add_child(fg_vbox)
 
 	var fg_hdr := HBoxContainer.new()
 	fg_hdr.add_theme_constant_override("separation", 8)
 	fg_vbox.add_child(fg_hdr)
-	host.forge_points_label = make_label("TANK FORGE  •  5 UP", 16, Color("ffd859"))
+	host.forge_points_label = make_label("TANK FORGE  •  5 UP", 19 if fg_mob else 16, Color("ffd859"))
 	host.forge_points_label.add_theme_font_override("font", bold_font)
 	host.forge_points_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fg_hdr.add_child(host.forge_points_label)
 	var fg_close_btn := Button.new()
 	fg_close_btn.text = "X"
-	fg_close_btn.custom_minimum_size = Vector2(30, 26)
+	fg_close_btn.custom_minimum_size = Vector2(42, 36) if fg_mob else Vector2(32, 28)
 	fg_close_btn.focus_mode = Control.FOCUS_NONE
-	_style_ui_btn(fg_close_btn, "btn_steel", "btn_steel_hover", bold_font, 13, Color("dce7ef"), 8.0, 6.0, 2.0, 1.0)
+	_style_ui_btn(fg_close_btn, "btn_steel", "btn_steel_hover", bold_font, 16 if fg_mob else 13, Color("dce7ef"), 8.0, 6.0, 2.0, 1.0)
 	fg_close_btn.pressed.connect(host._toggle_forge_drawer)
 	fg_hdr.add_child(fg_close_btn)
 
@@ -1726,35 +1780,35 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 		var smeta: Dictionary = host.UpgradeSystem.STAT_META[si]
 		var scol: Color = Color(str(smeta["color"]))
 		var rbox := HBoxContainer.new()
-		rbox.add_theme_constant_override("separation", 6)
+		rbox.add_theme_constant_override("separation", 10 if fg_mob else 8)
 		fg_vbox.add_child(rbox)
 		var lbl_col := VBoxContainer.new()
 		lbl_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		lbl_col.add_theme_constant_override("separation", 0)
+		lbl_col.add_theme_constant_override("separation", 1)
 		rbox.add_child(lbl_col)
-		var name_l := make_label("[%s] %s" % [str(smeta["key"]), str(smeta["label"])], 14, scol)
+		var name_l := make_label("[%s] %s" % [str(smeta["key"]), str(smeta["label"])], 17 if fg_mob else 15, scol)
 		name_l.add_theme_font_override("font", bold_font)
 		lbl_col.add_child(name_l)
-		var desc_l := make_label(str(smeta["desc"]), 11, Color("b9cad6"))
+		var desc_l := make_label(str(smeta["desc"]), 13 if fg_mob else 11, Color("b9cad6"))
 		desc_l.add_theme_font_override("font", body_font)
 		lbl_col.add_child(desc_l)
 		var pips_row := HBoxContainer.new()
-		pips_row.add_theme_constant_override("separation", 3)
+		pips_row.add_theme_constant_override("separation", 4 if fg_mob else 3)
 		pips_row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		rbox.add_child(pips_row)
 		var pips: Array[ColorRect] = []
 		for _pi in range(host.UpgradeSystem.MAX_LEVEL):
 			var pip := ColorRect.new()
-			pip.custom_minimum_size = Vector2(14, 14)
+			pip.custom_minimum_size = Vector2(20, 18) if fg_mob else Vector2(15, 14)
 			pip.color = Color(0.16, 0.22, 0.28, 0.85)
 			pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			pips_row.add_child(pip)
 			pips.append(pip)
 		var plus_btn := Button.new()
 		plus_btn.text = "+"
-		plus_btn.custom_minimum_size = Vector2(36, 30)
+		plus_btn.custom_minimum_size = Vector2(56, 46) if fg_mob else Vector2(42, 34)
 		plus_btn.focus_mode = Control.FOCUS_NONE
-		_style_ui_btn(plus_btn, "btn_cyan", "btn_cyan_hover", bold_font, 16, Color("f0fcff"), 8.0, 6.0, 2.0, 1.0)
+		_style_ui_btn(plus_btn, "btn_cyan", "btn_cyan_hover", bold_font, 22 if fg_mob else 17, Color("f0fcff"), 8.0, 6.0, 2.0, 1.0)
 		var stat_cap: int = si
 		plus_btn.pressed.connect(func() -> void:
 			host._request_forge_upgrade(stat_cap)
@@ -1763,6 +1817,15 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 		host.forge_rows.append({
 			"name": name_l, "desc": desc_l, "pips": pips, "btn": plus_btn, "color": scol
 		})
+
+	host.forge_prep_ready_btn = Button.new()
+	host.forge_prep_ready_btn.text = "READY TO FIGHT"
+	host.forge_prep_ready_btn.custom_minimum_size = Vector2(0, 44 if fg_mob else 36)
+	host.forge_prep_ready_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.forge_prep_ready_btn, "btn_green", "btn_green_hover", bold_font, 16 if fg_mob else 14, Color("f4fff7"), 10.0, 12.0, 4.0)
+	host.forge_prep_ready_btn.pressed.connect(host._toggle_prep_ready)
+	host.forge_prep_ready_btn.visible = false
+	fg_vbox.add_child(host.forge_prep_ready_btn)
 
 	host.forge_practice_row = HBoxContainer.new()
 	host.forge_practice_row.add_theme_constant_override("separation", 8)
@@ -2352,6 +2415,8 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	# Keep Forge upgrade drawer above touch sticks so tapping + upgrades never hits local_aim
 	if is_instance_valid(host.forge_drawer):
 		host.hud_safe.move_child(host.forge_drawer, host.hud_safe.get_child_count() - 1)
+	if is_instance_valid(host.prep_banner):
+		host.hud_safe.move_child(host.prep_banner, host.hud_safe.get_child_count() - 1)
 
 	# Shared full-screen backdrop scrim for all hud_safe modals (end_panel, lobby_panel, leave_confirm_panel, leaderboard_panel)
 	var hud_modal_scrim := ColorRect.new()
@@ -2651,9 +2716,17 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	host.lobby_len_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	host.lobby_len_btn.custom_minimum_size.y = 42
 	host.lobby_len_btn.focus_mode = Control.FOCUS_NONE
-	_style_ui_btn(host.lobby_len_btn, "btn_steel", "btn_steel_hover", bold_font, 14)
+	_style_ui_btn(host.lobby_len_btn, "btn_steel", "btn_steel_hover", bold_font, 13)
 	host.lobby_len_btn.pressed.connect(host._cycle_match_length)
 	lobby_rules_row.add_child(host.lobby_len_btn)
+	host.lobby_wrule_btn = Button.new()
+	host.lobby_wrule_btn.text = "WIN: TIME+SCORE"
+	host.lobby_wrule_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.lobby_wrule_btn.custom_minimum_size.y = 42
+	host.lobby_wrule_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.lobby_wrule_btn, "btn_steel", "btn_steel_hover", bold_font, 13)
+	host.lobby_wrule_btn.pressed.connect(host._cycle_win_rule)
+	lobby_rules_row.add_child(host.lobby_wrule_btn)
 	host.lobby_crule_btn = Button.new()
 	host.lobby_crule_btn.text = "CLASSES: ALL"
 	host.lobby_crule_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -3996,11 +4069,16 @@ static func update_hud(host: Node) -> void:
 	elif is_active:
 		var live_mode_lbl: String = host.ModeSystem.mode_label(cur_mode)
 		if bool(host.current_result.get("sda", false)):
-			host.match_label.text = "SUDDEN DEATH — 1 HP — NEXT KILL WINS!"
+			host.match_label.text = "SUDDEN DEATH — TIED LEADERS 1 HP — NEXT KILL WINS!"
 		elif host.current_result.has("sdrop"):
 			var sda_arr: Array = host.current_result["sdrop"]
 			var sd_st: String = str(sda_arr[1]) if sda_arr.size() > 1 else "incoming"
 			host.match_label.text = "%s  •  %s" % [live_mode_lbl, "SUPPLY DROP LANDED!" if sd_st == "active" else "SUPPLY DROP INCOMING!"]
+		elif cur_mode == "evolution" and players_data.has(my_id):
+			var my_evo_cls: int = clampi(int(players_data[my_id][23]) if players_data[my_id].size() > 23 else 0, 0, host.TankClasses.CLASS_COUNT - 1)
+			var cur_cname: String = host.TankClasses.class_name_str(my_evo_cls)
+			var nxt_txt: String = ("NEXT: %s" % host.TankClasses.class_name_str(my_evo_cls + 1)) if (my_evo_cls + 1 < host.TankClasses.CLASS_COUNT) else "FINAL CLASS!"
+			host.match_label.text = "EVOLUTION %d/%d (%s)  •  %s" % [my_evo_cls + 1, host.TankClasses.CLASS_COUNT, cur_cname, nxt_txt]
 		elif cur_mode == "lts":
 			host.match_label.text = "LAST TANK STANDING  •  SAFE RING: %dm" % int(round(float(host.current_result.get("lts_r", 95.0))))
 		elif is_tm_active_hud:
@@ -4013,6 +4091,48 @@ static func update_hud(host: Node) -> void:
 		host.match_label.text = "SOLO PRACTICE (%d/%d)" % [players_data.size(), host.MAX_CLIENTS]
 		host.end_panel.visible = false
 		host.my_vote = false
+	var prep_t_val: float = float(host.current_result.get("prep_t", 0.0))
+	var cur_rid: int = int(host.current_result.get("round", 0))
+	var show_prep: bool = is_active and not in_lobby and not is_done and prep_t_val > 0.0
+	if show_prep and cur_rid != host.last_prep_round_id:
+		host.last_prep_round_id = cur_rid
+		host.my_prep_ready = false
+		if is_forge_mode:
+			host.forge_drawer_open = true
+	elif not show_prep and host.last_prep_round_id == cur_rid and cur_rid > 0:
+		if is_forge_mode and host.forge_drawer_open and host.my_prep_ready:
+			host.forge_drawer_open = false
+		host.my_prep_ready = false
+		host.last_prep_round_id = -cur_rid
+	if is_instance_valid(host.prep_banner):
+		host.prep_banner.visible = show_prep
+		if show_prep:
+			var secs_i: int = maxi(1, int(ceilf(prep_t_val)))
+			if is_forge_mode:
+				host.prep_title_label.text = "BUILD PHASE — %ds" % secs_i
+				host.prep_sub_label.text = "Spend your Upgrade Points (%d UP left)!" % my_fg_up
+			else:
+				host.prep_title_label.text = "GET READY — %d" % secs_i
+				var sub_txt: String = host.ModeSystem.mode_label(cur_mode)
+				if cur_mode == "juggernaut":
+					var b_id_p: int = int(host.current_result.get("boss", 0))
+					sub_txt = "YOU ARE THE BOSS! (3x HP)" if b_id_p == my_id else ("HUNT THE BOSS: %s" % str(players_data.get(b_id_p, [])[15] if (players_data.has(b_id_p) and players_data[b_id_p].size() > 15) else "BOSS"))
+				elif cur_mode == "vip":
+					var v_arr_p: Array = host.current_result.get("vip", [])
+					sub_txt = "YOU ARE THE VIP! STAY WITH YOUR TEAM!" if v_arr_p.has(my_id) else "PROTECT YOUR VIP — ELIMINATE ENEMY VIP!"
+				elif is_tm_active_hud and players_data.has(my_id) and players_data[my_id].size() > 22:
+					var my_tm_p: int = int(players_data[my_id][22])
+					if my_tm_p >= 1:
+						var sec_nm: String = host.ModeSystem.team_sector_name(my_tm_p, host.current_result.get("tcol", [1, 2, 0, 3]))
+						sub_txt = ("DEFEND %s FLAG & STEAL ENEMY FLAG!" % sec_nm) if cur_mode == "ctf" else ("%s BASE — MOVE OUT ON GO!" % sec_nm)
+				host.prep_sub_label.text = sub_txt
+			if is_instance_valid(host.prep_ready_btn):
+				host.prep_ready_btn.visible = is_forge_mode
+				host.prep_ready_btn.text = "READY ✓" if host.my_prep_ready else "READY"
+	if is_instance_valid(host.forge_prep_ready_btn):
+		host.forge_prep_ready_btn.visible = show_prep and is_forge_mode
+		if host.forge_prep_ready_btn.visible:
+			host.forge_prep_ready_btn.text = "WAITING FOR OTHERS... (%ds)" % maxi(1, int(ceilf(prep_t_val))) if host.my_prep_ready else ("READY TO FIGHT (%ds)" % maxi(1, int(ceilf(prep_t_val))))
 	var show_forge_ui: bool = is_forge_mode and not in_lobby and not is_done and players_data.has(my_id)
 	if is_instance_valid(host.forge_upgrade_btn):
 		host.forge_upgrade_btn.visible = show_forge_ui
@@ -4133,8 +4253,20 @@ static func update_hud(host: Node) -> void:
 				host.lobby_fill_bots_btn.disabled = not can_fill
 				host.lobby_fill_bots_btn.modulate.a = 1.0 if can_fill else 0.35
 			if is_instance_valid(host.lobby_len_btn):
-				host.lobby_len_btn.text = "TIME: %s" % host.ModeSystem.match_length_label(str(host.current_result.get("mlen", "normal")))
+				var ml_cur: String = str(host.current_result.get("mlen", "normal"))
+				var wr_cur: String = str(host.current_result.get("wrule", "both"))
+				var tgt_val: int = int(round(host.ModeSystem.score_target_for(cur_mode, ml_cur, tc_hud if is_tm_active_hud else 0)))
+				var unit_s: String = "s" if (cur_mode == "capture" or cur_mode == "koth") else ("pts" if cur_mode == "juggernaut" else ("R" if (cur_mode == "lts" or cur_mode == "vip") else ("F" if cur_mode == "ctf" else "K")))
+				if wr_cur == "time":
+					host.lobby_len_btn.text = "TIME: %s" % host.ModeSystem.match_length_label(ml_cur)
+				elif wr_cur == "score":
+					host.lobby_len_btn.text = "GOAL: %d%s" % [tgt_val, unit_s]
+				else:
+					host.lobby_len_btn.text = "%s / %d%s" % [host.ModeSystem.match_length_label(ml_cur), tgt_val, unit_s]
 				host.lobby_len_btn.disabled = not is_host
+			if is_instance_valid(host.lobby_wrule_btn):
+				host.lobby_wrule_btn.text = "WIN: %s" % host.ModeSystem.win_rule_label(str(host.current_result.get("wrule", "both")))
+				host.lobby_wrule_btn.disabled = not is_host
 			if is_instance_valid(host.lobby_crule_btn):
 				host.lobby_crule_btn.visible = true
 				host.lobby_crule_btn.text = "CLASS: FORGE" if is_forge_mode else ("CLASS: %s" % host.ModeSystem.class_rule_label(str(host.current_result.get("crule", "all"))))

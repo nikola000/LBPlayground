@@ -187,15 +187,34 @@ func _draw() -> void:
 		var lts_r: float = maxf(4.0, lts_mini.distance_to(lts_edge))
 		draw_arc(lts_mini, lts_r, 0.0, TAU, 36, Color("ff5c5c"), 2.2 * sc, true)
 	elif res_dict != null and mm_mode == "ctf" and res_dict.has("ctf"):
+		var ctf_tcol: Array = res_dict.get("tcol", [1, 2, 0, 3])
 		for cinfo in res_dict["ctf"]:
 			if cinfo is Array and cinfo.size() >= 4:
 				var ctm: int = int(cinfo[0])
 				var chome: Vector2 = _world_to_mini(Vector2(cinfo[1]))
 				var cpos: Vector2 = _world_to_mini(Vector2(cinfo[2]))
-				var ccol: Color = Color("4da6ff") if ctm == 1 else Color("ff6b6b")
-				draw_arc(chome, 5.5 * sc, 0.0, TAU, 16, Color(ccol.r, ccol.g, ccol.b, 0.55), 1.6 * sc, true)
-				draw_circle(cpos, 3.6 * sc, Color("fff3a8"))
-				draw_circle(cpos, 2.5 * sc, ccol)
+				var ccol: Color = host.ModeSystem.team_color(ctm, ctf_tcol)
+				draw_arc(chome, 6.2 * sc, 0.0, TAU, 18, Color(ccol.r, ccol.g, ccol.b, 0.65), 1.8 * sc, true)
+				draw_circle(cpos, 3.8 * sc, Color("fff3a8"))
+				draw_circle(cpos, 2.6 * sc, ccol)
+	# Team sector plateau bases (TDM, Capture Zone, CTF, VIP, Forge Teams)
+	if res_dict != null and res_dict.has("tbases") and mm_mode != "ctf":
+		for binfo in res_dict["tbases"]:
+			if binfo is Array and binfo.size() >= 3:
+				var bsec: int = clampi(int(binfo[1]), 0, host.ModeSystem.TEAM_SECTOR_COLORS.size() - 1)
+				var bcol: Color = host.ModeSystem.TEAM_SECTOR_COLORS[bsec]
+				var bpos: Vector2 = _world_to_mini(Vector2(binfo[2]))
+				draw_circle(bpos, 5.5 * sc, Color(bcol.r, bcol.g, bcol.b, 0.22))
+				draw_arc(bpos, 5.8 * sc, 0.0, TAU, 18, Color(bcol.r, bcol.g, bcol.b, 0.85), 1.6 * sc, true)
+	# KOTH 5s warning marker for next hill location
+	if res_dict != null and mm_mode == "koth" and res_dict.has("koth_next"):
+		var kn_mini: Vector2 = _world_to_mini(Vector2(res_dict["koth_next"]))
+		var kn_edge: Vector2 = _world_to_mini(Vector2(res_dict["koth_next"]) + Vector2(9.5, 0.0))
+		var kn_r: float = maxf(6.0, kn_mini.distance_to(kn_edge))
+		for seg in range(12):
+			var a0: float = float(seg) * (TAU / 12.0)
+			var a1: float = a0 + (TAU / 24.0)
+			draw_arc(kn_mini, kn_r, a0, a1, 4, Color(1.0, 0.86, 0.35, 0.85), 2.0 * sc, true)
 	if res_dict != null and res_dict.has("sdrop"):
 		var sd_arr = res_dict["sdrop"]
 		if sd_arr is Array and sd_arr.size() >= 2:

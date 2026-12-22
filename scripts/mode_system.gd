@@ -41,25 +41,33 @@ const MODE_META: Dictionary = {
 	},
 	"tdm": {
 		"label": "TEAM DEATHMATCH", "short": "TDM", "min": 4, "team": true,
-		"desc": "Blue vs Red teams (2v2+). First team to 10 kills wins."
+		"desc": "2-4 teams fight from their sector plateaus. Highest team kills wins."
 	},
 	"capture": {
 		"label": "CAPTURE ZONE", "short": "ZONE", "min": 4, "team": true,
-		"desc": "Blue vs Red (2v2+). Control the center pitch for 60s."
+		"desc": "2-4 teams battle for the center pitch. Hold the zone to score."
 	},
 	"ctf": {
-		"label": "CAPTURE THE CORE", "short": "CTF", "min": 4, "team": true,
-		"desc": "Steal the enemy Energy Core and return it to your base. First to 3."
+		"label": "CAPTURE THE FLAG", "short": "CTF", "min": 4, "team": true,
+		"desc": "Steal the enemy Flag from their sector plateau and return it to your base."
 	},
 	"vip": {
 		"label": "VIP ESCORT", "short": "VIP", "min": 4, "team": true,
-		"desc": "Each team has a crowned VIP (2.2x HP). Eliminate enemy VIP! First to 3."
+		"desc": "Escort your crowned VIP (2.2x HP) from base and eliminate the enemy VIP!"
 	}
 }
 
 const MATCH_LENGTHS: Array[String] = ["short", "normal", "long"]
 const MATCH_LENGTH_SECONDS: Dictionary = {"short": 120.0, "normal": 300.0, "long": 480.0}
 const MATCH_LENGTH_LABELS: Dictionary = {"short": "2 MIN", "normal": "5 MIN", "long": "8 MIN"}
+
+const WIN_RULES: Array[String] = ["both", "score", "time"]
+const WIN_RULE_LABELS: Dictionary = {
+	"both": "TIME+SCORE", "score": "SCORE ONLY", "time": "TIME ONLY"
+}
+
+const PREP_FORGE_SECONDS: float = 12.0
+const PREP_STANDARD_SECONDS: float = 3.0
 
 const CLASS_RULES: Array[String] = ["all", "random", "sniper", "heavy"]
 const CLASS_RULE_LABELS: Dictionary = {
@@ -93,6 +101,7 @@ const MAX_TEAMS: int = 4
 
 # Labudovo Brdo building-sector team colors: 0=ZUTE, 1=PLAVE, 2=CRVENE, 3=ZELENE
 const TEAM_SECTOR_NAMES: Array[String] = ["ZUTE", "PLAVE", "CRVENE", "ZELENE"]
+const TEAM_SECTOR_GROUPS: Array[String] = ["yellow", "blue", "red", "green"]
 const TEAM_SECTOR_COLORS: Array[Color] = [
 	Color("f2c94c"),  # 0: ZUTE (Žute zgrade)
 	Color("1e90ff"),  # 1: PLAVE (Plave zgrade)
@@ -158,6 +167,59 @@ static func sanitize_mode(mode: String) -> String:
 static func sanitize_match_length(ml: String) -> String:
 	var v: String = ml.strip_edges().to_lower()
 	return v if MATCH_LENGTHS.has(v) else "normal"
+
+
+static func sanitize_win_rule(wr: String) -> String:
+	var v: String = wr.strip_edges().to_lower()
+	return v if WIN_RULES.has(v) else "both"
+
+
+static func win_rule_label(wr: String) -> String:
+	return str(WIN_RULE_LABELS.get(sanitize_win_rule(wr), "TIME+SCORE"))
+
+
+static func score_win_enabled(wr: String) -> bool:
+	return sanitize_win_rule(wr) != "time"
+
+
+static func time_limit_enabled(wr: String) -> bool:
+	return sanitize_win_rule(wr) != "score"
+
+
+static func prep_duration_for(mode: String) -> float:
+	return PREP_FORGE_SECONDS if sanitize_mode(mode) == "forge" else PREP_STANDARD_SECONDS
+
+
+static func score_target_for(mode: String, ml: String = "normal", requested_teams: int = 2) -> float:
+	var m: String = sanitize_mode(mode)
+	var l: String = sanitize_match_length(ml)
+	var tier: int = 0 if l == "short" else (2 if l == "long" else 1)
+	match m:
+		"ffa":
+			return float([5, 8, 12][tier])
+		"forge":
+			if requested_teams >= 2:
+				return float([8, 12, 18][tier])
+			return float([6, 8, 12][tier])
+		"tdm":
+			return float([8, 12, 18][tier])
+		"instagib":
+			return float([5, 7, 12][tier])
+		"capture":
+			return float([45.0, 60.0, 90.0][tier])
+		"koth":
+			return float([30.0, 45.0, 65.0][tier])
+		"juggernaut":
+			return float([35.0, 50.0, 75.0][tier])
+		"ctf":
+			return float([2, 3, 5][tier])
+		"vip":
+			return float([2, 3, 5][tier])
+		"lts":
+			return float([2, 3, 5][tier])
+		"evolution":
+			return float(TankClasses.CLASS_COUNT)
+	return float([5, 8, 12][tier])
 
 
 static func sanitize_class_rule(cr: String) -> String:
@@ -258,7 +320,49 @@ static func get_koth_spots(map_data: Dictionary) -> Array[Vector2]:
 	return spots
 
 
-static func get_ctf_bases(map_data: Dictionary) -> Dictionary:
+static func get_sector_plateau(map_data: Dictionary, sector_idx: int, kind: String = "upper") -> Dictionary:
+	var gname: String = TEAM_SECTOR_GROUPS[clampi(sector_idx, 0, TEAM_SECTOR_GROUPS.size() - 1)]
+	for pl in map_data.get("plateaus", []):
+		if str(pl.get("group", "")).to_lower() == gname and str(pl.get("kind", "")).to_lower() == kind:
+			return pl
+	for pl in map_data.get("plateaus", []):
+		if str(pl.get("group", "")).to_lower() == gname:
+			return pl
+	return {}
+
+
+static func plateau_center(pl: Dictionary) -> Vector2:
+	var poly: PackedVector2Array = pl.get("poly", PackedVector2Array())
+	if poly.size() >= 3:
+		var sum := Vector2.ZERO
+		for pt in poly:
+			sum += pt
+		return sum / float(poly.size())
+	var ab: Rect2 = pl.get("aabb", Rect2())
+	return ab.get_center()
+
+
+static func get_team_base_pos(map_data: Dictionary, team_id: int, team_colors: Array, kind: String = "upper") -> Vector2:
+	var sec: int = team_sector_idx(team_id, team_colors)
+	var pl: Dictionary = get_sector_plateau(map_data, sec, kind)
+	if not pl.is_empty():
+		return plateau_center(pl)
+	var fallback_bases: Array[Vector2] = [
+		Vector2(-25.1, -65.1),
+		Vector2(20.3, -28.8),
+		Vector2(19.9, 33.1),
+		Vector2(-27.5, 67.2)
+	]
+	return fallback_bases[sec % fallback_bases.size()]
+
+
+static func get_ctf_bases(map_data: Dictionary, team_colors: Array = DEFAULT_TEAM_COLORS) -> Dictionary:
+	var has_plateaus: bool = not map_data.get("plateaus", []).is_empty()
+	if has_plateaus:
+		return {
+			1: get_team_base_pos(map_data, 1, team_colors, "upper"),
+			2: get_team_base_pos(map_data, 2, team_colors, "upper")
+		}
 	var spawns: Array = map_data.get("spawns", [])
 	if spawns.size() >= 2:
 		var best_a: Vector2 = Vector2(spawns[0])
@@ -375,11 +479,16 @@ static func is_same_team(host: Node, id_a: int, id_b: int) -> bool:
 static func init_round_mode_state(host: Node) -> void:
 	var mode: String = str(host.game_mode)
 	host.sudden_death_active = false
+	host.sd_contenders.clear()
 	host.lts_round_timer = 0.0
 	host.lts_ring_radius = LTS_START_RADIUS
 	host.lts_round_pause = 0.0
+	host.vip_round_pause = 0.0
 	host.koth_timer = KOTH_ROTATE_SECONDS
 	host.koth_spot_idx = 0
+	host.koth_warned = false
+	var kspots: Array[Vector2] = get_koth_spots(host.map_data)
+	host.koth_next_spot = kspots[1 % kspots.size()] if not kspots.is_empty() else get_capture_zone_center(host.map_data)
 	host.boss_id = 0
 	host.vip_ids = {1: 0, 2: 0}
 	host.ctf_cores = {}
@@ -387,23 +496,26 @@ static func init_round_mode_state(host: Node) -> void:
 	host.supply_drop = {}
 	host.supply_drop_next_t = maxf(35.0, match_length_seconds(str(host.match_length)) * 0.5)
 
-	if mode == "capture" or mode == "koth" or mode == "lts":
+	if mode == "capture" or mode == "koth":
 		host.capture_zone_pos = get_capture_zone_center(host.map_data)
+		host.capture_owner = 0
+	elif mode == "lts":
+		host.capture_zone_pos = kspots[host.bubble_rng.randi_range(0, kspots.size() - 1)] if not kspots.is_empty() else get_capture_zone_center(host.map_data)
 		host.capture_owner = 0
 
 	if mode == "juggernaut" and not host.players.is_empty():
 		var ids: Array = host.players.keys()
 		var pick: int = int(ids[host.bubble_rng.randi_range(0, ids.size() - 1)])
-		_promote_boss(host, pick, false)
+		_promote_boss(host, pick, true)
 
 	if mode == "ctf":
-		var bases: Dictionary = get_ctf_bases(host.map_data)
+		var bases: Dictionary = get_ctf_bases(host.map_data, host.team_colors)
 		for tm in [1, 2]:
 			var bp: Vector2 = Vector2(bases[tm])
 			host.ctf_cores[tm] = {"home": bp, "pos": bp, "carrier": 0, "drop_t": 0.0}
 
 	if mode == "vip":
-		_pick_vips(host, false)
+		_pick_vips(host, true)
 
 
 static func _promote_boss(host: Node, new_boss_id: int, announce: bool = true) -> void:
@@ -419,7 +531,7 @@ static func _promote_boss(host: Node, new_boss_id: int, announce: bool = true) -
 		var bmax: int = int(round(float(TankClasses.max_hp(int(bs.get("class_idx", 0)))) * 3.0))
 		bs["max_hp"] = bmax
 		bs["hp"] = bmax
-		bs["shield"] = maxf(float(bs.get("shield", 0.0)), 1.5)
+		bs["shield"] = maxf(float(bs.get("shield", 0.0)), 2.5)
 		if announce:
 			host._room_feed_event("BOSS: %s is the new Juggernaut!" % str(bs.get("name", "Player")), "ffd859")
 
@@ -454,7 +566,9 @@ static func _pick_vips(host: Node, announce: bool = true) -> void:
 	if announce:
 		var bn: String = str(host.players.get(int(host.vip_ids.get(1, 0)), {}).get("name", "?"))
 		var rn: String = str(host.players.get(int(host.vip_ids.get(2, 0)), {}).get("name", "?"))
-		host._room_feed_event("VIPs: Blue %s vs Red %s" % [bn, rn], "ffd859")
+		var t1n: String = team_sector_name(1, host.team_colors)
+		var t2n: String = team_sector_name(2, host.team_colors)
+		host._room_feed_event("VIPs: %s %s vs %s %s" % [t1n, bn, t2n, rn], "ffd859")
 
 
 static func on_kill(host: Node, killer_id: int, victim_id: int = 0) -> bool:
@@ -463,14 +577,14 @@ static func on_kill(host: Node, killer_id: int, victim_id: int = 0) -> bool:
 	var mode: String = str(host.game_mode)
 	var killer: Dictionary = host.players[killer_id]
 
-	# Sudden Death: any hostile kill wins immediately!
+	# Sudden Death: any hostile kill among tied contenders wins immediately!
 	if bool(host.sudden_death_active):
 		if is_team_active(mode, int(host.team_count)):
 			var tm_sd: int = int(killer.get("team", 0))
-			if tm_sd >= 1 and tm_sd <= MAX_TEAMS:
+			if tm_sd >= 1 and tm_sd <= MAX_TEAMS and (host.sd_contenders.is_empty() or host.sd_contenders.has(tm_sd)):
 				host._finish_match(team_win_id(tm_sd))
 				return true
-		else:
+		elif host.sd_contenders.is_empty() or host.sd_contenders.has(killer_id):
 			host._finish_match(killer_id)
 			return true
 
@@ -478,16 +592,19 @@ static func on_kill(host: Node, killer_id: int, victim_id: int = 0) -> bool:
 	if victim_id != 0 and is_same_team(host, killer_id, victim_id):
 		return false
 
+	var allow_score_win: bool = score_win_enabled(str(host.win_rule))
+	var target_score: int = int(round(score_target_for(mode, str(host.match_length), int(host.team_count))))
+
 	if mode == "forge":
 		if is_team_active(mode, int(host.team_count)):
 			var ftm: int = int(killer.get("team", 0))
 			if ftm >= 1 and ftm <= MAX_TEAMS:
 				host.team_scores[ftm] = float(host.team_scores.get(ftm, 0.0)) + 1.0
-				if int(host.team_scores[ftm]) >= FORGE_TEAM_SCORE_TO_WIN:
+				if allow_score_win and int(host.team_scores[ftm]) >= target_score:
 					host._finish_match(team_win_id(ftm))
 					return true
 			return false
-		if int(killer["kills"]) >= FORGE_FFA_SCORE_TO_WIN:
+		if allow_score_win and int(killer["kills"]) >= target_score:
 			host._finish_match(killer_id)
 			return true
 		return false
@@ -496,13 +613,13 @@ static func on_kill(host: Node, killer_id: int, victim_id: int = 0) -> bool:
 		var tm: int = int(killer.get("team", 0))
 		if tm >= 1 and tm <= MAX_TEAMS:
 			host.team_scores[tm] = float(host.team_scores.get(tm, 0.0)) + 1.0
-			if int(host.team_scores[tm]) >= TDM_SCORE_TO_WIN:
+			if allow_score_win and int(host.team_scores[tm]) >= target_score:
 				host._finish_match(team_win_id(tm))
 				return true
 		return false
 
 	if mode == "capture" or mode == "koth" or mode == "ctf":
-		# Drop CTF core if victim was carrying one
+		# Drop CTF flag if victim was carrying one
 		if mode == "ctf" and victim_id != 0:
 			drop_ctf_core_for(host, victim_id)
 		return false
@@ -525,7 +642,7 @@ static func on_kill(host: Node, killer_id: int, victim_id: int = 0) -> bool:
 		return false
 
 	if mode == "instagib":
-		if int(killer["kills"]) >= INSTAGIB_SCORE_TO_WIN:
+		if allow_score_win and int(killer["kills"]) >= target_score:
 			host._finish_match(killer_id)
 			return true
 		return false
@@ -533,39 +650,38 @@ static func on_kill(host: Node, killer_id: int, victim_id: int = 0) -> bool:
 	if mode == "juggernaut":
 		if killer_id == int(host.boss_id):
 			killer["mode_pts"] = float(killer.get("mode_pts", 0.0)) + 4.0
-			if float(killer["mode_pts"]) >= BOSS_SCORE_TO_WIN:
+			if allow_score_win and float(killer["mode_pts"]) >= float(target_score):
 				host._finish_match(killer_id)
 				return true
 		elif victim_id == int(host.boss_id):
 			killer["mode_pts"] = float(killer.get("mode_pts", 0.0)) + 5.0
 			_promote_boss(host, killer_id, true)
-			if float(killer["mode_pts"]) >= BOSS_SCORE_TO_WIN:
+			if allow_score_win and float(killer["mode_pts"]) >= float(target_score):
 				host._finish_match(killer_id)
 				return true
 		return false
 
 	if mode == "vip":
-		if victim_id != 0:
+		if victim_id != 0 and float(host.vip_round_pause) <= 0.0:
 			var vtm: int = int(host.players.get(victim_id, {}).get("team", 0))
 			if (vtm == 1 or vtm == 2) and int(host.vip_ids.get(vtm, 0)) == victim_id:
 				var win_tm: int = 2 if vtm == 1 else 1
 				host.team_scores[win_tm] = float(host.team_scores.get(win_tm, 0.0)) + 1.0
 				host._room_feed_event("%s eliminated the VIP! (%d - %d)" % [
-					"BLUE TEAM" if win_tm == 1 else "RED TEAM",
+					team_sector_name(win_tm, host.team_colors),
 					int(host.team_scores[1]), int(host.team_scores[2])
 				], "ffd859")
-				if int(host.team_scores[win_tm]) >= VIP_ROUNDS_TO_WIN:
-					host._finish_match(TEAM_BLUE_WIN_ID if win_tm == 1 else TEAM_RED_WIN_ID)
+				if allow_score_win and int(host.team_scores[win_tm]) >= target_score:
+					host._finish_match(team_win_id(win_tm))
 					return true
-				_reset_sub_round(host)
-				_pick_vips(host, true)
+				host.vip_round_pause = 2.4
 		return false
 
 	if mode == "lts":
 		# Handled in update_mode_tick when <= 1 tank remains alive.
 		return false
 
-	if int(killer["kills"]) >= host.SCORE_TO_WIN:
+	if allow_score_win and int(killer["kills"]) >= target_score:
 		host._finish_match(killer_id)
 		return true
 	return false
@@ -579,7 +695,7 @@ static func drop_ctf_core_for(host: Node, carrier_id: int) -> void:
 			c["drop_t"] = CTF_DROP_RETURN_SECONDS
 			if host.players.has(carrier_id):
 				c["pos"] = Vector2(host.players[carrier_id]["p"])
-			host._room_feed_event("%s Core dropped!" % ("BLUE" if int(tm) == 1 else "RED"), "ffcf70")
+			host._room_feed_event("%s Flag dropped!" % team_sector_name(int(tm), host.team_colors), "ffcf70")
 
 
 static func _reset_sub_round(host: Node) -> void:
@@ -588,6 +704,11 @@ static func _reset_sub_round(host: Node) -> void:
 	host.lts_round_timer = 0.0
 	host.lts_ring_radius = LTS_START_RADIUS
 	host.lts_round_pause = 0.0
+	host.vip_round_pause = 0.0
+	if str(host.game_mode) == "lts":
+		var kspots: Array[Vector2] = get_koth_spots(host.map_data)
+		if not kspots.is_empty():
+			host.capture_zone_pos = kspots[host.bubble_rng.randi_range(0, kspots.size() - 1)]
 	for id in host.players.keys():
 		var s: Dictionary = host.players[id]
 		var mhp: int = int(s.get("max_hp", TankClasses.max_hp(int(s.get("class_idx", 0)))))
@@ -597,7 +718,9 @@ static func _reset_sub_round(host: Node) -> void:
 		s["cd"] = 0.0
 		s["dash_t"] = 0.0
 		s["dash_cd"] = 0.0
-		host._place_player_at_free_spawn(s, int(id))
+	host._place_all_players_for_round_start()
+	host.prep_timer = PREP_STANDARD_SECONDS
+	host.prep_ready.clear()
 
 
 static func update_mode_tick(host: Node, delta: float) -> void:
@@ -617,7 +740,7 @@ static func update_mode_tick(host: Node, delta: float) -> void:
 	elif mode == "ctf":
 		_update_ctf(host, delta)
 	elif mode == "vip":
-		_update_vip(host)
+		_update_vip(host, delta)
 
 	# Mid-match Supply Drop event (all modes)
 	_update_supply_drop(host, delta)
@@ -645,20 +768,30 @@ static func update_capture_zone(host: Node, delta: float) -> void:
 		host.capture_owner = cap_tm
 		for pid in in_ids:
 			host.players[pid]["zone_t"] = float(host.players[pid].get("zone_t", 0.0)) + delta
-		host.team_scores[cap_tm] = minf(CAPTURE_SCORE_TO_WIN, float(host.team_scores.get(cap_tm, 0.0)) + delta * (1.0 + 0.25 * float(cap_n - 1)))
-		if float(host.team_scores[cap_tm]) >= CAPTURE_SCORE_TO_WIN:
+		var cap_goal: float = score_target_for("capture", str(host.match_length), int(host.team_count))
+		var allow_win: bool = score_win_enabled(str(host.win_rule))
+		var next_sc: float = float(host.team_scores.get(cap_tm, 0.0)) + delta * (1.0 + 0.25 * float(cap_n - 1))
+		host.team_scores[cap_tm] = minf(cap_goal, next_sc) if allow_win else next_sc
+		if allow_win and float(host.team_scores[cap_tm]) >= cap_goal:
 			host._finish_match(team_win_id(cap_tm))
 	else:
 		host.capture_owner = 0
 
 
 static func _update_koth(host: Node, delta: float) -> void:
+	var spots: Array[Vector2] = get_koth_spots(host.map_data)
+	var next_idx: int = (int(host.koth_spot_idx) + 1) % spots.size()
+	host.koth_next_spot = spots[next_idx]
 	host.koth_timer = float(host.koth_timer) - delta
+	if host.koth_timer <= 5.0 and host.koth_timer > 0.0 and not bool(host.koth_warned):
+		host.koth_warned = true
+		host._room_feed_event("NEXT HILL IN 5s! Check minimap!", "ffd859")
 	if host.koth_timer <= 0.0:
-		var spots: Array[Vector2] = get_koth_spots(host.map_data)
-		host.koth_spot_idx = (int(host.koth_spot_idx) + 1) % spots.size()
+		host.koth_spot_idx = next_idx
 		host.capture_zone_pos = spots[host.koth_spot_idx]
+		host.koth_next_spot = spots[(host.koth_spot_idx + 1) % spots.size()]
 		host.koth_timer = KOTH_ROTATE_SECONDS
+		host.koth_warned = false
 		host._room_feed_event("HILL MOVED! Push the new zone!", "ffd859")
 
 	var center: Vector2 = host.capture_zone_pos
@@ -674,9 +807,12 @@ static func _update_koth(host: Node, delta: float) -> void:
 		var holder: int = inside[0]
 		host.capture_owner = holder
 		var hs: Dictionary = host.players[holder]
-		hs["mode_pts"] = minf(KOTH_SCORE_TO_WIN, float(hs.get("mode_pts", 0.0)) + delta)
+		var koth_goal: float = score_target_for("koth", str(host.match_length), int(host.team_count))
+		var allow_win: bool = score_win_enabled(str(host.win_rule))
+		var next_pts: float = float(hs.get("mode_pts", 0.0)) + delta
+		hs["mode_pts"] = minf(koth_goal, next_pts) if allow_win else next_pts
 		hs["zone_t"] = float(hs.get("zone_t", 0.0)) + delta
-		if float(hs["mode_pts"]) >= KOTH_SCORE_TO_WIN:
+		if allow_win and float(hs["mode_pts"]) >= koth_goal:
 			host._finish_match(holder)
 	elif inside.size() > 1:
 		host.capture_owner = -1
@@ -717,13 +853,15 @@ static func _update_lts(host: Node, delta: float) -> void:
 		if int(host.players[id]["hp"]) > 0:
 			alive.append(int(id))
 	if host.players.size() >= 2 and alive.size() <= 1:
+		var lts_goal: int = int(round(score_target_for("lts", str(host.match_length), int(host.team_count))))
+		var allow_win: bool = score_win_enabled(str(host.win_rule))
 		if alive.size() == 1:
 			var wid: int = alive[0]
 			var ws: Dictionary = host.players[wid]
 			ws["mode_pts"] = float(ws.get("mode_pts", 0.0)) + 1.0
 			var rw: int = int(ws["mode_pts"])
-			host._room_feed_event("%s wins the round! (%d/%d)" % [str(ws.get("name", "Player")), rw, LTS_ROUNDS_TO_WIN], "ffd859")
-			if rw >= LTS_ROUNDS_TO_WIN:
+			host._room_feed_event("%s wins the round! (%d/%d)" % [str(ws.get("name", "Player")), rw, lts_goal], "ffd859")
+			if allow_win and rw >= lts_goal:
 				host._finish_match(wid)
 				return
 		else:
@@ -739,17 +877,23 @@ static func _update_juggernaut(host: Node, delta: float) -> void:
 		return
 	var bs: Dictionary = host.players[int(host.boss_id)]
 	if int(bs["hp"]) > 0:
-		bs["mode_pts"] = minf(BOSS_SCORE_TO_WIN, float(bs.get("mode_pts", 0.0)) + delta * 1.2)
-		if float(bs["mode_pts"]) >= BOSS_SCORE_TO_WIN:
+		var boss_goal: float = score_target_for("juggernaut", str(host.match_length), int(host.team_count))
+		var allow_win: bool = score_win_enabled(str(host.win_rule))
+		var next_pts: float = float(bs.get("mode_pts", 0.0)) + delta * 1.2
+		bs["mode_pts"] = minf(boss_goal, next_pts) if allow_win else next_pts
+		if allow_win and float(bs["mode_pts"]) >= boss_goal:
 			host._finish_match(int(host.boss_id))
 
 
 static func _update_ctf(host: Node, delta: float) -> void:
 	if host.ctf_cores.is_empty():
-		var bases: Dictionary = get_ctf_bases(host.map_data)
+		var bases: Dictionary = get_ctf_bases(host.map_data, host.team_colors)
 		for tm in [1, 2]:
 			var bp: Vector2 = Vector2(bases[tm])
 			host.ctf_cores[tm] = {"home": bp, "pos": bp, "carrier": 0, "drop_t": 0.0}
+
+	var ctf_goal: int = int(round(score_target_for("ctf", str(host.match_length), int(host.team_count))))
+	var allow_win: bool = score_win_enabled(str(host.win_rule))
 
 	for tm in [1, 2]:
 		var core: Dictionary = host.ctf_cores[tm]
@@ -770,23 +914,23 @@ static func _update_ctf(host: Node, delta: float) -> void:
 					core["drop_t"] = 0.0
 					host.team_scores[carrier_tm] = float(host.team_scores.get(carrier_tm, 0.0)) + 1.0
 					cs["captures"] = int(cs.get("captures", 0)) + 1
-					host._room_feed_event("%s captured the Core! (%d - %d)" % [
+					host._room_feed_event("%s captured the Flag! (%d - %d)" % [
 						str(cs.get("name", "Player")), int(host.team_scores[1]), int(host.team_scores[2])
 					], "74f2ce")
-					if int(host.team_scores[carrier_tm]) >= CTF_SCORE_TO_WIN:
-						host._finish_match(TEAM_BLUE_WIN_ID if carrier_tm == 1 else TEAM_RED_WIN_ID)
+					if allow_win and int(host.team_scores[carrier_tm]) >= ctf_goal:
+						host._finish_match(team_win_id(carrier_tm))
 						return
 		else:
-			# Dropped core auto-return timer
+			# Dropped flag auto-return timer
 			var cp2: Vector2 = Vector2(core["pos"])
 			var home: Vector2 = Vector2(core["home"])
 			if cp2.distance_to(home) > 0.5:
 				core["drop_t"] = maxf(0.0, float(core.get("drop_t", 0.0)) - delta)
 				if float(core["drop_t"]) <= 0.0:
 					core["pos"] = home
-					host._room_feed_event("%s Core returned to base." % ("BLUE" if tm == 1 else "RED"), "7fd9ff")
+					host._room_feed_event("%s Flag returned to base." % team_sector_name(tm, host.team_colors), "7fd9ff")
 					cp2 = home
-			# Check player touch: enemy steals, ally returns dropped core
+			# Check player touch: enemy steals, ally returns dropped flag
 			for id in host.players.keys():
 				var ps: Dictionary = host.players[id]
 				if int(ps["hp"]) <= 0:
@@ -797,16 +941,22 @@ static func _update_ctf(host: Node, delta: float) -> void:
 				if ptm == tm and cp2.distance_to(home) > 0.5:
 					core["pos"] = home
 					core["drop_t"] = 0.0
-					host._room_feed_event("%s returned the %s Core!" % [str(ps.get("name", "Player")), "BLUE" if tm == 1 else "RED"], "7fd9ff")
+					host._room_feed_event("%s returned the %s Flag!" % [str(ps.get("name", "Player")), team_sector_name(tm, host.team_colors)], "7fd9ff")
 					break
 				elif ptm != tm and (ptm == 1 or ptm == 2):
 					core["carrier"] = int(id)
 					core["drop_t"] = 0.0
-					host._room_feed_event("%s stole the %s Core!" % [str(ps.get("name", "Player")), "BLUE" if tm == 1 else "RED"], "ffd859")
+					host._room_feed_event("%s stole the %s Flag!" % [str(ps.get("name", "Player")), team_sector_name(tm, host.team_colors)], "ffd859")
 					break
 
 
-static func _update_vip(host: Node) -> void:
+static func _update_vip(host: Node, delta: float) -> void:
+	if float(host.vip_round_pause) > 0.0:
+		host.vip_round_pause = maxf(0.0, float(host.vip_round_pause) - delta)
+		if host.vip_round_pause <= 0.0:
+			_pick_vips(host, true)
+			_reset_sub_round(host)
+		return
 	for tm in [1, 2]:
 		var vid: int = int(host.vip_ids.get(tm, 0))
 		if vid == 0 or not host.players.has(vid):
@@ -900,7 +1050,7 @@ static func compute_mvp_awards(host: Node) -> Array[Dictionary]:
 	if best_dist_id != 0:
 		awards.append({"title": "SHARPSHOOTER", "name": str(host.players[best_dist_id].get("name", "?")), "val": "%.0fm shot" % best_dist})
 	if best_cap_id != 0:
-		awards.append({"title": "CORE RUNNER", "name": str(host.players[best_cap_id].get("name", "?")), "val": "%d caps" % best_cap})
+		awards.append({"title": "FLAG RUNNER", "name": str(host.players[best_cap_id].get("name", "?")), "val": "%d caps" % best_cap})
 	elif best_zone_id != 0:
 		awards.append({"title": "ZONE HERO", "name": str(host.players[best_zone_id].get("name", "?")), "val": "%.0fs held" % best_zone})
 	elif survivor_id != 0 and awards.size() < 3:
@@ -908,46 +1058,65 @@ static func compute_mvp_awards(host: Node) -> Array[Dictionary]:
 	return awards.slice(0, 3)
 
 
-static func finish_time_limit(host: Node) -> int:
+static func get_tied_leaders(host: Node) -> Array[int]:
 	var mode: String = str(host.game_mode)
+	var leaders: Array[int] = []
 	if is_team_active(mode, int(host.team_count)):
 		var tc: int = effective_team_count(mode, int(host.team_count))
-		var best_tm: int = 0
 		var best_sc: float = -1.0
-		var tie_tm: bool = false
 		for tm in range(1, tc + 1):
 			var sc: float = float(host.team_scores.get(tm, 0.0))
 			if sc > best_sc + 0.05:
 				best_sc = sc
-				best_tm = tm
-				tie_tm = false
+				leaders = [tm]
 			elif absf(sc - best_sc) <= 0.05:
-				tie_tm = true
-		return 0 if (tie_tm or best_tm <= 0) else team_win_id(best_tm)
-	var leading: int = -1
+				leaders.append(tm)
+		return leaders
 	var best: float = -1.0
-	var tie: bool = false
 	var use_pts: bool = mode in ["koth", "lts", "juggernaut"]
 	for id in host.players.keys():
 		var s: Dictionary = host.players[id]
 		var score: float = float(s.get("mode_pts", 0.0)) if use_pts else (float(s.get("class_idx", 0)) if mode == "evolution" else float(s.get("kills", 0)))
 		if score > best + 0.01:
-			leading = int(id)
 			best = score
-			tie = false
+			leaders = [int(id)]
 		elif absf(score - best) <= 0.01:
-			tie = true
-	return 0 if tie else leading
+			leaders.append(int(id))
+	return leaders
+
+
+static func finish_time_limit(host: Node) -> int:
+	var leaders: Array[int] = get_tied_leaders(host)
+	if leaders.size() != 1:
+		return 0
+	if is_team_active(str(host.game_mode), int(host.team_count)):
+		return team_win_id(leaders[0])
+	return leaders[0]
 
 
 static func try_trigger_sudden_death(host: Node) -> bool:
 	if not bool(host.sudden_death_enabled) or bool(host.sudden_death_active):
 		return false
+	var leaders: Array[int] = get_tied_leaders(host)
+	if leaders.size() < 2:
+		return false
 	host.sudden_death_active = true
+	host.sd_contenders = leaders
+	host.shells.clear()
+	host.mines.clear()
+	var is_tm: bool = is_team_active(str(host.game_mode), int(host.team_count))
 	for id in host.players.keys():
 		var s: Dictionary = host.players[id]
-		if int(s["hp"]) > 0:
+		var in_sd: bool = leaders.has(int(s.get("team", 0))) if is_tm else leaders.has(int(id))
+		if in_sd:
 			s["hp"] = 1
 			s["es"] = 0.0
-	host._room_feed_event("SUDDEN DEATH! Everyone at 1 HP — next kill wins!", "ff5c5c")
+			s["respawn"] = 0.0
+			s["shield"] = 1.2
+			s["cd"] = 0.0
+		else:
+			s["hp"] = 0
+			s["es"] = 0.0
+			s["respawn"] = 999.0
+	host._room_feed_event("SUDDEN DEATH! Tied leaders at 1 HP — next kill wins!", "ff5c5c")
 	return true

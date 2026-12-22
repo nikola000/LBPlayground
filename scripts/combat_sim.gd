@@ -19,6 +19,7 @@ static func fire_shell(host: Node, id: int) -> void:
 	var cdef: Dictionary = TankClasses.get_def(cidx)
 	if host.game_mode == "instagib":
 		s["cd"] = 0.42
+		s["shield"] = 0.0
 	elif is_fg:
 		s["cd"] = UpgradeSystem.fire_cooldown(s, fx)
 	else:
@@ -260,8 +261,11 @@ static func respawn(host: Node, id: int) -> void:
 	elif host.class_rule != "all":
 		cidx = ModeSystem.forced_class_for_rule(host.class_rule, host.bubble_rng, cidx)
 	var fresh: Dictionary = host._initial_player(slot, cidx)
+	fresh["team"] = int(state.get("team", 0))
 	if not host._place_player_at_free_spawn(fresh, id):
 		return
+	if host.game_mode == "instagib":
+		fresh["shield"] = 0.7
 	if UpgradeSystem.is_forge(host):
 		UpgradeSystem.preserve_on_respawn(state, fresh)
 		if host.sudden_death_active:
