@@ -19,6 +19,7 @@ static func bind_room(host: Node, room: RoomState) -> void:
 	host.mines = room.mines
 	host.bubbles = room.bubbles
 	host.barrels = room.barrels
+	host.fire_zones = room.fire_zones
 	host.covers = room.covers
 	host.repair_pads = room.repair_pads
 	host.bot_brains = room.bot_brains
@@ -83,6 +84,7 @@ static func unbind_room(host: Node, room: RoomState) -> void:
 	room.mines = host.mines
 	room.bubbles = host.bubbles
 	room.barrels = host.barrels
+	room.fire_zones = host.fire_zones
 	room.covers = host.covers
 	room.repair_pads = host.repair_pads
 	room.bot_brains = host.bot_brains

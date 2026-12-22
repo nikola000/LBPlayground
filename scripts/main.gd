@@ -137,7 +137,8 @@ var players: Dictionary = {}        # id -> {p,yaw,turret,hp,kills,deaths,slot,r
 var shells: Array[Dictionary] = [] # {id,p,dir,owner,life,dmg}
 var mines: Array[Dictionary] = []  # {id,pos,owner,arm,life}
 var bubbles: Array[Dictionary] = [] # {id,spot,pos,kind,mystery,active,respawn}
-var barrels: Array[Dictionary] = [] # {id,pos,active,respawn}
+var barrels: Array[Dictionary] = [] # {id,pos,active,respawn,fuse,fuse_owner,fuse_depth}
+var fire_zones: Array[Dictionary] = [] # {pos,ttl,tick_t,owner}
 var covers: Array[Dictionary] = []
 var repair_pads: Array[Dictionary] = [] # {id,pos,kind,hp,max_hp,r}
 var bubble_rng := RandomNumberGenerator.new()
@@ -500,6 +501,8 @@ var scope_pitch_offset: float = 0.0
 var local_dash_cd: float = 0.0
 var combat_overlay: Control
 var damage_flash: float = 0.0
+var rear_hit_pulse: float = 0.0
+var special_hit_audio_t: float = 0.0
 var low_hp_pulse: float = 0.0
 var low_hp_phase: float = 0.0
 var hit_indicators: Array[Dictionary] = []
@@ -2766,6 +2769,8 @@ func _reset_connection(message: String) -> void:
 	reload_timer = 0.0
 	reload_duration = FIRE_COOLDOWN
 	damage_flash = 0.0
+	rear_hit_pulse = 0.0
+	special_hit_audio_t = 0.0
 	low_hp_pulse = 0.0
 	low_hp_phase = 0.0
 	hit_indicators.clear()
@@ -3193,8 +3198,9 @@ func combat_event(kind: int, pos: Vector2, owner: int = 0) -> void:
 		var imp_key: String = "impact_2" if randf() < 0.5 else "impact"
 		_play_sound_at(imp_key, pos, 0.06, -0.5, false)
 		if is_my_hit:
-			_play_sound("hit", 0.03, -5.0)
-			_show_hit_marker("HIT", Color("fff0a6"))
+			if special_hit_audio_t <= 0.0:
+				_play_sound("hit", 0.03, -5.0)
+				_show_hit_marker("HIT", Color("fff0a6"))
 			_vibrate(22)
 			_record_practice_hit(pos)
 		elif owner != 0 and owner != my_id and targets.has(my_id) and Vector2(targets[my_id][0]).distance_to(pos) < 3.2:
@@ -3239,6 +3245,8 @@ func combat_event(kind: int, pos: Vector2, owner: int = 0) -> void:
 		if owner == my_id:
 			_add_camera_shake(0.22)
 			_vibrate(32)
+	elif kind == 7:
+		ArenaVisuals.spawn_fire_zone_vfx(self, world_root, pos, ground_y + 0.06, BarrelSystem.FIRE_DURATION, BarrelSystem.FIRE_RADIUS)
 
 @rpc("authority", "call_remote", "reliable")
 func damage_number_event(pos: Vector2, amount: int, kind: int, shooter_id: int) -> void:
@@ -3250,9 +3258,19 @@ func damage_number_event(pos: Vector2, amount: int, kind: int, shooter_id: int) 
 	var is_crit: bool = kind == 1
 	var is_aoe: bool = kind == 2
 	var is_shield: bool = kind == 4
-	var txt: String = ("+%d" % amount) if is_heal else (("-%d!" % amount) if is_crit else ("-%d" % amount))
-	var col: Color = Color("6effb0") if is_heal else (Color("59c8ff") if is_shield else (Color("ffd84d") if is_crit else (Color("ff9447") if is_aoe else Color("ffffff"))))
-	var big: bool = is_crit or (shooter_id == my_id and my_id != 0 and amount >= 35)
+	var is_low_hp: bool = kind == 5
+	var txt: String = ("+%d" % amount) if is_heal else (("-%d!" % amount) if (is_crit or is_low_hp) else ("-%d" % amount))
+	var col: Color = Color("6effb0") if is_heal else (Color("59c8ff") if is_shield else (Color("ffd84d") if is_crit else (Color("ff5c42") if is_low_hp else (Color("ff9447") if is_aoe else Color("ffffff")))))
+	var big: bool = is_crit or is_low_hp or (shooter_id == my_id and my_id != 0 and amount >= 35)
+	if shooter_id == my_id and my_id != 0 and not is_heal:
+		if is_shield:
+			_play_sound("hit_shield", 0.03, -4.0)
+			_show_hit_marker("SHIELD", Color("59c8ff"))
+			special_hit_audio_t = 0.09
+		elif is_crit or is_low_hp:
+			_play_sound("hit_crit", 0.03, -3.5)
+			_show_hit_marker("CRIT!" if is_crit else "LOW HP!", Color("ffd84d") if is_crit else Color("ff7852"))
+			special_hit_audio_t = 0.09
 	damage_popups.append({
 		"world": Vector3(pos.x, gy + 1.65, pos.y),
 		"text": txt,
@@ -4929,7 +4947,20 @@ func _show_hit_marker(text: String, color: Color, is_kill: bool = false) -> void
 
 func _add_hit_indicator(source_world: Vector2) -> void:
 	damage_flash = maxf(damage_flash, 0.55)
-	hit_indicators.append({"pos": source_world, "ttl": 0.95, "max_ttl": 0.95})
+	var is_rear: bool = false
+	var my_id: int = multiplayer.get_unique_id() if connected else 0
+	if targets.has(my_id):
+		var my_pos := Vector2(targets[my_id][0])
+		var d: Vector2 = source_world - my_pos
+		if d.length_squared() > 0.04:
+			var hit_yaw: float = atan2(-d.x, -d.y)
+			var ref_yaw: float = float(targets[my_id][2])
+			if absf(angle_difference(ref_yaw, hit_yaw)) >= deg_to_rad(115.0):
+				is_rear = true
+				rear_hit_pulse = 0.85
+				_play_sound("rear_warn", 0.03, -4.5)
+	var dur: float = 1.15 if is_rear else 0.95
+	hit_indicators.append({"pos": source_world, "ttl": dur, "max_ttl": dur, "rear": is_rear})
 	while hit_indicators.size() > 6:
 		hit_indicators.remove_at(0)
 	if is_instance_valid(combat_overlay):
@@ -4953,7 +4984,7 @@ func _update_feed_and_markers(delta: float) -> void:
 		var my_id_r: int = multiplayer.get_unique_id() if connected else 0
 		if connected and targets.has(my_id_r) and int(targets[my_id_r][3]) > 0:
 			dash_ready_pulse = 0.55
-			_play_sound("ability_ready", 0.02, -10.0)
+			_play_sound("ability_ready", 0.02, -6.5)
 	if dash_ready_pulse > 0.0:
 		dash_ready_pulse = maxf(0.0, dash_ready_pulse - delta)
 	var my_id_d: int = multiplayer.get_unique_id() if connected else 0
@@ -5005,8 +5036,13 @@ func _update_feed_and_markers(delta: float) -> void:
 		if rfill != null:
 			rfill.bg_color = Color("ffd859") if ratio >= 0.999 else Color("63b4d1")
 	var redraw_combat: bool = false
+	if special_hit_audio_t > 0.0:
+		special_hit_audio_t = maxf(0.0, special_hit_audio_t - delta)
 	if damage_flash > 0.0:
 		damage_flash = maxf(0.0, damage_flash - delta * 1.45)
+		redraw_combat = true
+	if rear_hit_pulse > 0.0:
+		rear_hit_pulse = maxf(0.0, rear_hit_pulse - delta * 1.55)
 		redraw_combat = true
 	var want_low_hp: float = 0.0
 	if connected:

@@ -2105,8 +2105,12 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 		var ratio: float = clampf(float(host.dash_button.get_meta("cd_ratio", 1.0)), 0.0, 1.0)
 		var is_rdy: bool = bool(host.dash_button.get_meta("cd_ready", true))
 		var ab_col: Color = host.dash_button.get_meta("ability_color", Color("52e5ff"))
+		var ready_p: float = clampf(float(host.dash_ready_pulse) / 0.55, 0.0, 1.0)
 		if is_rdy:
-			dash_ring.draw_arc(ctr, rad, 0.0, TAU, 36, Color(ab_col.r, ab_col.g, ab_col.b, 0.45), 3.0, true)
+			dash_ring.draw_arc(ctr, rad, 0.0, TAU, 36, Color(ab_col.r, ab_col.g, ab_col.b, 0.58 + ready_p * 0.38), 3.4 + ready_p * 2.4, true)
+			if ready_p > 0.02:
+				var halo_r: float = rad + (1.0 - ready_p) * 14.0
+				dash_ring.draw_arc(ctr, halo_r, 0.0, TAU, 36, Color(ab_col.r, ab_col.g, ab_col.b, ready_p * 0.85), 3.0, true)
 		else:
 			dash_ring.draw_arc(ctr, rad, 0.0, TAU, 36, Color(0.08, 0.14, 0.20, 0.70), 4.0, true)
 			if ratio > 0.01:

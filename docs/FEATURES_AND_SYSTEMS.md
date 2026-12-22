@@ -21,8 +21,10 @@
 - **Visual damage stages:** Stage 2 (`>66% HP` intact), Stage 1 (`33%–66% HP` chipped/tilted/darkened), Stage 0 (`<=33% HP` crumbled, top removed).
 - **Height rule:** Shells above `ground_y + 1.65m` (e.g. Artillery arcs) fly over low cover. Bot feelers (`bot_ai.gd`) avoid intact covers and drive through cleared gaps.
 
-## 4. Explosive Barrels (`scripts/barrel_system.gd`)
-- 6 tactical spots, `r = 0.72m`, blast radius `6.8m`, damage `24–55` with falloff, chain reactions (capped depth 3), `18s` respawn (blocked if a tank stands on the spot).
+## 4. Explosive Barrels, Chain Reactions & Fire Zones (`scripts/barrel_system.gd`, `scripts/arena_visuals.gd`)
+- 4–8 tactical spots (layout-dependent) plus up to **2 paired companion barrels (`3.8m` apart)** for natural chain reactions. `r = 0.72m`, blast radius `6.8m`, damage `24–55` with falloff, `18s` respawn (blocked if a tank stands on the spot).
+- **Staggered Chain Reaction:** Detonating a barrel queues nearby live barrels within `6.8m` on a **`0.18s` fuse** (capped depth 3) instead of instant simultaneous pops.
+- **3s Post-Explosion Fire Zone:** Every detonated barrel spawns a server-authoritative `3.0s` burning zone (`r = 2.8m`) that ticks `6 DMG` every `0.5s` on unshielded tanks inside, paired with client ground flame/ember VFX via `combat_event kind=7` (`spawn_fire_zone_vfx`).
 
 ## 5. Powerup & Mystery Bubbles (`scripts/bubble_system.gd`)
 - Positive buffs: `repair`, `overdrive`, `power`, `shield`. Mystery `?` bubbles can grant buffs or nerfs (`slow`, `overheat`).
@@ -44,6 +46,8 @@
 - **Startup Auto-Updater:** Checks GitHub `releases/latest` against `APP_VERSION` on startup and offers one-click download/update when a newer release exists.
 
 ## 9. Combat Juice & Visual/Audio Feedback (`scripts/main.gd`, `scripts/arena_visuals.gd`, `scripts/combat_hud_overlay.gd`, `scripts/sound_synth.gd`)
-- **Floating Damage & Heal Numbers:** Reliable server RPC `damage_number_event(pos, amount, kind, shooter_id)` projected from 3D into `combat_hud_overlay.gd` (`kind=0` normal white, `1` crit/powered/bounce gold `!`, `2` splash/mine/barrel orange, `3` Engineer heal green `+`).
+- **Floating Damage & Heal Numbers:** Reliable server RPC `damage_number_event(pos, amount, kind, shooter_id)` projected from 3D into `combat_hud_overlay.gd` (`kind=0` normal white, `1` crit/powered/bounce gold `!`, `2` splash/mine/barrel/fire orange, `3` Engineer heal green `+`, `4` Energy/Iron Shield cyan, `5` low-HP `<=30%` target critical red-orange `!`).
+- **Pro Combat Audio (`scripts/sound_synth.gd`):** Distinct procedural SFX for standard hit (`hit`), Energy/Iron Shield absorption (`hit_shield` electric metallic zing + cyan `SHIELD` marker), crit / low-HP target hit (`hit_crit` resonant double-tone + `CRIT!` / `LOW HP!` marker), punchier `kill_confirm` triad, and rear-hit alert (`rear_warn`).
+- **Rear-Hit Warning (`_add_hit_indicator`, `combat_hud_overlay.gd`):** When damaged from `>=115°` behind the turret facing, triggers `rear_warn` SFX, an amber-red bottom-edge warning glow + chevron, and an emphasized directional arc so mobile players immediately know to spin their turret.
 - **Class-Distinct Shell Visuals & Trails:** Sniper (`class 3`) fires long electric-cyan rail tracers; Artillery (`class 5`) fires heavy orange mortar shells with a visual parabolic arc and a pulsing red ground **landing danger ring** (`visual_arty_rings`) matching its splash radius; Ricochet (`class 6`) fires neon-lime plasma bolts with lime bounce sparks and a metallic `"ricochet"` ping (`combat_event kind=5`).
-- **Dash/Ability Ready Feedback:** When `local_dash_cd` finishes while alive, plays a subtle `"ability_ready"` chime and animates a `0.55s` scale/glow pulse on the `DASH` button. (Synthetic buzzing engine loop remains intentionally disabled.)
+- **Dash/Ability Ready Feedback:** When `local_dash_cd` finishes while alive, plays `"ability_ready"` chime (`-6.5 dB`) and animates a `0.55s` scale/glow pulse plus an expanding halo ring around the circular action button. (Synthetic buzzing engine loop remains intentionally disabled.)

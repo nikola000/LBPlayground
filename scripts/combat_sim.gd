@@ -228,6 +228,10 @@ static func damage_tank(host: Node, target_id: int, shooter_id: int, point: Vect
 	t["dmg_taken"] = int(t.get("dmg_taken", 0)) + actual_dmg
 	if hp_actual > 0:
 		var pop_kind: int = 2 if shooter_id == 0 else dmg_kind
+		if pop_kind == 0 and new_hp > 0:
+			var max_hp_t: int = maxi(1, int(t.get("max_hp", TankClasses.max_hp(int(t.get("class_idx", 0))))))
+			if float(new_hp) / float(max_hp_t) <= 0.30:
+				pop_kind = 5
 		host._room_damage_number_event(Vector2(t["p"]), hp_actual, pop_kind, shooter_id)
 	if host.players.has(shooter_id) and shooter_id != target_id:
 		host.players[shooter_id]["dmg_dealt"] = int(host.players[shooter_id].get("dmg_dealt", 0)) + actual_dmg

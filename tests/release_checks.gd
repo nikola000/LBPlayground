@@ -433,6 +433,42 @@ func _run() -> void:
 	gf_host.shells.append({"id": 999, "p": Vector2(2.0, 0.0), "owner": 2, "life": 1.0})
 	gf_host._trigger_brawler_shockwave(1, Vector2(0.0, 0.0))
 	_check(int(gf_host.players[2]["hp"]) == 74 and gf_host.shells.is_empty(), "Brawler Shockwave deals 26 AoE DMG and clears nearby hostile shells")
+
+	# 17) Sprint 02 Package 3: Pro Combat Audio, Rear-Hit Warning, Staggered Barrel Chain & 3s Fire Zones
+	var sfx_bank: Dictionary = gf_host.SoundSynth.build_all()
+	_check(sfx_bank.has("hit_shield") and sfx_bank.has("hit_crit") and sfx_bank.has("rear_warn") and sfx_bank.has("kill_confirm"), "SoundSynth exposes hit_shield, hit_crit, rear_warn, and kill_confirm")
+	# Staggered chain-reaction barrels + 3s fire zone DoT
+	gf_host.finished_match = false
+	gf_host.players.clear()
+	gf_host.fire_zones.clear()
+	gf_host.barrels.clear()
+	gf_host.barrels.append({"id": 1, "pos": Vector2(0.0, 0.0), "active": true, "respawn": 0.0, "fuse": 0.0, "fuse_owner": 0, "fuse_depth": 0})
+	gf_host.barrels.append({"id": 2, "pos": Vector2(3.5, 0.0), "active": true, "respawn": 0.0, "fuse": 0.0, "fuse_owner": 0, "fuse_depth": 0})
+	gf_host.BarrelSystem.detonate(gf_host, gf_host.barrels[0], 1, 0)
+	_check(not bool(gf_host.barrels[0]["active"]) and bool(gf_host.barrels[1]["active"]) and float(gf_host.barrels[1]["fuse"]) > 0.0, "Detonating a barrel queues nearby barrel with staggered fuse")
+	_check(gf_host.fire_zones.size() == 1 and is_equal_approx(float(gf_host.fire_zones[0]["ttl"]), gf_host.BarrelSystem.FIRE_DURATION), "Detonating a barrel spawns a 3s fire zone")
+	gf_host.BarrelSystem.update_barrels(gf_host, 0.20)
+	_check(not bool(gf_host.barrels[1]["active"]) and gf_host.fire_zones.size() == 2, "Queued barrel chain-detonates after 0.18s fuse and spawns second fire zone")
+	var burn_p: Dictionary = gf_host._initial_player(0, gf_host.TankClasses.CLASS_MEDIUM)
+	burn_p["p"] = Vector2(0.4, 0.0)
+	burn_p["hp"] = 100
+	burn_p["shield"] = 0.0
+	gf_host.players[3] = burn_p
+	gf_host.BarrelSystem.update_barrels(gf_host, 0.55)
+	_check(int(gf_host.players[3]["hp"]) == 100 - gf_host.BarrelSystem.FIRE_TICK_DAMAGE, "Fire zone ticks DoT damage on tanks standing inside")
+	gf_host.BarrelSystem.update_barrels(gf_host, 3.2)
+	_check(gf_host.fire_zones.is_empty(), "Fire zones expire after 3 seconds")
+	# Rear-hit detection relative to turret facing (yaw=0 faces -Y in 2D)
+	gf_host.connected = false
+	gf_host.hit_indicators.clear()
+	gf_host.rear_hit_pulse = 0.0
+	gf_host.targets[0] = [Vector2(0.0, 0.0), 0.0, 0.0, 100]
+	gf_host._add_hit_indicator(Vector2(0.0, 12.0))
+	_check(gf_host.rear_hit_pulse > 0.5 and bool(gf_host.hit_indicators[0].get("rear", false)), "Hit from behind turret triggers rear-hit warning pulse")
+	gf_host.hit_indicators.clear()
+	gf_host.rear_hit_pulse = 0.0
+	gf_host._add_hit_indicator(Vector2(0.0, -12.0))
+	_check(gf_host.rear_hit_pulse == 0.0 and not bool(gf_host.hit_indicators[0].get("rear", false)), "Frontal hit does not trigger rear-hit warning pulse")
 	gf_host.queue_free()
 	await process_frame
 
