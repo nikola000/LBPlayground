@@ -497,6 +497,43 @@ func _run() -> void:
 	gf_host.minimap_pings.clear()
 	gf_host.team_ping_event(2, "Marko", Vector2(12.0, -8.0))
 	_check(gf_host.minimap_pings.size() == 1 and bool(gf_host.minimap_pings[0].get("team_ping", false)) and is_equal_approx(float(gf_host.minimap_pings[0].get("ttl", 0.0)), gf_host.TEAM_PING_DURATION), "team_ping_event adds a 5s tactical ping to minimap_pings")
+
+	# 19) Sprint 02 Package 5: 1-Tap Lobby Presets & Mobile Performance Settings (FPS / Graphics)
+	_check(gf_host.ModeSystem.LOBBY_PRESET_ORDER.size() == 3 and gf_host.ModeSystem.LOBBY_PRESETS.has("classic") and gf_host.ModeSystem.LOBBY_PRESETS.has("turbo") and gf_host.ModeSystem.LOBBY_PRESETS.has("hardcore"), "ModeSystem defines CLASSIC, TURBO CHAOS, and HARDCORE lobby presets")
+	var turbo_cfg: Dictionary = gf_host._apply_lobby_preset_to_bound_room("turbo")
+	_check(not turbo_cfg.is_empty() and gf_host.match_length == "3m" and gf_host.powerup_freq == "high" and gf_host.repair_pads_enabled and gf_host.arena_layout == 2 and gf_host.minimap_enabled and not gf_host.friendly_fire, "TURBO CHAOS preset applies 3m, high powerups, repair pads ON, CQB layout")
+	_check(gf_host.ModeSystem.detect_lobby_preset({"ml": gf_host.match_length, "pfreq": gf_host.powerup_freq, "mmap": gf_host.minimap_enabled, "ff": gf_host.friendly_fire, "rpad": gf_host.repair_pads_enabled, "lay": gf_host.arena_layout, "sd": gf_host.sudden_death_enabled}) == "turbo", "detect_lobby_preset recognizes TURBO CHAOS state")
+	var hc_cfg: Dictionary = gf_host._apply_lobby_preset_to_bound_room("hardcore")
+	_check(not hc_cfg.is_empty() and gf_host.powerup_freq == "off" and not gf_host.minimap_enabled and gf_host.friendly_fire and not gf_host.repair_pads_enabled and gf_host.arena_layout == 0, "HARDCORE preset applies no minimap, friendly fire ON, powerups OFF")
+	_check(gf_host.ModeSystem.detect_lobby_preset({"ml": gf_host.match_length, "pfreq": gf_host.powerup_freq, "mmap": gf_host.minimap_enabled, "ff": gf_host.friendly_fire, "rpad": gf_host.repair_pads_enabled, "lay": gf_host.arena_layout, "sd": gf_host.sudden_death_enabled}) == "hardcore", "detect_lobby_preset recognizes HARDCORE state")
+	var cl_cfg: Dictionary = gf_host._apply_lobby_preset_to_bound_room("classic")
+	_check(not cl_cfg.is_empty() and gf_host.match_length == "normal" and gf_host.powerup_freq == "normal" and gf_host.minimap_enabled and not gf_host.friendly_fire and not gf_host.repair_pads_enabled and gf_host.arena_layout == 0, "CLASSIC preset restores 5m standard rules")
+	_check(gf_host.ModeSystem.detect_lobby_preset({"ml": "long", "pfreq": "normal", "mmap": true, "ff": false, "rpad": false, "lay": 0, "sd": true}) == "", "detect_lobby_preset returns empty string for custom rule combinations")
+	# Graphics quality & FPS limit
+	var gfx_root := Node3D.new()
+	var gfx_sun := DirectionalLight3D.new()
+	gfx_sun.shadow_enabled = true
+	var gfx_env := Environment.new()
+	gfx_env.fog_enabled = true
+	gfx_root.set_meta("lighting_rig", {"sun": gfx_sun, "sky_mat": ProceduralSkyMaterial.new(), "env": gfx_env})
+	gf_host.ArenaVisuals.apply_graphics_quality(gfx_root, true)
+	_check(not gfx_sun.shadow_enabled and not gfx_env.fog_enabled and bool(gfx_root.get_meta("graphics_low", false)), "Graphics LOW disables directional shadows and world fog")
+	gf_host.ArenaVisuals.apply_time_of_day(gfx_root, [], 2, 0)
+	_check(not gfx_sun.shadow_enabled and not gfx_env.fog_enabled, "apply_time_of_day preserves Graphics LOW shadow/fog state")
+	gf_host.ArenaVisuals.apply_graphics_quality(gfx_root, false)
+	_check(gfx_sun.shadow_enabled and gfx_env.fog_enabled and not bool(gfx_root.get_meta("graphics_low", true)), "Graphics HIGH restores directional shadows and world fog")
+	gfx_sun.free()
+	gfx_root.free()
+	gf_host.fps_limit = 60
+	gf_host._toggle_fps_limit()
+	var fps_toggled_30: bool = (gf_host.fps_limit == 30)
+	gf_host._toggle_fps_limit()
+	_check(fps_toggled_30 and gf_host.fps_limit == 60, "_toggle_fps_limit alternates cleanly between 60 and 30 FPS")
+	gf_host.graphics_low = false
+	gf_host._toggle_graphics_quality()
+	var gfx_toggled_low: bool = gf_host.graphics_low
+	gf_host._toggle_graphics_quality()
+	_check(gfx_toggled_low and not gf_host.graphics_low, "_toggle_graphics_quality alternates cleanly between HIGH and LOW")
 	gf_host.queue_free()
 	await process_frame
 

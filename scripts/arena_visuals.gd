@@ -1638,6 +1638,11 @@ static func apply_time_of_day(world_root: Node3D, tank_pool: Array, preset_idx: 
 				env.tonemap_exposure = 0.90
 				env.fog_density = 0.0022
 				env.fog_light_color = Color("142238")
+		var low_gfx: bool = bool(world_root.get_meta("graphics_low", false))
+		if sun != null:
+			sun.shadow_enabled = not low_gfx
+		if env != null:
+			env.fog_enabled = not low_gfx
 		if world_root.has_meta("lamp_halos"):
 			var halos: Node3D = world_root.get_meta("lamp_halos")
 			if is_instance_valid(halos):
@@ -1661,6 +1666,24 @@ static func apply_time_of_day(world_root: Node3D, tank_pool: Array, preset_idx: 
 		if spot != null:
 			var is_local: bool = (local_peer_id != 0 and int(view.get("peer", 0)) == local_peer_id)
 			spot.visible = (idx == 2 and is_local)
+
+
+static func apply_graphics_quality(world_root: Node3D, low: bool) -> void:
+	if not is_instance_valid(world_root):
+		return
+	world_root.set_meta("graphics_low", low)
+	if world_root.has_meta("lighting_rig"):
+		var rig: Dictionary = world_root.get_meta("lighting_rig")
+		var sun: DirectionalLight3D = rig.get("sun")
+		var env: Environment = rig.get("env")
+		if sun != null:
+			sun.shadow_enabled = not low
+		if env != null:
+			env.fog_enabled = not low
+			env.glow_enabled = false
+			env.ssao_enabled = false
+			env.ssr_enabled = false
+			env.volumetric_fog_enabled = false
 
 
 static func set_tank_class(visual: Dictionary, class_idx: int) -> void:
@@ -2056,9 +2079,10 @@ static func spawn_flash(host: Node, world_root: Node3D, p: Vector2, color: Color
 
 
 static func spawn_smoke_puffs(host: Node, world_root: Node3D, p: Vector2, color: Color, count: int, height: float, spread: float, rise: float, dur: float, start_scale: float = 0.35, end_scale: float = 1.45, dir_bias: Vector2 = Vector2.ZERO) -> void:
+	var eff_count: int = maxi(1, int(ceil(float(count) * 0.5))) if (host != null and bool(host.get("graphics_low"))) else count
 	var mesh: SphereMesh = _get_vfx_sphere()
-	for i in range(count):
-		var ang: float = TAU * float(i) / float(maxi(1, count)) + randf_range(-0.35, 0.35)
+	for i in range(eff_count):
+		var ang: float = TAU * float(i) / float(maxi(1, eff_count)) + randf_range(-0.35, 0.35)
 		var puff := MeshInstance3D.new()
 		puff.mesh = mesh
 		var m := StandardMaterial3D.new()

@@ -43,6 +43,9 @@ static func load_settings(host: Node) -> void:
 			host.hud_custom_scales[str(sk)] = clampf(float(raw_scales[sk]), 0.65, 1.65)
 	host.camera_shake_enabled = bool(cfg.get_value("visuals", "camera_shake_enabled", true))
 	host.time_of_day_idx = clampi(int(cfg.get_value("visuals", "time_of_day", 0)), 0, host.ArenaVisuals.TIME_OF_DAY_NAMES.size() - 1)
+	var raw_fps: int = int(cfg.get_value("display", "fps_limit", 60))
+	host.fps_limit = 30 if raw_fps <= 30 else 60
+	host.graphics_low = bool(cfg.get_value("display", "graphics_low", false))
 	host.dev_mode_enabled = bool(cfg.get_value("dev", "dev_mode_enabled", false))
 	host.stick_deadzone = clampf(float(cfg.get_value("controls", "stick_deadzone", 0.12)), 0.06, 0.25)
 	host.player_name = str(cfg.get_value("player", "name", ""))
@@ -73,6 +76,8 @@ static func save_settings(host: Node) -> void:
 	cfg.set_value("visuals", "aim_guide_enabled", host.aim_guide_enabled)
 	cfg.set_value("visuals", "camera_shake_enabled", host.camera_shake_enabled)
 	cfg.set_value("visuals", "time_of_day", host.time_of_day_idx)
+	cfg.set_value("display", "fps_limit", 30 if int(host.fps_limit) <= 30 else 60)
+	cfg.set_value("display", "graphics_low", bool(host.graphics_low))
 	cfg.set_value("dev", "dev_mode_enabled", host.dev_mode_enabled)
 	cfg.set_value("controls", "stick_deadzone", host.stick_deadzone)
 	cfg.set_value("player", "name", host.player_name)
@@ -112,6 +117,15 @@ static func apply_settings(host: Node) -> void:
 			host.time_of_day_btn.disabled = false
 	var local_id: int = host.multiplayer.get_unique_id() if host.connected else 0
 	host.ArenaVisuals.apply_time_of_day(host.world_root, host.tank_pool, host.time_of_day_idx, local_id)
+	var clamped_fps: int = 30 if int(host.fps_limit) <= 30 else 60
+	host.fps_limit = clamped_fps
+	if not host.is_dedicated and DisplayServer.get_name() != "headless":
+		Engine.max_fps = clamped_fps
+	host.ArenaVisuals.apply_graphics_quality(host.world_root, bool(host.graphics_low))
+	if is_instance_valid(host.fps_limit_btn):
+		host.fps_limit_btn.text = "FPS LIMIT: %d FPS" % clamped_fps
+	if is_instance_valid(host.graphics_quality_btn):
+		host.graphics_quality_btn.text = "GRAPHICS: %s" % ("LOW" if bool(host.graphics_low) else "HIGH")
 	var vol_lin: float = clampf(float(host.master_volume), 0.0, 1.0)
 	if not host.is_dedicated and DisplayServer.get_name() != "headless":
 		AudioServer.set_bus_mute(0, not host.sound_enabled or vol_lin <= 0.001)

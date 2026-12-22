@@ -64,6 +64,49 @@ const MATCH_LENGTHS: Array[String] = ["off", "short", "normal", "long", "extende
 const MATCH_LENGTH_SECONDS: Dictionary = {"off": 0.0, "short": 120.0, "normal": 300.0, "long": 480.0, "extended": 720.0}
 const MATCH_LENGTH_LABELS: Dictionary = {"off": "OFF", "short": "2m", "normal": "5m", "long": "8m", "extended": "12m"}
 
+const LOBBY_PRESET_ORDER: Array[String] = ["classic", "turbo", "hardcore"]
+const LOBBY_PRESETS: Dictionary = {
+	"classic": {
+		"label": "CLASSIC",
+		"color": "6ef0a8",
+		"match_length": "normal",
+		"win_rule": "both",
+		"score_target": -1,
+		"powerup_freq": "normal",
+		"minimap_enabled": true,
+		"friendly_fire": false,
+		"repair_pads_enabled": false,
+		"arena_layout": 0,
+		"sudden_death_enabled": true
+	},
+	"turbo": {
+		"label": "TURBO CHAOS",
+		"color": "ffd859",
+		"match_length": "3m",
+		"win_rule": "both",
+		"score_target": -1,
+		"powerup_freq": "high",
+		"minimap_enabled": true,
+		"friendly_fire": false,
+		"repair_pads_enabled": true,
+		"arena_layout": 2,
+		"sudden_death_enabled": true
+	},
+	"hardcore": {
+		"label": "HARDCORE",
+		"color": "ff8a8a",
+		"match_length": "normal",
+		"win_rule": "both",
+		"score_target": -1,
+		"powerup_freq": "off",
+		"minimap_enabled": false,
+		"friendly_fire": true,
+		"repair_pads_enabled": false,
+		"arena_layout": 0,
+		"sudden_death_enabled": true
+	}
+}
+
 const WIN_RULES: Array[String] = ["both", "score", "time"]
 const WIN_RULE_LABELS: Dictionary = {
 	"both": "TIME+SCORE", "score": "SCORE ONLY", "time": "TIME ONLY"
@@ -220,6 +263,34 @@ static func match_length_from_minutes(mins: int) -> String:
 	if m == 12:
 		return "extended"
 	return "%dm" % m
+
+
+static func lobby_preset_config(preset_id: String) -> Dictionary:
+	var key: String = preset_id.strip_edges().to_lower()
+	if LOBBY_PRESETS.has(key):
+		return LOBBY_PRESETS[key]
+	return {}
+
+
+static func detect_lobby_preset(state: Dictionary) -> String:
+	var ml: String = sanitize_match_length(str(state.get("ml", "normal")))
+	var pfreq: String = str(state.get("pfreq", "normal")).strip_edges().to_lower()
+	var mmap: bool = bool(state.get("mmap", true))
+	var ff: bool = bool(state.get("ff", false))
+	var rpad: bool = bool(state.get("rpad", false))
+	var lay: int = int(state.get("lay", 0))
+	var sd: bool = bool(state.get("sd", true))
+	for pid in LOBBY_PRESET_ORDER:
+		var cfg: Dictionary = LOBBY_PRESETS[pid]
+		if ml == sanitize_match_length(str(cfg["match_length"])) \
+			and pfreq == str(cfg["powerup_freq"]) \
+			and mmap == bool(cfg["minimap_enabled"]) \
+			and ff == bool(cfg["friendly_fire"]) \
+			and rpad == bool(cfg["repair_pads_enabled"]) \
+			and lay == int(cfg["arena_layout"]) \
+			and sd == bool(cfg["sudden_death_enabled"]):
+			return pid
+	return ""
 
 
 static func score_target_slider_spec(mode: String, requested_teams: int = 2) -> Dictionary:

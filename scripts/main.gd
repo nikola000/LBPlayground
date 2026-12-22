@@ -302,6 +302,7 @@ var mode_picker_confirm_btn: Button
 var lobby_tab_idx: int = 0
 var lobby_tab_btns: Array[Button] = []
 var lobby_tab_pages: Array[Control] = []
+var lobby_preset_btns: Array[Button] = []
 var lobby_time_btns: Array[Button] = []
 var lobby_target_btns: Array[Button] = []
 var lobby_target_title: Label
@@ -410,6 +411,8 @@ var dev_code_field: LineEdit
 var dev_code_error_label: Label
 var camera_mode_btn: Button
 var time_of_day_btn: Button
+var fps_limit_btn: Button
+var graphics_quality_btn: Button
 var sound_toggle_btn: Button
 var volume_slider: HSlider
 var volume_value_label: Label
@@ -535,6 +538,8 @@ var hit_marker_kill: bool = false
 var player_name: String = ""
 var camera_preset_index: int = 0
 var time_of_day_idx: int = 0
+var fps_limit: int = 60
+var graphics_low: bool = false
 var sound_enabled: bool = true
 var master_volume: float = 0.50
 var haptic_enabled: bool = true
@@ -1954,6 +1959,46 @@ func set_repair_pads_enabled(enabled: bool) -> void:
 		RepairPadSystem.reset_pads(self)
 		var pname: String = str(players.get(sender_id, {}).get("name", "Host"))
 		_room_feed_event("%s set Repair Pads: %s" % [pname, "ON" if enabled else "OFF"], "6effb0")
+		_send_lifecycle()
+	_unbind_room(room)
+
+func _apply_lobby_preset_to_bound_room(preset_id: String) -> Dictionary:
+	var cfg: Dictionary = ModeSystem.lobby_preset_config(preset_id)
+	if cfg.is_empty():
+		return {}
+	match_length = ModeSystem.sanitize_match_length(str(cfg["match_length"]))
+	win_rule = ModeSystem.sanitize_win_rule(str(cfg["win_rule"]))
+	score_target = int(cfg["score_target"])
+	powerup_freq = BubbleSystem.sanitize_freq(str(cfg["powerup_freq"]))
+	minimap_enabled = bool(cfg["minimap_enabled"])
+	friendly_fire = bool(cfg["friendly_fire"])
+	repair_pads_enabled = bool(cfg["repair_pads_enabled"])
+	arena_layout = clampi(int(cfg["arena_layout"]), 0, CoverSystem.LAYOUT_NAMES.size() - 1)
+	sudden_death_enabled = bool(cfg["sudden_death_enabled"])
+	_reset_bubbles()
+	BarrelSystem.reset_barrels(self)
+	CoverSystem.reset_covers(self)
+	RepairPadSystem.reset_pads(self)
+	if finished_match:
+		rematch_countdown = AUTO_REMATCH_SECONDS
+	return cfg
+
+@rpc("any_peer", "call_remote", "reliable")
+func apply_lobby_preset(preset_id: String) -> void:
+	if not is_dedicated or not multiplayer.is_server():
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var room: RoomState = _get_peer_room(sender_id)
+	if room == null:
+		return
+	_bind_room(room)
+	if active_room_host_id != 0 and sender_id != active_room_host_id:
+		_unbind_room(room)
+		return
+	var cfg: Dictionary = _apply_lobby_preset_to_bound_room(preset_id)
+	if not cfg.is_empty():
+		var pname: String = str(players.get(sender_id, {}).get("name", "Host"))
+		_room_feed_event("%s applied preset: %s" % [pname, str(cfg["label"])], str(cfg.get("color", "ffd859")))
 		_send_lifecycle()
 	_unbind_room(room)
 
@@ -5448,6 +5493,18 @@ func _toggle_haptic() -> void:
 	if haptic_enabled:
 		_vibrate(25)
 
+func _toggle_fps_limit() -> void:
+	fps_limit = 30 if fps_limit > 30 else 60
+	_apply_settings()
+	_save_settings()
+	_play_sound("ui_click", 0.02)
+
+func _toggle_graphics_quality() -> void:
+	graphics_low = not graphics_low
+	_apply_settings()
+	_save_settings()
+	_play_sound("ui_click", 0.02)
+
 func _cycle_minimap_pos() -> void:
 	minimap_pos_idx = (minimap_pos_idx + 1) % 3
 	_apply_settings()
@@ -5813,6 +5870,11 @@ func _toggle_repair_pads() -> void:
 	if connected:
 		set_repair_pads_enabled.rpc_id(1, not cur)
 	_play_sound("ui_click", 0.02)
+
+func _apply_lobby_preset(preset_id: String) -> void:
+	if connected:
+		apply_lobby_preset.rpc_id(1, preset_id)
+	_play_sound("ui_click", 0.03)
 
 func _cycle_team_count() -> void:
 	var cur_mode: String = str(current_result.get("mode", "ffa"))

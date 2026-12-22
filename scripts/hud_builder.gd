@@ -2440,6 +2440,27 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	_style_ui_btn(host.time_of_day_btn, "btn_steel", "btn_steel_hover", bold_font, m_btn_font)
 	host.time_of_day_btn.pressed.connect(host._cycle_time_of_day)
 	tab_disp.add_child(host.time_of_day_btn)
+
+	var perf_row := HBoxContainer.new()
+	perf_row.add_theme_constant_override("separation", 12)
+	tab_disp.add_child(perf_row)
+	host.fps_limit_btn = Button.new()
+	host.fps_limit_btn.text = "FPS LIMIT: 60 FPS"
+	host.fps_limit_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.fps_limit_btn.custom_minimum_size.y = m_btn_h
+	host.fps_limit_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.fps_limit_btn, "btn_steel", "btn_steel_hover", bold_font, m_btn_font)
+	host.fps_limit_btn.pressed.connect(host._toggle_fps_limit)
+	perf_row.add_child(host.fps_limit_btn)
+	host.graphics_quality_btn = Button.new()
+	host.graphics_quality_btn.text = "GRAPHICS: HIGH"
+	host.graphics_quality_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.graphics_quality_btn.custom_minimum_size.y = m_btn_h
+	host.graphics_quality_btn.focus_mode = Control.FOCUS_NONE
+	_style_ui_btn(host.graphics_quality_btn, "btn_steel", "btn_steel_hover", bold_font, m_btn_font)
+	host.graphics_quality_btn.pressed.connect(host._toggle_graphics_quality)
+	perf_row.add_child(host.graphics_quality_btn)
+
 	host.dev_mode_btn = Button.new()
 	host.dev_mode_btn.custom_minimum_size.y = m_btn_h
 	host.dev_mode_btn.focus_mode = Control.FOCUS_NONE
@@ -3090,15 +3111,46 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 	host.lobby_fill_bots_btn.pressed.connect(host._request_fill_bots_for_mode)
 	players_bottom.add_child(host.lobby_fill_bots_btn)
 
-	# --- PAGE 1: MATCH RULES (2x2 Card Grid with Independent Time Limit & Target) ---
+	# --- PAGE 1: MATCH RULES (1-Tap Presets Strip + 2x2 Card Grid) ---
+	var page_rules_root := VBoxContainer.new()
+	page_rules_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	page_rules_root.add_theme_constant_override("separation", 8)
+	page_rules_root.visible = false
+	lobby_body_box.add_child(page_rules_root)
+	host.lobby_tab_pages.append(page_rules_root)
+
+	var preset_row := HBoxContainer.new()
+	preset_row.add_theme_constant_override("separation", 6)
+	page_rules_root.add_child(preset_row)
+	var preset_lbl := make_label("PRESETS:", 13, Color("8fb4cc"))
+	preset_lbl.custom_minimum_size = Vector2(72, 36)
+	preset_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	preset_lbl.add_theme_font_override("font", bold_font)
+	preset_row.add_child(preset_lbl)
+	host.lobby_preset_btns.clear()
+	for pid in host.ModeSystem.LOBBY_PRESET_ORDER:
+		var pcfg: Dictionary = host.ModeSystem.LOBBY_PRESETS[pid]
+		var pbtn := Button.new()
+		pbtn.text = str(pcfg["label"])
+		pbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pbtn.custom_minimum_size = Vector2(0, 36)
+		pbtn.focus_mode = Control.FOCUS_NONE
+		pbtn.add_theme_font_override("font", bold_font)
+		pbtn.add_theme_font_size_override("font_size", 14)
+		pbtn.add_theme_color_override("font_color", Color("dceaf5"))
+		pbtn.set_meta("preset_id", pid)
+		_apply_slice_btn_styles(pbtn, "chip_default", "chip_hover", 10.0, 6.0, 4.0)
+		pbtn.pressed.connect(host._apply_lobby_preset.bind(pid))
+		preset_row.add_child(pbtn)
+		host.lobby_preset_btns.append(pbtn)
+
 	var page_rules := GridContainer.new()
 	page_rules.columns = 2
-	page_rules.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	page_rules.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	page_rules.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	page_rules.add_theme_constant_override("h_separation", 10)
 	page_rules.add_theme_constant_override("v_separation", 10)
-	page_rules.visible = false
-	lobby_body_box.add_child(page_rules)
-	host.lobby_tab_pages.append(page_rules)
+	page_rules_root.add_child(page_rules)
 
 	# Card 1: TIME LIMIT (Slider + -/+ + OFF toggle)
 	var c_time: Dictionary = _make_lobby_card.call("TIME LIMIT")
@@ -5059,6 +5111,19 @@ static func update_hud(host: Node) -> void:
 					dp.set_meta("is_sel", sel_d)
 					_apply_slice_btn_styles(dp, "chip_selected" if sel_d else "chip_default", "chip_selected_hover" if sel_d else "chip_hover", 10.0, 6.0, 4.0)
 					dp.add_theme_color_override("font_color", Color("ffdf7a") if sel_d else Color("dceaf5"))
+			# 1-Tap Lobby Preset strip (dirty-checked)
+			var active_preset: String = host.ModeSystem.detect_lobby_preset(host.current_result)
+			for pbtn in host.lobby_preset_btns:
+				if not is_instance_valid(pbtn):
+					continue
+				var pid_v: String = str(pbtn.get_meta("preset_id"))
+				pbtn.disabled = not is_host
+				var sel_p: bool = (pid_v == active_preset)
+				var prev_p: bool = bool(pbtn.get_meta("is_sel")) if pbtn.has_meta("is_sel") else false
+				if prev_p != sel_p or not pbtn.has_meta("is_sel"):
+					pbtn.set_meta("is_sel", sel_p)
+					_apply_slice_btn_styles(pbtn, "chip_selected" if sel_p else "chip_default", "chip_selected_hover" if sel_p else "chip_hover", 10.0, 6.0, 4.0)
+					pbtn.add_theme_color_override("font_color", Color("ffdf7a") if sel_p else Color("dceaf5"))
 			# Match Options & Arena & Extras buttons (dirty-checked)
 			if is_instance_valid(host.lobby_sd_btn):
 				var sd_txt: String = "SUDDEN DEATH: ON" if bool(host.current_result.get("sd", true)) else "SUDDEN DEATH: OFF"
