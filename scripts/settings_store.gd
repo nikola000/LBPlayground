@@ -36,6 +36,11 @@ static func load_settings(host: Node) -> void:
 			var ov: Variant = raw_offs[ok]
 			if ov is Vector2:
 				host.hud_custom_offsets[str(ok)] = Vector2(clampf(ov.x, -600.0, 600.0), clampf(ov.y, -420.0, 420.0))
+	var raw_scales: Variant = cfg.get_value("hud", "custom_scales", {})
+	host.hud_custom_scales = {}
+	if raw_scales is Dictionary:
+		for sk in raw_scales.keys():
+			host.hud_custom_scales[str(sk)] = clampf(float(raw_scales[sk]), 0.65, 1.65)
 	host.camera_shake_enabled = bool(cfg.get_value("visuals", "camera_shake_enabled", true))
 	host.time_of_day_idx = clampi(int(cfg.get_value("visuals", "time_of_day", 0)), 0, host.ArenaVisuals.TIME_OF_DAY_NAMES.size() - 1)
 	host.dev_mode_enabled = bool(cfg.get_value("dev", "dev_mode_enabled", false))
@@ -64,6 +69,7 @@ static func save_settings(host: Node) -> void:
 	cfg.set_value("hud", "opacity", host.hud_opacity)
 	cfg.set_value("hud", "left_handed", host.left_handed_hud)
 	cfg.set_value("hud", "custom_offsets", host.hud_custom_offsets)
+	cfg.set_value("hud", "custom_scales", host.hud_custom_scales)
 	cfg.set_value("visuals", "aim_guide_enabled", host.aim_guide_enabled)
 	cfg.set_value("visuals", "camera_shake_enabled", host.camera_shake_enabled)
 	cfg.set_value("visuals", "time_of_day", host.time_of_day_idx)
@@ -181,11 +187,16 @@ static func apply_hud_layout(host: Node) -> void:
 
 	var allow_mm: bool = host._is_minimap_allowed() if host.has_method("_is_minimap_allowed") else true
 	var custom_offs: Dictionary = host.hud_custom_offsets if host.get("hud_custom_offsets") is Dictionary else {}
+	var custom_scales: Dictionary = host.hud_custom_scales if host.get("hud_custom_scales") is Dictionary else {}
 	var mm_off: Vector2 = Vector2(custom_offs.get("minimap", Vector2.ZERO))
 	var chat_off: Vector2 = Vector2(custom_offs.get("chat", Vector2.ZERO))
 	var dash_off: Vector2 = Vector2(custom_offs.get("dash", Vector2.ZERO))
 	var scope_off: Vector2 = Vector2(custom_offs.get("scope", Vector2.ZERO))
-	var mm_sz: float = round(148.0 * sc)
+	var mm_sc: float = clampf(float(custom_scales.get("minimap", 1.0)), 0.65, 1.65)
+	var chat_sc: float = clampf(float(custom_scales.get("chat", 1.0)), 0.65, 1.65)
+	var dash_sc: float = clampf(float(custom_scales.get("dash", 1.0)), 0.65, 1.65)
+	var scope_sc: float = clampf(float(custom_scales.get("scope", 1.0)), 0.65, 1.65)
+	var mm_sz: float = round(148.0 * sc * mm_sc)
 	if is_instance_valid(host.minimap):
 		host.minimap.visible = allow_mm
 		host.minimap.modulate.a = op
@@ -222,11 +233,17 @@ static func apply_hud_layout(host: Node) -> void:
 
 	if is_instance_valid(host.local_drive) and is_instance_valid(host.local_aim):
 		var scoped: bool = bool(host.get("scope_active"))
-		var stick_w: float = clampf(0.17 * sc, 0.14, 0.21) if scoped else clampf(0.30 * sc, 0.24, 0.36)
-		var stick_top: float = clampf(1.0 - 0.28 * sc, 0.66, 0.78) if scoped else clampf(1.0 - 0.48 * sc, 0.40, 0.60)
-		var s_rad: float = 62.0 if scoped else 82.0
+		# Keep the joystick / FIRE visual radius full-size in Scope mode; only shrink the
+		# floating trigger zone and inset it from screen corners so thumbs hit it reliably.
+		var stick_w: float = clampf(0.22 * sc, 0.19, 0.26) if scoped else clampf(0.30 * sc, 0.24, 0.36)
+		var stick_top: float = clampf(1.0 - 0.36 * sc, 0.58, 0.68) if scoped else clampf(1.0 - 0.48 * sc, 0.40, 0.60)
+		var edge_x: float = 28.0 if scoped else 8.0
+		var edge_y: float = 24.0 if scoped else 8.0
+		var s_rad: float = round(82.0 * clampf(sc, 0.85, 1.18))
 		host.local_drive.set("stick_radius", s_rad)
 		host.local_aim.set("stick_radius", s_rad)
+		host.local_drive.set("compact_zone", scoped)
+		host.local_aim.set("compact_zone", scoped)
 		if host.local_drive.has_method("set_fire_only_mode"):
 			host.local_drive.call("set_fire_only_mode", false)
 		if host.local_aim.has_method("set_fire_only_mode"):
@@ -239,35 +256,51 @@ static func apply_hud_layout(host: Node) -> void:
 			host.local_drive.anchor_right = 1.0
 			host.local_drive.anchor_top = stick_top
 			host.local_drive.anchor_bottom = 1.0
-			host.local_drive.offset_left = 0.0
-			host.local_drive.offset_right = -8.0
+			host.local_drive.offset_left = -edge_x
+			host.local_drive.offset_right = -edge_x
+			host.local_drive.offset_top = -edge_y
+			host.local_drive.offset_bottom = -edge_y
 			host.local_aim.set("align_right", false)
 			host.local_aim.anchor_left = 0.0
 			host.local_aim.anchor_right = stick_w
 			host.local_aim.anchor_top = stick_top
 			host.local_aim.anchor_bottom = 1.0
-			host.local_aim.offset_left = 8.0
-			host.local_aim.offset_right = 0.0
+			host.local_aim.offset_left = edge_x
+			host.local_aim.offset_right = edge_x
+			host.local_aim.offset_top = -edge_y
+			host.local_aim.offset_bottom = -edge_y
 		else:
 			host.local_drive.set("align_right", false)
 			host.local_drive.anchor_left = 0.0
 			host.local_drive.anchor_right = stick_w
 			host.local_drive.anchor_top = stick_top
 			host.local_drive.anchor_bottom = 1.0
-			host.local_drive.offset_left = 8.0
-			host.local_drive.offset_right = 0.0
+			host.local_drive.offset_left = edge_x
+			host.local_drive.offset_right = edge_x
+			host.local_drive.offset_top = -edge_y
+			host.local_drive.offset_bottom = -edge_y
 			host.local_aim.set("align_right", true)
 			host.local_aim.anchor_left = 1.0 - stick_w
 			host.local_aim.anchor_right = 1.0
 			host.local_aim.anchor_top = stick_top
 			host.local_aim.anchor_bottom = 1.0
-			host.local_aim.offset_left = 0.0
-			host.local_aim.offset_right = -8.0
+			host.local_aim.offset_left = -edge_x
+			host.local_aim.offset_right = -edge_x
+			host.local_aim.offset_top = -edge_y
+			host.local_aim.offset_bottom = -edge_y
+		if host.local_drive.has_method("_on_resized"):
+			host.local_drive.call("_on_resized")
+		if host.local_aim.has_method("_on_resized"):
+			host.local_aim.call("_on_resized")
 		host.local_drive.queue_redraw()
 		host.local_aim.queue_redraw()
 
-	var btn_w: float = round(112.0 * sc)
-	var btn_h: float = round(56.0 * sc)
+	var dash_w: float = round(112.0 * sc * dash_sc)
+	var dash_h: float = round(56.0 * sc * dash_sc)
+	var scope_w: float = round(112.0 * sc * scope_sc)
+	var scope_h: float = round(56.0 * sc * scope_sc)
+	var chat_w: float = round(104.0 * sc * chat_sc)
+	var chat_h: float = round(52.0 * sc * chat_sc)
 	var mm_clash_y: float = (160.0 + mm_sz + 12.0) if (allow_mm and lh and mp == 0) else ((86.0 + mm_sz + 12.0) if (allow_mm and not lh and mp == 1) else 150.0)
 	if is_instance_valid(host.chat_button):
 		var chat_right: float = minf(-200.0, -20.0 - mm_sz - 12.0) if (allow_mm and mp == 1) else -200.0
@@ -276,10 +309,10 @@ static func apply_hud_layout(host: Node) -> void:
 		host.chat_button.anchor_right = 1.0
 		host.chat_button.anchor_top = 0.0
 		host.chat_button.anchor_bottom = 0.0
-		host.chat_button.offset_left = chat_right - 104.0 + chat_off.x
+		host.chat_button.offset_left = chat_right - chat_w + chat_off.x
 		host.chat_button.offset_right = chat_right + chat_off.x
 		host.chat_button.offset_top = 84.0 + chat_off.y
-		host.chat_button.offset_bottom = 136.0 + chat_off.y
+		host.chat_button.offset_bottom = 84.0 + chat_h + chat_off.y
 	if is_instance_valid(host.quick_chat_bar):
 		host.quick_chat_bar.anchor_left = 0.5
 		host.quick_chat_bar.anchor_right = 0.5
@@ -295,17 +328,17 @@ static func apply_hud_layout(host: Node) -> void:
 		host.dash_button.anchor_right = 0.0 if lh else 1.0
 		host.dash_button.anchor_top = 0.0
 		host.dash_button.anchor_bottom = 0.0
-		host.dash_button.offset_left = (20.0 if lh else (-20.0 - btn_w)) + dash_off.x
-		host.dash_button.offset_right = ((20.0 + btn_w) if lh else -20.0) + dash_off.x
+		host.dash_button.offset_left = (20.0 if lh else (-20.0 - dash_w)) + dash_off.x
+		host.dash_button.offset_right = ((20.0 + dash_w) if lh else -20.0) + dash_off.x
 		host.dash_button.offset_top = mm_clash_y + dash_off.y
-		host.dash_button.offset_bottom = mm_clash_y + btn_h + dash_off.y
+		host.dash_button.offset_bottom = mm_clash_y + dash_h + dash_off.y
 	if is_instance_valid(host.scope_button):
 		host.scope_button.modulate.a = op
 		host.scope_button.anchor_left = 0.0 if lh else 1.0
 		host.scope_button.anchor_right = 0.0 if lh else 1.0
 		host.scope_button.anchor_top = 0.0
 		host.scope_button.anchor_bottom = 0.0
-		host.scope_button.offset_left = (20.0 if lh else (-20.0 - btn_w)) + scope_off.x
-		host.scope_button.offset_right = ((20.0 + btn_w) if lh else -20.0) + scope_off.x
-		host.scope_button.offset_top = mm_clash_y + btn_h + 8.0 + scope_off.y
-		host.scope_button.offset_bottom = mm_clash_y + btn_h * 2.0 + 8.0 + scope_off.y
+		host.scope_button.offset_left = (20.0 if lh else (-20.0 - scope_w)) + scope_off.x
+		host.scope_button.offset_right = ((20.0 + scope_w) if lh else -20.0) + scope_off.x
+		host.scope_button.offset_top = mm_clash_y + dash_h + 8.0 + scope_off.y
+		host.scope_button.offset_bottom = mm_clash_y + dash_h + 8.0 + scope_h + scope_off.y

@@ -7,6 +7,8 @@ signal changed(value: Vector2)
 @export var stick_radius: float = 82.0
 @export var align_right: bool = false
 @export var fire_only_mode: bool = false
+@export var compact_zone: bool = false
+var input_locked: bool = false
 var value: Vector2 = Vector2.ZERO
 var touch_index: int = -1
 var mouse_active: bool = false
@@ -21,9 +23,15 @@ func _ready() -> void:
 	_on_resized()
 
 
+func _effective_radius() -> float:
+	return minf(stick_radius, minf(size.x, size.y) * 0.46)
+
+
 func _resting_center() -> Vector2:
-	var eff_r: float = minf(stick_radius, minf(size.x, size.y) * 0.44)
-	var pad: float = eff_r + 14.0
+	if compact_zone:
+		return Vector2(size.x * 0.5, size.y * 0.52)
+	var eff_r: float = _effective_radius()
+	var pad: float = eff_r + 30.0
 	var cx: float = maxf(pad, size.x - pad) if align_right else minf(size.x - pad, pad)
 	if size.x < pad * 2.0:
 		cx = size.x * 0.5
@@ -40,7 +48,7 @@ func _on_resized() -> void:
 
 func _draw() -> void:
 	var active: bool = touch_index != -1 or mouse_active
-	var radius: float = minf(stick_radius, minf(size.x, size.y) * 0.44)
+	var radius: float = _effective_radius()
 	if fire_only_mode:
 		var fcenter: Vector2 = _resting_center()
 		var fbg: Color = Color(0.32, 0.08, 0.06, 0.74 if active else 0.46)
@@ -78,7 +86,7 @@ func _input(event: InputEvent) -> void:
 	# Native GUI controls need mouse emulation; sticks already own raw touch IDs.
 	if event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION:
 		return
-	if not is_visible_in_tree():
+	if input_locked or not is_visible_in_tree():
 		return
 	if event is InputEventScreenTouch:
 		if event.pressed and touch_index == -1 and get_global_rect().has_point(event.position):
@@ -113,6 +121,12 @@ func _set_at(local_point: Vector2) -> void:
 func set_deadzone(next_deadzone: float) -> void:
 	deadzone = clampf(next_deadzone, 0.02, 0.45)
 	_set_value(value)
+
+
+func set_input_locked(locked: bool) -> void:
+	input_locked = locked
+	if input_locked:
+		reset()
 
 
 func set_fire_only_mode(enabled: bool) -> void:

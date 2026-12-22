@@ -452,6 +452,7 @@ var hud_scale: float = 1.0
 var hud_opacity: float = 0.92
 var left_handed_hud: bool = false
 var hud_custom_offsets: Dictionary = {}
+var hud_custom_scales: Dictionary = {}
 var hud_editor_overlay: Control
 var stick_deadzone: float = 0.12
 var scope_stick_fire_only: bool = true
@@ -3096,7 +3097,7 @@ func _input(event: InputEvent) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if is_dedicated or not connected or not input_focused:
 		return
-	var ui_open: bool = (is_instance_valid(settings_panel) and settings_panel.visible) or (is_instance_valid(end_panel) and end_panel.visible) or (is_instance_valid(minimap_overlay) and minimap_overlay.visible) or (is_instance_valid(scoreboard_overlay) and scoreboard_overlay.visible) or (is_instance_valid(how_to_play_panel) and how_to_play_panel.visible) or (is_instance_valid(update_modal) and update_modal.visible) or (is_instance_valid(leave_confirm_panel) and leave_confirm_panel.visible)
+	var ui_open: bool = (is_instance_valid(settings_panel) and settings_panel.visible) or (is_instance_valid(hud_editor_overlay) and hud_editor_overlay.visible) or (is_instance_valid(end_panel) and end_panel.visible) or (is_instance_valid(minimap_overlay) and minimap_overlay.visible) or (is_instance_valid(scoreboard_overlay) and scoreboard_overlay.visible) or (is_instance_valid(how_to_play_panel) and how_to_play_panel.visible) or (is_instance_valid(update_modal) and update_modal.visible) or (is_instance_valid(leave_confirm_panel) and leave_confirm_panel.visible)
 	if ui_open:
 		free_look_touch_id = -1
 		free_look_rmb = false
@@ -4676,6 +4677,7 @@ func _reset_hud_layout() -> void:
 	hud_opacity = 0.92
 	left_handed_hud = false
 	hud_custom_offsets.clear()
+	hud_custom_scales.clear()
 	_apply_settings()
 	_save_settings()
 	_play_sound("ui_click", 0.04)
