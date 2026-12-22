@@ -77,7 +77,11 @@ const BUBBLE_META = {
 	"shield": {"label": "SHIELD", "color": Color("8cf0ff"), "hud": "SHIELD"},
 	"slow": {"label": "SLOW", "color": Color("b87bff"), "hud": "SLOWED"},
 	"overheat": {"label": "OVERHEAT", "color": Color("ff6557"), "hud": "OVERHEAT"},
-	"mystery": {"label": "?", "color": Color("ffd859"), "hud": "MYSTERY"}
+	"mystery": {"label": "?", "color": Color("ffd859"), "hud": "MYSTERY"},
+	"iron_shield": {"label": "IRON SHD", "color": Color("60a5fa"), "hud": "IRON SHIELD"},
+	"cloak": {"label": "CLOAK", "color": Color("a78bfa"), "hud": "CLOAKED"},
+	"bank_shot": {"label": "BANK", "color": Color("38f2b6"), "hud": "BANK SHOT 3x"},
+	"salvo": {"label": "SALVO", "color": Color("ff9f43"), "hud": "MEGA SALVO"}
 }
 
 const CAMERA_PRESETS = [
@@ -1415,20 +1419,86 @@ func request_dash() -> void:
 		return
 	var cidx: int = int(s.get("class_idx", 0))
 	var cdef: Dictionary = TankClasses.get_def(cidx)
-	s["dash_t"] = DASH_DURATION
+	s["spawn_swap_ok"] = false
 	if UpgradeSystem.is_forge(self):
+		s["dash_t"] = DASH_DURATION
 		s["dash_cd"] = UpgradeSystem.dash_cooldown(s)
 		UpgradeSystem.on_dash_triggered(s)
+		_room_combat_event(4, s["p"], id)
 	else:
+		var ab: String = TankClasses.ability_id(cidx)
 		s["dash_cd"] = float(cdef["dash_cd"])
-	_room_combat_event(4, s["p"], id)
-	if not UpgradeSystem.is_forge(self):
-		var dash_sp: String = str(cdef.get("dash_special", ""))
-		if dash_sp == "mine":
+		if ab == "dash":
+			s["dash_t"] = DASH_DURATION
+			_room_combat_event(4, s["p"], id)
+		elif ab == "turbo":
+			s["fx"] = "overdrive"
+			s["fx_t"] = 3.0
+			_room_combat_event(3, s["p"], id)
+		elif ab == "iron_shield":
+			s["fx"] = "iron_shield"
+			s["fx_t"] = 3.5
+			s["iron_shield_hp"] = 45
+			_room_combat_event(3, s["p"], id)
+		elif ab == "cloak":
+			s["fx"] = "cloak"
+			s["fx_t"] = 3.5
+			_room_combat_event(4, s["p"], id)
+		elif ab == "shockwave":
+			_trigger_brawler_shockwave(id, Vector2(s["p"]))
+		elif ab == "mine":
 			_drop_sapper_mine(id, Vector2(s["p"]))
-		elif dash_sp == "heal":
+			_room_combat_event(4, s["p"], id)
+		elif ab == "heal":
 			_trigger_engineer_heal(id, Vector2(s["p"]))
+		elif ab == "bank_shot":
+			s["fx"] = "bank_shot"
+			s["fx_t"] = 5.0
+			_room_combat_event(3, s["p"], id)
+		elif ab == "salvo":
+			s["fx"] = "salvo"
+			s["fx_t"] = 5.0
+			_room_combat_event(3, s["p"], id)
+		else:
+			s["dash_t"] = DASH_DURATION
+			_room_combat_event(4, s["p"], id)
 	_unbind_room(room)
+
+
+func _trigger_brawler_shockwave(owner_id: int, center: Vector2) -> void:
+	const BLAST_RADIUS: float = 5.2
+	const BLAST_DMG: int = 26
+	const KNOCKBACK_DIST: float = 2.4
+	# Clear hostile incoming shells within blast radius
+	for si in range(shells.size() - 1, -1, -1):
+		var sh: Dictionary = shells[si]
+		if int(sh.get("owner", 0)) != owner_id and center.distance_to(Vector2(sh["p"])) <= BLAST_RADIUS:
+			shells.remove_at(si)
+	# Damage & knockback nearby hostile tanks
+	for tid in players.keys():
+		var target_id: int = int(tid)
+		if target_id == owner_id or not ModeSystem.are_hostile(self, owner_id, target_id):
+			continue
+		var ts: Dictionary = players[target_id]
+		if int(ts["hp"]) <= 0 or float(ts.get("shield", 0.0)) > 0.0:
+			continue
+		var tpos: Vector2 = Vector2(ts["p"])
+		var dist: float = center.distance_to(tpos)
+		if dist > BLAST_RADIUS:
+			continue
+		var push_dir: Vector2 = (tpos - center).normalized() if dist > 0.05 else Vector2(0.0, -1.0)
+		var push_pos: Vector2 = tpos
+		for step_k in range(4):
+			var cand: Vector2 = push_pos + push_dir * (KNOCKBACK_DIST * 0.25)
+			if not _position_blocked(cand, target_id, true) and not MapData.step_blocked(map_data, push_pos, cand):
+				push_pos = cand
+			else:
+				break
+		ts["p"] = push_pos
+		CombatSim.damage_tank(self, target_id, owner_id, push_pos, BLAST_DMG, 2)
+		if finished_match:
+			break
+	_room_combat_event(6, center, owner_id)
 
 func _drop_sapper_mine(owner_id: int, pos: Vector2) -> void:
 	# Cap at 2 active mines per Sapper (remove oldest first).
@@ -1456,11 +1526,11 @@ func _trigger_engineer_heal(owner_id: int, center: Vector2) -> void:
 		var ts: Dictionary = players[target_id]
 		if int(ts["hp"]) <= 0:
 			continue
-		if target_id != owner_id and center.distance_to(Vector2(ts["p"])) > 5.0:
+		if target_id != owner_id and center.distance_to(Vector2(ts["p"])) > 5.5:
 			continue
 		var tmax: int = TankClasses.max_hp(int(ts.get("class_idx", 0)))
 		var before_hp: int = int(ts["hp"])
-		var after_hp: int = mini(tmax, before_hp + 14)
+		var after_hp: int = mini(tmax, before_hp + 24)
 		var delta_hp: int = after_hp - before_hp
 		if delta_hp > 0:
 			ts["hp"] = after_hp
@@ -2123,6 +2193,7 @@ func _server_tick_active_room(delta: float) -> void:
 					s["fx_t"] = maxf(0.0, float(s["fx_t"]) - delta)
 					if float(s["fx_t"]) <= 0.0:
 						s["fx"] = ""
+						s["iron_shield_hp"] = 0
 				var fx: String = str(s["fx"])
 				var cdef: Dictionary = TankClasses.get_def(int(s.get("class_idx", 0)))
 				var speed_mult: float = 1.35 if fx == "overdrive" else (0.60 if fx == "slow" else 1.0)
@@ -3160,6 +3231,14 @@ func combat_event(kind: int, pos: Vector2, owner: int = 0) -> void:
 		ArenaVisuals.spawn_sparks(self, world_root, pos, Color("b5ff70"), 9, ground_y + 0.86)
 		ArenaVisuals.spawn_flash(self, world_root, pos, Color("b5ff70"), 1.05, ground_y + 0.86)
 		_play_sound_at("ricochet", pos, 0.08, -2.0, owner == my_id and my_id != 0)
+	elif kind == 6:
+		ArenaVisuals.spawn_bubble_vfx(self, world_root, pos, Color("ff5c77"), ground_y + 0.78)
+		ArenaVisuals.spawn_sparks(self, world_root, pos, Color("ff8c5a"), 14, ground_y + 0.75)
+		ArenaVisuals.spawn_flash(self, world_root, pos, Color("ff5c77"), 2.1, ground_y + 0.80)
+		_play_sound_at("boom", pos, 0.14, -2.5, owner == my_id and my_id != 0)
+		if owner == my_id:
+			_add_camera_shake(0.22)
+			_vibrate(32)
 
 @rpc("authority", "call_remote", "reliable")
 func damage_number_event(pos: Vector2, amount: int, kind: int, shooter_id: int) -> void:
@@ -3719,7 +3798,16 @@ func _process(delta: float) -> void:
 		turret.rotation.y = wrapf(cur_world_turret - cur_hull_yaw, -PI, PI)
 		var bar: Label3D = v["health"]
 		var alive: bool = int(data[3]) > 0
+		var fx_now: String = str(data[12]) if data.size() > 12 else ""
 		var has_shield: bool = float(data[8]) > 0.0 and alive
+		var has_iron_shield: bool = alive and fx_now == "iron_shield"
+		var is_cloaked: bool = alive and fx_now == "cloak"
+		var cloak_hidden_from_me: bool = false
+		if is_cloaked and id != my_id:
+			var my_tm_c: int = int(targets[my_id][22]) if targets.has(my_id) and targets[my_id].size() > 22 else 0
+			var their_tm_c: int = int(data[22]) if data.size() > 22 else 0
+			var same_tm_c: bool = my_tm_c > 0 and their_tm_c == my_tm_c and str(current_result.get("mode", "ffa")) != "ffa"
+			cloak_hidden_from_me = not same_tm_c
 		var fg_es: int = 0
 		var fg_aegis: bool = false
 		if str(current_result.get("mode", "ffa")) == "forge" and forge_states.has(id):
@@ -3729,16 +3817,16 @@ func _process(delta: float) -> void:
 				var ulv_e: Variant = (fg_e as Array)[1]
 				if ulv_e is Array and (ulv_e as Array).size() > UpgradeSystem.STAT_SHIELD:
 					fg_aegis = int((ulv_e as Array)[UpgradeSystem.STAT_SHIELD]) >= UpgradeSystem.MAX_LEVEL and fg_es > 0
-		var hp_txt: String = ("%d HP SHIELD" % int(data[3])) if (alive and has_shield) else (("%d HP +%d SHD" % [int(data[3]), fg_es]) if (alive and fg_es > 0) else (("%d HP" % int(data[3])) if alive else "RESPAWNING"))
+		var hp_txt: String = ("%d HP SHIELD" % int(data[3])) if (alive and has_shield) else (("%d HP IRON" % int(data[3])) if has_iron_shield else (("%d HP [CLOAK]" % int(data[3])) if is_cloaked else (("%d HP +%d SHD" % [int(data[3]), fg_es]) if (alive and fg_es > 0) else (("%d HP" % int(data[3])) if alive else "RESPAWNING"))))
 		if bar.text != hp_txt:
 			bar.text = hp_txt
-		var hp_col: Color = Color("59c8ff") if (alive and fg_es > 0) else (Color("a2f3bd") if int(data[3]) > 35 else Color("ff8b79"))
+		var hp_col: Color = Color("a78bfa") if is_cloaked else (Color("60a5fa") if has_iron_shield else (Color("59c8ff") if (alive and fg_es > 0) else (Color("a2f3bd") if int(data[3]) > 35 else Color("ff8b79"))))
 		if bar.modulate != hp_col:
 			bar.modulate = hp_col
-		root.visible = alive
-		TankVisuals.animate(v, delta, cur_hull_yaw, alive, int(data[3]))
+		root.visible = alive and not cloak_hidden_from_me
+		TankVisuals.animate(v, delta, cur_hull_yaw, alive and not cloak_hidden_from_me, int(data[3]))
 		var shield_ring: MeshInstance3D = v["shield"]
-		var show_ring: bool = has_shield or (alive and fg_aegis)
+		var show_ring: bool = (has_shield or has_iron_shield or (alive and fg_aegis)) and not cloak_hidden_from_me
 		shield_ring.visible = show_ring
 		if show_ring:
 			shield_ring.rotation.y = wrapf(shield_ring.rotation.y + delta * (2.2 if has_shield else 1.2), -PI, PI)
@@ -4884,9 +4972,20 @@ func _update_feed_and_markers(delta: float) -> void:
 		if dfill != null:
 			dfill.bg_color = Color("52e5ff") if dratio >= 0.999 else Color("3b6a7d")
 	if is_instance_valid(dash_button):
-		dash_button.text = "DASH" if ready_dash_now else "%.1fs" % local_dash_cd
+		var is_forge_hud: bool = str(current_result.get("mode", "ffa")) == "forge"
+		var ab_lbl: String = "DASH" if is_forge_hud else TankClasses.ability_label(my_cls_d)
+		var ab_col: Color = Color("52e5ff") if is_forge_hud else TankClasses.ability_color(my_cls_d)
+		dash_button.text = ab_lbl if ready_dash_now else "%.1fs" % local_dash_cd
 		dash_button.set_meta("cd_ratio", dratio)
 		dash_button.set_meta("cd_ready", ready_dash_now)
+		if dash_button.get_meta("ability_color", Color.TRANSPARENT) != ab_col:
+			dash_button.set_meta("ability_color", ab_col)
+			var dst_n: StyleBoxFlat = dash_button.get_theme_stylebox("normal") as StyleBoxFlat
+			if dst_n != null:
+				dst_n.border_color = ab_col
+			var dst_h: StyleBoxFlat = dash_button.get_theme_stylebox("hover") as StyleBoxFlat
+			if dst_h != null:
+				dst_h.border_color = ab_col.lightened(0.28)
 		var ring_ctrl: Control = dash_button.get_meta("ring_overlay", null) as Control
 		if is_instance_valid(ring_ctrl):
 			ring_ctrl.queue_redraw()
@@ -5262,7 +5361,9 @@ func _trigger_dash() -> void:
 	var my_id: int = multiplayer.get_unique_id()
 	if not targets.has(my_id) or int(targets[my_id][3]) <= 0:
 		return
-	local_pred_dash_t = DASH_DURATION
+	var my_cls_t: int = int(targets[my_id][24]) if targets[my_id].size() > 24 else preferred_class_idx
+	if str(current_result.get("mode", "ffa")) == "forge" or TankClasses.has_dash_impulse(my_cls_t):
+		local_pred_dash_t = DASH_DURATION
 	request_dash.rpc_id(1)
 
 func _cycle_game_mode() -> void:

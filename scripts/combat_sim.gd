@@ -42,6 +42,20 @@ static func fire_shell(host: Node, id: int) -> void:
 	var sh_splash: float = UpgradeSystem.splash_radius(s) if is_fg else float(cdef["splash_radius"])
 	var max_bounces: int = 0 if is_fg else int(cdef.get("max_bounces", 0))
 	var bounce_bonus: int = 0 if is_fg else int(cdef.get("bounce_bonus_dmg", 0))
+	if not is_fg:
+		if fx == "cloak":
+			s["fx"] = ""
+			s["fx_t"] = 0.0
+		elif fx == "bank_shot":
+			max_bounces = 3
+			bounce_bonus = 16
+			s["fx"] = ""
+			s["fx_t"] = 0.0
+		elif fx == "salvo":
+			sh_splash = maxf(2.6, sh_splash) * 1.35
+			dmg += 12
+			s["fx"] = ""
+			s["fx_t"] = 0.0
 	var is_rail: bool = is_fg and UpgradeSystem.has_capstone(s, UpgradeSystem.STAT_RANGE)
 	var is_he: bool = is_fg and UpgradeSystem.has_capstone(s, UpgradeSystem.STAT_POWER)
 	for pi in range(pellets):
@@ -193,6 +207,19 @@ static func damage_tank(host: Node, target_id: int, shooter_id: int, point: Vect
 		rem_dmg = int(sh_res["hp_dmg"])
 		if shield_dmg > 0:
 			host._room_damage_number_event(Vector2(t["p"]), shield_dmg, 4, shooter_id)
+	elif str(t.get("fx", "")) == "iron_shield" and int(t.get("iron_shield_hp", 0)) > 0:
+		var ishd: int = int(t.get("iron_shield_hp", 0))
+		shield_dmg = mini(ishd, rem_dmg)
+		rem_dmg -= shield_dmg
+		t["iron_shield_hp"] = ishd - shield_dmg
+		if shield_dmg > 0:
+			host._room_damage_number_event(Vector2(t["p"]), shield_dmg, 4, shooter_id)
+		if int(t["iron_shield_hp"]) <= 0:
+			t["fx"] = ""
+			t["fx_t"] = 0.0
+	if str(t.get("fx", "")) == "cloak" and (shield_dmg > 0 or rem_dmg > 0):
+		t["fx"] = ""
+		t["fx_t"] = 0.0
 	var old_hp: int = int(t["hp"])
 	var new_hp: int = maxi(0, old_hp - rem_dmg)
 	var hp_actual: int = maxi(0, old_hp - new_hp)

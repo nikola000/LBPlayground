@@ -2104,12 +2104,13 @@ static func _build_modals_and_hud(host: Node, screen: Control, joystick_script: 
 		var ctr: Vector2 = sz * 0.5
 		var ratio: float = clampf(float(host.dash_button.get_meta("cd_ratio", 1.0)), 0.0, 1.0)
 		var is_rdy: bool = bool(host.dash_button.get_meta("cd_ready", true))
+		var ab_col: Color = host.dash_button.get_meta("ability_color", Color("52e5ff"))
 		if is_rdy:
-			dash_ring.draw_arc(ctr, rad, 0.0, TAU, 36, Color(0.32, 0.90, 1.0, 0.42), 3.0, true)
+			dash_ring.draw_arc(ctr, rad, 0.0, TAU, 36, Color(ab_col.r, ab_col.g, ab_col.b, 0.45), 3.0, true)
 		else:
 			dash_ring.draw_arc(ctr, rad, 0.0, TAU, 36, Color(0.08, 0.14, 0.20, 0.70), 4.0, true)
 			if ratio > 0.01:
-				dash_ring.draw_arc(ctr, rad, -PI * 0.5, -PI * 0.5 + TAU * ratio, 36, Color("52e5ff"), 4.0, true)
+				dash_ring.draw_arc(ctr, rad, -PI * 0.5, -PI * 0.5 + TAU * ratio, 36, ab_col, 4.0, true)
 	)
 	host.dash_button.add_child(dash_ring)
 	host.dash_button.set_meta("ring_overlay", dash_ring)

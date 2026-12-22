@@ -400,6 +400,39 @@ func _run() -> void:
 	_check(gf_host.ModeSystem.effective_score_target("ffa", "off", 0, 25) == 25.0 and gf_host.ModeSystem.effective_score_target("ffa", "normal", 0, 0) == 0.0, "effective_score_target honors custom target independently of time limit")
 	var pv_facts: Dictionary = gf_host.ModeSystem.mode_preview_facts("forge")
 	_check(str(pv_facts.get("title", "")) == "TANK FORGE" and not str(pv_facts.get("desc", "")).is_empty() and not str(pv_facts.get("win", "")).is_empty(), "mode_preview_facts returns structured preview metadata for Mode Picker")
+	# 14. Per-class active abilities (only Scout has dash impulse; special tanks do not dash)
+	_check(gf_host.TankClasses.has_dash_impulse(gf_host.TankClasses.CLASS_SCOUT) and not gf_host.TankClasses.has_dash_impulse(gf_host.TankClasses.CLASS_HEAVY) and not gf_host.TankClasses.has_dash_impulse(gf_host.TankClasses.CLASS_ENGINEER) and not gf_host.TankClasses.has_dash_impulse(gf_host.TankClasses.CLASS_BRAWLER) and not gf_host.TankClasses.has_dash_impulse(gf_host.TankClasses.CLASS_SNIPER), "Only Scout has dash impulse; special ability tanks do not dash")
+	# Heavy Iron Shield absorbs up to 45 damage before HP drops
+	gf_host.game_mode = "ffa"
+	var hvy_p: Dictionary = gf_host._initial_player(0, gf_host.TankClasses.CLASS_HEAVY)
+	hvy_p["shield"] = 0.0
+	hvy_p["fx"] = "iron_shield"
+	hvy_p["fx_t"] = 3.5
+	hvy_p["iron_shield_hp"] = 45
+	var atk_p: Dictionary = gf_host._initial_player(1, gf_host.TankClasses.CLASS_MEDIUM)
+	atk_p["shield"] = 0.0
+	gf_host.players = {1: hvy_p, 2: atk_p}
+	gf_host.CombatSim.damage_tank(gf_host, 1, 2, Vector2.ZERO, 30, 0)
+	_check(int(gf_host.players[1]["hp"]) == gf_host.TankClasses.max_hp(gf_host.TankClasses.CLASS_HEAVY) and int(gf_host.players[1]["iron_shield_hp"]) == 15, "Heavy Iron Shield absorbs incoming damage before HP drops")
+	# Sniper Cloak breaks immediately on firing
+	var snp_p: Dictionary = gf_host._initial_player(0, gf_host.TankClasses.CLASS_SNIPER)
+	snp_p["fx"] = "cloak"
+	snp_p["fx_t"] = 3.5
+	gf_host.players[1] = snp_p
+	gf_host.shells.clear()
+	gf_host.CombatSim.fire_shell(gf_host, 1)
+	_check(str(gf_host.players[1]["fx"]) == "" and float(gf_host.players[1]["fx_t"]) == 0.0, "Sniper Cloak breaks immediately when firing")
+	# Brawler Shockwave damages nearby enemy and clears incoming enemy shells
+	var brw_p: Dictionary = gf_host._initial_player(0, gf_host.TankClasses.CLASS_BRAWLER)
+	brw_p["p"] = Vector2(0.0, 0.0)
+	atk_p["p"] = Vector2(3.0, 0.0)
+	atk_p["hp"] = 100
+	atk_p["shield"] = 0.0
+	gf_host.players = {1: brw_p, 2: atk_p}
+	gf_host.shells.clear()
+	gf_host.shells.append({"id": 999, "p": Vector2(2.0, 0.0), "owner": 2, "life": 1.0})
+	gf_host._trigger_brawler_shockwave(1, Vector2(0.0, 0.0))
+	_check(int(gf_host.players[2]["hp"]) == 74 and gf_host.shells.is_empty(), "Brawler Shockwave deals 26 AoE DMG and clears nearby hostile shells")
 	gf_host.queue_free()
 	await process_frame
 
