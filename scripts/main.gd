@@ -29,6 +29,7 @@ const NetSession = preload("res://scripts/net_session.gd")
 const RoomLobbyController = preload("res://scripts/room_lobby_controller.gd")
 const SnapshotClient = preload("res://scripts/snapshot_client.gd")
 const ScopeController = preload("res://scripts/scope_controller.gd")
+const SpectatorController = preload("res://scripts/spectator_controller.gd")
 const JOYSTICK_SCRIPT: Script = preload("res://scripts/virtual_stick.gd")
 
 const PORT: int = 2456
@@ -3170,68 +3171,19 @@ func _update_engine_audio(_delta: float, _my_id: int) -> void:
 		engine_player.stop()
 
 func _push_feed(text: String, color: Color) -> void:
-	feed_entries.append({"text": text, "color": color, "ttl": 5.0})
-	while feed_entries.size() > 4:
-		feed_entries.remove_at(0)
-	_refresh_feed_label()
+	SpectatorController.push_feed(self, text, color)
 
 func _refresh_feed_label() -> void:
-	if not is_instance_valid(feed_label):
-		return
-	if feed_entries.is_empty():
-		feed_label.text = ""
-		feed_label.visible = false
-		return
-	var lines: Array[String] = []
-	for item in feed_entries:
-		lines.append(str(item["text"]))
-	feed_label.text = "\n".join(lines)
-	feed_label.add_theme_color_override("font_color", feed_entries[feed_entries.size() - 1]["color"])
-	feed_label.visible = true
+	SpectatorController.refresh_feed_label(self)
 
 func _show_center_banner(text: String, color: Color, dur: float = 2.0) -> void:
-	if not is_instance_valid(streak_banner_label):
-		return
-	streak_banner_label.text = text
-	streak_banner_label.add_theme_color_override("font_color", color)
-	streak_banner_label.modulate = Color(1.0, 1.0, 1.0, 1.0)
-	streak_banner_label.pivot_offset = streak_banner_label.size * 0.5
-	streak_banner_label.scale = Vector2(1.32, 1.32)
-	streak_banner_label.visible = true
-	streak_banner_timer = dur
-	streak_banner_age = 0.0
+	SpectatorController.show_center_banner(self, text, color, dur)
 
 func _show_hit_marker(text: String, color: Color, is_kill: bool = false) -> void:
-	hit_marker_kill = is_kill
-	hit_marker_timer = 0.36 if is_kill else 0.26
-	if is_instance_valid(combat_overlay):
-		combat_overlay.queue_redraw()
-	if not is_instance_valid(hit_marker_label):
-		return
-	hit_marker_label.text = text
-	hit_marker_label.add_theme_color_override("font_color", color)
-	hit_marker_label.visible = true
+	SpectatorController.show_hit_marker(self, text, color, is_kill)
 
 func _add_hit_indicator(source_world: Vector2) -> void:
-	damage_flash = maxf(damage_flash, 0.55)
-	var is_rear: bool = false
-	var my_id: int = multiplayer.get_unique_id() if connected else 0
-	if targets.has(my_id):
-		var my_pos := Vector2(targets[my_id][0])
-		var d: Vector2 = source_world - my_pos
-		if d.length_squared() > 0.04:
-			var hit_yaw: float = atan2(-d.x, -d.y)
-			var ref_yaw: float = float(targets[my_id][2])
-			if absf(angle_difference(ref_yaw, hit_yaw)) >= deg_to_rad(115.0):
-				is_rear = true
-				rear_hit_pulse = 0.85
-				_play_sound("rear_warn", 0.03, -4.5)
-	var dur: float = 1.15 if is_rear else 0.95
-	hit_indicators.append({"pos": source_world, "ttl": dur, "max_ttl": dur, "rear": is_rear})
-	while hit_indicators.size() > 6:
-		hit_indicators.remove_at(0)
-	if is_instance_valid(combat_overlay):
-		combat_overlay.queue_redraw()
+	SpectatorController.add_hit_indicator(self, source_world)
 
 func _add_minimap_ping(world_pos: Vector2, color: Color, dur: float = 1.2) -> void:
 	minimap_pings.append({"pos": world_pos, "color": color, "ttl": dur, "max_ttl": dur})
@@ -3239,145 +3191,7 @@ func _add_minimap_ping(world_pos: Vector2, color: Color, dur: float = 1.2) -> vo
 		minimap_pings.remove_at(0)
 
 func _update_feed_and_markers(delta: float) -> void:
-	if reload_timer > 0.0:
-		reload_timer = maxf(0.0, reload_timer - delta)
-	if local_dash_cd > 0.0:
-		local_dash_cd = maxf(0.0, local_dash_cd - delta)
-	var ready_dash_now: bool = local_dash_cd <= 0.05
-	if not ready_dash_now:
-		dash_was_cooling = true
-	elif dash_was_cooling:
-		dash_was_cooling = false
-		var my_id_r: int = multiplayer.get_unique_id() if connected else 0
-		if connected and targets.has(my_id_r) and int(targets[my_id_r][3]) > 0:
-			dash_ready_pulse = 0.55
-			_play_sound("ability_ready", 0.02, -6.5)
-	if dash_ready_pulse > 0.0:
-		dash_ready_pulse = maxf(0.0, dash_ready_pulse - delta)
-	var my_id_d: int = multiplayer.get_unique_id() if connected else 0
-	var my_cls_d: int = int(targets[my_id_d][24]) if targets.has(my_id_d) and targets[my_id_d].size() > 24 else preferred_class_idx
-	var max_dash_cd: float = float(TankClasses.get_def(my_cls_d)["dash_cd"])
-	if str(current_result.get("mode", "ffa")) == "forge" and forge_states.has(my_id_d):
-		var fg_d: Variant = forge_states[my_id_d]
-		if fg_d is Array and (fg_d as Array).size() > 1 and (fg_d as Array)[1] is Array:
-			var lv_d: Array = (fg_d as Array)[1]
-			if lv_d.size() > UpgradeSystem.STAT_MOBILITY:
-				max_dash_cd = maxf(1.6, UpgradeSystem.BASE_DASH_CD * (1.0 - 0.10 * float(clampi(int(lv_d[UpgradeSystem.STAT_MOBILITY]), 0, UpgradeSystem.MAX_LEVEL))))
-	var dratio: float = 1.0 if ready_dash_now else clampf(1.0 - local_dash_cd / maxf(0.1, max_dash_cd), 0.0, 1.0)
-	if is_instance_valid(dash_bar):
-		dash_bar.value = dratio * 100.0
-		var dfill: StyleBoxFlat = dash_bar.get_theme_stylebox("fill") as StyleBoxFlat
-		if dfill != null:
-			dfill.bg_color = Color("52e5ff") if dratio >= 0.999 else Color("3b6a7d")
-	if is_instance_valid(dash_button):
-		var is_forge_hud: bool = str(current_result.get("mode", "ffa")) == "forge"
-		var ab_lbl: String = "DASH" if is_forge_hud else TankClasses.ability_label(my_cls_d)
-		var ab_col: Color = Color("52e5ff") if is_forge_hud else TankClasses.ability_color(my_cls_d)
-		dash_button.text = ab_lbl if ready_dash_now else "%.1fs" % local_dash_cd
-		dash_button.set_meta("cd_ratio", dratio)
-		dash_button.set_meta("cd_ready", ready_dash_now)
-		if dash_button.get_meta("ability_color", Color.TRANSPARENT) != ab_col:
-			dash_button.set_meta("ability_color", ab_col)
-			var dst_n: StyleBoxFlat = dash_button.get_theme_stylebox("normal") as StyleBoxFlat
-			if dst_n != null:
-				dst_n.border_color = ab_col
-			var dst_h: StyleBoxFlat = dash_button.get_theme_stylebox("hover") as StyleBoxFlat
-			if dst_h != null:
-				dst_h.border_color = ab_col.lightened(0.28)
-		var ring_ctrl: Control = dash_button.get_meta("ring_overlay", null) as Control
-		if is_instance_valid(ring_ctrl):
-			ring_ctrl.queue_redraw()
-		if dash_ready_pulse > 0.0 and ready_dash_now:
-			var pw: float = sin((dash_ready_pulse / 0.55) * PI)
-			dash_button.pivot_offset = dash_button.size * 0.5
-			var sc_d: float = 1.0 + pw * 0.14
-			dash_button.scale = Vector2(sc_d, sc_d)
-			dash_button.modulate = Color(1.0 + pw * 0.25, 1.0 + pw * 0.35, 1.0 + pw * 0.40, 1.0)
-		else:
-			dash_button.scale = Vector2.ONE
-			dash_button.modulate = Color(1.0, 1.0, 1.0, 0.96) if ready_dash_now else Color(0.72, 0.78, 0.84, 0.80)
-	if is_instance_valid(reload_bar):
-		var ratio: float = 1.0 if reload_timer <= 0.0 or reload_duration <= 0.001 else clampf(1.0 - reload_timer / reload_duration, 0.0, 1.0)
-		reload_bar.value = ratio * 100.0
-		var rfill: StyleBoxFlat = reload_bar.get_theme_stylebox("fill") as StyleBoxFlat
-		if rfill != null:
-			rfill.bg_color = Color("ffd859") if ratio >= 0.999 else Color("63b4d1")
-	var redraw_combat: bool = false
-	if special_hit_audio_t > 0.0:
-		special_hit_audio_t = maxf(0.0, special_hit_audio_t - delta)
-	if damage_flash > 0.0:
-		damage_flash = maxf(0.0, damage_flash - delta * 1.45)
-		redraw_combat = true
-	if rear_hit_pulse > 0.0:
-		rear_hit_pulse = maxf(0.0, rear_hit_pulse - delta * 1.55)
-		redraw_combat = true
-	var want_low_hp: float = 0.0
-	if connected:
-		var my_id_hp: int = multiplayer.get_unique_id()
-		if targets.has(my_id_hp) and not bool(current_result.get("finished", false)):
-			var hp_now: int = int(targets[my_id_hp][3])
-			var cls_now: int = int(targets[my_id_hp][24]) if targets[my_id_hp].size() > 24 else preferred_class_idx
-			var max_hp_now: int = maxi(1, TankClasses.max_hp(cls_now))
-			if hp_now > 0 and float(hp_now) / float(max_hp_now) <= 0.30:
-				low_hp_phase += delta
-				want_low_hp = 0.45 + 0.55 * (0.5 + 0.5 * sin(low_hp_phase * 5.6))
-			else:
-				low_hp_phase = 0.0
-	var prev_low_hp: float = low_hp_pulse
-	low_hp_pulse = lerpf(low_hp_pulse, want_low_hp, minf(1.0, delta * 8.0))
-	if low_hp_pulse < 0.004 and want_low_hp == 0.0:
-		low_hp_pulse = 0.0
-	if absf(low_hp_pulse - prev_low_hp) > 0.002 or low_hp_pulse > 0.005:
-		redraw_combat = true
-	if not hit_indicators.is_empty():
-		for i in range(hit_indicators.size() - 1, -1, -1):
-			hit_indicators[i]["ttl"] = float(hit_indicators[i]["ttl"]) - delta
-			if float(hit_indicators[i]["ttl"]) <= 0.0:
-				hit_indicators.remove_at(i)
-		redraw_combat = true
-	if not damage_popups.is_empty():
-		for i in range(damage_popups.size() - 1, -1, -1):
-			damage_popups[i]["ttl"] = float(damage_popups[i]["ttl"]) - delta
-			if float(damage_popups[i]["ttl"]) <= 0.0:
-				damage_popups.remove_at(i)
-		redraw_combat = true
-	if not minimap_pings.is_empty():
-		for i in range(minimap_pings.size() - 1, -1, -1):
-			minimap_pings[i]["ttl"] = float(minimap_pings[i]["ttl"]) - delta
-			if float(minimap_pings[i]["ttl"]) <= 0.0:
-				minimap_pings.remove_at(i)
-	if hit_marker_timer > 0.0:
-		hit_marker_timer = maxf(0.0, hit_marker_timer - delta)
-		redraw_combat = true
-		if hit_marker_timer <= 0.0:
-			hit_marker_kill = false
-			if is_instance_valid(hit_marker_label):
-				hit_marker_label.visible = false
-	if redraw_combat and is_instance_valid(combat_overlay):
-		combat_overlay.queue_redraw()
-	if streak_banner_timer > 0.0:
-		streak_banner_timer = maxf(0.0, streak_banner_timer - delta)
-		streak_banner_age += delta
-		if is_instance_valid(streak_banner_label):
-			if streak_banner_timer <= 0.0:
-				streak_banner_label.visible = false
-				streak_banner_label.scale = Vector2.ONE
-			else:
-				var pop_w: float = clampf(streak_banner_age / 0.18, 0.0, 1.0)
-				var sc: float = lerpf(1.32, 1.0, 1.0 - pow(1.0 - pop_w, 3.0))
-				streak_banner_label.pivot_offset = streak_banner_label.size * 0.5
-				streak_banner_label.scale = Vector2(sc, sc)
-				if streak_banner_timer < 0.5:
-					streak_banner_label.modulate = Color(1.0, 1.0, 1.0, streak_banner_timer / 0.5)
-	if not feed_entries.is_empty():
-		var changed: bool = false
-		for i in range(feed_entries.size() - 1, -1, -1):
-			feed_entries[i]["ttl"] = float(feed_entries[i]["ttl"]) - delta
-			if float(feed_entries[i]["ttl"]) <= 0.0:
-				feed_entries.remove_at(i)
-				changed = true
-		if changed:
-			_refresh_feed_label()
+	SpectatorController.update_feed_and_markers(self, delta)
 
 func _update_debug() -> void:
 	HudBuilder.update_debug(self)
@@ -3398,99 +3212,11 @@ func _load_settings() -> void:
 
 
 func _track_local_profile_stats(snapshot: Dictionary, my_id: int) -> void:
-	if is_dedicated or my_id == 0 or not targets.has(my_id):
-		return
-	var in_lobby_p: bool = bool(snapshot.get("lobby", false))
-	var snap_round: int = int(snapshot.get("round", 0))
-	var snap_done: bool = bool(snapshot.get("finished", false))
-	var mine: Array = targets[my_id]
-	if in_lobby_p or snap_round <= 0:
-		profile_active_round = -1
-		profile_last_kills = 0
-		profile_last_deaths = 0
-		profile_last_dmg = 0
-		profile_live_streak = 0
-		return
-	var cur_kills: int = int(mine[4])
-	var cur_deaths: int = int(mine[5])
-	var cur_dmg: int = int(mine[16]) if mine.size() > 16 else 0
-	var cur_cls: int = int(mine[24]) if mine.size() > 24 else 0
-	if snap_round != profile_active_round:
-		profile_active_round = snap_round
-		profile_last_kills = cur_kills
-		profile_last_deaths = cur_deaths
-		profile_last_dmg = cur_dmg
-		profile_live_streak = 0
-	else:
-		var dk: int = maxi(0, cur_kills - profile_last_kills)
-		var dd: int = maxi(0, cur_deaths - profile_last_deaths)
-		var ddmg: int = maxi(0, cur_dmg - profile_last_dmg)
-		if dd > 0:
-			profile_live_streak = 0
-		if dk > 0:
-			profile_live_streak += dk
-		profile_last_kills = cur_kills
-		profile_last_deaths = cur_deaths
-		profile_last_dmg = cur_dmg
-		if dk > 0 or dd > 0 or ddmg > 0:
-			if ProfileStore.record_combat_deltas(self, dk, dd, ddmg, cur_cls, profile_live_streak):
-				_refresh_profile_ui()
-	if snap_done and snap_round != profile_recorded_round:
-		profile_recorded_round = snap_round
-		var win_id: int = int(snapshot.get("winner", 0))
-		var win_tm: int = ModeSystem.win_id_to_team(win_id)
-		var i_won: bool = false
-		if win_tm > 0:
-			i_won = mine.size() > 22 and int(mine[22]) == win_tm
-		elif win_id == my_id:
-			i_won = true
-		ProfileStore.record_match_result(self, i_won)
-		_refresh_profile_ui()
+	SpectatorController.track_local_profile_stats(self, snapshot, my_id)
 
 
 func _refresh_profile_ui() -> void:
-	if profile_stats.is_empty():
-		profile_stats = ProfileStore.default_stats()
-	if is_instance_valid(profile_badge_btn):
-		profile_badge_btn.text = ProfileStore.badge_text(profile_stats)
-	if is_instance_valid(profile_modal_title):
-		var cname: String = player_name.strip_edges()
-		if cname.is_empty() and is_instance_valid(name_field):
-			cname = name_field.text.strip_edges()
-		profile_modal_title.text = "CAREER PROFILE  •  %s" % (cname.to_upper() if not cname.is_empty() else "TANKER")
-	if not profile_modal_kpi_labels.is_empty():
-		var k_val: int = int(profile_stats.get("total_kills", 0))
-		var d_val: int = int(profile_stats.get("total_deaths", 0))
-		var m_val: int = int(profile_stats.get("matches_played", 0))
-		var w_val: int = int(profile_stats.get("matches_won", 0))
-		var bs_val: int = int(profile_stats.get("best_streak", 0))
-		var dmg_val: int = int(profile_stats.get("total_dmg", 0))
-		var kd_val: float = ProfileStore.kd_ratio(profile_stats)
-		var wr_val: int = ProfileStore.win_rate_pct(profile_stats)
-		if profile_modal_kpi_labels.has("kills") and is_instance_valid(profile_modal_kpi_labels["kills"]):
-			profile_modal_kpi_labels["kills"].text = str(k_val)
-		if profile_modal_kpi_labels.has("deaths") and is_instance_valid(profile_modal_kpi_labels["deaths"]):
-			profile_modal_kpi_labels["deaths"].text = str(d_val)
-		if profile_modal_kpi_labels.has("kd") and is_instance_valid(profile_modal_kpi_labels["kd"]):
-			profile_modal_kpi_labels["kd"].text = "%.2f" % kd_val
-		if profile_modal_kpi_labels.has("wins") and is_instance_valid(profile_modal_kpi_labels["wins"]):
-			profile_modal_kpi_labels["wins"].text = "%d / %d (%d%%)" % [w_val, m_val, wr_val] if m_val > 0 else "0 / 0"
-		if profile_modal_kpi_labels.has("streak") and is_instance_valid(profile_modal_kpi_labels["streak"]):
-			profile_modal_kpi_labels["streak"].text = str(bs_val)
-		if profile_modal_kpi_labels.has("dmg") and is_instance_valid(profile_modal_kpi_labels["dmg"]):
-			profile_modal_kpi_labels["dmg"].text = ("%d.%.1fk" % [int(dmg_val / 1000), int((dmg_val % 1000) / 100)]) if dmg_val >= 10000 else str(dmg_val)
-	if is_instance_valid(profile_modal_tanks_label):
-		var tops: Array[Dictionary] = ProfileStore.top_classes(profile_stats, 3)
-		if tops.is_empty():
-			profile_modal_tanks_label.text = "FAVORITE TANKS: Play a match to track your top tanks!"
-		else:
-			var parts: Array[String] = []
-			for i in range(tops.size()):
-				var entry: Dictionary = tops[i]
-				parts.append("#%d %s (%d K)" % [i + 1, TankClasses.class_name_str(int(entry["idx"])), int(entry["kills"])])
-			profile_modal_tanks_label.text = "TOP TANKS:  " + "   •   ".join(parts)
-	if is_instance_valid(profile_reset_btn) and not profile_reset_armed:
-		profile_reset_btn.text = "RESET STATS"
+	SpectatorController.refresh_profile_ui(self)
 
 
 func _open_profile_modal() -> void:
@@ -3826,42 +3552,13 @@ func _cycle_bot_count() -> void:
 	_play_sound("ui_click", 0.02)
 
 func _resolve_spectate_target(my_id: int) -> int:
-	if spectate_target_id != 0 and spectate_target_id != my_id and targets.has(spectate_target_id) and int(targets[spectate_target_id][3]) > 0:
-		return spectate_target_id
-	if killer_cam_id != 0 and killer_cam_id != my_id and targets.has(killer_cam_id) and int(targets[killer_cam_id][3]) > 0:
-		spectate_target_id = killer_cam_id
-		return spectate_target_id
-	var alive_ids: Array[int] = _alive_spectate_ids(my_id)
-	if not alive_ids.is_empty():
-		spectate_target_id = alive_ids[0]
-		return spectate_target_id
-	spectate_target_id = 0
-	return 0
+	return SpectatorController.resolve_spectate_target(self, my_id)
 
 func _alive_spectate_ids(my_id: int) -> Array[int]:
-	var out: Array[int] = []
-	for pid in targets.keys():
-		var ipid: int = int(pid)
-		if ipid != my_id and int(targets[pid][3]) > 0:
-			out.append(ipid)
-	out.sort()
-	return out
+	return SpectatorController.alive_spectate_ids(self, my_id)
 
 func _cycle_spectate(step: int) -> void:
-	if not connected:
-		return
-	var my_id: int = multiplayer.get_unique_id()
-	var alive_ids: Array[int] = _alive_spectate_ids(my_id)
-	if alive_ids.is_empty():
-		spectate_target_id = 0
-		return
-	var idx: int = alive_ids.find(spectate_target_id)
-	if idx == -1:
-		idx = 0
-	else:
-		idx = posmod(idx + step, alive_ids.size())
-	spectate_target_id = alive_ids[idx]
-	_play_sound("ui_click", 0.02)
+	SpectatorController.cycle_spectate(self, step)
 
 func _cycle_bot_difficulty() -> void:
 	var cur: int = int(current_result.get("bdiff", BotAI.DIFF_HARD))
