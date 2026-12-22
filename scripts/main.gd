@@ -269,6 +269,12 @@ var menu_mode_touched: bool = false
 var menu_bots_touched: bool = false
 var mode_picker_btns: Array[Button] = []
 var mode_group_btns: Array[Button] = []
+var mode_picker_modal: Control
+var mode_picker_desc_label: Label
+var menu_active_mode_btn: Button
+var menu_active_mode_icon: TextureRect
+var menu_active_mode_title: Label
+var menu_active_mode_meta: Label
 var menu_mode_group_idx: int = 0
 var menu_advanced_open: bool = false
 var menu_advanced_btn: Button
@@ -290,6 +296,7 @@ var lobby_layout_btn: Button
 var lobby_repair_btn: Button
 var lobby_teams_btn: Button
 var lobby_team_colors_row: HBoxContainer
+var lobby_team_empty_lbl: Label
 var lobby_team_color_btns: Array[Button] = []
 var lobby_roster_rows: Array[Dictionary] = []
 var lobby_invite_btn: Button
@@ -3102,7 +3109,7 @@ func _input(event: InputEvent) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if is_dedicated or not connected or not input_focused:
 		return
-	var ui_open: bool = (is_instance_valid(settings_panel) and settings_panel.visible) or (is_instance_valid(hud_editor_overlay) and hud_editor_overlay.visible) or (is_instance_valid(end_panel) and end_panel.visible) or (is_instance_valid(minimap_overlay) and minimap_overlay.visible) or (is_instance_valid(scoreboard_overlay) and scoreboard_overlay.visible) or (is_instance_valid(how_to_play_panel) and how_to_play_panel.visible) or (is_instance_valid(update_modal) and update_modal.visible) or (is_instance_valid(leave_confirm_panel) and leave_confirm_panel.visible)
+	var ui_open: bool = (is_instance_valid(settings_panel) and settings_panel.visible) or (is_instance_valid(hud_editor_overlay) and hud_editor_overlay.visible) or (is_instance_valid(mode_picker_modal) and mode_picker_modal.visible) or (is_instance_valid(end_panel) and end_panel.visible) or (is_instance_valid(minimap_overlay) and minimap_overlay.visible) or (is_instance_valid(scoreboard_overlay) and scoreboard_overlay.visible) or (is_instance_valid(how_to_play_panel) and how_to_play_panel.visible) or (is_instance_valid(update_modal) and update_modal.visible) or (is_instance_valid(leave_confirm_panel) and leave_confirm_panel.visible)
 	if ui_open:
 		free_look_touch_id = -1
 		free_look_rmb = false
@@ -4281,6 +4288,12 @@ func _cycle_tank_class() -> void:
 
 func _select_menu_mode(mode_id: String) -> void:
 	MenuController.select_menu_mode(self, mode_id)
+
+func _open_mode_picker() -> void:
+	MenuController.open_mode_picker(self)
+
+func _close_mode_picker() -> void:
+	MenuController.close_mode_picker(self)
 
 func _select_menu_mode_group(group_idx: int) -> void:
 	MenuController.select_menu_mode_group(self, group_idx)

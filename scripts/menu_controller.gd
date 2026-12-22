@@ -141,6 +141,25 @@ static func refresh_menu_advanced_ui(host: Node) -> void:
 		host.menu_advanced_btn.text = ("▾  ADVANCED" if open else "▸  ADVANCED   (BOTS: %s • PU: %s)" % [btxt, ptxt])
 
 
+static func open_mode_picker(host: Node) -> void:
+	if is_instance_valid(host.mode_picker_modal):
+		var cur_m: String = str(host.current_result.get("mode", host.preferred_mode)) if host.connected else host.preferred_mode
+		if cur_m in host.ModeSystem.MODES:
+			host.preferred_mode = cur_m
+		refresh_menu_mode_ui(host)
+		host.mode_picker_modal.visible = true
+		var p: Node = host.mode_picker_modal.get_parent()
+		if p != null:
+			p.move_child(host.mode_picker_modal, p.get_child_count() - 1)
+		host._play_sound("ui_click", 0.02)
+
+
+static func close_mode_picker(host: Node) -> void:
+	if is_instance_valid(host.mode_picker_modal) and host.mode_picker_modal.visible:
+		host.mode_picker_modal.visible = false
+		host._play_sound("ui_click", -0.02)
+
+
 static func select_menu_mode(host: Node, mode_id: String) -> void:
 	host.preferred_mode = mode_id if mode_id in host.ModeSystem.MODES else "ffa"
 	host.menu_mode_group_idx = mode_group_for(host.preferred_mode)
@@ -148,39 +167,34 @@ static func select_menu_mode(host: Node, mode_id: String) -> void:
 	refresh_menu_mode_ui(host)
 	if host.connected:
 		host.set_game_mode.rpc_id(1, host.preferred_mode)
+	if is_instance_valid(host.mode_picker_modal):
+		host.mode_picker_modal.visible = false
 	host._play_sound("ui_click", 0.02)
 
 
 static func refresh_menu_mode_ui(host: Node) -> void:
+	var active_m: String = host.preferred_mode if host.preferred_mode in host.ModeSystem.MODES else "ffa"
+	var req_p: int = host.ModeSystem.min_players(active_m)
+	var req_tag: String = (" (%d+ players)" % req_p) if req_p > 2 else ""
+	var desc_txt: String = "%s%s  •  %s" % [host.ModeSystem.mode_label(active_m), req_tag, host.ModeSystem.mode_desc(active_m)]
 	if is_instance_valid(host.mode_desc_label):
-		var req_p: int = host.ModeSystem.min_players(host.preferred_mode)
-		var req_tag: String = (" (%d+ players)" % req_p) if req_p > 2 else ""
-		host.mode_desc_label.text = "%s%s  •  %s" % [host.ModeSystem.mode_label(host.preferred_mode), req_tag, host.ModeSystem.mode_desc(host.preferred_mode)]
-	var active_group: int = clampi(int(host.get("menu_mode_group_idx")), 0, MODE_GROUPS.size() - 1)
-	var sel_group: int = mode_group_for(host.preferred_mode)
-	for gi in range(host.mode_group_btns.size()):
-		var gbtn: Button = host.mode_group_btns[gi]
-		if not is_instance_valid(gbtn):
-			continue
-		var g_active: bool = (gi == active_group)
-		var g_has_sel: bool = (gi == sel_group)
-		var gname: String = str(MODE_GROUPS[gi]["name"])
-		gbtn.text = ("%s •" % gname) if (g_has_sel and not g_active) else gname
-		host.HudBuilder._apply_slice_btn_styles(
-			gbtn,
-			"chip_selected" if g_active else "chip_default",
-			"chip_selected_hover" if g_active else "chip_hover",
-			10.0, 8.0, 4.0
-		)
-		gbtn.add_theme_color_override("font_color", Color("ffe89a") if g_active else (Color("8ce6ff") if g_has_sel else Color("cde2f2")))
+		host.mode_desc_label.text = host.ModeSystem.mode_desc(active_m)
+	if is_instance_valid(host.mode_picker_desc_label):
+		host.mode_picker_desc_label.text = desc_txt
+	if is_instance_valid(host.menu_active_mode_icon):
+		host.menu_active_mode_icon.texture = load(mode_icon_path(active_m)) as Texture2D
+	if is_instance_valid(host.menu_active_mode_title):
+		host.menu_active_mode_title.text = host.ModeSystem.mode_label(active_m)
+	if is_instance_valid(host.menu_active_mode_meta):
+		var grp_name: String = str(MODE_GROUPS[mode_group_for(active_m)]["name"])
+		host.menu_active_mode_meta.text = "%s  •  %d+ PLAYERS" % [grp_name, req_p]
 	for i in range(host.mode_picker_btns.size()):
 		var btn: Button = host.mode_picker_btns[i]
 		if not is_instance_valid(btn):
 			continue
 		var mid: String = str(btn.get_meta("mode_id")) if btn.has_meta("mode_id") else (host.ModeSystem.MODES[i] if i < host.ModeSystem.MODES.size() else "")
-		var b_grp: int = int(btn.get_meta("mode_group")) if btn.has_meta("mode_group") else mode_group_for(mid)
-		btn.visible = (b_grp == active_group)
-		var selected: bool = (mid == host.preferred_mode)
+		btn.visible = true
+		var selected: bool = (mid == active_m)
 		host.HudBuilder._apply_slice_btn_styles(
 			btn,
 			"card_selected" if selected else "card_default",
