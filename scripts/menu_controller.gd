@@ -150,7 +150,9 @@ static func open_mode_picker(host: Node) -> void:
 		var cur_m: String = str(host.current_result.get("mode", host.preferred_mode)) if host.connected else host.preferred_mode
 		if cur_m in host.ModeSystem.MODES:
 			host.preferred_mode = cur_m
+		host.mode_picker_preview_id = host.preferred_mode
 		refresh_menu_mode_ui(host)
+		refresh_mode_picker_preview(host)
 		host.mode_picker_modal.visible = true
 		var p: Node = host.mode_picker_modal.get_parent()
 		if p != null:
@@ -164,41 +166,47 @@ static func close_mode_picker(host: Node) -> void:
 		host._play_sound("ui_click", -0.02)
 
 
-static func select_menu_mode(host: Node, mode_id: String) -> void:
-	host.preferred_mode = mode_id if mode_id in host.ModeSystem.MODES else "ffa"
-	host.menu_mode_group_idx = mode_group_for(host.preferred_mode)
-	host.menu_mode_touched = true
-	refresh_menu_mode_ui(host)
-	if host.connected:
-		host.set_game_mode.rpc_id(1, host.preferred_mode)
-	if is_instance_valid(host.mode_picker_modal):
-		host.mode_picker_modal.visible = false
-	host._play_sound("ui_click", 0.02)
+static func preview_mode_picker(host: Node, mode_id: String) -> void:
+	host.mode_picker_preview_id = mode_id if mode_id in host.ModeSystem.MODES else "ffa"
+	refresh_mode_picker_preview(host)
+	host._play_sound("ui_click", 0.01)
 
 
-static func refresh_menu_mode_ui(host: Node) -> void:
-	var active_m: String = host.preferred_mode if host.preferred_mode in host.ModeSystem.MODES else "ffa"
-	var req_p: int = host.ModeSystem.min_players(active_m)
-	var req_tag: String = (" (%d+ players)" % req_p) if req_p > 2 else ""
-	var desc_txt: String = "%s%s  •  %s" % [host.ModeSystem.mode_label(active_m), req_tag, host.ModeSystem.mode_desc(active_m)]
-	if is_instance_valid(host.mode_desc_label):
-		host.mode_desc_label.text = host.ModeSystem.mode_desc(active_m)
-	if is_instance_valid(host.mode_picker_desc_label):
-		host.mode_picker_desc_label.text = desc_txt
-	if is_instance_valid(host.menu_active_mode_icon):
-		host.menu_active_mode_icon.texture = load(mode_icon_path(active_m)) as Texture2D
-	if is_instance_valid(host.menu_active_mode_title):
-		host.menu_active_mode_title.text = host.ModeSystem.mode_label(active_m)
-	if is_instance_valid(host.menu_active_mode_meta):
-		var grp_name: String = str(MODE_GROUPS[mode_group_for(active_m)]["name"])
-		host.menu_active_mode_meta.text = "%s  •  %d+ PLAYERS" % [grp_name, req_p]
+static func confirm_mode_picker(host: Node) -> void:
+	var chosen: String = host.mode_picker_preview_id if host.mode_picker_preview_id in host.ModeSystem.MODES else host.preferred_mode
+	select_menu_mode(host, chosen)
+
+
+static func refresh_mode_picker_preview(host: Node) -> void:
+	var pv_m: String = host.mode_picker_preview_id if host.mode_picker_preview_id in host.ModeSystem.MODES else host.preferred_mode
+	var facts: Dictionary = host.ModeSystem.mode_preview_facts(pv_m)
+	var grp_name: String = str(MODE_GROUPS[mode_group_for(pv_m)]["name"])
+	if is_instance_valid(host.mode_picker_preview_icon):
+		host.mode_picker_preview_icon.texture = load(mode_icon_path(pv_m)) as Texture2D
+	if is_instance_valid(host.mode_picker_preview_title):
+		host.mode_picker_preview_title.text = str(facts["title"])
+	if is_instance_valid(host.mode_picker_preview_badge):
+		host.mode_picker_preview_badge.text = "%s  •  %s  •  %s" % [grp_name, str(facts["min_players"]), str(facts["team_tag"])]
+	if is_instance_valid(host.mode_picker_preview_desc):
+		host.mode_picker_preview_desc.text = str(facts["desc"])
+	var chip_texts: Array[String] = [
+		"WIN: %s" % str(facts["win"]),
+		"RESPAWN: %s" % str(facts["respawn"]),
+		"PREP: %s" % str(facts["prep"]),
+		"CLASSES: %s" % str(facts["classes"])
+	]
+	for ci in range(mini(host.mode_picker_preview_chips.size(), chip_texts.size())):
+		if is_instance_valid(host.mode_picker_preview_chips[ci]):
+			host.mode_picker_preview_chips[ci].text = chip_texts[ci]
+	if is_instance_valid(host.mode_picker_confirm_btn):
+		host.mode_picker_confirm_btn.text = "✓ CONFIRM %s" % str(facts["short"])
 	for i in range(host.mode_picker_btns.size()):
 		var btn: Button = host.mode_picker_btns[i]
 		if not is_instance_valid(btn):
 			continue
 		var mid: String = str(btn.get_meta("mode_id")) if btn.has_meta("mode_id") else (host.ModeSystem.MODES[i] if i < host.ModeSystem.MODES.size() else "")
 		btn.visible = true
-		var selected: bool = (mid == active_m)
+		var selected: bool = (mid == pv_m)
 		host.HudBuilder._apply_slice_btn_styles(
 			btn,
 			"card_selected" if selected else "card_default",
@@ -213,6 +221,34 @@ static func refresh_menu_mode_ui(host: Node) -> void:
 			var badge: Control = btn.get_meta("selected_badge")
 			if is_instance_valid(badge):
 				badge.modulate.a = 1.0 if selected else 0.0
+
+
+static func select_menu_mode(host: Node, mode_id: String) -> void:
+	host.preferred_mode = mode_id if mode_id in host.ModeSystem.MODES else "ffa"
+	host.mode_picker_preview_id = host.preferred_mode
+	host.menu_mode_group_idx = mode_group_for(host.preferred_mode)
+	host.menu_mode_touched = true
+	refresh_menu_mode_ui(host)
+	if host.connected:
+		host.set_game_mode.rpc_id(1, host.preferred_mode)
+	if is_instance_valid(host.mode_picker_modal):
+		host.mode_picker_modal.visible = false
+	host._play_sound("ui_click", 0.02)
+
+
+static func refresh_menu_mode_ui(host: Node) -> void:
+	var active_m: String = host.preferred_mode if host.preferred_mode in host.ModeSystem.MODES else "ffa"
+	var req_p: int = host.ModeSystem.min_players(active_m)
+	if is_instance_valid(host.mode_desc_label):
+		host.mode_desc_label.text = host.ModeSystem.mode_desc(active_m)
+	if is_instance_valid(host.menu_active_mode_icon):
+		host.menu_active_mode_icon.texture = load(mode_icon_path(active_m)) as Texture2D
+	if is_instance_valid(host.menu_active_mode_title):
+		host.menu_active_mode_title.text = host.ModeSystem.mode_label(active_m)
+	if is_instance_valid(host.menu_active_mode_meta):
+		var grp_name: String = str(MODE_GROUPS[mode_group_for(active_m)]["name"])
+		host.menu_active_mode_meta.text = "%s  •  %d+ PLAYERS" % [grp_name, req_p]
+	refresh_mode_picker_preview(host)
 	refresh_menu_advanced_ui(host)
 	refresh_mobile_summaries(host)
 

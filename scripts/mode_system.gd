@@ -57,9 +57,9 @@ const MODE_META: Dictionary = {
 	}
 }
 
-const MATCH_LENGTHS: Array[String] = ["short", "normal", "long"]
-const MATCH_LENGTH_SECONDS: Dictionary = {"short": 120.0, "normal": 300.0, "long": 480.0}
-const MATCH_LENGTH_LABELS: Dictionary = {"short": "2 MIN", "normal": "5 MIN", "long": "8 MIN"}
+const MATCH_LENGTHS: Array[String] = ["off", "short", "normal", "long", "extended"]
+const MATCH_LENGTH_SECONDS: Dictionary = {"off": 0.0, "short": 120.0, "normal": 300.0, "long": 480.0, "extended": 720.0}
+const MATCH_LENGTH_LABELS: Dictionary = {"off": "OFF", "short": "2m", "normal": "5m", "long": "8m", "extended": "12m"}
 
 const WIN_RULES: Array[String] = ["both", "score", "time"]
 const WIN_RULE_LABELS: Dictionary = {
@@ -198,6 +198,118 @@ static func score_win_enabled(wr: String) -> bool:
 
 static func time_limit_enabled(wr: String) -> bool:
 	return sanitize_win_rule(wr) != "score"
+
+
+static func is_time_limit_active(ml: String, wr: String = "both") -> bool:
+	return sanitize_match_length(ml) != "off" and time_limit_enabled(wr)
+
+
+static func is_score_target_active(custom_target: int = -1, wr: String = "both") -> bool:
+	return custom_target != 0 and score_win_enabled(wr)
+
+
+static func score_target_options(mode: String, requested_teams: int = 2) -> Array[int]:
+	match sanitize_mode(mode):
+		"ffa":
+			return [0, 5, 10, 15, 25, 40]
+		"forge":
+			return [0, 8, 12, 18, 25, 40] if requested_teams >= 2 else [0, 6, 10, 15, 25, 40]
+		"tdm":
+			return [0, 8, 12, 20, 30, 50]
+		"instagib":
+			return [0, 5, 7, 12, 20, 30]
+		"capture":
+			return [0, 45, 60, 90, 120]
+		"koth":
+			return [0, 30, 45, 65, 90]
+		"juggernaut":
+			return [0, 35, 50, 75, 100]
+		"ctf":
+			return [0, 2, 3, 5, 7]
+		"vip":
+			return [0, 2, 3, 5]
+		"lts":
+			return [0, 2, 3, 5]
+		"evolution":
+			return [0, TankClasses.CLASS_COUNT]
+	return [0, 5, 10, 15, 25]
+
+
+static func score_target_unit(mode: String) -> String:
+	match sanitize_mode(mode):
+		"capture", "koth":
+			return "s"
+		"juggernaut":
+			return "pts"
+		"lts", "vip":
+			return "R"
+		"ctf":
+			return "F"
+		"evolution":
+			return "CLS"
+	return "K"
+
+
+static func score_target_unit_long(mode: String) -> String:
+	match sanitize_mode(mode):
+		"capture", "koth":
+			return "SEC HOLD"
+		"juggernaut":
+			return "POINTS"
+		"lts", "vip":
+			return "ROUNDS"
+		"ctf":
+			return "FLAGS"
+		"evolution":
+			return "CLASSES"
+	return "KILLS"
+
+
+static func effective_score_target(mode: String, ml: String = "normal", requested_teams: int = 2, custom_target: int = -1) -> float:
+	if custom_target == 0:
+		return 0.0
+	if custom_target > 0:
+		return float(custom_target)
+	return score_target_for(mode, "normal" if sanitize_match_length(ml) == "off" else ml, requested_teams)
+
+
+static func mode_preview_facts(mode: String) -> Dictionary:
+	var m: String = sanitize_mode(mode)
+	var min_p: int = min_players(m)
+	var resp_s: float = respawn_seconds_for(m)
+	var resp_txt: String = "1 life / round" if resp_s >= 900.0 else ("%ds cooldown" % int(round(resp_s)))
+	var prep_s: int = int(round(prep_duration_for(m)))
+	var prep_txt: String = ("%ds build phase" % prep_s) if m == "forge" else ("%ds countdown" % prep_s)
+	var cls_txt: String = "Custom Upgrades" if m == "forge" else ("Auto-upgrade on kill" if m == "evolution" else "All 9 classes")
+	var win_txt: String = "Time or Kill Target"
+	match m:
+		"evolution":
+			win_txt = "Reach & kill with all 9 classes"
+		"lts":
+			win_txt = "Last survivor wins round"
+		"koth":
+			win_txt = "Hold moving hill for target sec"
+		"juggernaut":
+			win_txt = "Score points as or vs Boss"
+		"capture":
+			win_txt = "Hold center zone as a team"
+		"ctf":
+			win_txt = "Capture & return enemy Flag"
+		"vip":
+			win_txt = "Eliminate enemy crowned VIP"
+		"tdm":
+			win_txt = "Highest team kills wins"
+	return {
+		"title": mode_label(m),
+		"short": mode_short(m),
+		"desc": mode_desc(m),
+		"min_players": "%d+ PLAYERS" % min_p,
+		"win": win_txt,
+		"respawn": resp_txt,
+		"prep": prep_txt,
+		"classes": cls_txt,
+		"team_tag": "TEAM MODE" if is_team_mode(m) else "SOLO / FFA"
+	}
 
 
 static func prep_duration_for(mode: String) -> float:
@@ -617,8 +729,9 @@ static func on_kill(host: Node, killer_id: int, victim_id: int = 0) -> bool:
 	if victim_id != 0 and is_same_team(host, killer_id, victim_id):
 		return false
 
-	var allow_score_win: bool = score_win_enabled(str(host.win_rule))
-	var target_score: int = int(round(score_target_for(mode, str(host.match_length), int(host.team_count))))
+	var stgt_val: int = int(host.score_target) if host.get("score_target") != null else -1
+	var allow_score_win: bool = is_score_target_active(stgt_val, str(host.win_rule))
+	var target_score: int = int(round(effective_score_target(mode, str(host.match_length), int(host.team_count), stgt_val)))
 
 	if mode == "forge":
 		if is_team_active(mode, int(host.team_count)):
@@ -795,8 +908,9 @@ static func update_capture_zone(host: Node, delta: float) -> void:
 		host.capture_owner = cap_tm
 		for pid in in_ids:
 			host.players[pid]["zone_t"] = float(host.players[pid].get("zone_t", 0.0)) + delta
-		var cap_goal: float = score_target_for("capture", str(host.match_length), int(host.team_count))
-		var allow_win: bool = score_win_enabled(str(host.win_rule))
+		var stgt_c: int = int(host.score_target) if host.get("score_target") != null else -1
+		var cap_goal: float = effective_score_target("capture", str(host.match_length), int(host.team_count), stgt_c)
+		var allow_win: bool = is_score_target_active(stgt_c, str(host.win_rule))
 		var next_sc: float = float(host.team_scores.get(cap_tm, 0.0)) + delta * (1.0 + 0.25 * float(cap_n - 1))
 		host.team_scores[cap_tm] = minf(cap_goal, next_sc) if allow_win else next_sc
 		if allow_win and float(host.team_scores[cap_tm]) >= cap_goal:
@@ -834,8 +948,9 @@ static func _update_koth(host: Node, delta: float) -> void:
 		var holder: int = inside[0]
 		host.capture_owner = holder
 		var hs: Dictionary = host.players[holder]
-		var koth_goal: float = score_target_for("koth", str(host.match_length), int(host.team_count))
-		var allow_win: bool = score_win_enabled(str(host.win_rule))
+		var stgt_k: int = int(host.score_target) if host.get("score_target") != null else -1
+		var koth_goal: float = effective_score_target("koth", str(host.match_length), int(host.team_count), stgt_k)
+		var allow_win: bool = is_score_target_active(stgt_k, str(host.win_rule))
 		var next_pts: float = float(hs.get("mode_pts", 0.0)) + delta
 		hs["mode_pts"] = minf(koth_goal, next_pts) if allow_win else next_pts
 		hs["zone_t"] = float(hs.get("zone_t", 0.0)) + delta
@@ -880,8 +995,9 @@ static func _update_lts(host: Node, delta: float) -> void:
 		if int(host.players[id]["hp"]) > 0:
 			alive.append(int(id))
 	if host.players.size() >= 2 and alive.size() <= 1:
-		var lts_goal: int = int(round(score_target_for("lts", str(host.match_length), int(host.team_count))))
-		var allow_win: bool = score_win_enabled(str(host.win_rule))
+		var stgt_l: int = int(host.score_target) if host.get("score_target") != null else -1
+		var lts_goal: int = int(round(effective_score_target("lts", str(host.match_length), int(host.team_count), stgt_l)))
+		var allow_win: bool = is_score_target_active(stgt_l, str(host.win_rule))
 		if alive.size() == 1:
 			var wid: int = alive[0]
 			var ws: Dictionary = host.players[wid]
@@ -904,8 +1020,9 @@ static func _update_juggernaut(host: Node, delta: float) -> void:
 		return
 	var bs: Dictionary = host.players[int(host.boss_id)]
 	if int(bs["hp"]) > 0:
-		var boss_goal: float = score_target_for("juggernaut", str(host.match_length), int(host.team_count))
-		var allow_win: bool = score_win_enabled(str(host.win_rule))
+		var stgt_b: int = int(host.score_target) if host.get("score_target") != null else -1
+		var boss_goal: float = effective_score_target("juggernaut", str(host.match_length), int(host.team_count), stgt_b)
+		var allow_win: bool = is_score_target_active(stgt_b, str(host.win_rule))
 		var next_pts: float = float(bs.get("mode_pts", 0.0)) + delta * 1.2
 		bs["mode_pts"] = minf(boss_goal, next_pts) if allow_win else next_pts
 		if allow_win and float(bs["mode_pts"]) >= boss_goal:
@@ -919,8 +1036,9 @@ static func _update_ctf(host: Node, delta: float) -> void:
 			var bp: Vector2 = Vector2(bases[tm])
 			host.ctf_cores[tm] = {"home": bp, "pos": bp, "carrier": 0, "drop_t": 0.0}
 
-	var ctf_goal: int = int(round(score_target_for("ctf", str(host.match_length), int(host.team_count))))
-	var allow_win: bool = score_win_enabled(str(host.win_rule))
+	var stgt_f: int = int(host.score_target) if host.get("score_target") != null else -1
+	var ctf_goal: int = int(round(effective_score_target("ctf", str(host.match_length), int(host.team_count), stgt_f)))
+	var allow_win: bool = is_score_target_active(stgt_f, str(host.win_rule))
 
 	for tm in [1, 2]:
 		var core: Dictionary = host.ctf_cores[tm]
