@@ -116,17 +116,32 @@ func _run() -> void:
 	host._set_scope(false)
 	var un_w: float = host.local_drive.anchor_right - host.local_drive.anchor_left
 	var un_h: float = host.local_drive.anchor_bottom - host.local_drive.anchor_top
+	var un_r: float = float(host.local_drive.get("stick_radius"))
 	_check(not bool(host.local_aim.get("fire_only_mode")), "Unscoped aim stick is not fire-only")
 	host._set_scope(true)
 	var sc_w: float = host.local_drive.anchor_right - host.local_drive.anchor_left
 	var sc_h: float = host.local_drive.anchor_bottom - host.local_drive.anchor_top
-	_check(sc_w < un_w and sc_h < un_h, "Opening scope shrinks floating stick area")
+	var sc_r: float = float(host.local_drive.get("stick_radius"))
+	_check(sc_w < un_w and sc_h < un_h, "Opening scope shrinks floating stick trigger zone")
+	_check(is_equal_approx(sc_r, un_r), "Opening scope preserves full stick visual radius")
+	_check(host.local_drive.offset_left > 16.0 and host.local_aim.offset_right < -16.0, "Scoped stick zones inset from screen corners")
 	_check(bool(host.local_aim.get("fire_only_mode")), "Scoped aim stick switches to fire-only by default")
 	host.scope_stick_fire_only = false
 	host.SettingsStore.apply_hud_layout(host)
 	_check(not bool(host.local_aim.get("fire_only_mode")), "Toggling scope_stick_fire_only restores aim+fire in scope")
 	host._set_scope(false)
 	_check(is_equal_approx(host.local_drive.anchor_right - host.local_drive.anchor_left, un_w), "Closing scope restores normal stick width")
+	# Per-element HUD custom scale check
+	host.dash_button = Button.new()
+	host.chat_button = Button.new()
+	host.hud_custom_scales = {"dash": 1.4, "chat": 1.3}
+	host.SettingsStore.apply_hud_layout(host)
+	var dash_w_scaled: float = host.dash_button.offset_right - host.dash_button.offset_left
+	var chat_w_scaled: float = host.chat_button.offset_right - host.chat_button.offset_left
+	_check(dash_w_scaled > 140.0 and chat_w_scaled > 125.0, "Per-element hud_custom_scales resizes dash and chat buttons")
+	host.dash_button.free()
+	host.chat_button.free()
+	host.hud_custom_scales.clear()
 	host.local_drive.free()
 	host.local_aim.free()
 

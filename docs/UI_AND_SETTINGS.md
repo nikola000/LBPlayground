@@ -20,6 +20,7 @@
 | `hud/opacity` | `hud_opacity` | `0.92` | `0.45..1.0` (slider `45%–100%`) |
 | `hud/left_handed` | `left_handed_hud` | `false` | `false=RIGHT-HAND`, `true=LEFT-HAND` |
 | `hud/custom_offsets` | `hud_custom_offsets` | `{}` | Dictionary of `Vector2` pixel offsets for `dash`, `scope`, `chat`, `minimap` |
+| `hud/custom_scales` | `hud_custom_scales` | `{}` | Dictionary of per-element scale floats (`0.65..1.65`) for `dash`, `scope`, `chat`, `minimap` |
 | `player/name`, `color_idx`, `class_idx` | `player_name`, `preferred_*` | `""`, `-1`, `0` | Player identity |
 | `match/powerup_freq` | `preferred_powerup_freq` | `"normal"` | `off`/`low`/`normal`/`high` |
 | `dev/dev_mode_enabled` | `dev_mode_enabled` | `false` | Shows FPS / ping / network debug panel |
@@ -35,8 +36,8 @@
   - `TOP-RIGHT` or `BOTTOM` selectable in *Settings → Display*; `DASH` & `SCOPE` auto-offset below minimap if on the same side.
   - Can be disabled per room by the Lobby Host via `MAP: ON/OFF` (`mmap` snapshot flag); hides both the corner radar and expanded tactical map overlay.
 - **Left-Handed Mode:** Swaps `local_drive` ↔ `local_aim` and moves `dash_button` & `scope_button` to the left edge.
-- **Interactive HUD Editor (`scripts/hud_layout_editor.gd`):** Opened via `EDIT HUD` in Settings. Lets touch or mouse users drag `DASH`, `SCOPE`, `CHAT`, and `MINIMAP` to custom offsets (`hud_custom_offsets`), persisted on `SAVE & DONE` and cleared by `RESET` or `RESET HUD`.
-- **Touch Controls (`scripts/virtual_stick.gd`):** Independent finger IDs; reset on release outside bounds or focus loss. When **Scope** is active, both floating stick zones shrink (`17% × 28%`, radius `62`) to leave more open screen space for touch-drag aiming, and the aim stick switches to a compact **FIRE** button (`fire_only_mode`, fires without shifting aim) by default — configurable via *Settings → Gameplay → `SCOPE STICK: FIRE ONLY / AIM + FIRE`*.
+- **Interactive HUD Editor (`scripts/hud_layout_editor.gd`):** Opened via `EDIT HUD` in Settings (moves itself to the top of the `hud` tree on open and locks touch sticks). Lets touch or mouse users drag `DASH`, `SCOPE`, `CHAT`, and `MINIMAP` (`hud_custom_offsets`) and resize each element individually via its bottom-right `↘` corner grip or the top-bar `−` / `+` buttons (`hud_custom_scales`, `65%–165%`), persisted on `SAVE & DONE` and cleared by `RESET` or `RESET HUD`.
+- **Touch Controls (`scripts/virtual_stick.gd`):** Independent finger IDs; reset on release outside bounds or focus loss. When **Scope** is active, the visual joystick / `FIRE` button keeps its full `stick_radius` (`82px` × scale) while only the floating trigger zone compacts (`22% × 36%`) and insets from screen corners (`28px` X, `24px` Y, centered resting thumb position) so thumbs trigger reliably without hugging phone edges, leaving the upper/center screen open for touch-drag aiming. The aim stick switches to a `FIRE` button (`fire_only_mode`, fires without shifting aim) by default — configurable via *Settings → Gameplay → `SCOPE STICK: FIRE ONLY / AIM + FIRE`*.
 
 ---
 
