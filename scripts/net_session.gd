@@ -26,6 +26,8 @@ static func admit_peer_to_room(host: Node, id: int, room: RoomState, req_name: S
 		fresh["name"] = clean_name
 	if req_color >= 0 and req_color < host.COLORS.size():
 		fresh["color_idx"] = req_color
+	fresh["rank"] = host.ProgressionSystem.clamp_rank(int(host.peer_ranks.get(id, 0)))
+	fresh["skin"] = host.ProgressionSystem.clamp_skin(int(host.peer_skins.get(id, 0)))
 	if host.ModeSystem.is_team_active(host.game_mode, host.team_count):
 		fresh["team"] = host.ModeSystem.assign_team(host, id)
 	if host.UpgradeSystem.is_forge(host):
@@ -95,6 +97,8 @@ static func restore_disconnected_seat(host: Node, id: int, room: RoomState, raw_
 	fresh["token"] = tok
 	fresh["name"] = str(saved_state.get("name", fresh["name"]))
 	fresh["color_idx"] = int(saved_state.get("color_idx", -1))
+	fresh["rank"] = host.ProgressionSystem.clamp_rank(int(saved_state.get("rank", int(host.peer_ranks.get(id, 0)))))
+	fresh["skin"] = host.ProgressionSystem.clamp_skin(int(saved_state.get("skin", int(host.peer_skins.get(id, 0)))))
 	fresh["team"] = int(saved_state.get("team", 0))
 	fresh["kills"] = int(saved_state.get("kills", 0))
 	fresh["deaths"] = int(saved_state.get("deaths", 0))
@@ -244,7 +248,9 @@ static func on_connected_to_server(host: Node) -> void:
 		host.player_name = host._sanitize_name(host.name_field.text, -1)
 		host.name_field.text = host.player_name
 		host._save_settings()
-	host.hello_client.rpc_id(1, host.PROTOCOL_VERSION)
+	var my_rank: int = host._local_rank_idx()
+	var my_skin: int = host._local_effective_skin_idx()
+	host.hello_client.rpc_id(1, host.PROTOCOL_VERSION, my_rank, my_skin)
 	if not host.session_token.is_empty():
 		host.register_session_token.rpc_id(1, host.session_token)
 	if host.pending_room_action == "list_rooms":
@@ -254,13 +260,13 @@ static func on_connected_to_server(host: Node) -> void:
 	elif host.pending_room_action == "reconnect":
 		host.request_reconnect.rpc_id(1, host.pending_room_code, host.session_token, host.player_name, host.preferred_color_idx, host.preferred_class_idx)
 	elif host.pending_room_action == "create_private":
-		host.request_create_room.rpc_id(1, true, host.preferred_mode, host.preferred_bots, host.player_name, host.preferred_color_idx, host.preferred_class_idx, host.preferred_powerup_freq)
+		host.request_create_room.rpc_id(1, true, host.preferred_mode, host.preferred_bots, host.player_name, host.preferred_color_idx, host.preferred_class_idx, host.preferred_powerup_freq, my_rank, my_skin)
 	elif host.pending_room_action == "create_public":
-		host.request_create_room.rpc_id(1, false, host.preferred_mode, host.preferred_bots, host.player_name, host.preferred_color_idx, host.preferred_class_idx, host.preferred_powerup_freq)
+		host.request_create_room.rpc_id(1, false, host.preferred_mode, host.preferred_bots, host.player_name, host.preferred_color_idx, host.preferred_class_idx, host.preferred_powerup_freq, my_rank, my_skin)
 	elif host.pending_room_action == "join_code":
-		host.request_join_room.rpc_id(1, host.pending_room_code, host.player_name, host.preferred_color_idx, host.preferred_class_idx)
+		host.request_join_room.rpc_id(1, host.pending_room_code, host.player_name, host.preferred_color_idx, host.preferred_class_idx, my_rank, my_skin)
 	else:
-		host.request_quick_play.rpc_id(1, host.preferred_mode, host.preferred_bots, host.player_name, host.preferred_color_idx, host.preferred_class_idx, host.preferred_powerup_freq)
+		host.request_quick_play.rpc_id(1, host.preferred_mode, host.preferred_bots, host.player_name, host.preferred_color_idx, host.preferred_class_idx, host.preferred_powerup_freq, my_rank, my_skin)
 	print("CLIENT_CONNECTED peer=%d action=%s" % [host.multiplayer.get_unique_id(), host.pending_room_action])
 	host._device_log("NET", "connected peer=%d action=%s" % [host.multiplayer.get_unique_id(), host.pending_room_action])
 
@@ -433,16 +439,18 @@ static func connect_or_disconnect(host: Node) -> void:
 
 static func start_client_connect(host: Node) -> void:
 	if host.connected:
+		var my_rank: int = host._local_rank_idx()
+		var my_skin: int = host._local_effective_skin_idx()
 		if host.pending_room_action == "list_rooms":
 			host.request_room_list.rpc_id(1)
 		elif host.pending_room_action == "create_private":
-			host.request_create_room.rpc_id(1, true, host.preferred_mode, host.preferred_bots, host.player_name, host.preferred_color_idx, host.preferred_class_idx, host.preferred_powerup_freq)
+			host.request_create_room.rpc_id(1, true, host.preferred_mode, host.preferred_bots, host.player_name, host.preferred_color_idx, host.preferred_class_idx, host.preferred_powerup_freq, my_rank, my_skin)
 		elif host.pending_room_action == "create_public":
-			host.request_create_room.rpc_id(1, false, host.preferred_mode, host.preferred_bots, host.player_name, host.preferred_color_idx, host.preferred_class_idx, host.preferred_powerup_freq)
+			host.request_create_room.rpc_id(1, false, host.preferred_mode, host.preferred_bots, host.player_name, host.preferred_color_idx, host.preferred_class_idx, host.preferred_powerup_freq, my_rank, my_skin)
 		elif host.pending_room_action == "join_code":
-			host.request_join_room.rpc_id(1, host.pending_room_code, host.player_name, host.preferred_color_idx, host.preferred_class_idx)
+			host.request_join_room.rpc_id(1, host.pending_room_code, host.player_name, host.preferred_color_idx, host.preferred_class_idx, my_rank, my_skin)
 		else:
-			host.request_quick_play.rpc_id(1, host.preferred_mode, host.preferred_bots, host.player_name, host.preferred_color_idx, host.preferred_class_idx, host.preferred_powerup_freq)
+			host.request_quick_play.rpc_id(1, host.preferred_mode, host.preferred_bots, host.player_name, host.preferred_color_idx, host.preferred_class_idx, host.preferred_powerup_freq, my_rank, my_skin)
 		return
 	var address: String = host.server_field.text.strip_edges() if is_instance_valid(host.server_field) else resolve_server_address(host)
 	if address.is_empty():

@@ -647,6 +647,36 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 		color_row.add_child(cbtn)
 		host.color_picker_btns.append(cbtn)
 
+	var skin_hdr_row := HBoxContainer.new()
+	skin_hdr_row.add_theme_constant_override("separation", 6)
+	var skin_hdr := make_label("SKIN", 12, Color("cde2f2"))
+	skin_hdr.add_theme_font_override("font", bold_font)
+	skin_hdr_row.add_child(skin_hdr)
+	host.skin_hint_label = make_label("MATTE", 11, Color("94a3b8"))
+	host.skin_hint_label.add_theme_font_override("font", bold_font)
+	host.skin_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	host.skin_hint_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	skin_hdr_row.add_child(host.skin_hint_label)
+	left_col.add_child(skin_hdr_row)
+	var skin_grid := GridContainer.new()
+	skin_grid.columns = 3
+	skin_grid.add_theme_constant_override("h_separation", 4)
+	skin_grid.add_theme_constant_override("v_separation", 4)
+	left_col.add_child(skin_grid)
+	host.skin_picker_btns.clear()
+	for si in range(host.ProgressionSystem.SKIN_COUNT):
+		var sbtn := Button.new()
+		sbtn.text = host.ProgressionSystem.skin_short(si)
+		sbtn.custom_minimum_size = Vector2(0, 26)
+		sbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sbtn.focus_mode = Control.FOCUS_NONE
+		sbtn.add_theme_font_override("font", bold_font)
+		sbtn.add_theme_font_size_override("font_size", 11)
+		_wire_btn_feel(sbtn, 1.03)
+		sbtn.pressed.connect(host._select_tank_skin.bind(si))
+		skin_grid.add_child(sbtn)
+		host.skin_picker_btns.append(sbtn)
+
 	# CENTER COLUMN — LIVE 3D 360° TANK HANGAR TURNTABLE + ICONIC STAT STRIP
 	var center_col := VBoxContainer.new()
 	center_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL

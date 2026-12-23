@@ -19,7 +19,7 @@ func check(ok: bool, message: String) -> void:
 
 func run_checks() -> void:
 	check(game.is_dedicated, "rooms test must run with -- --server")
-	check(game.PROTOCOL_VERSION == 9, "protocol version should be 9")
+	check(game.PROTOCOL_VERSION == 10, "protocol version should be 10")
 
 	# 1. Create Public Room A (FFA) and admit peers 101 & 102
 	var room_a = game._create_room_internal(101, false, "ffa", 0)

@@ -129,7 +129,7 @@ static func apply_state(host: Node, snapshot: Dictionary) -> void:
 		if data.size() < 9:
 			continue
 		var had_prev: bool = host.targets.has(id)
-		# Merge slim 15-element dynamic snapshot tuple into cached 25-element player record.
+		# Merge slim 15-element dynamic snapshot tuple into cached 28-element player record.
 		if data.size() == 15 and had_prev and host.targets[id].size() >= 25:
 			var merged: Array = host.targets[id].duplicate()
 			for mi in range(14):
@@ -198,6 +198,7 @@ static func apply_state(host: Node, snapshot: Dictionary) -> void:
 		var disp_tag: String = host._display_name(id, data)
 		if host.visual_tanks[id]["tag"].text != disp_tag:
 			host.visual_tanks[id]["tag"].text = disp_tag
+		host.ArenaVisuals.set_tank_skin(host.visual_tanks[id], int(data[27]) if data.size() > 27 else 0)
 		host.ArenaVisuals.set_tank_color(host.visual_tanks[id], host._tank_color_for(data))
 		host.ArenaVisuals.set_tank_class(host.visual_tanks[id], int(data[24]) if data.size() > 24 else 0)
 		if had_prev and prev_hp > 0:

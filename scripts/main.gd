@@ -26,6 +26,7 @@ const LagComp = preload("res://scripts/lag_comp.gd")
 const AimAssist = preload("res://scripts/aim_assist.gd")
 const BattlefieldFx = preload("res://scripts/battlefield_fx.gd")
 const MusicManager = preload("res://scripts/music_manager.gd")
+const ProgressionSystem = preload("res://scripts/progression_system.gd")
 const RoomManager = preload("res://scripts/room_manager.gd")
 const UpgradeSystem = preload("res://scripts/upgrade_system.gd")
 const DeviceLogScript = preload("res://scripts/device_log.gd")
@@ -40,7 +41,7 @@ const JOYSTICK_SCRIPT: Script = preload("res://scripts/virtual_stick.gd")
 const PORT: int = 2456
 const APP_VERSION: String = "1.0.32"
 const GITHUB_REPO: String = "nikola000/LBPlayground"
-const PROTOCOL_VERSION: int = 9
+const PROTOCOL_VERSION: int = 10
 const MAX_CLIENTS: int = 8
 const MAX_ROOMS: int = 8
 const MAX_TOTAL_PEERS: int = 32
@@ -214,6 +215,8 @@ var supply_drop_next_t: float = 0.0
 var mvp_awards: Array[Dictionary] = []
 var disconnected_seats: Dictionary = {}
 var peer_session_tokens: Dictionary = {}
+var peer_ranks: Dictionary = {}
+var peer_skins: Dictionary = {}
 var hardening_state: Dictionary = {"buckets": {}, "peer_ips": {}, "rate_drops": {}, "invalid_args": {}}
 var leaderboard: Dictionary = {}
 var leaderboard_path: String = LeaderboardStore.DEFAULT_PATH
@@ -314,6 +317,9 @@ var scorch_idx: int = 0
 var damage_smoke_clock: float = 0.0
 var preferred_color_idx: int = -1
 var color_picker_btns: Array[Button] = []
+var preferred_skin_idx: int = 0
+var skin_picker_btns: Array[Button] = []
+var skin_hint_label: Label
 var preferred_class_idx: int = 0
 var class_picker_btns: Array[Button] = []
 var class_desc_label: Label
@@ -877,10 +883,12 @@ func _peer_disconnected(id: int) -> void:
 		return
 	_remove_peer_from_room(id, true)
 	peer_session_tokens.erase(id)
+	peer_ranks.erase(id)
+	peer_skins.erase(id)
 	ServerHardening.clear_peer(self, id)
 
 @rpc("any_peer", "call_remote", "reliable", 4)
-func request_quick_play(_mode_name: String = "ffa", bots: int = 0, req_name: String = "", req_color: int = -1, req_class: int = 0, pfreq: String = "normal") -> void:
+func request_quick_play(_mode_name: String = "ffa", bots: int = 0, req_name: String = "", req_color: int = -1, req_class: int = 0, pfreq: String = "normal", req_rank: int = -1, req_skin: int = -1) -> void:
 	if not is_dedicated or not multiplayer.is_server():
 		return
 	var id: int = multiplayer.get_remote_sender_id()
@@ -889,6 +897,10 @@ func request_quick_play(_mode_name: String = "ffa", bots: int = 0, req_name: Str
 	if not ServerHardening.is_valid_string_arg(_mode_name, ServerHardening.MAX_MODE_ARG_LEN) or not ServerHardening.is_valid_string_arg(req_name, ServerHardening.MAX_NAME_ARG_LEN) or not ServerHardening.is_valid_string_arg(pfreq, ServerHardening.MAX_RULE_ARG_LEN):
 		ServerHardening.record_invalid_arg(self, id)
 		return
+	if req_rank >= 0:
+		peer_ranks[id] = ProgressionSystem.clamp_rank(req_rank)
+	if req_skin >= 0:
+		peer_skins[id] = ProgressionSystem.clamp_skin(req_skin)
 	# Quick Play always matches into FFA so players never fragment across modes.
 	var valid_mode: String = "ffa"
 	var room: RoomState = _find_quick_play_room(valid_mode)
@@ -908,7 +920,7 @@ func request_quick_play(_mode_name: String = "ffa", bots: int = 0, req_name: Str
 			room_join_error.rpc_id(id, "Room #%s is full." % room.code)
 
 @rpc("any_peer", "call_remote", "reliable", 4)
-func request_create_room(is_private: bool = true, mode_name: String = "ffa", bots: int = 0, req_name: String = "", req_color: int = -1, req_class: int = 0, pfreq: String = "normal") -> void:
+func request_create_room(is_private: bool = true, mode_name: String = "ffa", bots: int = 0, req_name: String = "", req_color: int = -1, req_class: int = 0, pfreq: String = "normal", req_rank: int = -1, req_skin: int = -1) -> void:
 	if not is_dedicated or not multiplayer.is_server():
 		return
 	var id: int = multiplayer.get_remote_sender_id()
@@ -917,6 +929,10 @@ func request_create_room(is_private: bool = true, mode_name: String = "ffa", bot
 	if not ServerHardening.is_valid_string_arg(mode_name, ServerHardening.MAX_MODE_ARG_LEN) or not ServerHardening.is_valid_string_arg(req_name, ServerHardening.MAX_NAME_ARG_LEN) or not ServerHardening.is_valid_string_arg(pfreq, ServerHardening.MAX_RULE_ARG_LEN):
 		ServerHardening.record_invalid_arg(self, id)
 		return
+	if req_rank >= 0:
+		peer_ranks[id] = ProgressionSystem.clamp_rank(req_rank)
+	if req_skin >= 0:
+		peer_skins[id] = ProgressionSystem.clamp_skin(req_skin)
 	if not ServerHardening.can_create_room_ip(self, id):
 		if _is_connected_enet_peer(id):
 			room_join_error.rpc_id(id, "Too many active rooms from your IP (max %d)." % ServerHardening.MAX_ROOMS_PER_IP)
@@ -933,7 +949,7 @@ func request_create_room(is_private: bool = true, mode_name: String = "ffa", bot
 			room_join_error.rpc_id(id, "Could not join created room.")
 
 @rpc("any_peer", "call_remote", "reliable", 4)
-func request_join_room(raw_code: String, req_name: String = "", req_color: int = -1, req_class: int = 0) -> void:
+func request_join_room(raw_code: String, req_name: String = "", req_color: int = -1, req_class: int = 0, req_rank: int = -1, req_skin: int = -1) -> void:
 	if not is_dedicated or not multiplayer.is_server():
 		return
 	var id: int = multiplayer.get_remote_sender_id()
@@ -942,6 +958,10 @@ func request_join_room(raw_code: String, req_name: String = "", req_color: int =
 	if not ServerHardening.is_valid_string_arg(raw_code, ServerHardening.MAX_CODE_ARG_LEN) or not ServerHardening.is_valid_string_arg(req_name, ServerHardening.MAX_NAME_ARG_LEN):
 		ServerHardening.record_invalid_arg(self, id)
 		return
+	if req_rank >= 0:
+		peer_ranks[id] = ProgressionSystem.clamp_rank(req_rank)
+	if req_skin >= 0:
+		peer_skins[id] = ProgressionSystem.clamp_skin(req_skin)
 	var code: String = _sanitize_room_code(raw_code)
 	if code.length() != 4 or not rooms.has(code):
 		if _is_connected_enet_peer(id):
@@ -1140,6 +1160,7 @@ func _initial_player(slot: int, class_idx: int = 0) -> Dictionary:
 		"color_idx": -1, "streak": 0, "best_streak": 0,
 		"dash_t": 0.0, "dash_cd": 0.0,
 		"team": 0, "class_idx": cidx, "pending_class_idx": cidx,
+		"rank": 0, "skin": 0,
 		"spawn_p": pos, "spawn_swap_ok": true,
 		"last_lb_ms": 0
 	}
@@ -1802,6 +1823,18 @@ func _display_name(id: int, entry: Array) -> String:
 		return "YOU" if id == multiplayer.get_unique_id() else slot_name
 	return custom
 
+func _rank_idx_for(entry: Array) -> int:
+	return ProgressionSystem.clamp_rank(int(entry[26])) if entry.size() > 26 else 0
+
+func _rank_tag_for(entry: Array) -> String:
+	return ProgressionSystem.rank_tag(_rank_idx_for(entry))
+
+func _local_rank_idx() -> int:
+	return ProgressionSystem.rank_for_stats(profile_stats)
+
+func _local_effective_skin_idx() -> int:
+	return ProgressionSystem.effective_skin(preferred_skin_idx, profile_stats, dev_mode_enabled)
+
 func _make_snapshot(include_static: bool = true, include_player_meta: bool = true) -> Dictionary:
 	return RoomManager.make_snapshot(self, include_static, include_player_meta)
 
@@ -2338,7 +2371,7 @@ func pong(sent_ms: int) -> void:
 	ping_ms = Time.get_ticks_msec() - sent_ms
 
 @rpc("any_peer", "call_remote", "reliable", 4)
-func hello_client(client_proto: int) -> void:
+func hello_client(client_proto: int, client_rank: int = 0, client_skin: int = 0) -> void:
 	if not is_dedicated or not multiplayer.is_server():
 		return
 	var id: int = multiplayer.get_remote_sender_id()
@@ -2348,6 +2381,9 @@ func hello_client(client_proto: int) -> void:
 		var enet: ENetMultiplayerPeer = multiplayer.multiplayer_peer as ENetMultiplayerPeer
 		if enet != null:
 			enet.disconnect_peer(id)
+		return
+	peer_ranks[id] = ProgressionSystem.clamp_rank(client_rank)
+	peer_skins[id] = ProgressionSystem.clamp_skin(client_skin)
 
 @rpc("authority", "call_remote", "reliable", 4)
 func protocol_mismatch(server_proto: int) -> void:
@@ -2637,6 +2673,24 @@ func set_player_color(color_idx: int) -> void:
 	_send_lifecycle()
 	_unbind_room(room)
 
+@rpc("any_peer", "call_remote", "reliable")
+func set_player_skin(skin_idx: int) -> void:
+	if not is_dedicated or not multiplayer.is_server():
+		return
+	var id: int = multiplayer.get_remote_sender_id()
+	var room: RoomState = _get_peer_room(id)
+	if room == null:
+		return
+	_bind_room(room)
+	if not players.has(id):
+		_unbind_room(room)
+		return
+	var c_skin: int = ProgressionSystem.clamp_skin(skin_idx)
+	peer_skins[id] = c_skin
+	players[id]["skin"] = c_skin
+	_send_lifecycle()
+	_unbind_room(room)
+
 func _apply_player_class_request(id: int, class_idx: int) -> bool:
 	if not players.has(id):
 		return false
@@ -2745,6 +2799,12 @@ func _select_tank_color(idx: int) -> void:
 
 func _refresh_color_picker_ui() -> void:
 	MenuController.refresh_color_picker_ui(self)
+
+func _select_tank_skin(idx: int) -> void:
+	MenuController.select_tank_skin(self, idx)
+
+func _refresh_skin_picker_ui() -> void:
+	MenuController.refresh_skin_picker_ui(self)
 
 func _select_tank_class(idx: int) -> void:
 	MenuController.select_tank_class(self, idx)

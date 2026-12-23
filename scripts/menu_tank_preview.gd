@@ -240,6 +240,12 @@ func set_tank_color(color: Color) -> void:
 		glow_ring_mat.emission = Color("d87d14").lerp(color, 0.22)
 	_trigger_pop(0.55)
 
+func set_tank_skin(skin_idx: int) -> void:
+	if tank_visual.is_empty():
+		return
+	ArenaVisuals.set_tank_skin(tank_visual, skin_idx)
+	_trigger_pop(0.75)
+
 func _trigger_pop(spin_impulse: float) -> void:
 	if is_headless or anim_time < 0.25 or not is_instance_valid(tank_root):
 		return

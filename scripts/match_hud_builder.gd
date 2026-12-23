@@ -1590,7 +1590,8 @@ static func update_hud(host: Node) -> void:
 		rank_lbl.text = "%d" % (idx + 1)
 		rank_lbl.add_theme_color_override("font_color", rank_colors[idx] if idx < rank_colors.size() else Color("8fa8ba"))
 		var name_lbl: Label = row["name"]
-		name_lbl.text = caption
+		var sb_rk: String = host._rank_tag_for(entry)
+		name_lbl.text = "%s %s" % [sb_rk, caption]
 		name_lbl.add_theme_color_override("font_color", Color("ffdf8e") if is_me else Color("f3f7fa"))
 		(row["kills"] as Label).text = "%d" % kills
 		(row["deaths"] as Label).text = "%d" % deaths

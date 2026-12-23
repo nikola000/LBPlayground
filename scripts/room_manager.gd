@@ -434,6 +434,8 @@ static func start_round(host: Node, keep_positions: bool = false) -> void:
 		fresh["rate_drops"] = host.players[id].get("rate_drops", 0)
 		fresh["ping_ms"] = int(host.players[id].get("ping_ms", -1))
 		fresh["color_idx"] = int(host.players[id].get("color_idx", -1))
+		fresh["rank"] = int(host.players[id].get("rank", 0))
+		fresh["skin"] = int(host.players[id].get("skin", 0))
 		fresh["team"] = int(host.players[id].get("team", 0))
 		fresh["is_bot"] = bool(host.players[id].get("is_bot", int(id) < 0))
 		if keep_positions and int(host.players[id]["hp"]) > 0:
@@ -474,7 +476,9 @@ static func make_snapshot(host: Node, include_static: bool = true, include_playe
 				int(s.get("ping_ms", -1)), int(s.get("color_idx", -1)),
 				float(s.get("dash_cd", 0.0)), int(s.get("team", 0)),
 				host.lobby_ready.has(id), int(s.get("class_idx", 0)),
-				(clampi(int(round(100.0 * float(int(s.get("shots_hit", 0))) / float(int(s.get("shots_fired", 0))))), 0, 100) if int(s.get("shots_fired", 0)) > 0 else -1)
+				(clampi(int(round(100.0 * float(int(s.get("shots_hit", 0))) / float(int(s.get("shots_fired", 0))))), 0, 100) if int(s.get("shots_fired", 0)) > 0 else -1),
+				clampi(int(s.get("rank", 0)), 0, 9),
+				clampi(int(s.get("skin", 0)), 0, 5)
 			]
 		else:
 			# Slim 15 Hz dynamic tuple (15 fields); client merges into cached 25-field player record.
