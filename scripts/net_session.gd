@@ -268,7 +268,7 @@ static func on_connected_to_server(host: Node) -> void:
 	elif host.pending_room_action == "join_code":
 		host.request_join_room.rpc_id(1, host.pending_room_code, host.player_name, host.preferred_color_idx, host.preferred_class_idx, my_rank, my_skin)
 	else:
-		host.request_quick_play.rpc_id(1, host.preferred_mode, host.preferred_bots, host.player_name, host.preferred_color_idx, host.preferred_class_idx, host.preferred_powerup_freq, my_rank, my_skin)
+		host.request_quick_play.rpc_id(1, host.preferred_mode, host.preferred_bots, host.player_name, host.preferred_color_idx, host.preferred_class_idx, host.preferred_powerup_freq, my_rank, my_skin, active_avoid_room_code(host))
 	print("CLIENT_CONNECTED peer=%d action=%s" % [host.multiplayer.get_unique_id(), host.pending_room_action])
 	host._device_log("NET", "connected peer=%d action=%s" % [host.multiplayer.get_unique_id(), host.pending_room_action])
 
@@ -428,10 +428,23 @@ static func resolve_server_port(host: Node) -> int:
 	return host.PORT
 
 
+static func active_avoid_room_code(host: Node) -> String:
+	if host.last_left_room_code.is_empty():
+		return ""
+	if Time.get_ticks_msec() >= host.last_left_room_until_ms:
+		host.last_left_room_code = ""
+		host.last_left_room_until_ms = 0
+		return ""
+	return host.last_left_room_code
+
+
 static func connect_or_disconnect(host: Node) -> void:
 	if host.connected:
 		host.intentional_disconnect = true
 		clear_active_session(host)
+		if host.in_room and not host.tutorial_active and not host.current_room_code.is_empty():
+			host.last_left_room_code = host.current_room_code
+			host.last_left_room_until_ms = Time.get_ticks_msec() + 60000
 		if host.in_room and host.multiplayer.multiplayer_peer is ENetMultiplayerPeer:
 			host.request_leave_room.rpc_id(1)
 			var enet_p: ENetMultiplayerPeer = host.multiplayer.multiplayer_peer as ENetMultiplayerPeer
@@ -460,7 +473,7 @@ static func start_client_connect(host: Node) -> void:
 		elif host.pending_room_action == "join_code":
 			host.request_join_room.rpc_id(1, host.pending_room_code, host.player_name, host.preferred_color_idx, host.preferred_class_idx, my_rank, my_skin)
 		else:
-			host.request_quick_play.rpc_id(1, host.preferred_mode, host.preferred_bots, host.player_name, host.preferred_color_idx, host.preferred_class_idx, host.preferred_powerup_freq, my_rank, my_skin)
+			host.request_quick_play.rpc_id(1, host.preferred_mode, host.preferred_bots, host.player_name, host.preferred_color_idx, host.preferred_class_idx, host.preferred_powerup_freq, my_rank, my_skin, active_avoid_room_code(host))
 		return
 	var address: String = host.server_field.text.strip_edges() if is_instance_valid(host.server_field) else resolve_server_address(host)
 	if address.is_empty():
@@ -621,6 +634,11 @@ static func reset_connection(host: Node, message: String) -> void:
 		host.profile_modal.visible = false
 	if is_instance_valid(host.killer_banner):
 		host.killer_banner.visible = false
+	host.class_picker_deploy_hold = false
+	if is_instance_valid(host.class_picker_modal):
+		host.class_picker_modal.visible = false
+	if is_instance_valid(host.death_change_tank_btn):
+		host.death_change_tank_btn.visible = false
 	if is_instance_valid(host.respawn_class_bar):
 		host.respawn_class_bar.visible = false
 	if is_instance_valid(host.solo_practice_bar):

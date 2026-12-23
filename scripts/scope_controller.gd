@@ -213,7 +213,7 @@ static func is_stick_touch_blocked(host: Node, pos: Vector2) -> bool:
 	if is_blocking_ui_open(host):
 		return true
 	var guard_controls: Array[Control] = [
-		host.forge_drawer, host.forge_upgrade_btn, host.prep_banner, host.quick_chat_bar, host.respawn_class_bar,
+		host.forge_drawer, host.forge_upgrade_btn, host.prep_banner, host.quick_chat_bar, host.respawn_class_bar, host.death_change_tank_btn,
 		host.dash_button, host.scope_button, host.chat_button, host.minimap, host.hud_menu_btn, host.hud_menu_panel,
 		host.settings_button, host.disconnect_btn, host.room_badge_btn, host.scores_panel
 	]
@@ -259,6 +259,7 @@ static func handle_unhandled_input(host: Node, event: InputEvent) -> void:
 				or (is_instance_valid(host.room_badge_btn) and host.room_badge_btn.visible and host.room_badge_btn.get_global_rect().has_point(event.position))
 				or (is_instance_valid(host.debug_button) and host.debug_button.visible and host.debug_button.get_global_rect().has_point(event.position))
 				or (is_instance_valid(host.respawn_class_bar) and host.respawn_class_bar.visible and host.respawn_class_bar.get_global_rect().has_point(event.position))
+				or (is_instance_valid(host.death_change_tank_btn) and host.death_change_tank_btn.visible and host.death_change_tank_btn.get_global_rect().has_point(event.position))
 				or (is_instance_valid(host.spectate_bar) and host.spectate_bar.visible and host.spectate_bar.get_global_rect().has_point(event.position))
 				or (is_instance_valid(host.solo_practice_bar) and host.solo_practice_bar.visible and host.solo_practice_bar.get_global_rect().has_point(event.position))
 				or (is_instance_valid(host.solo_bot_btn) and host.solo_bot_btn.visible and host.solo_bot_btn.get_global_rect().has_point(event.position))

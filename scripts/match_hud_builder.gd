@@ -433,6 +433,17 @@ static func build_match_hud(host: Node, screen: Control, joystick_script: Script
 	ui._style_ui_btn(host.debug_button, "btn_steel", "btn_steel_hover", bold_font, 14, Color("cde2f2"), 12.0, 8.0, 4.0)
 	hmenu_box.add_child(host.debug_button)
 
+	host.hud_menu_class_btn = Button.new()
+	host.hud_menu_class_btn.text = "CHANGE TANK"
+	host.hud_menu_class_btn.custom_minimum_size = Vector2(220, 46)
+	host.hud_menu_class_btn.focus_mode = Control.FOCUS_NONE
+	ui._style_ui_btn(host.hud_menu_class_btn, "btn_cyan", "btn_cyan_hover", bold_font, 15, Color("e8fbff"), 14.0, 8.0, 4.0)
+	host.hud_menu_class_btn.pressed.connect(func() -> void:
+		host._close_hud_menu()
+		host._open_class_picker(false)
+	)
+	hmenu_box.add_child(host.hud_menu_class_btn)
+
 	host.hud_menu_report_btn = Button.new()
 	host.hud_menu_report_btn.text = "SEND REPORT"
 	host.hud_menu_report_btn.custom_minimum_size = Vector2(220, 44)
@@ -547,6 +558,23 @@ static func build_match_hud(host: Node, screen: Control, joystick_script: Script
 	host.killer_recap_detail_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	host.killer_recap_detail_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	kb_vbox.add_child(host.killer_recap_detail_label)
+
+	host.death_change_tank_btn = Button.new()
+	host.death_change_tank_btn.text = "CHANGE TANK (PAUSE RESPAWN)"
+	host.death_change_tank_btn.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	host.death_change_tank_btn.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	host.death_change_tank_btn.offset_left = -150
+	host.death_change_tank_btn.offset_right = 150
+	host.death_change_tank_btn.offset_top = 180
+	host.death_change_tank_btn.offset_bottom = 228
+	host.death_change_tank_btn.z_index = 15
+	host.death_change_tank_btn.focus_mode = Control.FOCUS_NONE
+	ui._style_ui_btn(host.death_change_tank_btn, "btn_cyan", "btn_cyan_hover", bold_font, 15, Color("eefaff"), 16.0, 8.0, 4.0)
+	host.death_change_tank_btn.pressed.connect(func() -> void:
+		host._open_class_picker(true)
+	)
+	host.death_change_tank_btn.visible = false
+	host.hud_safe.add_child(host.death_change_tank_btn)
 
 	# Quick visual class switcher while dead (death cooldown) or at spawn before moving
 	# Unified Phone & PC 5x2 grid with large tank icons, raised above sticks so Ricochet (bottom-left) is always tappable
@@ -1460,22 +1488,19 @@ static func update_hud(host: Node) -> void:
 					detail_parts.append("%d DMG" % host.killer_cam_dmg)
 				if host.killer_cam_hp >= 0:
 					detail_parts.append("%d HP LEFT" % host.killer_cam_hp)
-				detail_parts.append("SPECTATING ROUND" if is_round_elim else ("RESPAWN IN %.1fs" % rem_s))
+				detail_parts.append("SPECTATING ROUND" if is_round_elim else ("READY — CONFIRM TANK" if (rem_s <= 0.0 and host.class_picker_deploy_hold) else ("RESPAWN IN %.1fs" % rem_s)))
 				if is_instance_valid(host.killer_recap_detail_label):
 					host.killer_recap_detail_label.text = "  •  ".join(detail_parts)
 				host.killer_banner.visible = true
 			else:
 				host.killer_banner.visible = false
+		if is_instance_valid(host.death_change_tank_btn):
+			var dead_can_swap: bool = can_pick_class and int(mine[3]) <= 0 and not is_done and not in_lobby and not bool(host.get("tutorial_active")) and cur_mode != "lts"
+			host.death_change_tank_btn.visible = dead_can_swap and not (is_instance_valid(host.class_picker_modal) and host.class_picker_modal.visible)
+		if is_instance_valid(host.hud_menu_class_btn):
+			host.hud_menu_class_btn.visible = can_pick_class and not is_done and not in_lobby and not bool(host.get("tutorial_active"))
 		if is_instance_valid(host.respawn_class_bar):
-			var is_dead_now: bool = int(mine[3]) <= 0
-			var sswap_list: Array = host.current_result.get("sswap", [])
-			var at_spawn_swap: bool = (not is_dead_now) and sswap_list.has(my_id)
-			var show_rcb: bool = can_pick_class and (is_dead_now or at_spawn_swap) and not is_done and not in_lobby
-			host.respawn_class_bar.visible = show_rcb
-			if show_rcb:
-				if is_instance_valid(host.respawn_class_title):
-					host.respawn_class_title.text = "CHOOSE NEXT TANK:" if is_dead_now else "SWITCH TANK (MOVE TO LOCK):"
-				host._refresh_respawn_class_ui()
+			host.respawn_class_bar.visible = false
 		if is_forge_mode and not is_done and not in_lobby:
 			if int(mine[3]) <= 0:
 				if my_fg_up > 0 and not host.forge_auto_opened_dead:
@@ -1502,6 +1527,8 @@ static func update_hud(host: Node) -> void:
 		host.effect_label.visible = false
 		if is_instance_valid(host.killer_banner):
 			host.killer_banner.visible = false
+		if is_instance_valid(host.death_change_tank_btn):
+			host.death_change_tank_btn.visible = false
 		if is_instance_valid(host.respawn_class_bar):
 			host.respawn_class_bar.visible = false
 	var human_cnt: int = int(host.current_result.get("humans", 1))

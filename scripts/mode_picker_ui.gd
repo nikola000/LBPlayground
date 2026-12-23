@@ -264,7 +264,7 @@ static func build_class_picker_modal(host: Node, screen: Control, bold_font: Fon
 	host.class_picker_modal = cp_backdrop
 
 	var cp_w: float = 920.0
-	var cp_h: float = 510.0
+	var cp_h: float = 568.0
 	var cp_panel := PanelContainer.new()
 	cp_panel.set_anchors_preset(Control.PRESET_CENTER)
 	cp_panel.grow_horizontal = Control.GROW_DIRECTION_END
@@ -387,3 +387,26 @@ static func build_class_picker_modal(host: Node, screen: Control, bold_font: Fon
 		cbtn.set_meta("selected_badge", pill)
 		cp_grid.add_child(cbtn)
 		host.class_picker_modal_btns.append(cbtn)
+
+	var cp_footer := HBoxContainer.new()
+	cp_footer.add_theme_constant_override("separation", 10)
+	cp_stack.add_child(cp_footer)
+	host.class_picker_hint_label = ui.make_label("SELECTED: MEDIUM", 14, Color("9ec5d9"))
+	host.class_picker_hint_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.class_picker_hint_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	host.class_picker_hint_label.add_theme_font_override("font", bold_font)
+	cp_footer.add_child(host.class_picker_hint_label)
+	var cp_cancel := Button.new()
+	cp_cancel.text = "CANCEL"
+	cp_cancel.custom_minimum_size = Vector2(126, 48)
+	cp_cancel.focus_mode = Control.FOCUS_NONE
+	ui._style_ui_btn(cp_cancel, "btn_steel", "btn_steel_hover", bold_font, 15)
+	cp_cancel.pressed.connect(host._close_class_picker)
+	cp_footer.add_child(cp_cancel)
+	host.class_picker_confirm_btn = Button.new()
+	host.class_picker_confirm_btn.text = "CONFIRM"
+	host.class_picker_confirm_btn.custom_minimum_size = Vector2(210, 48)
+	host.class_picker_confirm_btn.focus_mode = Control.FOCUS_NONE
+	ui._style_ui_btn(host.class_picker_confirm_btn, "btn_green", "btn_green_hover", bold_font, 16, Color("f2fff6"))
+	host.class_picker_confirm_btn.pressed.connect(host._confirm_class_from_modal)
+	cp_footer.add_child(host.class_picker_confirm_btn)

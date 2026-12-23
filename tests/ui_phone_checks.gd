@@ -715,12 +715,12 @@ func _run_resolution(cfg: Dictionary, log_sz: Vector2i) -> void:
 		var kbr: Rect2 = game.killer_banner.get_global_rect()
 		var vp_rect := Rect2(Vector2.ZERO, svp.get_visible_rect().size)
 		_check(kbr.position.x >= -EDGE_EPS and kbr.position.y >= -EDGE_EPS and kbr.end.x <= vp_rect.size.x + EDGE_EPS and kbr.end.y <= vp_rect.size.y + EDGE_EPS, "death_state: killer_banner out of bounds %s" % kbr)
-	await _audit_container(svp, game, game.respawn_class_bar, "respawn_class_bar", true, is_mob)
+	await _audit_container(svp, game, game.death_change_tank_btn, "death_change_tank_btn", true, is_mob)
 	await _audit_container(svp, game, game.spectate_bar, "spectate_bar", true, is_mob)
-	if game.killer_banner.visible and game.respawn_class_bar.visible:
-		_check(not game.killer_banner.get_global_rect().intersects(game.respawn_class_bar.get_global_rect()), "death_state: killer_banner overlaps respawn_class_bar (%s vs %s)" % [game.killer_banner.get_global_rect(), game.respawn_class_bar.get_global_rect()])
-	if game.respawn_class_bar.visible and game.spectate_bar.visible:
-		_check(not game.respawn_class_bar.get_global_rect().intersects(game.spectate_bar.get_global_rect()), "death_state: respawn_class_bar overlaps spectate_bar (%s vs %s)" % [game.respawn_class_bar.get_global_rect(), game.spectate_bar.get_global_rect()])
+	if game.killer_banner.visible and game.death_change_tank_btn.visible:
+		_check(not game.killer_banner.get_global_rect().intersects(game.death_change_tank_btn.get_global_rect()), "death_state: killer_banner overlaps death_change_tank_btn (%s vs %s)" % [game.killer_banner.get_global_rect(), game.death_change_tank_btn.get_global_rect()])
+	if game.death_change_tank_btn.visible and game.spectate_bar.visible:
+		_check(not game.death_change_tank_btn.get_global_rect().intersects(game.spectate_bar.get_global_rect()), "death_state: death_change_tank_btn overlaps spectate_bar (%s vs %s)" % [game.death_change_tank_btn.get_global_rect(), game.spectate_bar.get_global_rect()])
 	await _capture_shot(svp, "18_death_spectate")
 
 	# 13. RECONNECT OVERLAY

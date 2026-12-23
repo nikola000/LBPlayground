@@ -288,7 +288,9 @@ func _run() -> void:
 	mob_host._open_class_picker()
 	_check(mob_host.class_picker_modal.visible and mob_host._is_blocking_ui_open(), "Opening class_picker_modal shows modal and blocks touch sticks")
 	mob_host._select_class_from_modal(mob_host.TankClasses.CLASS_RICOCHET)
-	_check(mob_host.preferred_class_idx == mob_host.TankClasses.CLASS_RICOCHET and not mob_host.class_picker_modal.visible, "Selecting tank from class_picker_modal updates class and closes modal")
+	_check(mob_host.class_picker_pending_idx == mob_host.TankClasses.CLASS_RICOCHET and mob_host.class_picker_modal.visible, "Selecting tank from class_picker_modal previews class and waits for CONFIRM")
+	mob_host._confirm_class_from_modal()
+	_check(mob_host.preferred_class_idx == mob_host.TankClasses.CLASS_RICOCHET and not mob_host.class_picker_modal.visible, "Confirming tank in class_picker_modal updates class and closes modal")
 	mob_host._toggle_dev_mode()
 	_check((not mob_host.dev_mode_enabled) and mob_host.preferred_class_idx == mob_host.TankClasses.CLASS_MEDIUM, "Turning DEV MODE off resets DEV-only tank selection back to core Medium")
 	# Respawn class bar sits above local_drive in child order so Ricochet (bottom-left) is always tappable
@@ -401,10 +403,17 @@ func _run() -> void:
 	var sp_p2: Dictionary = gf_host._initial_player(1, 0)
 	gf_host.players = {1: sp_p1, 2: sp_p2}
 	var swap_at_spawn: bool = gf_host._apply_player_class_request(1, 2)
-	_check(swap_at_spawn and int(gf_host.players[1]["class_idx"]) == 2 and int(gf_host.players[1]["hp"]) == gf_host.TankClasses.max_hp(2), "Player standing at spawn can immediately swap tank class")
+	_check(not swap_at_spawn and int(gf_host.players[1]["class_idx"]) == 0 and int(gf_host.players[1]["pending_class_idx"]) == 2, "Alive player in active multi-player match queues class swap for next respawn even at spawn")
 	gf_host.players[1]["spawn_swap_ok"] = false
 	var swap_after_move: bool = gf_host._apply_player_class_request(1, 3)
-	_check(not swap_after_move and int(gf_host.players[1]["class_idx"]) == 2 and int(gf_host.players[1]["pending_class_idx"]) == 3, "Moving away from spawn locks immediate class swap (queues for next respawn)")
+	_check(not swap_after_move and int(gf_host.players[1]["class_idx"]) == 0 and int(gf_host.players[1]["pending_class_idx"]) == 3, "Moving away from spawn keeps class swap queued for next respawn")
+	var av_room_a = gf_host.RoomState.new("1111", false, 1, "ffa", 0, 300.0, "normal")
+	av_room_a.players = {1: {}}
+	var av_room_b = gf_host.RoomState.new("2222", false, 2, "ffa", 0, 300.0, "normal")
+	gf_host.rooms = {"1111": av_room_a, "2222": av_room_b}
+	var picked_avoid = gf_host.RoomManager.find_quick_play_room(gf_host, "ffa", "1111")
+	_check(picked_avoid != null and picked_avoid.code == "2222", "Quick Play skips explicitly left avoid_code room")
+	gf_host.rooms.clear()
 	gf_host.players[1]["hp"] = 0
 	var swap_while_dead: bool = gf_host._apply_player_class_request(1, 4)
 	_check(swap_while_dead and int(gf_host.players[1]["class_idx"]) == 4 and int(gf_host.players[1]["pending_class_idx"]) == 4, "Dead player during death cooldown can immediately choose next tank class")

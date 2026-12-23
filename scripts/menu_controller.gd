@@ -420,8 +420,12 @@ static func close_settings_panel(host: Node) -> void:
 	host._play_sound("ui_click", 0.02)
 
 
-static func open_class_picker(host: Node) -> void:
+static func open_class_picker(host: Node, hold_deploy: bool = false) -> void:
 	if is_instance_valid(host.class_picker_modal):
+		host.class_picker_pending_idx = host.preferred_class_idx
+		host.class_picker_deploy_hold = hold_deploy and host.connected and host.in_room
+		if host.class_picker_deploy_hold:
+			host.set_deploy_hold.rpc_id(1, true)
 		refresh_class_picker_modal(host)
 		host.class_picker_modal.visible = true
 		var p: Node = host.class_picker_modal.get_parent()
@@ -431,24 +435,57 @@ static func open_class_picker(host: Node) -> void:
 
 
 static func close_class_picker(host: Node) -> void:
+	if host.class_picker_deploy_hold:
+		host.class_picker_deploy_hold = false
+		if host.connected:
+			host.set_deploy_hold.rpc_id(1, false)
 	if is_instance_valid(host.class_picker_modal) and host.class_picker_modal.visible:
 		host.class_picker_modal.visible = false
 		host._play_sound("ui_click", -0.02)
 
 
+static func preview_class_in_modal(host: Node, idx: int) -> void:
+	host.class_picker_pending_idx = host.TankClasses.clamp_class(idx)
+	refresh_class_picker_modal(host)
+	host._play_sound("ui_click", 0.02)
+
+
+static func confirm_class_from_modal(host: Node) -> void:
+	var chosen: int = host.TankClasses.clamp_class(host.class_picker_pending_idx)
+	select_tank_class(host, chosen)
+	if host.class_picker_deploy_hold:
+		host.class_picker_deploy_hold = false
+		if host.connected:
+			host.set_deploy_hold.rpc_id(1, false)
+	if is_instance_valid(host.class_picker_modal):
+		host.class_picker_modal.visible = false
+	host._play_sound("ui_click", 0.05)
+
+
 static func refresh_class_picker_modal(host: Node) -> void:
 	var dev_on: bool = bool(host.dev_mode_enabled)
+	var pick_idx: int = host.class_picker_pending_idx if is_instance_valid(host.class_picker_modal) and host.class_picker_modal.visible else host.preferred_class_idx
 	if is_instance_valid(host.class_picker_modal) and host.class_picker_modal.has_meta("title_label"):
 		var tlbl: Label = host.class_picker_modal.get_meta("title_label")
 		if is_instance_valid(tlbl):
 			var c_cnt: int = host.TankClasses.available_classes(dev_on).size()
-			tlbl.text = "SELECT TANK CLASS (%d%s)" % [c_cnt, " • DEV" if dev_on else ""]
+			tlbl.text = "GARAGE — SELECT TANK (%d%s)" % [c_cnt, " • DEV" if dev_on else ""]
+	if is_instance_valid(host.class_picker_hint_label):
+		var pname: String = host.TankClasses.class_name_str(pick_idx)
+		if host.class_picker_deploy_hold:
+			host.class_picker_hint_label.text = "RESPAWN PAUSED • CONFIRM TO DEPLOY AS %s" % pname
+		elif host.in_room and host.current_result.get("active", false) and not host.current_result.get("lobby", false):
+			host.class_picker_hint_label.text = "NEXT RESPAWN: %s" % pname
+		else:
+			host.class_picker_hint_label.text = "SELECTED: %s" % pname
+	if is_instance_valid(host.class_picker_confirm_btn):
+		host.class_picker_confirm_btn.text = "CONFIRM & DEPLOY" if host.class_picker_deploy_hold else "CONFIRM"
 	for i in range(host.class_picker_modal_btns.size()):
 		var btn: Button = host.class_picker_modal_btns[i]
 		if not is_instance_valid(btn):
 			continue
 		btn.visible = dev_on or host.TankClasses.is_core_class(i)
-		var selected: bool = (host.preferred_class_idx == i)
+		var selected: bool = (pick_idx == i)
 		host.HudBuilder._apply_slice_btn_styles(
 			btn,
 			"card_selected" if selected else "card_default",
