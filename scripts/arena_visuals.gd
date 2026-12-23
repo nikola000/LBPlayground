@@ -1719,15 +1719,28 @@ static func set_tank_class(visual: Dictionary, class_idx: int) -> void:
 
 
 static func set_tank_color(visual: Dictionary, color: Color) -> void:
-	if visual.get("color") == color:
+	var skin_idx: int = int(visual.get("skin_idx", 0))
+	if visual.get("color") == color and visual.get("skin_applied", -1) == skin_idx:
 		return
 	visual["color"] = color
+	visual["skin_applied"] = skin_idx
 	var body_mat: StandardMaterial3D = visual.get("body_mat")
 	var trim_mat: StandardMaterial3D = visual.get("trim_mat")
-	if body_mat != null:
-		body_mat.albedo_color = color
-	if trim_mat != null:
-		trim_mat.albedo_color = color.darkened(0.32)
+	var ps := preload("res://scripts/progression_system.gd")
+	ps.apply_skin_to_materials(body_mat, trim_mat, color, skin_idx)
+
+
+static func set_tank_skin(visual: Dictionary, skin_idx: int) -> void:
+	var ps := preload("res://scripts/progression_system.gd")
+	var c_skin: int = ps.clamp_skin(skin_idx)
+	if int(visual.get("skin_idx", 0)) == c_skin and int(visual.get("skin_applied", -1)) == c_skin:
+		return
+	visual["skin_idx"] = c_skin
+	visual["skin_applied"] = c_skin
+	var col: Color = visual.get("color", Color.WHITE)
+	var body_mat: StandardMaterial3D = visual.get("body_mat")
+	var trim_mat: StandardMaterial3D = visual.get("trim_mat")
+	ps.apply_skin_to_materials(body_mat, trim_mat, col, c_skin)
 
 
 static func create_tread_pool(world_root: Node3D, count: int = 480) -> Array[MeshInstance3D]:

@@ -70,7 +70,52 @@ static func refresh_color_picker_ui(host: Node) -> void:
 	if is_instance_valid(host.menu_tank_preview):
 		var preview_col: Color = host.COLORS[host.preferred_color_idx] if (host.preferred_color_idx >= 0 and host.preferred_color_idx < host.COLORS.size()) else host.COLORS[0]
 		host.menu_tank_preview.call("set_tank_color", preview_col)
+		host.menu_tank_preview.call("set_tank_skin", host._local_effective_skin_idx())
+	refresh_skin_picker_ui(host)
 	refresh_mobile_summaries(host)
+
+
+static func select_tank_skin(host: Node, idx: int) -> void:
+	var c_idx: int = host.ProgressionSystem.clamp_skin(idx)
+	if not host.ProgressionSystem.is_skin_unlocked(c_idx, host.profile_stats, host.dev_mode_enabled):
+		if is_instance_valid(host.skin_hint_label):
+			host.skin_hint_label.text = "LOCKED: %s" % host.ProgressionSystem.skin_unlock_hint(c_idx)
+			host.skin_hint_label.add_theme_color_override("font_color", Color("ffcf70"))
+		host._play_sound("ui_click", -0.10)
+		return
+	host.preferred_skin_idx = c_idx
+	refresh_skin_picker_ui(host)
+	host._save_settings()
+	if host.connected:
+		host.set_player_skin.rpc_id(1, host.preferred_skin_idx)
+	host._play_sound("ui_click", 0.04)
+
+
+static func refresh_skin_picker_ui(host: Node) -> void:
+	var eff: int = host._local_effective_skin_idx()
+	for i in range(host.skin_picker_btns.size()):
+		var btn: Button = host.skin_picker_btns[i]
+		if not is_instance_valid(btn):
+			continue
+		var unlocked: bool = host.ProgressionSystem.is_skin_unlocked(i, host.profile_stats, host.dev_mode_enabled)
+		var selected: bool = (i == eff)
+		host.HudBuilder._apply_slice_btn_styles(
+			btn,
+			"chip_selected" if selected else "chip_default",
+			"chip_selected_hover" if selected else "chip_hover",
+			8.0, 4.0, 2.0
+		)
+		var s_name: String = host.ProgressionSystem.skin_short(i)
+		btn.text = s_name if unlocked else ("🔒 " + s_name)
+		btn.add_theme_color_override(
+			"font_color",
+			Color("e4fff0") if selected else (Color("d4e6f5") if unlocked else Color("8fa3b4"))
+		)
+	if is_instance_valid(host.skin_hint_label):
+		host.skin_hint_label.text = "%s  •  %s" % [host.ProgressionSystem.skin_name(eff).to_upper(), host.ProgressionSystem.rank_name(host._local_rank_idx()).to_upper()]
+		host.skin_hint_label.add_theme_color_override("font_color", host.ProgressionSystem.rank_color(host._local_rank_idx()))
+	if is_instance_valid(host.menu_tank_preview):
+		host.menu_tank_preview.call("set_tank_skin", eff)
 
 
 static func select_tank_class(host: Node, idx: int) -> void:

@@ -819,7 +819,8 @@ static func update_lobby_hud(
 		if lid == my_id:
 			my_ready = lrd
 		var rlbl: Label = rdict["label"]
-		var rtxt: String = "%s (%s)  •  %s  •  %s" % [lname, lcls, ping_str, "READY" if (lrd or lid < 0) else "WAITING"]
+		var r_tag: String = host._rank_tag_for(le)
+		var rtxt: String = "%s %s (%s)  •  %s  •  %s" % [r_tag, lname, lcls, ping_str, "READY" if (lrd or lid < 0) else "WAITING"]
 		if rlbl.text != rtxt:
 			rlbl.text = rtxt
 		rlbl.add_theme_color_override("font_color", Color("6ef0a8") if (lrd or lid < 0) else Color("edf5fa"))

@@ -26,7 +26,7 @@ try {
     python tools/check_project.py
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-    Write-Host "`n=== [3/4] Headless Unit Tests (rooms, modes, ux, release, device_log, hardening, interp, lag_comp, aim_assist, p8, ui_phone) ===" -ForegroundColor Cyan
+    Write-Host "`n=== [3/4] Headless Unit Tests (rooms, modes, ux, release, device_log, hardening, interp, lag_comp, aim_assist, p8, p9, ui_phone) ===" -ForegroundColor Cyan
     $tests = @(
         @("res://tests/rooms_checks.gd", "--server"),
         @("res://tests/modes_checks.gd", "--server"),
@@ -38,6 +38,7 @@ try {
         @("res://tests/lag_comp_checks.gd", ""),
         @("res://tests/aim_assist_checks.gd", ""),
         @("res://tests/p8_checks.gd", ""),
+        @("res://tests/p9_checks.gd", ""),
         @("res://tests/ui_phone_checks.gd", "")
     )
     foreach ($t in $tests) {

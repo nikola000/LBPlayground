@@ -171,6 +171,8 @@ Redosled i release tačke:
 - Protokol: `rank` + `skin` u join/hello, `PROTOCOL_VERSION` +1.
 - Testovi: XP → čin, otključavanje, clamp nevalidnih vrednosti, skin ne skriva boju tima.
 
+**Urađeno (P9):** `scripts/progression_system.gd` (10 činova `Recruit` → `LB General` po formuli `kills×10 + wins×50 + dmg/100`, 6 skinova: `Matte`, `Urban Camo`, `Hazard Stripes`, `Carbon`, `Gold Trim`, `LB Yellow` sa otključavanjem kroz dostignuća i dominantnom bojom tima/zgrade), proceduralne armor teksture u `scripts/stylized_materials.gd`, preview/apply u `tank_visuals`/`arena_visuals`/`menu_tank_preview`, kompaktan `SKIN` picker (3×2) u Tank Loadout (mobile i desktop), rank tag `[RCT]`..`[GEN]` u lobby-ju, scoreboard-u i kill feed-u. Protokol podignut na **`PROTOCOL_VERSION = 10`** (`hello_client`, `request_*`, `set_player_skin`, snapshot indeksi `26` i `27`; slim 15 Hz tuple ostaje 15 polja). Test: `tests/p9_checks.gd`.
+
 ---
 
 ## P10 — Tutorijal za prvo pokretanje

@@ -359,6 +359,57 @@ static func tank_armor_material(tint: Color) -> StandardMaterial3D:
 	return mat
 
 
+static func tank_skin_tex(skin_idx: int) -> ImageTexture:
+	var s_idx: int = clampi(skin_idx, 0, 5)
+	if s_idx == 0 or s_idx == 4 or s_idx == 5:
+		return _tank_armor_tex()
+	var key: String = "tank_skin_%d" % s_idx
+	if _tex_cache.has(key):
+		return _tex_cache[key]
+	var s: int = 128
+	var img := Image.create_empty(s, s, false, Image.FORMAT_RGBA8)
+	for y in range(s):
+		var row: int = int(y / 32)
+		var ly: int = y % 32
+		for x in range(s):
+			var shift: int = 16 if row % 2 == 1 else 0
+			var lx: int = (x + shift) % 64
+			var val: float = 0.86
+			if ly == 0 or lx == 0:
+				val = 0.56
+			elif ly == 1 or lx == 1:
+				val = 0.98
+			elif s_idx == 1:
+				# Urban Camo: subtle bright/mid/dark angular patches (keeps base hue dominant).
+				var cx: int = int(x / 16)
+				var cy: int = int(y / 16)
+				var h: float = _hash2(cx, cy, 311)
+				if h < 0.28:
+					val = 0.66
+				elif h > 0.72:
+					val = 1.0
+				else:
+					val = 0.86
+			elif s_idx == 2:
+				# Hazard Stripes: diagonal caution bands near panel edges.
+				var edge: bool = ly < 7 or ly > 24
+				var diag: int = (x + y) % 16
+				if edge and diag < 8:
+					val = 0.52
+				elif edge:
+					val = 1.0
+			elif s_idx == 3:
+				# Carbon: crisp 2x2 diagonal twill weave.
+				var wx: int = x % 8
+				var wy: int = y % 8
+				var weave: bool = ((wx + wy) % 8) < 4
+				val = (0.72 if weave else 0.96) if (ly > 1 and lx > 1) else val
+			val += (_hash2(x, y, 223 + s_idx) - 0.5) * 0.03
+			val = clampf(val, 0.0, 1.0)
+			img.set_pixel(x, y, Color(val, val, val, 1.0))
+	return _make_tex(key, img)
+
+
 static func _tank_track_tex() -> ImageTexture:
 	if _tex_cache.has("tank_track"):
 		return _tex_cache["tank_track"]

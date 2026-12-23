@@ -515,6 +515,36 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 		color_grid.add_child(cbtn)
 		host.color_picker_btns.append(cbtn)
 
+	var skin_hdr_row := HBoxContainer.new()
+	skin_hdr_row.add_theme_constant_override("separation", 6)
+	var skin_hdr := HudBuilder.make_label("SKIN", 14, Color("cde2f2"))
+	skin_hdr.add_theme_font_override("font", bold_font)
+	skin_hdr_row.add_child(skin_hdr)
+	host.skin_hint_label = HudBuilder.make_label("MATTE", 12, Color("94a3b8"))
+	host.skin_hint_label.add_theme_font_override("font", bold_font)
+	host.skin_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	host.skin_hint_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	skin_hdr_row.add_child(host.skin_hint_label)
+	lo_stack.add_child(skin_hdr_row)
+	var skin_grid := GridContainer.new()
+	skin_grid.columns = 3
+	skin_grid.add_theme_constant_override("h_separation", 6)
+	skin_grid.add_theme_constant_override("v_separation", 4)
+	lo_stack.add_child(skin_grid)
+	host.skin_picker_btns.clear()
+	for si in range(host.ProgressionSystem.SKIN_COUNT):
+		var sbtn := Button.new()
+		sbtn.text = host.ProgressionSystem.skin_short(si)
+		sbtn.custom_minimum_size = Vector2(0, 44)
+		sbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sbtn.focus_mode = Control.FOCUS_NONE
+		sbtn.add_theme_font_override("font", bold_font)
+		sbtn.add_theme_font_size_override("font_size", 14)
+		HudBuilder._wire_btn_feel(sbtn, 1.0)
+		sbtn.pressed.connect(host._select_tank_skin.bind(si))
+		skin_grid.add_child(sbtn)
+		host.skin_picker_btns.append(sbtn)
+
 	# ------------------------------------------------------------------
 	# VIEW C: LIVE RIGHT-SIDE DRAWER — MATCH SETUP (Mode + AI Bots)
 	# ------------------------------------------------------------------

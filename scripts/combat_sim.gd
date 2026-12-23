@@ -292,7 +292,9 @@ static func damage_tank(host: Node, target_id: int, shooter_id: int, point: Vect
 			print("KILL shooter=%d target=%d score=%d" % [shooter_id, target_id, int(killer["kills"])])
 			var k_tag: String = TankClasses.class_short(int(killer.get("class_idx", 0)))
 			var v_tag: String = TankClasses.class_short(int(t.get("class_idx", 0)))
-			host._room_feed_event("[%s] %s destroyed [%s] %s" % [k_tag, killer_name, v_tag, victim_name], "ff9a62")
+			var k_rk: String = host.ProgressionSystem.rank_tag(int(killer.get("rank", 0)))
+			var v_rk: String = host.ProgressionSystem.rank_tag(int(t.get("rank", 0)))
+			host._room_feed_event("%s [%s] %s destroyed %s [%s] %s" % [k_rk, k_tag, killer_name, v_rk, v_tag, victim_name], "ff9a62")
 			if new_streak >= 2:
 				var streak_txt: String = "DOUBLE KILL!" if new_streak == 2 else ("TRIPLE KILL!" if new_streak == 3 else ("RAMPAGE!" if new_streak == 4 else "UNSTOPPABLE!"))
 				host._room_streak_event(shooter_id, killer_name, streak_txt, new_streak)
