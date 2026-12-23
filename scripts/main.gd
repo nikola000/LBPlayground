@@ -40,7 +40,7 @@ const TutorialController = preload("res://scripts/tutorial_controller.gd")
 const JOYSTICK_SCRIPT: Script = preload("res://scripts/virtual_stick.gd")
 
 const PORT: int = 2456
-const APP_VERSION: String = "1.0.33"
+const APP_VERSION: String = "1.0.34"
 const GITHUB_REPO: String = "nikola000/LBPlayground"
 const PROTOCOL_VERSION: int = 10
 const MAX_CLIENTS: int = 8
