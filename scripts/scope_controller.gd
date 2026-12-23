@@ -93,7 +93,8 @@ static func send_input(host: Node, step_dt: float = 1.0 / 30.0) -> void:
 		var a_step: Array = step_tank_2d(host, host.local_auth_pos, host.local_auth_yaw, throttle, steer, a_cidx, a_fx, is_dashing_pred, cl_dt)
 		host.local_auth_pos = a_step[0]
 		host.local_auth_yaw = float(a_step[1])
-	host.submit_input.rpc_id(1, throttle, steer, aim, fire, host.input_sequence)
+	# Sprint 04 P6: vt = interpolated render tick we are viewing (lag compensation).
+	host.submit_input.rpc_id(1, throttle, steer, aim, fire, host.input_sequence, float(host.interp_render_tick))
 
 
 static func wants_fire(host: Node) -> bool:

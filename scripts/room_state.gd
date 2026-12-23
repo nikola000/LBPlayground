@@ -15,6 +15,7 @@ var fire_zones: Array[Dictionary] = []
 var covers: Array[Dictionary] = []
 var repair_pads: Array[Dictionary] = []
 var bot_brains: Dictionary = {}
+var lag_hist: Dictionary = {}  # Sprint 04 P6: id -> [[tick, p, alive], ...] (1 s)
 var bot_target_count: int = 0
 var bot_difficulty: int = 2
 var next_shell_id: int = 1

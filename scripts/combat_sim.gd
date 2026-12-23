@@ -9,6 +9,7 @@ const BarrelSystem = preload("res://scripts/barrel_system.gd")
 const CoverSystem = preload("res://scripts/cover_system.gd")
 const BotAI = preload("res://scripts/bot_ai.gd")
 const UpgradeSystem = preload("res://scripts/upgrade_system.gd")
+const LagComp = preload("res://scripts/lag_comp.gd")
 
 
 static func fire_shell(host: Node, id: int) -> void:
@@ -58,6 +59,10 @@ static func fire_shell(host: Node, id: int) -> void:
 			s["fx_t"] = 0.0
 	var is_rail: bool = is_fg and UpgradeSystem.has_capstone(s, UpgradeSystem.STAT_RANGE)
 	var is_he: bool = is_fg and UpgradeSystem.has_capstone(s, UpgradeSystem.STAT_POWER)
+	# Sprint 04 P6 lag compensation (humans only; bots fire in server time).
+	var lag_rw: float = float(s.get("lag_rw", 0.0)) if int(id) > 0 else 0.0
+	var lag_ff: float = LagComp.forward_seconds(int(s.get("ping_ms", -1))) if int(id) > 0 else 0.0
+	var first_new: int = host.shells.size()
 	for pi in range(pellets):
 		var d: Vector2 = base_dir
 		var p: Vector2 = base_p
@@ -72,11 +77,17 @@ static func fire_shell(host: Node, id: int) -> void:
 			"id": host.next_shell_id, "p": p, "y": shell_y, "dir": d, "owner": id, "life": shell_life,
 			"max_life": shell_life, "dmg": dmg, "speed": sh_speed,
 			"splash": sh_splash, "bounces": max_bounces, "bounce_bonus": bounce_bonus,
-			"origin": p, "rail": is_rail, "he": is_he
+			"origin": p, "rail": is_rail, "he": is_he, "rw": lag_rw
 		}
 		host.next_shell_id += 1
 		host.shells.append(shell)
 	host._room_combat_event(0, base_p, id)
+	if lag_ff > 0.0:
+		# Fast-forward the new shells by the shooter's one-way latency against current
+		# walls/cover (no tunnelling) and rewound targets.
+		for si in range(host.shells.size() - 1, first_new - 1, -1):
+			if step_shell(host, si, lag_ff):
+				return
 
 
 static func apply_shell_splash(host: Node, center: Vector2, shell_y: float, shooter_id: int, base_dmg: int, radius: float, exclude_id: int) -> void:
@@ -103,97 +114,110 @@ static func apply_shell_splash(host: Node, center: Vector2, shell_y: float, shoo
 
 
 static func update_shells(host: Node, delta: float) -> void:
+	if host.finished_match:
+		return
 	for i in range(host.shells.size() - 1, -1, -1):
-		var shell: Dictionary = host.shells[i]
-		shell["life"] = float(shell["life"]) - delta
-		if float(shell["life"]) <= 0.0:
-			host.shells.remove_at(i)
-			continue
-		var old: Vector2 = shell["p"]
-		var d: Vector2 = shell["dir"]
-		var sp: float = float(shell.get("speed", host.SHELL_SPEED))
-		var splash: float = float(shell.get("splash", 0.0))
-		var step_count: int = maxi(1, int(ceilf(sp * delta / 0.16)))
-		var hit: bool = false
-		var bounced: bool = false
-		var hit_point: Vector2 = old
-		var direct_target_id: int = 0
-		var shell_y: float = float(shell.get("y", 0.72))
-		var prev_pt: Vector2 = old
-		for j in range(step_count):
-			var point: Vector2 = old + d * sp * delta * float(j + 1) / float(step_count)
-			shell_y = MapData.get_ground_height(host.map_data, point) + 0.72
-			if MapData.circle_hits_map(host.map_data, point, host.SHELL_RADIUS):
-				var rem_bounces: int = int(shell.get("bounces", 0))
-				if rem_bounces > 0:
-					var hit_x: bool = MapData.circle_hits_map(host.map_data, Vector2(point.x, prev_pt.y), host.SHELL_RADIUS)
-					var hit_y: bool = MapData.circle_hits_map(host.map_data, Vector2(prev_pt.x, point.y), host.SHELL_RADIUS)
-					var new_d: Vector2 = d
-					if hit_x and not hit_y:
-						new_d.x = -new_d.x
-					elif hit_y and not hit_x:
-						new_d.y = -new_d.y
-					else:
-						new_d = -new_d
-					shell["dir"] = new_d.normalized()
-					shell["bounces"] = rem_bounces - 1
-					shell["bounced_count"] = int(shell.get("bounced_count", 0)) + 1
-					shell["dmg"] = int(shell.get("dmg", host.SHELL_DAMAGE)) + int(shell.get("bounce_bonus", 0))
-					shell["p"] = prev_pt + shell["dir"] * 0.14
-					shell["y"] = shell_y
-					host._room_combat_event(5, point, int(shell["owner"]))
-					bounced = true
-					break
-				host._room_combat_event(2 if splash > 0.0 else 1, point, 0)
-				hit = true
-				hit_point = point
-				break
-			prev_pt = point
-			if BarrelSystem.check_shell_hit(host, point, shell_y, int(shell["owner"])):
-				hit = true
-				hit_point = point
-				break
-			if CoverSystem.check_shell_hit(host, point, shell_y, int(shell.get("dmg", host.SHELL_DAMAGE)), int(shell["owner"])):
-				hit = true
-				hit_point = point
-				break
-			for target_id in host.players.keys():
-				if target_id == int(shell["owner"]):
-					continue
-				if not ModeSystem.are_hostile(host, int(shell["owner"]), int(target_id), true):
-					continue
-				var target: Dictionary = host.players[target_id]
-				if int(target["hp"]) <= 0 or float(target["shield"]) > 0.0:
-					continue
-				var target_r: float = TankClasses.hitbox_radius(int(target.get("class_idx", 0)))
-				if point.distance_squared_to(target["p"]) <= pow(target_r + host.SHELL_RADIUS, 2.0):
-					var target_gy: float = MapData.get_ground_height(host.map_data, target["p"])
-					if absf(shell_y - (target_gy + 0.65)) > 1.05:
-						continue
-					direct_target_id = int(target_id)
-					hit_point = point
-					var shooter_id_h: int = int(shell["owner"])
-					var hit_dmg: int = int(shell.get("dmg", host.SHELL_DAMAGE))
-					var is_rail_crit: bool = bool(shell.get("rail", false)) and point.distance_to(Vector2(shell.get("origin", point))) >= UpgradeSystem.RANGE_CAPSTONE_CRIT_DIST
-					if is_rail_crit:
-						hit_dmg = int(round(float(hit_dmg) * UpgradeSystem.RANGE_CAPSTONE_CRIT_MULT))
-					var is_crit_hit: bool = is_rail_crit or int(shell.get("bounced_count", 0)) > 0 or (host.players.has(shooter_id_h) and str(host.players[shooter_id_h].get("fx", "")) == "power")
-					damage_tank(host, target_id, shooter_id_h, point, hit_dmg, 1 if is_crit_hit else 0)
-					hit = true
-					break
-			if hit:
-				break
-		if host.finished_match:
+		if step_shell(host, i, delta):
 			return
+
+
+## Advance shell `i` by `delta`. Returns true when the match finished (caller must stop).
+static func step_shell(host: Node, i: int, delta: float) -> bool:
+	var shell: Dictionary = host.shells[i]
+	shell["life"] = float(shell["life"]) - delta
+	if float(shell["life"]) <= 0.0:
+		host.shells.remove_at(i)
+		return false
+	var old: Vector2 = shell["p"]
+	var d: Vector2 = shell["dir"]
+	var sp: float = float(shell.get("speed", host.SHELL_SPEED))
+	var splash: float = float(shell.get("splash", 0.0))
+	var step_count: int = maxi(1, int(ceilf(sp * delta / 0.16)))
+	var hit: bool = false
+	var bounced: bool = false
+	var hit_point: Vector2 = old
+	var direct_target_id: int = 0
+	var shell_y: float = float(shell.get("y", 0.72))
+	var prev_pt: Vector2 = old
+	for j in range(step_count):
+		var point: Vector2 = old + d * sp * delta * float(j + 1) / float(step_count)
+		shell_y = MapData.get_ground_height(host.map_data, point) + 0.72
+		if MapData.circle_hits_map(host.map_data, point, host.SHELL_RADIUS):
+			var rem_bounces: int = int(shell.get("bounces", 0))
+			if rem_bounces > 0:
+				var hit_x: bool = MapData.circle_hits_map(host.map_data, Vector2(point.x, prev_pt.y), host.SHELL_RADIUS)
+				var hit_y: bool = MapData.circle_hits_map(host.map_data, Vector2(prev_pt.x, point.y), host.SHELL_RADIUS)
+				var new_d: Vector2 = d
+				if hit_x and not hit_y:
+					new_d.x = -new_d.x
+				elif hit_y and not hit_x:
+					new_d.y = -new_d.y
+				else:
+					new_d = -new_d
+				shell["dir"] = new_d.normalized()
+				shell["bounces"] = rem_bounces - 1
+				shell["bounced_count"] = int(shell.get("bounced_count", 0)) + 1
+				shell["dmg"] = int(shell.get("dmg", host.SHELL_DAMAGE)) + int(shell.get("bounce_bonus", 0))
+				shell["p"] = prev_pt + shell["dir"] * 0.14
+				shell["y"] = shell_y
+				host._room_combat_event(5, point, int(shell["owner"]))
+				bounced = true
+				break
+			host._room_combat_event(2 if splash > 0.0 else 1, point, 0)
+			hit = true
+			hit_point = point
+			break
+		prev_pt = point
+		if BarrelSystem.check_shell_hit(host, point, shell_y, int(shell["owner"])):
+			hit = true
+			hit_point = point
+			break
+		if CoverSystem.check_shell_hit(host, point, shell_y, int(shell.get("dmg", host.SHELL_DAMAGE)), int(shell["owner"])):
+			hit = true
+			hit_point = point
+			break
+		for target_id in host.players.keys():
+			if target_id == int(shell["owner"]):
+				continue
+			if not ModeSystem.are_hostile(host, int(shell["owner"]), int(target_id), true):
+				continue
+			var target: Dictionary = host.players[target_id]
+			if int(target["hp"]) <= 0 or float(target["shield"]) > 0.0:
+				continue
+			var target_r: float = TankClasses.hitbox_radius(int(target.get("class_idx", 0)))
+			var tp_v: Variant = LagComp.target_pos(host, shell, int(target_id), Vector2(target["p"]))
+			if tp_v == null:
+				continue
+			var tp: Vector2 = tp_v
+			if point.distance_squared_to(tp) <= pow(target_r + host.SHELL_RADIUS, 2.0):
+				var target_gy: float = MapData.get_ground_height(host.map_data, tp)
+				if absf(shell_y - (target_gy + 0.65)) > 1.05:
+					continue
+				direct_target_id = int(target_id)
+				hit_point = point
+				var shooter_id_h: int = int(shell["owner"])
+				var hit_dmg: int = int(shell.get("dmg", host.SHELL_DAMAGE))
+				var is_rail_crit: bool = bool(shell.get("rail", false)) and point.distance_to(Vector2(shell.get("origin", point))) >= UpgradeSystem.RANGE_CAPSTONE_CRIT_DIST
+				if is_rail_crit:
+					hit_dmg = int(round(float(hit_dmg) * UpgradeSystem.RANGE_CAPSTONE_CRIT_MULT))
+				var is_crit_hit: bool = is_rail_crit or int(shell.get("bounced_count", 0)) > 0 or (host.players.has(shooter_id_h) and str(host.players[shooter_id_h].get("fx", "")) == "power")
+				damage_tank(host, target_id, shooter_id_h, point, hit_dmg, 1 if is_crit_hit else 0)
+				hit = true
+				break
 		if hit:
-			if splash > 0.0:
-				apply_shell_splash(host, hit_point, shell_y, int(shell["owner"]), int(shell.get("dmg", host.SHELL_DAMAGE)), splash, direct_target_id)
-				if host.finished_match:
-					return
-			host.shells.remove_at(i)
-		elif not bounced:
-			shell["p"] = old + d * sp * delta
-			shell["y"] = shell_y
+			break
+	if host.finished_match:
+		return true
+	if hit:
+		if splash > 0.0:
+			apply_shell_splash(host, hit_point, shell_y, int(shell["owner"]), int(shell.get("dmg", host.SHELL_DAMAGE)), splash, direct_target_id)
+			if host.finished_match:
+				return true
+		host.shells.remove_at(i)
+	elif not bounced:
+		shell["p"] = old + d * sp * delta
+		shell["y"] = shell_y
+	return false
 
 
 static func damage_tank(host: Node, target_id: int, shooter_id: int, point: Vector2, damage: int, dmg_kind: int = 0) -> void:

@@ -47,7 +47,7 @@ func _process(delta: float) -> bool:
 			legacy_clock -= 0.05
 			var old_drive: Vector2 = game.local_drive.get("value")
 			game.input_sequence += 1
-			game.submit_input.rpc_id(1, -old_drive.y, old_drive.x, Vector2.ZERO, false, game.input_sequence)
+			game.submit_input.rpc_id(1, -old_drive.y, old_drive.x, Vector2.ZERO, false, game.input_sequence, -1.0)
 	if elapsed < 2.0:
 		game.local_drive._set_value(Vector2.RIGHT)
 	elif elapsed < 3.0:

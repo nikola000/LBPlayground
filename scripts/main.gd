@@ -22,6 +22,7 @@ const UpdateManager = preload("res://scripts/update_manager.gd")
 const MenuController = preload("res://scripts/menu_controller.gd")
 const HudLayoutEditor = preload("res://scripts/hud_layout_editor.gd")
 const CombatSim = preload("res://scripts/combat_sim.gd")
+const LagComp = preload("res://scripts/lag_comp.gd")
 const RoomManager = preload("res://scripts/room_manager.gd")
 const UpgradeSystem = preload("res://scripts/upgrade_system.gd")
 const DeviceLogScript = preload("res://scripts/device_log.gd")
@@ -170,6 +171,7 @@ var round_id: int = 0
 var bot_target_count: int = 0
 var bot_difficulty: int = 2
 var bot_brains: Dictionary = {}
+var lag_hist: Dictionary = {}          # Sprint 04 P6: per-room tank position history (id -> [[tick,p,alive]...])
 var game_mode: String = "ffa"
 var powerup_freq: String = "normal"
 var match_length: String = "normal"
@@ -1139,7 +1141,7 @@ func _start_round(keep_positions: bool = false) -> void:
 	RoomManager.start_round(self, keep_positions)
 
 @rpc("any_peer", "call_remote", "unreliable_ordered", 1)
-func submit_input(throttle: float, steer: float, aim: Vector2, firing: bool, sequence: int) -> void:
+func submit_input(throttle: float, steer: float, aim: Vector2, firing: bool, sequence: int, view_tick: float = -1.0) -> void:
 	if not is_dedicated or not multiplayer.is_server():
 		return
 	var id: int = multiplayer.get_remote_sender_id()
@@ -1169,6 +1171,7 @@ func submit_input(throttle: float, steer: float, aim: Vector2, firing: bool, seq
 	state["steer"] = clampf(steer, -1.0, 1.0)
 	state["aim"] = aim.limit_length(1.0) if aim.length_squared() > 0.01 else Vector2.ZERO
 	state["fire"] = firing
+	LagComp.on_input(self, state, view_tick)
 	if ServerHardening.is_meaningful_input(float(state["throttle"]), float(state["steer"]), Vector2(state["aim"]), firing):
 		ServerHardening.mark_active(state)
 	_unbind_room(room)
@@ -1631,6 +1634,7 @@ func _server_tick_active_room(delta: float) -> void:
 						s["turret"] = desired_turret
 				if bool(s["fire"]) and float(s["cd"]) <= 0.0:
 					_fire_shell(id)
+			LagComp.record_room(self)
 			_update_shells(delta)
 			_update_mines(delta)
 			_update_bubbles(delta)
