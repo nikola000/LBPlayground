@@ -12,12 +12,12 @@ const STEP_FIRE: int = 2
 const STEP_ABILITY: int = 3
 const STEP_DONE: int = 4
 
-const STEP_TITLES: Array[String] = ["MOVE", "AIM", "FIRE", "ABILITY"]
+const STEP_TITLES: Array[String] = ["MOVE", "AIM", "FIRE", "DASH"]
 const STEP_HINTS: Array[String] = [
-	"Drag the LEFT stick (or WASD) to drive forward.",
-	"Drag the RIGHT stick (or move mouse / Q,E) to aim at the bot.",
-	"Fire a shell (release aim stick / Space / Click) at the target!",
-	"Tap DASH / ABILITY (or Shift) while the bot moves!",
+	"Drag LEFT stick",
+	"Drag RIGHT stick",
+	"Hold RIGHT stick to fire",
+	"Tap DASH",
 ]
 
 const MOVE_THRESHOLD: float = 1.6
@@ -185,8 +185,8 @@ static func build_ui(host: Node, screen: Control, bold_font: Font, body_font: Fo
 	off_stack.add_child(off_title)
 
 	var off_body: Label = ui.make_label(
-		"First time on Labudovo Brdo?\nTry a quick 4-step interactive tutorial against a target bot (Move, Aim, Fire, Ability).",
-		19 if is_mob else 17,
+		"Quick 30s practice?",
+		20 if is_mob else 18,
 		Color("d6e6f2")
 	)
 	off_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -235,11 +235,11 @@ static func build_ui(host: Node, screen: Control, bold_font: Font, body_font: Fo
 	banner.name = "TutorialBanner"
 	banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	banner.offset_left = -310.0
-	banner.offset_right = 310.0
+	banner.offset_left = -195.0
+	banner.offset_right = 195.0
 	banner.offset_top = 14.0
 	banner.offset_bottom = 0.0
-	banner.custom_minimum_size = Vector2(560.0 if is_mob else 520.0, 0)
+	banner.custom_minimum_size = Vector2(390.0 if is_mob else 360.0, 0)
 	banner.mouse_filter = Control.MOUSE_FILTER_STOP
 	var ban_st: StyleBoxFlat = ui.panel_style(Color(0.05, 0.10, 0.16, 0.94))
 	ban_st.corner_radius_top_left = 14
@@ -272,13 +272,12 @@ static func build_ui(host: Node, screen: Control, bold_font: Font, body_font: Fo
 	ban_text_col.add_theme_constant_override("separation", 3)
 	ban_row.add_child(ban_text_col)
 
-	var step_lbl: Label = ui.make_label("STEP 1/4 • MOVE", 20 if is_mob else 18, Color("ffcf70"))
+	var step_lbl: Label = ui.make_label("1/4 • MOVE", 20 if is_mob else 18, Color("ffcf70"))
 	step_lbl.add_theme_font_override("font", bold_font)
 	ban_text_col.add_child(step_lbl)
 	host.tutorial_step_label = step_lbl
 
 	var hint_lbl: Label = ui.make_label(STEP_HINTS[0], 15 if is_mob else 14, Color("e4f1fa"))
-	hint_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint_lbl.add_theme_font_override("font", body_font)
 	ban_text_col.add_child(hint_lbl)
 	host.tutorial_hint_label = hint_lbl
@@ -330,15 +329,10 @@ static func build_ui(host: Node, screen: Control, bold_font: Font, body_font: Fo
 	dn_stack.add_theme_constant_override("separation", 12)
 	done_panel.add_child(dn_stack)
 
-	var dn_title: Label = ui.make_label("TUTORIAL COMPLETE!", 26 if is_mob else 23, Color("42e88a"))
+	var dn_title: Label = ui.make_label("READY FOR BATTLE!", 26 if is_mob else 23, Color("42e88a"))
 	dn_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	dn_title.add_theme_font_override("font", bold_font)
 	dn_stack.add_child(dn_title)
-
-	var dn_sub: Label = ui.make_label("You mastered Move, Aim, Fire and Ability.\nSee you on Labudovo Brdo!", 17 if is_mob else 16, Color("dceaf5"))
-	dn_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	dn_sub.add_theme_font_override("font", body_font)
-	dn_stack.add_child(dn_sub)
 
 	var dn_btns := HBoxContainer.new()
 	dn_btns.add_theme_constant_override("separation", 12)
@@ -419,7 +413,8 @@ static func start_tutorial(host: Node) -> void:
 		b_view["shield_ring"].visible = false
 	host.tutorial_player_view = p_view
 	host.tutorial_bot_view = b_view
-	_sync_tank_transforms(host)
+	host.camera_yaw = 0.0
+	_sync_tank_transforms(host, 0.0, true)
 
 	# Show real combat HUD controls; hide multiplayer-only overlays.
 	if is_instance_valid(host.hud):
@@ -538,14 +533,15 @@ static func tick(host: Node, delta: float) -> void:
 	var spd_mult: float = DASH_SPEED_MULT if float(st["dash_t"]) > 0.0 else 1.0
 	var moved_dist: float = 0.0
 	if move_vec.length() > float(host.stick_deadzone):
-		var forward := Vector2(-sin(p_yaw), -cos(p_yaw))
-		var drive_dir := Vector2(move_vec.x, move_vec.y).normalized()
-		if absf(Input.get_axis("tank_reverse", "tank_forward")) > 0.05 or absf(Input.get_axis("tank_left", "tank_right")) > 0.05:
+		var kb_active: bool = absf(Input.get_axis("tank_reverse", "tank_forward")) > 0.05 or absf(Input.get_axis("tank_left", "tank_right")) > 0.05
+		if kb_active:
 			p_yaw = wrapf(p_yaw - move_vec.x * 2.4 * delta, -PI, PI)
-			forward = Vector2(-sin(p_yaw), -cos(p_yaw))
+			var forward := Vector2(-sin(p_yaw), -cos(p_yaw))
 			var throttle: float = -move_vec.y
 			st["player_pos"] = prev_pos + forward * (throttle * PLAYER_SPEED * spd_mult * delta)
 		else:
+			var world_move: Vector2 = host._camera_relative_stick(move_vec, host.camera_yaw) if host.has_method("_camera_relative_stick") else move_vec
+			var drive_dir := world_move.normalized()
 			var desired_yaw: float = atan2(-drive_dir.x, -drive_dir.y)
 			p_yaw = wrapf(p_yaw + clampf(wrapf(desired_yaw - p_yaw, -PI, PI), -4.5 * delta, 4.5 * delta), -PI, PI)
 			st["player_pos"] = prev_pos + drive_dir * (minf(1.0, move_vec.length()) * PLAYER_SPEED * spd_mult * delta)
@@ -557,13 +553,14 @@ static func tick(host: Node, delta: float) -> void:
 		moved_dist = prev_pos.distance_to(clamped)
 	st["player_yaw"] = p_yaw
 
-	# 2) Aim input (right virtual stick OR Q/E keys)
+	# 2) Aim input (right virtual stick camera-relative OR Q/E keys)
 	var aimed_rad: float = 0.0
 	var aim_vec := Vector2.ZERO
 	if is_instance_valid(host.local_aim):
 		aim_vec = Vector2(host.local_aim.get("value"))
 	if aim_vec.length() > float(host.stick_deadzone):
-		var target_world_yaw: float = atan2(-aim_vec.x, -aim_vec.y)
+		var world_aim: Vector2 = host._camera_relative_stick(aim_vec, host.camera_yaw) if host.has_method("_camera_relative_stick") else aim_vec
+		var target_world_yaw: float = atan2(-world_aim.x, -world_aim.y)
 		var rel_target: float = wrapf(target_world_yaw - p_yaw, -PI, PI)
 		var diff: float = wrapf(rel_target - t_yaw, -PI, PI)
 		var step_a: float = clampf(diff, -TURRET_TURN_SPEED * delta, TURRET_TURN_SPEED * delta)
@@ -581,8 +578,8 @@ static func tick(host: Node, delta: float) -> void:
 			aimed_rad = absf(step_k)
 	st["turret_yaw"] = t_yaw
 
-	# 3) Fire input (aim stick / Space / HUD fire release)
-	var wants_fire: bool = host._wants_fire() or Input.is_action_pressed("tank_fire")
+	# 3) Fire input (offline-safe: holding right aim stick on touch/mouse, Space, or desktop left-click)
+	var wants_fire: bool = wants_tutorial_fire(host)
 	var fired: bool = false
 	if wants_fire and float(st["fire_cd"]) <= 0.0:
 		st["fire_cd"] = 0.45
@@ -609,8 +606,8 @@ static func tick(host: Node, delta: float) -> void:
 	if advance_state(st, moved_dist, aimed_rad, fired, used_ability):
 		_on_step_changed(host)
 
-	# 8) Sync visuals, chase camera & highlight ring
-	_sync_tank_transforms(host)
+	# 8) Sync visuals, match-identical camera & highlight ring
+	_sync_tank_transforms(host, delta, false)
 	if is_instance_valid(host.dash_bar):
 		host.dash_bar.value = 100.0 if float(st["dash_t"]) <= 0.0 else clampf((1.0 - float(st["dash_t"]) / DASH_BURST_TIME) * 100.0, 0.0, 100.0)
 	if is_instance_valid(host.reload_bar):
@@ -635,14 +632,29 @@ static func _on_step_changed(host: Node) -> void:
 			host.tutorial_highlight.queue_redraw()
 
 
+static func wants_tutorial_fire(host: Node) -> bool:
+	var aim_held: bool = is_instance_valid(host.local_aim) and host.local_aim.is_visible_in_tree() and (
+		int(host.local_aim.get("touch_index")) != -1
+		or bool(host.local_aim.get("mouse_active"))
+		or Vector2(host.local_aim.get("value")).length() > float(host.stick_deadzone)
+	)
+	if aim_held or Input.is_action_pressed("tank_fire"):
+		return true
+	if not OS.has_feature("mobile") and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		var drv_mouse: bool = is_instance_valid(host.local_drive) and bool(host.local_drive.get("mouse_active"))
+		if not drv_mouse and host.get_viewport().gui_get_hovered_control() == null:
+			return true
+	return false
+
+
 static func _refresh_banner_ui(host: Node) -> void:
 	var st: Dictionary = host.tutorial_state
 	var s: int = int(st.get("step", STEP_MOVE))
 	if is_instance_valid(host.tutorial_step_label):
 		if s < STEP_DONE:
-			host.tutorial_step_label.text = "STEP %d/4 • %s" % [s + 1, step_title(s)]
+			host.tutorial_step_label.text = "%d/4 • %s" % [s + 1, step_title(s)]
 		else:
-			host.tutorial_step_label.text = "COMPLETE • 4/4"
+			host.tutorial_step_label.text = "4/4 • DONE"
 	if is_instance_valid(host.tutorial_hint_label):
 		host.tutorial_hint_label.text = step_hint(s)
 
@@ -670,15 +682,16 @@ static func _update_highlight(host: Node) -> void:
 	hl.queue_redraw()
 
 
-static func _sync_tank_transforms(host: Node) -> void:
+static func _sync_tank_transforms(host: Node, delta: float = 0.0, snap_camera: bool = false) -> void:
 	var st: Dictionary = host.tutorial_state
 	var p_pos: Vector2 = st["player_pos"]
 	var b_pos: Vector2 = st["bot_pos"]
 	var p_yaw: float = float(st["player_yaw"])
 	var t_yaw: float = float(st["turret_yaw"])
+	var p_y: float = _ground_y(host, p_pos) + 0.38
 	var pv: Dictionary = host.tutorial_player_view
 	if is_instance_valid(pv.get("root")):
-		pv["root"].position = Vector3(p_pos.x, _ground_y(host, p_pos) + 0.38, p_pos.y)
+		pv["root"].position = Vector3(p_pos.x, p_y, p_pos.y)
 		pv["root"].rotation = Vector3(0.0, p_yaw, 0.0)
 	if is_instance_valid(pv.get("turret")):
 		pv["turret"].rotation = Vector3(0.0, t_yaw, 0.0)
@@ -687,9 +700,30 @@ static func _sync_tank_transforms(host: Node) -> void:
 		bv["root"].position = Vector3(b_pos.x, _ground_y(host, b_pos) + 0.38, b_pos.y)
 		bv["root"].rotation = Vector3(0.0, PI, 0.0)
 	if is_instance_valid(host.camera):
-		var cam_pos := Vector3(p_pos.x, 15.5, p_pos.y + 16.5)
-		host.camera.position = host.camera.position.lerp(cam_pos, 0.14)
-		host.camera.look_at(Vector3(p_pos.x, 0.8, p_pos.y - 3.0))
+		var cam_preset: Dictionary = host.CAMERA_PRESETS[clampi(int(host.camera_preset_index), 0, host.CAMERA_PRESETS.size() - 1)]
+		var cam_mode: String = str(cam_preset.get("mode", "turret"))
+		host.camera.fov = float(cam_preset.get("fov", 48.0))
+		var anchor := Vector3(p_pos.x, p_y, p_pos.y)
+		var turret_world_yaw: float = wrapf(p_yaw + t_yaw, -PI, PI)
+		if cam_mode == "turret":
+			if snap_camera or delta <= 0.0:
+				host.camera_yaw = turret_world_yaw
+			else:
+				host.camera_yaw = lerp_angle(host.camera_yaw, turret_world_yaw, 1.0 - exp(-10.0 * delta))
+			var forward := Vector3(-sin(host.camera_yaw), 0.0, -cos(host.camera_yaw))
+			var back_d: float = float(cam_preset.get("back", 12.2))
+			var height_d: float = float(cam_preset.get("height", 7.8))
+			var look_d: float = float(cam_preset.get("look_ahead", 5.8))
+			var desired_pos: Vector3 = anchor - forward * back_d + Vector3(0.0, height_d, 0.0)
+			var look_target: Vector3 = anchor + forward * look_d + Vector3(0.0, 0.7, 0.0)
+			host.camera.position = desired_pos if (snap_camera or delta <= 0.0) else host.camera.position.lerp(desired_pos, 1.0 - exp(-12.0 * delta))
+			host.camera.look_at(look_target)
+		else:
+			host.camera_yaw = 0.0
+			var offset: Vector3 = Vector3(cam_preset.get("offset", Vector3(0.0, 15.0, 14.0)))
+			var desired_pos: Vector3 = anchor + offset
+			host.camera.position = desired_pos if (snap_camera or delta <= 0.0) else host.camera.position.lerp(desired_pos, 1.0 - exp(-10.0 * delta))
+			host.camera.look_at(anchor)
 
 
 static func _ground_y(host: Node, p: Vector2) -> float:
