@@ -23,6 +23,7 @@ static func load_settings(host: Node) -> void:
 		host.master_volume = 0.50
 	else:
 		host.master_volume = clampf(float(cfg.get_value("audio", "master_volume", 0.50)), 0.0, 1.0)
+	host.music_volume = clampf(float(cfg.get_value("audio", "music_volume", host.MusicManager.DEFAULT_VOLUME)), 0.0, 1.0)
 	host.haptic_enabled = bool(cfg.get_value("controls", "haptic_enabled", true))
 	host.scope_stick_fire_only = bool(cfg.get_value("controls", "scope_stick_fire_only", true))
 	host.aim_assist_mode = host.AimAssist.clamp_mode(int(cfg.get_value("controls", "aim_assist_mode", host.AimAssist.default_mode())))
@@ -69,6 +70,7 @@ static func save_settings(host: Node) -> void:
 	cfg.set_value("camera", "preset", host.camera_preset_index)
 	cfg.set_value("audio", "sound_enabled", host.sound_enabled)
 	cfg.set_value("audio", "master_volume", host.master_volume)
+	cfg.set_value("audio", "music_volume", host.music_volume)
 	cfg.set_value("controls", "haptic_enabled", host.haptic_enabled)
 	cfg.set_value("controls", "scope_stick_fire_only", host.scope_stick_fire_only)
 	cfg.set_value("controls", "aim_assist_mode", host.AimAssist.clamp_mode(host.aim_assist_mode))
@@ -129,20 +131,27 @@ static func apply_settings(host: Node) -> void:
 	if not host.is_dedicated and DisplayServer.get_name() != "headless":
 		Engine.max_fps = clamped_fps
 	host.ArenaVisuals.apply_graphics_quality(host.world_root, bool(host.graphics_low))
+	host.BattlefieldFx.set_tracks_enabled(host.track_sys, not bool(host.graphics_low))
 	if is_instance_valid(host.fps_limit_btn):
 		host.fps_limit_btn.text = "FPS LIMIT: %d FPS" % clamped_fps
 	if is_instance_valid(host.graphics_quality_btn):
 		host.graphics_quality_btn.text = "GRAPHICS: %s" % ("LOW" if bool(host.graphics_low) else "HIGH")
 	var vol_lin: float = clampf(float(host.master_volume), 0.0, 1.0)
+	var mus_lin: float = clampf(float(host.music_volume), 0.0, 1.0)
 	if not host.is_dedicated and DisplayServer.get_name() != "headless":
 		AudioServer.set_bus_mute(0, not host.sound_enabled or vol_lin <= 0.001)
 		AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, vol_lin)))
+		host.MusicManager.apply_volume(mus_lin, host.sound_enabled)
 	if is_instance_valid(host.sound_toggle_btn):
 		host.sound_toggle_btn.text = "SOUND: %s" % ("ON" if host.sound_enabled else "OFF")
 	if is_instance_valid(host.volume_slider):
 		host.volume_slider.set_value_no_signal(round(vol_lin * 100.0))
 	if is_instance_valid(host.volume_value_label):
-		host.volume_value_label.text = "VOLUME: %d%%" % int(round(vol_lin * 100.0))
+		host.volume_value_label.text = "VOL: %d%%" % int(round(vol_lin * 100.0))
+	if is_instance_valid(host.music_volume_slider):
+		host.music_volume_slider.set_value_no_signal(round(mus_lin * 100.0))
+	if is_instance_valid(host.music_volume_label):
+		host.music_volume_label.text = "MUSIC: %d%%" % int(round(mus_lin * 100.0))
 	if is_instance_valid(host.haptic_toggle_btn):
 		host.haptic_toggle_btn.text = "VIBRATION: %s" % ("ON" if host.haptic_enabled else "OFF")
 	apply_hud_layout(host)

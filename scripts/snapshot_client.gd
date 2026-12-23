@@ -419,6 +419,8 @@ static func combat_event(host: Node, kind: int, pos: Vector2, owner: int = 0) ->
 			host._add_hit_indicator(src_pos)
 			host._vibrate(36)
 	elif kind == 2:
+		var vpose: Dictionary = host.BattlefieldFx.find_victim_pose(host, pos, owner)
+		host.BattlefieldFx.spawn_wreck(host, pos, float(vpose["hull_yaw"]), float(vpose["turret_yaw"]), int(vpose["class_idx"]))
 		host.ArenaVisuals.spawn_explosion_vfx(host, host.world_root, pos, ground_y + 0.90)
 		host._place_scorch(pos, 3.4)
 		var exp_ref: Vector2 = Vector2(host.targets[my_id][0]) if host.targets.has(my_id) else Vector2(host.camera_anchor.x, host.camera_anchor.z)

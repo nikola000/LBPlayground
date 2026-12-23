@@ -9,6 +9,7 @@
 | `camera/preset` | `camera_preset_index` | `0` (`OVER-TURRET`) | `CAMERA_PRESETS` |
 | `audio/sound_enabled` | `sound_enabled` | `true` | `bool` |
 | `audio/master_volume` | `master_volume` | **`0.50` (50%)** | `0.0..1.0` (slider `0%–100%`, step `5%`) |
+| `audio/music_volume` | `music_volume` | **`0.40` (40%)** | `0.0..1.0` (`Music` bus, slider `0%–100%`, step `5%`, independent of SFX) |
 | `controls/haptic_enabled` | `haptic_enabled` | `true` | `bool` (Android/mobile vibration) |
 | `controls/stick_deadzone` | `stick_deadzone` | `0.12` | `0.06..0.25` |
 | `controls/scope_stick_fire_only` | `scope_stick_fire_only` | `true` | `true` = `FIRE ONLY` in scope, `false` = `AIM + FIRE` (legacy) |
@@ -53,8 +54,10 @@
 
 ---
 
-## 3. Audio & Procedural SFX (`scripts/sound_synth.gd`)
+## 3. Audio & Procedural SFX / Music (`scripts/sound_synth.gd`, `scripts/music_manager.gd`)
 - Master bus (`AudioServer` bus `0`) controlled by `sound_enabled` and `master_volume` (`linear_to_db`).
+- Dedicated `Music` bus (routed to `Master`) controlled by `music_volume` (default `40%`, `MUSIC` slider placed beside `VOL` in *Settings → Gameplay*) and muted when `SOUND: OFF` or `music_volume == 0`.
+- Procedural seamless loops (`0 MB` in APK, `16 kHz` 16-bit mono WAV, `1.2 s` crossfade): `menu` (A minor 88 BPM), `match` (D minor 124 BPM), `intense` (D minor 146 BPM, last `30 s` or sudden death).
 - Sound keys: `shoot`, `shoot_2`, `shoot_heavy`, `shoot_sniper`, `shoot_light`, `power_shoot`, `impact`, `impact_2`, `hit`, `kill_confirm`, `boom`, `buff`, `nerf`, `ui_click`, `streak`, `dash`, `engine`.
 
 ---

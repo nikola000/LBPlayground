@@ -1,7 +1,7 @@
 # Sprint 04 — Stabilnost, Mreža, Osećaj igre, Napredak (plan)
 
 Baseline: `main` @ `f634272` (`v1.0.30`, `code 50`, `PROTOCOL_VERSION=8`; P5 bumps `PROTOCOL_VERSION=9`).
-Status: **IN PROGRESS** — P1–P4 završeni (`v1.0.30`), P5–P6 merged i objavljeni (`v1.0.31`, `PROTOCOL_VERSION=9`), P7 implementiran na branchu `feat/s04-p7-aim-assist`.
+Status: **IN PROGRESS** — P1–P4 završeni (`v1.0.30`), P5–P6 merged i objavljeni (`v1.0.31`, `PROTOCOL_VERSION=9`), P7 (`feat/s04-p7-aim-assist`) i P8 (`feat/s04-p8-wrecks-tracks-music`) implementirani na feature branchovima.
 
 Pravila koja važe za svaki paket:
 - Poseban branch po paketu (`feat/s04-pN-...`) iz `main`; merge tek kad `tools/verify.ps1` prođe bez grešaka.
@@ -156,6 +156,8 @@ Redosled i release tačke:
   - Izvor: CC0/royalty-free OGG (cilj ≤ 1.5 MB po stazi, ukupno ≤ 4 MB u APK-u) — biramo zajedno pre implementacije.
   - Settings → Audio: novi `MUSIC` slider (default 40%), nezavisan od SFX.
 - Testovi: limit broja olupina, LOW isključuje tragove, music bus postoji i poštuje slider.
+
+**Urađeno (P8):** `scripts/battlefield_fx.gd` (spaljene olupine bez kolizije, maks. `6`, `5 s` + dim + tonjenje na HIGH / `2 s` bez dima na LOW; `MultiMesh` ring buffer od `256` tragova gusenica sa `6 s` fade-om i gašenjem/čišćenjem na LOW) + `scripts/music_manager.gd` (proceduralna muzika, `0 MB` u APK-u: `menu`, `match`, `intense` loopovi sa `1.2 s` crossfade-om, poseban `Music` bus vezan na `Master`, default `40%` `MUSIC` slider pored `VOL` slidera u Settings → Gameplay). Test: `tests/p8_checks.gd`.
 
 **Release kandidat v1.0.32** (P7–P8).
 
