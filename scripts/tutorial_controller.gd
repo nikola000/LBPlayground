@@ -398,9 +398,11 @@ static func on_room_joined(host: Node) -> void:
 	host.tutorial_state = new_state()
 	if host.connected and host.multiplayer.multiplayer_peer is ENetMultiplayerPeer:
 		host.set_bot_difficulty.rpc_id(1, 0)
-		host.request_start_match.rpc_id(1)
+		host.toggle_lobby_ready.rpc_id(1)
 	if is_instance_valid(host.lobby_panel):
 		host.lobby_panel.visible = false
+	if is_instance_valid(host.scores_panel):
+		host.scores_panel.visible = false
 	if is_instance_valid(host.tutorial_complete_panel):
 		host.tutorial_complete_panel.visible = false
 	if is_instance_valid(host.tutorial_banner):
@@ -424,6 +426,8 @@ static func stop_tutorial(host: Node, mark_seen: bool = false) -> void:
 	if is_instance_valid(host.tutorial_highlight):
 		host.tutorial_highlight.active = false
 		host.tutorial_highlight.visible = false
+	if is_instance_valid(host.scores_panel):
+		host.scores_panel.visible = true
 	if was_active and host.connected:
 		host.NetSession.connect_or_disconnect(host)
 
