@@ -1,0 +1,115 @@
+extends SceneTree
+## Headless checks for Sprint 04 P10 (first-launch onboarding & offline interactive tutorial).
+
+const TutorialController = preload("res://scripts/tutorial_controller.gd")
+
+var failures: Array[String] = []
+var checks: int = 0
+
+
+func _check(cond: bool, msg: String) -> void:
+	checks += 1
+	if not cond:
+		failures.append(msg)
+
+
+func _init() -> void:
+	# 1. Pure state machine checks (action-gated progression)
+	var st: Dictionary = TutorialController.new_state()
+	_check(int(st["step"]) == TutorialController.STEP_MOVE, "starts at STEP_MOVE")
+	_check(not bool(st["bot_moving"]), "bot starts static")
+	_check(TutorialController.step_target_key(TutorialController.STEP_MOVE) == "drive", "step 0 highlights drive")
+	_check(TutorialController.step_target_key(TutorialController.STEP_AIM) == "aim", "step 1 highlights aim")
+	_check(TutorialController.step_target_key(TutorialController.STEP_FIRE) == "aim", "step 2 highlights aim")
+	_check(TutorialController.step_target_key(TutorialController.STEP_ABILITY) == "dash", "step 3 highlights dash")
+	_check(TutorialController.step_target_key(TutorialController.STEP_DONE) == "", "done step clears highlight")
+
+	# Non-move actions must NOT skip STEP_MOVE
+	_check(not TutorialController.advance_state(st, 0.0, 1.5, true, true), "non-move actions cannot skip MOVE")
+	_check(int(st["step"]) == TutorialController.STEP_MOVE, "still on STEP_MOVE after aim/fire/ability")
+
+	# Small move below threshold must NOT advance
+	_check(not TutorialController.advance_state(st, 0.5, 0.0, false, false), "partial move does not advance MOVE")
+	_check(int(st["step"]) == TutorialController.STEP_MOVE, "still on STEP_MOVE after partial move")
+
+	# Full move advances MOVE -> AIM
+	_check(TutorialController.advance_state(st, 1.5, 0.0, false, false), "sufficient move advances MOVE -> AIM")
+	_check(int(st["step"]) == TutorialController.STEP_AIM, "now on STEP_AIM")
+	_check(not bool(st["bot_moving"]), "bot remains static during AIM")
+
+	# Non-aim actions cannot skip AIM
+	_check(not TutorialController.advance_state(st, 2.0, 0.0, true, true), "non-aim actions cannot skip AIM")
+	_check(int(st["step"]) == TutorialController.STEP_AIM, "still on STEP_AIM after move/fire/ability")
+
+	# Aim advances AIM -> FIRE
+	_check(TutorialController.advance_state(st, 0.0, 0.4, false, false), "aim advances AIM -> FIRE")
+	_check(int(st["step"]) == TutorialController.STEP_FIRE, "now on STEP_FIRE")
+	_check(not bool(st["bot_moving"]), "bot remains static during FIRE")
+
+	# Non-fire actions cannot skip FIRE
+	_check(not TutorialController.advance_state(st, 2.0, 0.5, false, true), "non-fire actions cannot skip FIRE")
+	_check(int(st["step"]) == TutorialController.STEP_FIRE, "still on STEP_FIRE without firing")
+
+	# Firing advances FIRE -> ABILITY and starts bot movement
+	_check(TutorialController.advance_state(st, 0.0, 0.0, true, false), "fire advances FIRE -> ABILITY")
+	_check(int(st["step"]) == TutorialController.STEP_ABILITY, "now on STEP_ABILITY")
+	_check(bool(st["bot_moving"]), "bot starts moving on STEP_ABILITY")
+
+	# Non-ability actions cannot skip ABILITY
+	_check(not TutorialController.advance_state(st, 2.0, 0.5, true, false), "non-ability actions cannot skip ABILITY")
+	_check(int(st["step"]) == TutorialController.STEP_ABILITY, "still on STEP_ABILITY without ability")
+
+	# Ability advances ABILITY -> DONE
+	_check(TutorialController.advance_state(st, 0.0, 0.0, false, true), "ability advances ABILITY -> DONE")
+	_check(int(st["step"]) == TutorialController.STEP_DONE, "now on STEP_DONE")
+	_check(not TutorialController.advance_state(st, 1.0, 1.0, true, true), "DONE does not advance further")
+
+	# 2. Scene integration checks (offer, skip, start, highlight non-blocking, stop cleanup)
+	var main_scene: PackedScene = load("res://scenes/main.tscn")
+	_check(main_scene != null, "main.tscn loads")
+	if main_scene != null:
+		var host := main_scene.instantiate()
+		root.add_child(host)
+		await process_frame
+		await process_frame
+
+		_check(is_instance_valid(host.tutorial_offer_panel), "tutorial_offer_panel exists")
+		_check(is_instance_valid(host.tutorial_skip_btn), "tutorial_skip_btn exists")
+		_check(is_instance_valid(host.tutorial_start_btn), "tutorial_start_btn exists")
+		_check(is_instance_valid(host.tutorial_banner), "tutorial_banner exists")
+		_check(is_instance_valid(host.tutorial_complete_panel), "tutorial_complete_panel exists")
+		_check(is_instance_valid(host.tutorial_highlight), "tutorial_highlight exists")
+		if is_instance_valid(host.tutorial_highlight):
+			_check(host.tutorial_highlight.mouse_filter == Control.MOUSE_FILTER_IGNORE, "highlight ignores touch")
+
+		# Offer + Skip marks onboarding_seen
+		host.onboarding_seen = false
+		TutorialController.open_offer(host)
+		_check(host.tutorial_offer_panel.visible, "open_offer shows offer panel")
+		TutorialController.skip_tutorial(host)
+		_check(not host.tutorial_offer_panel.visible, "skip hides offer panel")
+		_check(host.onboarding_seen, "skip marks onboarding_seen = true")
+
+		# Start + Stop tutorial lifecycle
+		host.onboarding_seen = false
+		TutorialController.start_tutorial(host)
+		_check(host.tutorial_active, "start_tutorial activates tutorial")
+		_check(host.hud.visible, "tutorial shows real HUD")
+		_check(not host.menu_panel.visible, "tutorial hides main menu")
+		_check(host.tutorial_banner.visible, "tutorial shows step banner")
+		_check(is_instance_valid(host.tutorial_player_view.get("root")), "tutorial spawns player tank")
+		_check(is_instance_valid(host.tutorial_bot_view.get("root")), "tutorial spawns bot tank")
+		_check(host.tutorial_skip_btn.custom_minimum_size.y >= 44.0, "SKIP button >= 44px")
+		_check(host.tutorial_start_btn.custom_minimum_size.y >= 44.0, "TUTORIAL button >= 44px")
+
+		TutorialController.stop_tutorial(host, true)
+		_check(not host.tutorial_active, "stop_tutorial deactivates tutorial")
+		_check(not host.tutorial_banner.visible, "stop_tutorial hides banner")
+		_check(host.menu_panel.visible, "stop_tutorial restores main menu")
+		_check(host.onboarding_seen, "stop_tutorial(mark_seen=true) marks onboarding_seen")
+
+		host.queue_free()
+		await process_frame
+
+	print("P10_CHECKS=%d failures=%s" % [checks, str(failures)])
+	quit(0 if failures.is_empty() else 1)

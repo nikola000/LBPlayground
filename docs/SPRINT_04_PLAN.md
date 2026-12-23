@@ -182,6 +182,8 @@ Redosled i release tačke:
 - Ponovo dostupan iz Settings → Help.
 - Testovi: flag, preskakanje, svaki korak napreduje tek posle akcije.
 
+**Urađeno (P10):** `scripts/tutorial_controller.gd` (100% offline/lokalni tutorijal bez mreže i bez promene `PROTOCOL_VERSION`): pri prvom pokretanju (`onboarding_seen == false`) prikazuje ponudu **`TUTORIAL (30s)`** / **`SKIP`**, a dostupan je ponovo iz `Settings → MATCH` pored `HOW TO PLAY`. Koristi prave kontrole (`local_drive`, `local_aim`, `dash_button`) sa ne-blokirajućim pulsirajućim highlight okvirom i strelicom (`MOUSE_FILTER_IGNORE`), 4 koraka zaključana na stvarne akcije (**Move → Aim → Fire → Ability**), statičnog pa pokretnog bota na pravoj Labudovo Brdo areni, `EXIT` dugme, završnu karticu (`RETRY` / `PLAY NOW`), i čisto vraćanje u Main Menu. Test: `tests/p10_checks.gd`.
+
 **Release kandidat v1.0.33** (P9–P10).
 
 ---
