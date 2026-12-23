@@ -23,6 +23,7 @@ const MenuController = preload("res://scripts/menu_controller.gd")
 const HudLayoutEditor = preload("res://scripts/hud_layout_editor.gd")
 const CombatSim = preload("res://scripts/combat_sim.gd")
 const LagComp = preload("res://scripts/lag_comp.gd")
+const AimAssist = preload("res://scripts/aim_assist.gd")
 const RoomManager = preload("res://scripts/room_manager.gd")
 const UpgradeSystem = preload("res://scripts/upgrade_system.gd")
 const DeviceLogScript = preload("res://scripts/device_log.gd")
@@ -460,6 +461,7 @@ var hud_opacity_label: Label
 var aim_guide_btn: Button
 var deadzone_btn: Button
 var scope_stick_mode_btn: Button
+var aim_assist_btn: Button
 var shake_toggle_btn: Button
 var dev_mode_btn: Button
 var bots_toggle_btn: Button
@@ -594,7 +596,9 @@ var hud_custom_scales: Dictionary = {}
 var hud_editor_overlay: Control
 var stick_deadzone: float = 0.12
 var scope_stick_fire_only: bool = true
+var aim_assist_mode: int = 1 if OS.has_feature("mobile") else 0
 var aim_guide_enabled: bool = false
+var camera_shake_mode: int = 2
 var camera_shake_enabled: bool = true
 var dev_mode_enabled: bool = false
 var camera_shake: float = 0.0
@@ -2045,7 +2049,7 @@ func _process(delta: float) -> void:
 	camera_shake = maxf(0.0, camera_shake - delta * 1.8)
 	_update_feed_and_markers(delta)
 	var shake_vec := Vector3.ZERO
-	if camera_shake_enabled and camera_shake > 0.001:
+	if camera_shake_mode > 0 and camera_shake > 0.001:
 		shake_vec = Vector3(sin(bubble_anim_time * 55.0), cos(bubble_anim_time * 63.0), sin(bubble_anim_time * 47.0)) * camera_shake * 0.45
 	ScopeController.update_camera(self, delta, my_id, shake_vec)
 
@@ -2208,8 +2212,8 @@ func _spawn_sparks(p: Vector2, color: Color, count: int, height: float = 0.84) -
 	ArenaVisuals.spawn_sparks(self, world_root, p, color, count, height + MapData.get_ground_height(map_data, p))
 
 func _add_camera_shake(amount: float) -> void:
-	if camera_shake_enabled:
-		camera_shake = minf(0.45, camera_shake + amount)
+	if camera_shake_mode > 0 and amount > 0.0:
+		camera_shake = minf(AimAssist.MAX_SHAKE_CLAMP, camera_shake + amount)
 
 func _spawn_flash(p: Vector2, color: Color, final_size: float, height: float = 0.84) -> void:
 	ArenaVisuals.spawn_flash(self, world_root, p, color, final_size, height + MapData.get_ground_height(map_data, p))
@@ -3205,12 +3209,20 @@ func _toggle_scope_stick_mode() -> void:
 	_save_settings()
 	_play_sound("ui_click", 0.02)
 
+func _cycle_aim_assist() -> void:
+	aim_assist_mode = (AimAssist.clamp_mode(aim_assist_mode) + 1) % 3
+	_apply_settings()
+	_save_settings()
+	_play_sound("ui_click", 0.02)
+
 func _toggle_shake() -> void:
-	camera_shake_enabled = not camera_shake_enabled
-	if not camera_shake_enabled:
+	camera_shake_mode = (AimAssist.clamp_shake_mode(camera_shake_mode) + 1) % 3
+	camera_shake_enabled = camera_shake_mode > 0
+	if camera_shake_mode == 0:
 		camera_shake = 0.0
 	_apply_settings()
 	_save_settings()
+	_play_sound("ui_click", 0.02)
 
 func _close_hud_menu() -> void:
 	if is_instance_valid(hud_menu_panel):

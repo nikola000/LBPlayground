@@ -1,7 +1,7 @@
 # Sprint 04 — Stabilnost, Mreža, Osećaj igre, Napredak (plan)
 
 Baseline: `main` @ `f634272` (`v1.0.30`, `code 50`, `PROTOCOL_VERSION=8`; P5 bumps `PROTOCOL_VERSION=9`).
-Status: **IN PROGRESS** — P1–P4 završeni (merged u `main`, `v1.0.30` objavljen), P5 merged u `main` (`4dc1e9c`), P6 implementiran na branchu `feat/s04-p6-lag-comp`.
+Status: **IN PROGRESS** — P1–P4 završeni (`v1.0.30`), P5–P6 merged i objavljeni (`v1.0.31`, `PROTOCOL_VERSION=9`), P7 implementiran na branchu `feat/s04-p7-aim-assist`.
 
 Pravila koja važe za svaki paket:
 - Poseban branch po paketu (`feat/s04-pN-...`) iz `main`; merge tek kad `tools/verify.ps1` prođe bez grešaka.
@@ -143,6 +143,8 @@ Redosled i release tačke:
 - **Camera shake po klasi:** jačina po klasi (Artillery/Heavy jače, Scout slabije) za sopstveni pucanj, primljen pogodak i eksploziju u blizini; Settings `SCREEN SHAKE: OFF / LOW / FULL`.
 - Testovi: konus, LOS i prijatelj/neprijatelj filtar, OFF ne menja input.
 
+**Urađeno (P7):** `scripts/aim_assist.gd` + integracija u `scope_controller.gd`, `snapshot_client.gd`, `settings_store.gd`, `settings_ui_builder.gd` i `main.gd`. `AIM ASSIST: OFF / LOW / MEDIUM` (`LOW` default na telefonu, `OFF` na PC; samo analog stick/touch, bez miša/strelica; isključuje se preko `50%` scope zoom-a; `±8°` konus, LOS preko `BotAI._has_los`, ignorisanje saigrača/cloak/mrtvih). `SCREEN SHAKE: OFF / LOW / FULL` (migracija iz `camera_shake_enabled`) skalira jačinu po klasi (`Scout 0.62×` → `Artillery 1.65×`), primljen pogodak prema klasi napadača i udaljenost eksplozije (`28m`/`24m` falloff). Test: `tests/aim_assist_checks.gd` (konus, domet, filtri, pravi LOS na Labudovom Brdu, OFF/scope passthrough, friction/magnet bez overshoot-a, shake skale).
+
 ---
 
 ## P8 — Olupine, tragovi gusenica, muzika
@@ -185,6 +187,6 @@ Redosled i release tačke:
 | Release | Šta testirati na telefonu | Rezultat |
 | --- | --- | --- |
 | v1.0.30 | Sva dugmad/skrol u svim ekranima, SEND REPORT, AFK prelaz, reconnect | — |
-| v1.0.31 | 4G vs VPS: glatkoća tuđih tenkova, osećaj pogodaka | — |
+| v1.0.31 | 4G vs VPS: glatkoća tuđih tenkova, osećaj pogodaka | Instalirano preko ADB (`2109119DG`), korisnik potvrdio: „čini se da je sve u redu“ (nije zabeleženo automatizovano 4G/ping merenje) |
 | v1.0.32 | Aim assist LOW/MED, shake, olupine, tragovi, muzika, temperatura na LOW | — |
 | v1.0.33 | Činovi/skinovi, tutorijal na čistoj instalaciji | — |

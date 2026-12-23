@@ -385,9 +385,9 @@ static func combat_event(host: Node, kind: int, pos: Vector2, owner: int = 0) ->
 			host.visual_tanks[owner]["barrel"].position.z = 0.34 if powered else 0.28
 			host.TankVisuals.kick_recoil(host.visual_tanks[owner], powered)
 		if owner == my_id:
-			host._add_camera_shake(0.16 if powered else 0.11)
 			var my_fx: String = str(host.targets[my_id][12]) if host.targets.has(my_id) and host.targets[my_id].size() > 12 else ""
 			var my_cls: int = int(host.targets[my_id][24]) if host.targets.has(my_id) and host.targets[my_id].size() > 24 else host.preferred_class_idx
+			host._add_camera_shake(host.AimAssist.shot_shake(my_cls, powered, host.camera_shake_mode))
 			host.reload_duration = host.TankClasses.fire_cooldown(my_cls, my_fx)
 			host.reload_timer = host.reload_duration
 		elif owner != 0:
@@ -414,18 +414,25 @@ static func combat_event(host: Node, kind: int, pos: Vector2, owner: int = 0) ->
 			host._record_practice_hit(pos)
 		elif owner != 0 and owner != my_id and host.targets.has(my_id) and Vector2(host.targets[my_id][0]).distance_to(pos) < 3.2:
 			var src_pos: Vector2 = Vector2(host.targets[owner][0]) if host.targets.has(owner) else pos
+			var att_cls: int = int(host.targets[owner][24]) if host.targets.has(owner) and host.targets[owner].size() > 24 else 0
+			host._add_camera_shake(host.AimAssist.hit_received_shake(att_cls, host.camera_shake_mode))
 			host._add_hit_indicator(src_pos)
 			host._vibrate(36)
 	elif kind == 2:
 		host.ArenaVisuals.spawn_explosion_vfx(host, host.world_root, pos, ground_y + 0.90)
 		host._place_scorch(pos, 3.4)
-		host._add_camera_shake(0.36)
+		var exp_ref: Vector2 = Vector2(host.targets[my_id][0]) if host.targets.has(my_id) else Vector2(host.camera_anchor.x, host.camera_anchor.z)
+		var exp_shake: float = host.AimAssist.explosion_shake(exp_ref.distance_to(pos), 28.0, 0.36, host.camera_shake_mode)
+		var victim_near_me: bool = owner != 0 and owner != my_id and host.targets.has(my_id) and Vector2(host.targets[my_id][0]).distance_to(pos) < 3.2
+		if victim_near_me:
+			exp_shake = maxf(exp_shake, host.AimAssist.scale_shake(0.30, host.camera_shake_mode))
+		host._add_camera_shake(exp_shake)
 		host._play_sound_at("boom", pos, 0.05, 1.0, false)
 		if owner == my_id and my_id != 0:
 			host._play_sound("kill_confirm", 0.02, -4.0)
 			host._show_hit_marker("ELIMINATED!", Color("ff8057"), true)
 			host._vibrate(55)
-		elif owner != 0 and owner != my_id and host.targets.has(my_id) and Vector2(host.targets[my_id][0]).distance_to(pos) < 3.2:
+		elif victim_near_me:
 			var src_pos2: Vector2 = Vector2(host.targets[owner][0]) if host.targets.has(owner) else pos
 			host._add_hit_indicator(src_pos2)
 			host._vibrate(65)
@@ -439,7 +446,7 @@ static func combat_event(host: Node, kind: int, pos: Vector2, owner: int = 0) ->
 		host.ArenaVisuals.spawn_dash_vfx(host, host.world_root, pos, ground_y + 0.65)
 		if owner == my_id:
 			host._play_sound("dash", 0.04)
-			host._add_camera_shake(0.10)
+			host._add_camera_shake(host.AimAssist.scale_shake(0.10, host.camera_shake_mode))
 			var my_cls2: int = int(host.targets[my_id][24]) if host.targets.has(my_id) and host.targets[my_id].size() > 24 else host.preferred_class_idx
 			host.local_dash_cd = float(host.TankClasses.get_def(my_cls2)["dash_cd"])
 	elif kind == 5:
@@ -451,9 +458,12 @@ static func combat_event(host: Node, kind: int, pos: Vector2, owner: int = 0) ->
 		host.ArenaVisuals.spawn_sparks(host, host.world_root, pos, Color("ff8c5a"), 14, ground_y + 0.75)
 		host.ArenaVisuals.spawn_flash(host, host.world_root, pos, Color("ff5c77"), 2.1, ground_y + 0.80)
 		host._play_sound_at("boom", pos, 0.14, -2.5, owner == my_id and my_id != 0)
+		var mb_ref: Vector2 = Vector2(host.targets[my_id][0]) if host.targets.has(my_id) else Vector2(host.camera_anchor.x, host.camera_anchor.z)
+		var mb_shake: float = host.AimAssist.explosion_shake(mb_ref.distance_to(pos), 24.0, 0.24, host.camera_shake_mode)
 		if owner == my_id:
-			host._add_camera_shake(0.22)
+			mb_shake = maxf(mb_shake, host.AimAssist.scale_shake(0.18, host.camera_shake_mode))
 			host._vibrate(32)
+		host._add_camera_shake(mb_shake)
 	elif kind == 7:
 		host.ArenaVisuals.spawn_fire_zone_vfx(host, host.world_root, pos, ground_y + 0.06, host.BarrelSystem.FIRE_DURATION, host.BarrelSystem.FIRE_RADIUS)
 

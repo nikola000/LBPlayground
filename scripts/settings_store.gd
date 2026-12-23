@@ -25,6 +25,7 @@ static func load_settings(host: Node) -> void:
 		host.master_volume = clampf(float(cfg.get_value("audio", "master_volume", 0.50)), 0.0, 1.0)
 	host.haptic_enabled = bool(cfg.get_value("controls", "haptic_enabled", true))
 	host.scope_stick_fire_only = bool(cfg.get_value("controls", "scope_stick_fire_only", true))
+	host.aim_assist_mode = host.AimAssist.clamp_mode(int(cfg.get_value("controls", "aim_assist_mode", host.AimAssist.default_mode())))
 	host.minimap_pos_idx = clampi(int(cfg.get_value("hud", "minimap_pos", 0)), 0, 2)
 	host.hud_scale = clampf(float(cfg.get_value("hud", "scale", 1.0)), 0.75, 1.30)
 	host.hud_opacity = clampf(float(cfg.get_value("hud", "opacity", 0.92)), 0.45, 1.0)
@@ -41,7 +42,9 @@ static func load_settings(host: Node) -> void:
 	if raw_scales is Dictionary:
 		for sk in raw_scales.keys():
 			host.hud_custom_scales[str(sk)] = clampf(float(raw_scales[sk]), 0.65, 1.65)
-	host.camera_shake_enabled = bool(cfg.get_value("visuals", "camera_shake_enabled", true))
+	var legacy_shake_on: bool = bool(cfg.get_value("visuals", "camera_shake_enabled", true))
+	host.camera_shake_mode = host.AimAssist.clamp_shake_mode(int(cfg.get_value("visuals", "camera_shake_mode", 2 if legacy_shake_on else 0)))
+	host.camera_shake_enabled = host.camera_shake_mode > 0
 	host.time_of_day_idx = clampi(int(cfg.get_value("visuals", "time_of_day", 0)), 0, host.ArenaVisuals.TIME_OF_DAY_NAMES.size() - 1)
 	var raw_fps: int = int(cfg.get_value("display", "fps_limit", 60))
 	host.fps_limit = 30 if raw_fps <= 30 else 60
@@ -68,6 +71,7 @@ static func save_settings(host: Node) -> void:
 	cfg.set_value("audio", "master_volume", host.master_volume)
 	cfg.set_value("controls", "haptic_enabled", host.haptic_enabled)
 	cfg.set_value("controls", "scope_stick_fire_only", host.scope_stick_fire_only)
+	cfg.set_value("controls", "aim_assist_mode", host.AimAssist.clamp_mode(host.aim_assist_mode))
 	cfg.set_value("hud", "minimap_pos", host.minimap_pos_idx)
 	cfg.set_value("hud", "scale", host.hud_scale)
 	cfg.set_value("hud", "opacity", host.hud_opacity)
@@ -75,7 +79,8 @@ static func save_settings(host: Node) -> void:
 	cfg.set_value("hud", "custom_offsets", host.hud_custom_offsets)
 	cfg.set_value("hud", "custom_scales", host.hud_custom_scales)
 	cfg.set_value("visuals", "aim_guide_enabled", host.aim_guide_enabled)
-	cfg.set_value("visuals", "camera_shake_enabled", host.camera_shake_enabled)
+	cfg.set_value("visuals", "camera_shake_mode", host.AimAssist.clamp_shake_mode(host.camera_shake_mode))
+	cfg.set_value("visuals", "camera_shake_enabled", host.camera_shake_mode > 0)
 	cfg.set_value("visuals", "time_of_day", host.time_of_day_idx)
 	cfg.set_value("display", "fps_limit", 30 if int(host.fps_limit) <= 30 else 60)
 	cfg.set_value("display", "graphics_low", bool(host.graphics_low))
@@ -147,8 +152,10 @@ static func apply_settings(host: Node) -> void:
 		host.deadzone_btn.text = "DEADZONE: %s" % deadzone_label(host)
 	if is_instance_valid(host.scope_stick_mode_btn):
 		host.scope_stick_mode_btn.text = "SCOPE STICK: %s" % ("FIRE ONLY" if host.scope_stick_fire_only else "AIM + FIRE")
+	if is_instance_valid(host.aim_assist_btn):
+		host.aim_assist_btn.text = "AIM ASSIST: %s" % host.AimAssist.mode_label(host.aim_assist_mode)
 	if is_instance_valid(host.shake_toggle_btn):
-		host.shake_toggle_btn.text = "CAMERA SHAKE: %s" % ("ON" if host.camera_shake_enabled else "OFF")
+		host.shake_toggle_btn.text = "SCREEN SHAKE: %s" % host.AimAssist.shake_label(host.camera_shake_mode)
 	if is_instance_valid(host.dev_mode_btn):
 		host.dev_mode_btn.text = "DEV MODE: UNLOCKED (TAP TO LOCK)" if host.dev_mode_enabled else "DEV MODE: LOCKED"
 	if not host.dev_mode_enabled:
