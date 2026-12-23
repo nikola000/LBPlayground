@@ -326,16 +326,22 @@ static func update_local_aim(host: Node, delta: float, my_id: int) -> void:
 	var ui_open: bool = is_blocking_ui_open(host)
 	var can_mouse_aim: bool = not OS.has_feature("mobile") and host.mouse_aim_used and not host.free_look_rmb and not ui_open and not host.local_drive.get("mouse_active") and not host.local_aim.get("mouse_active")
 	var active_aim: bool = false
+	var using_touch_aim: bool = false
 	var my_cls: int = int(my_data[24]) if my_data.size() > 24 else host.preferred_class_idx
 	var slew: float = host.TankClasses.turret_turn_speed(my_cls)
 	var prev_yaw: float = host.local_turret_yaw
 	var prev_pitch: float = host.scope_pitch_offset
 	if host._is_turret_camera():
-		var turn_input: float = analog_aim.x if absf(analog_aim.x) > host.stick_deadzone else arrows.x
+		var stick_x_active: bool = absf(analog_aim.x) > host.stick_deadzone
+		var turn_input: float = analog_aim.x if stick_x_active else arrows.x
 		if absf(turn_input) > 0.01:
 			var aim_sens: float = lerpf(1.0, 0.52, host.scope_blend)
 			host.local_turret_yaw = wrapf(host.local_turret_yaw - turn_input * host.TURRET_CAM_AIM_SPEED * aim_sens * delta, -PI, PI)
 			active_aim = true
+			using_touch_aim = stick_x_active
+		elif is_instance_valid(host.local_aim) and host.local_aim.is_visible_in_tree() and int(host.local_aim.get("touch_index")) != -1 and not (host.scope_active and host.scope_stick_fire_only):
+			active_aim = true
+			using_touch_aim = true
 		elif can_mouse_aim:
 			var mouse_dir: Vector2 = mouse_aim(host)
 			if mouse_dir.length_squared() > 0.01:
@@ -353,6 +359,7 @@ static func update_local_aim(host: Node, delta: float, my_id: int) -> void:
 		var desired_aim := Vector2.ZERO
 		if analog_aim.length_squared() > host.stick_deadzone * host.stick_deadzone:
 			desired_aim = analog_aim.normalized()
+			using_touch_aim = true
 		elif arrows.length_squared() > 0.01:
 			desired_aim = arrows.normalized()
 		elif can_mouse_aim:
@@ -370,6 +377,10 @@ static func update_local_aim(host: Node, delta: float, my_id: int) -> void:
 			host.scope_pitch_offset = 0.0
 	if absf(host.scope_pitch_offset - prev_pitch) > 0.001 and is_instance_valid(host.combat_overlay):
 		host.combat_overlay.queue_redraw()
+	if active_aim and using_touch_aim and host.AimAssist.clamp_mode(int(host.aim_assist_mode)) > host.AimAssist.MODE_OFF:
+		var aa_target: Dictionary = host.AimAssist.pick_host_target(host, my_id, my_data, prev_yaw, my_cls)
+		if not aa_target.is_empty():
+			host.local_turret_yaw = host.AimAssist.apply_assist(prev_yaw, host.local_turret_yaw, delta, int(host.aim_assist_mode), float(host.scope_blend), aa_target)
 	if active_aim and slew > 0.0:
 		var d_yaw: float = angle_difference(prev_yaw, host.local_turret_yaw)
 		var max_yaw: float = slew * delta

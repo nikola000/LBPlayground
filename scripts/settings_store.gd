@@ -23,8 +23,10 @@ static func load_settings(host: Node) -> void:
 		host.master_volume = 0.50
 	else:
 		host.master_volume = clampf(float(cfg.get_value("audio", "master_volume", 0.50)), 0.0, 1.0)
+	host.music_volume = clampf(float(cfg.get_value("audio", "music_volume", host.MusicManager.DEFAULT_VOLUME)), 0.0, 1.0)
 	host.haptic_enabled = bool(cfg.get_value("controls", "haptic_enabled", true))
 	host.scope_stick_fire_only = bool(cfg.get_value("controls", "scope_stick_fire_only", true))
+	host.aim_assist_mode = host.AimAssist.clamp_mode(int(cfg.get_value("controls", "aim_assist_mode", host.AimAssist.default_mode())))
 	host.minimap_pos_idx = clampi(int(cfg.get_value("hud", "minimap_pos", 0)), 0, 2)
 	host.hud_scale = clampf(float(cfg.get_value("hud", "scale", 1.0)), 0.75, 1.30)
 	host.hud_opacity = clampf(float(cfg.get_value("hud", "opacity", 0.92)), 0.45, 1.0)
@@ -41,7 +43,9 @@ static func load_settings(host: Node) -> void:
 	if raw_scales is Dictionary:
 		for sk in raw_scales.keys():
 			host.hud_custom_scales[str(sk)] = clampf(float(raw_scales[sk]), 0.65, 1.65)
-	host.camera_shake_enabled = bool(cfg.get_value("visuals", "camera_shake_enabled", true))
+	var legacy_shake_on: bool = bool(cfg.get_value("visuals", "camera_shake_enabled", true))
+	host.camera_shake_mode = host.AimAssist.clamp_shake_mode(int(cfg.get_value("visuals", "camera_shake_mode", 2 if legacy_shake_on else 0)))
+	host.camera_shake_enabled = host.camera_shake_mode > 0
 	host.time_of_day_idx = clampi(int(cfg.get_value("visuals", "time_of_day", 0)), 0, host.ArenaVisuals.TIME_OF_DAY_NAMES.size() - 1)
 	var raw_fps: int = int(cfg.get_value("display", "fps_limit", 60))
 	host.fps_limit = 30 if raw_fps <= 30 else 60
@@ -66,8 +70,10 @@ static func save_settings(host: Node) -> void:
 	cfg.set_value("camera", "preset", host.camera_preset_index)
 	cfg.set_value("audio", "sound_enabled", host.sound_enabled)
 	cfg.set_value("audio", "master_volume", host.master_volume)
+	cfg.set_value("audio", "music_volume", host.music_volume)
 	cfg.set_value("controls", "haptic_enabled", host.haptic_enabled)
 	cfg.set_value("controls", "scope_stick_fire_only", host.scope_stick_fire_only)
+	cfg.set_value("controls", "aim_assist_mode", host.AimAssist.clamp_mode(host.aim_assist_mode))
 	cfg.set_value("hud", "minimap_pos", host.minimap_pos_idx)
 	cfg.set_value("hud", "scale", host.hud_scale)
 	cfg.set_value("hud", "opacity", host.hud_opacity)
@@ -75,7 +81,8 @@ static func save_settings(host: Node) -> void:
 	cfg.set_value("hud", "custom_offsets", host.hud_custom_offsets)
 	cfg.set_value("hud", "custom_scales", host.hud_custom_scales)
 	cfg.set_value("visuals", "aim_guide_enabled", host.aim_guide_enabled)
-	cfg.set_value("visuals", "camera_shake_enabled", host.camera_shake_enabled)
+	cfg.set_value("visuals", "camera_shake_mode", host.AimAssist.clamp_shake_mode(host.camera_shake_mode))
+	cfg.set_value("visuals", "camera_shake_enabled", host.camera_shake_mode > 0)
 	cfg.set_value("visuals", "time_of_day", host.time_of_day_idx)
 	cfg.set_value("display", "fps_limit", 30 if int(host.fps_limit) <= 30 else 60)
 	cfg.set_value("display", "graphics_low", bool(host.graphics_low))
@@ -124,20 +131,27 @@ static func apply_settings(host: Node) -> void:
 	if not host.is_dedicated and DisplayServer.get_name() != "headless":
 		Engine.max_fps = clamped_fps
 	host.ArenaVisuals.apply_graphics_quality(host.world_root, bool(host.graphics_low))
+	host.BattlefieldFx.set_tracks_enabled(host.track_sys, not bool(host.graphics_low))
 	if is_instance_valid(host.fps_limit_btn):
 		host.fps_limit_btn.text = "FPS LIMIT: %d FPS" % clamped_fps
 	if is_instance_valid(host.graphics_quality_btn):
 		host.graphics_quality_btn.text = "GRAPHICS: %s" % ("LOW" if bool(host.graphics_low) else "HIGH")
 	var vol_lin: float = clampf(float(host.master_volume), 0.0, 1.0)
+	var mus_lin: float = clampf(float(host.music_volume), 0.0, 1.0)
 	if not host.is_dedicated and DisplayServer.get_name() != "headless":
 		AudioServer.set_bus_mute(0, not host.sound_enabled or vol_lin <= 0.001)
 		AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, vol_lin)))
+		host.MusicManager.apply_volume(mus_lin, host.sound_enabled)
 	if is_instance_valid(host.sound_toggle_btn):
 		host.sound_toggle_btn.text = "SOUND: %s" % ("ON" if host.sound_enabled else "OFF")
 	if is_instance_valid(host.volume_slider):
 		host.volume_slider.set_value_no_signal(round(vol_lin * 100.0))
 	if is_instance_valid(host.volume_value_label):
-		host.volume_value_label.text = "VOLUME: %d%%" % int(round(vol_lin * 100.0))
+		host.volume_value_label.text = "VOL: %d%%" % int(round(vol_lin * 100.0))
+	if is_instance_valid(host.music_volume_slider):
+		host.music_volume_slider.set_value_no_signal(round(mus_lin * 100.0))
+	if is_instance_valid(host.music_volume_label):
+		host.music_volume_label.text = "MUSIC: %d%%" % int(round(mus_lin * 100.0))
 	if is_instance_valid(host.haptic_toggle_btn):
 		host.haptic_toggle_btn.text = "VIBRATION: %s" % ("ON" if host.haptic_enabled else "OFF")
 	apply_hud_layout(host)
@@ -147,8 +161,10 @@ static func apply_settings(host: Node) -> void:
 		host.deadzone_btn.text = "DEADZONE: %s" % deadzone_label(host)
 	if is_instance_valid(host.scope_stick_mode_btn):
 		host.scope_stick_mode_btn.text = "SCOPE STICK: %s" % ("FIRE ONLY" if host.scope_stick_fire_only else "AIM + FIRE")
+	if is_instance_valid(host.aim_assist_btn):
+		host.aim_assist_btn.text = "AIM ASSIST: %s" % host.AimAssist.mode_label(host.aim_assist_mode)
 	if is_instance_valid(host.shake_toggle_btn):
-		host.shake_toggle_btn.text = "CAMERA SHAKE: %s" % ("ON" if host.camera_shake_enabled else "OFF")
+		host.shake_toggle_btn.text = "SCREEN SHAKE: %s" % host.AimAssist.shake_label(host.camera_shake_mode)
 	if is_instance_valid(host.dev_mode_btn):
 		host.dev_mode_btn.text = "DEV MODE: UNLOCKED (TAP TO LOCK)" if host.dev_mode_enabled else "DEV MODE: LOCKED"
 	if not host.dev_mode_enabled:

@@ -623,9 +623,8 @@ static func reset_connection(host: Node, message: String) -> void:
 	if is_instance_valid(host.engine_player) and host.engine_player.playing:
 		host.engine_player.stop()
 	host.last_tread_pos.clear()
-	for tr in host.tread_pool:
-		if is_instance_valid(tr):
-			tr.visible = false
+	host.BattlefieldFx.clear_tracks(host.track_sys)
+	host.BattlefieldFx.clear_wrecks(host)
 	for sc in host.scorch_pool:
 		if is_instance_valid(sc):
 			sc.visible = false

@@ -9,6 +9,7 @@
 | `camera/preset` | `camera_preset_index` | `0` (`OVER-TURRET`) | `CAMERA_PRESETS` |
 | `audio/sound_enabled` | `sound_enabled` | `true` | `bool` |
 | `audio/master_volume` | `master_volume` | **`0.50` (50%)** | `0.0..1.0` (slider `0%–100%`, step `5%`) |
+| `audio/music_volume` | `music_volume` | **`0.40` (40%)** | `0.0..1.0` (`Music` bus, slider `0%–100%`, step `5%`, independent of SFX) |
 | `controls/haptic_enabled` | `haptic_enabled` | `true` | `bool` (Android/mobile vibration) |
 | `controls/stick_deadzone` | `stick_deadzone` | `0.12` | `0.06..0.25` |
 | `controls/scope_stick_fire_only` | `scope_stick_fire_only` | `true` | `true` = `FIRE ONLY` in scope, `false` = `AIM + FIRE` (legacy) |
@@ -53,8 +54,10 @@
 
 ---
 
-## 3. Audio & Procedural SFX (`scripts/sound_synth.gd`)
+## 3. Audio & Procedural SFX / Music (`scripts/sound_synth.gd`, `scripts/music_manager.gd`)
 - Master bus (`AudioServer` bus `0`) controlled by `sound_enabled` and `master_volume` (`linear_to_db`).
+- Dedicated `Music` bus (routed to `Master`) controlled by `music_volume` (default `40%`, `MUSIC` slider placed beside `VOL` in *Settings → Gameplay*) and muted when `SOUND: OFF` or `music_volume == 0`.
+- Procedural seamless loops (`0 MB` in APK, `16 kHz` 16-bit mono WAV, `1.2 s` crossfade): `menu` (A minor 88 BPM), `match` (D minor 124 BPM), `intense` (D minor 146 BPM, last `30 s` or sudden death).
 - Sound keys: `shoot`, `shoot_2`, `shoot_heavy`, `shoot_sniper`, `shoot_light`, `power_shoot`, `impact`, `impact_2`, `hit`, `kill_confirm`, `boom`, `buff`, `nerf`, `ui_click`, `streak`, `dash`, `engine`.
 
 ---
@@ -76,4 +79,7 @@
   - `FPS LIMIT: 60 FPS` / `30 FPS` (`display/fps_limit`, applies `Engine.max_fps` on client builds).
   - `GRAPHICS: HIGH` / `LOW` (`display/graphics_low`, disables directional shadows + world fog via `ArenaVisuals.apply_graphics_quality` and halves smoke puff count on LOW).
 - **`SEND REPORT` Diagnostics Button (`Settings → Display` & Hamburger Menu, Sprint 04 P2):** Paired beside `DEV MODE` in a single row (zero extra panel height) and also accessible from the `☰` menu; sends the last `≤ 64 KB` of `DeviceLog` over ENet and displays the returned `R-XXXX` code.
+- **Touch Aim Assist & Per-Class Screen Shake (`Settings → Gameplay`, Sprint 04 P7, `scripts/aim_assist.gd`):**
+  - `AIM ASSIST: OFF / LOW / MEDIUM` (`controls/aim_assist_mode`, default `LOW` on mobile, `OFF` on PC; paired beside `SCOPE STICK` in one row with zero extra panel height). Client-only touch-stick assist within a `±8°` cone, obeying weapon range, LOS (buildings/terrain), team filter (ignores teammates in team modes and Forge Teams), and cloaked/dead guards; automatically disabled when scope zoom exceeds `50%`. Never modifies mouse/arrow aim or server authority.
+  - `SCREEN SHAKE: OFF / LOW / FULL` (`visuals/camera_shake_mode`, migrated cleanly from legacy `visuals/camera_shake_enabled`, kept in sync). Scales recoil/hit/explosion shake per mode (`0 / 0.45 / 1.0`), per tank class (`Scout 0.62×` → `Medium 1.0×` → `Brawler 1.30×` → `Heavy 1.45×` → `Artillery 1.65×`), and by explosion proximity (`28m` / `24m` falloff).
 - **Auto-Reconnect Overlay (`hud_builder.gd`):** Centered glass modal (`reconnect_overlay`, `z_index = 60`) displayed above both Main Menu and HUD while auto-reconnecting after a drop or cold-start reopen, showing remaining grace countdown (`Returning to Room #XXXX... (84s)`) and a `CANCEL & MAIN MENU` button.

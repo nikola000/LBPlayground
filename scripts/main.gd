@@ -23,6 +23,9 @@ const MenuController = preload("res://scripts/menu_controller.gd")
 const HudLayoutEditor = preload("res://scripts/hud_layout_editor.gd")
 const CombatSim = preload("res://scripts/combat_sim.gd")
 const LagComp = preload("res://scripts/lag_comp.gd")
+const AimAssist = preload("res://scripts/aim_assist.gd")
+const BattlefieldFx = preload("res://scripts/battlefield_fx.gd")
+const MusicManager = preload("res://scripts/music_manager.gd")
 const RoomManager = preload("res://scripts/room_manager.gd")
 const UpgradeSystem = preload("res://scripts/upgrade_system.gd")
 const DeviceLogScript = preload("res://scripts/device_log.gd")
@@ -298,8 +301,13 @@ var sound_cache: Dictionary = {}
 var sfx_pool: Array[AudioStreamPlayer] = []
 var sfx_pool_idx: int = 0
 var engine_player: AudioStreamPlayer
-var tread_pool: Array[MeshInstance3D] = []
-var tread_idx: int = 0
+var music_players: Array[AudioStreamPlayer] = []
+var music_tracks: Dictionary = {}
+var music_active_slot: int = 0
+var music_current_track: String = ""
+var music_fade_t: float = 1.0
+var track_sys: Dictionary = {}
+var wreck_list: Array[Dictionary] = []
 var last_tread_pos: Dictionary = {}
 var scorch_pool: Array[MeshInstance3D] = []
 var scorch_idx: int = 0
@@ -450,6 +458,8 @@ var graphics_quality_btn: Button
 var sound_toggle_btn: Button
 var volume_slider: HSlider
 var volume_value_label: Label
+var music_volume_slider: HSlider
+var music_volume_label: Label
 var haptic_toggle_btn: Button
 var minimap_pos_btn: Button
 var hud_hand_btn: Button
@@ -460,6 +470,7 @@ var hud_opacity_label: Label
 var aim_guide_btn: Button
 var deadzone_btn: Button
 var scope_stick_mode_btn: Button
+var aim_assist_btn: Button
 var shake_toggle_btn: Button
 var dev_mode_btn: Button
 var bots_toggle_btn: Button
@@ -584,6 +595,7 @@ var fps_limit: int = 60
 var graphics_low: bool = false
 var sound_enabled: bool = true
 var master_volume: float = 0.50
+var music_volume: float = 0.40
 var haptic_enabled: bool = true
 var minimap_pos_idx: int = 0
 var hud_scale: float = 1.0
@@ -594,7 +606,9 @@ var hud_custom_scales: Dictionary = {}
 var hud_editor_overlay: Control
 var stick_deadzone: float = 0.12
 var scope_stick_fire_only: bool = true
+var aim_assist_mode: int = 1 if OS.has_feature("mobile") else 0
 var aim_guide_enabled: bool = false
+var camera_shake_mode: int = 2
 var camera_shake_enabled: bool = true
 var dev_mode_enabled: bool = false
 var camera_shake: float = 0.0
@@ -677,7 +691,7 @@ func _ready() -> void:
 	_load_settings()
 	_ensure_session_token()
 	_build_world()
-	tread_pool = ArenaVisuals.create_tread_pool(world_root, 480)
+	track_sys = BattlefieldFx.create_track_system(world_root)
 	scorch_pool = ArenaVisuals.create_scorch_pool(world_root, 64)
 	capture_zone_view = ArenaVisuals.create_capture_zone_view(world_root, capture_zone_pos, MapData.get_ground_height(map_data, capture_zone_pos), ModeSystem.CAPTURE_RADIUS)
 	_prepare_tank_pool()
@@ -700,6 +714,7 @@ func _ready() -> void:
 		ap.volume_db = -6.0
 		add_child(ap)
 		sfx_pool.append(ap)
+	MusicManager.init(self)
 	if not onboarding_seen and DisplayServer.get_name() != "headless" and is_instance_valid(how_to_play_panel):
 		how_to_play_panel.visible = true
 	if DisplayServer.get_name() != "headless" and is_instance_valid(loading_overlay):
@@ -716,6 +731,7 @@ func _ready() -> void:
 		call_deferred("_try_cold_start_reconnect")
 
 func _exit_tree() -> void:
+	MusicManager.shutdown(self)
 	if is_instance_valid(engine_player):
 		engine_player.stop()
 		engine_player.stream = null
@@ -2042,10 +2058,13 @@ func _process(delta: float) -> void:
 		SnapshotClient.pump_sim_lag(self)
 	_update_local_aim(delta, my_id)
 	SnapshotClient.step_world_visuals(self, delta, my_id)
+	BattlefieldFx.step_wrecks(self, delta)
+	BattlefieldFx.step_tracks(track_sys, delta)
+	MusicManager.step(self, delta)
 	camera_shake = maxf(0.0, camera_shake - delta * 1.8)
 	_update_feed_and_markers(delta)
 	var shake_vec := Vector3.ZERO
-	if camera_shake_enabled and camera_shake > 0.001:
+	if camera_shake_mode > 0 and camera_shake > 0.001:
 		shake_vec = Vector3(sin(bubble_anim_time * 55.0), cos(bubble_anim_time * 63.0), sin(bubble_anim_time * 47.0)) * camera_shake * 0.45
 	ScopeController.update_camera(self, delta, my_id, shake_vec)
 
@@ -2208,8 +2227,8 @@ func _spawn_sparks(p: Vector2, color: Color, count: int, height: float = 0.84) -
 	ArenaVisuals.spawn_sparks(self, world_root, p, color, count, height + MapData.get_ground_height(map_data, p))
 
 func _add_camera_shake(amount: float) -> void:
-	if camera_shake_enabled:
-		camera_shake = minf(0.45, camera_shake + amount)
+	if camera_shake_mode > 0 and amount > 0.0:
+		camera_shake = minf(AimAssist.MAX_SHAKE_CLAMP, camera_shake + amount)
 
 func _spawn_flash(p: Vector2, color: Color, final_size: float, height: float = 0.84) -> void:
 	ArenaVisuals.spawn_flash(self, world_root, p, color, final_size, height + MapData.get_ground_height(map_data, p))
@@ -2819,26 +2838,7 @@ func _close_mobile_sheets() -> void:
 	MenuController.close_mobile_sheets(self)
 
 func _maybe_place_tread(id: int, pos: Vector2, ground_y: float, hull_yaw: float) -> void:
-	if tread_pool.is_empty():
-		return
-	if last_tread_pos.has(id):
-		var prev: Vector2 = last_tread_pos[id]
-		if prev.distance_squared_to(pos) < 0.95:
-			return
-	last_tread_pos[id] = pos
-	var right := Vector2(cos(hull_yaw), -sin(hull_yaw))
-	for side in [-0.72, 0.72]:
-		var mi: MeshInstance3D = tread_pool[tread_idx]
-		tread_idx = (tread_idx + 1) % tread_pool.size()
-		var tp: Vector2 = pos + right * side
-		var ty: float = MapData.get_ground_height(map_data, tp) + 0.045
-		mi.position = Vector3(tp.x, ty, tp.y)
-		mi.rotation = Vector3(-PI * 0.5, hull_yaw, 0.0)
-		mi.visible = true
-	if randf() < 0.28:
-		var back := Vector2(sin(hull_yaw), cos(hull_yaw))
-		var dp: Vector2 = pos + back * 1.15
-		ArenaVisuals.spawn_smoke_puffs(self, world_root, dp, Color(0.66, 0.63, 0.56, 0.34), 1, ground_y + 0.20, 0.35, 0.45, 0.38, 0.20, 0.62, back * 0.35)
+	BattlefieldFx.place_tracks(self, id, pos, ground_y, hull_yaw)
 
 func _place_scorch(pos: Vector2, size_xz: float) -> void:
 	if scorch_pool.is_empty():
@@ -3049,6 +3049,11 @@ func _on_volume_changed(val: float) -> void:
 	_apply_settings()
 	_save_settings()
 
+func _on_music_volume_changed(val: float) -> void:
+	music_volume = clampf(val / 100.0, 0.0, 1.0)
+	_apply_settings()
+	_save_settings()
+
 func _toggle_haptic() -> void:
 	haptic_enabled = not haptic_enabled
 	_apply_settings()
@@ -3205,12 +3210,20 @@ func _toggle_scope_stick_mode() -> void:
 	_save_settings()
 	_play_sound("ui_click", 0.02)
 
+func _cycle_aim_assist() -> void:
+	aim_assist_mode = (AimAssist.clamp_mode(aim_assist_mode) + 1) % 3
+	_apply_settings()
+	_save_settings()
+	_play_sound("ui_click", 0.02)
+
 func _toggle_shake() -> void:
-	camera_shake_enabled = not camera_shake_enabled
-	if not camera_shake_enabled:
+	camera_shake_mode = (AimAssist.clamp_shake_mode(camera_shake_mode) + 1) % 3
+	camera_shake_enabled = camera_shake_mode > 0
+	if camera_shake_mode == 0:
 		camera_shake = 0.0
 	_apply_settings()
 	_save_settings()
+	_play_sound("ui_click", 0.02)
 
 func _close_hud_menu() -> void:
 	if is_instance_valid(hud_menu_panel):

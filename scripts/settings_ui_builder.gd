@@ -251,13 +251,25 @@ static func build_settings_and_dev_modals(host: Node, screen: Control, bold_font
 	ui._style_ui_btn(host.deadzone_btn, "btn_steel", "btn_steel_hover", bold_font, m_btn_font)
 	host.deadzone_btn.pressed.connect(host._cycle_deadzone)
 	game_row1.add_child(host.deadzone_btn)
+	var game_row1b := HBoxContainer.new()
+	game_row1b.add_theme_constant_override("separation", 12)
+	tab_game.add_child(game_row1b)
 	host.scope_stick_mode_btn = Button.new()
 	host.scope_stick_mode_btn.text = "SCOPE STICK: FIRE ONLY"
+	host.scope_stick_mode_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	host.scope_stick_mode_btn.custom_minimum_size.y = m_btn_h
 	host.scope_stick_mode_btn.focus_mode = Control.FOCUS_NONE
 	ui._style_ui_btn(host.scope_stick_mode_btn, "btn_steel", "btn_steel_hover", bold_font, m_btn_font)
 	host.scope_stick_mode_btn.pressed.connect(host._toggle_scope_stick_mode)
-	tab_game.add_child(host.scope_stick_mode_btn)
+	game_row1b.add_child(host.scope_stick_mode_btn)
+	host.aim_assist_btn = Button.new()
+	host.aim_assist_btn.text = "AIM ASSIST: OFF"
+	host.aim_assist_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.aim_assist_btn.custom_minimum_size.y = m_btn_h
+	host.aim_assist_btn.focus_mode = Control.FOCUS_NONE
+	ui._style_ui_btn(host.aim_assist_btn, "btn_steel", "btn_steel_hover", bold_font, m_btn_font)
+	host.aim_assist_btn.pressed.connect(host._cycle_aim_assist)
+	game_row1b.add_child(host.aim_assist_btn)
 	var game_row2 := HBoxContainer.new()
 	game_row2.add_theme_constant_override("separation", 12)
 	tab_game.add_child(game_row2)
@@ -281,10 +293,10 @@ static func build_settings_and_dev_modals(host: Node, screen: Control, bold_font
 	tab_game.add_child(game_row3)
 	var vol_box := HBoxContainer.new()
 	vol_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vol_box.add_theme_constant_override("separation", 10)
+	vol_box.add_theme_constant_override("separation", 8)
 	game_row3.add_child(vol_box)
-	host.volume_value_label = ui.make_label("VOLUME: 50%", 20 if is_mob else 17, Color("dcecf7"))
-	host.volume_value_label.custom_minimum_size.x = 148 if is_mob else 124
+	host.volume_value_label = ui.make_label("VOL: 50%", 18 if is_mob else 15, Color("dcecf7"))
+	host.volume_value_label.custom_minimum_size.x = 110 if is_mob else 92
 	host.volume_value_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	host.volume_value_label.add_theme_font_override("font", bold_font)
 	vol_box.add_child(host.volume_value_label)
@@ -299,8 +311,28 @@ static func build_settings_and_dev_modals(host: Node, screen: Control, bold_font
 	host.volume_slider.focus_mode = Control.FOCUS_NONE
 	host.volume_slider.value_changed.connect(host._on_volume_changed)
 	vol_box.add_child(host.volume_slider)
+	var mus_box := HBoxContainer.new()
+	mus_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mus_box.add_theme_constant_override("separation", 8)
+	game_row3.add_child(mus_box)
+	host.music_volume_label = ui.make_label("MUSIC: 40%", 18 if is_mob else 15, Color("dcecf7"))
+	host.music_volume_label.custom_minimum_size.x = 122 if is_mob else 102
+	host.music_volume_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	host.music_volume_label.add_theme_font_override("font", bold_font)
+	mus_box.add_child(host.music_volume_label)
+	host.music_volume_slider = HSlider.new()
+	host.music_volume_slider.min_value = 0.0
+	host.music_volume_slider.max_value = 100.0
+	host.music_volume_slider.step = 5.0
+	host.music_volume_slider.value = round(host.music_volume * 100.0)
+	host.music_volume_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.music_volume_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	host.music_volume_slider.custom_minimum_size.y = 36 if is_mob else 28
+	host.music_volume_slider.focus_mode = Control.FOCUS_NONE
+	host.music_volume_slider.value_changed.connect(host._on_music_volume_changed)
+	mus_box.add_child(host.music_volume_slider)
 	host.haptic_toggle_btn = Button.new()
-	host.haptic_toggle_btn.custom_minimum_size = Vector2(180 if is_mob else 150, m_btn_h)
+	host.haptic_toggle_btn.custom_minimum_size = Vector2(168 if is_mob else 140, m_btn_h)
 	host.haptic_toggle_btn.focus_mode = Control.FOCUS_NONE
 	ui._style_ui_btn(host.haptic_toggle_btn, "btn_steel", "btn_steel_hover", bold_font, m_btn_font)
 	host.haptic_toggle_btn.pressed.connect(host._toggle_haptic)
