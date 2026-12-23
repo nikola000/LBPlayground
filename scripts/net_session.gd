@@ -259,6 +259,8 @@ static func on_connected_to_server(host: Node) -> void:
 		host.request_room_list.rpc_id(1)
 	elif host.pending_room_action == "reconnect":
 		host.request_reconnect.rpc_id(1, host.pending_room_code, host.session_token, host.player_name, host.preferred_color_idx, host.preferred_class_idx)
+	elif host.pending_room_action == "tutorial":
+		host.request_create_room.rpc_id(1, true, "ffa", 1, host.player_name, host.preferred_color_idx, host.TankClasses.CLASS_SCOUT, "off", my_rank, my_skin)
 	elif host.pending_room_action == "create_private":
 		host.request_create_room.rpc_id(1, true, host.preferred_mode, host.preferred_bots, host.player_name, host.preferred_color_idx, host.preferred_class_idx, host.preferred_powerup_freq, my_rank, my_skin)
 	elif host.pending_room_action == "create_public":
@@ -278,11 +280,17 @@ static func on_connection_failed(host: Node) -> void:
 		host.connected = false
 		host.reconnect_timer = 2.0
 		return
+	if host.tutorial_active:
+		host.TutorialController.stop_tutorial(host, false)
 	reset_connection(host, "Connection failed. Check the IP and UDP 2456.")
 
 
 static func on_server_disconnected(host: Node) -> void:
 	host._device_log("NET", "server_disconnected in_room=%s room=%s intentional=%s" % [str(host.in_room), host.current_room_code, str(host.intentional_disconnect)])
+	if host.tutorial_active:
+		host.TutorialController.stop_tutorial(host, false)
+		reset_connection(host, "Disconnected from tutorial.")
+		return
 	if not host.is_dedicated and host.in_room and not host.current_room_code.is_empty() and not host.intentional_disconnect and DisplayServer.get_name() != "headless":
 		var lost_code: String = host.current_room_code
 		reset_connection(host, "Connection lost. Reconnecting...")
@@ -443,6 +451,8 @@ static func start_client_connect(host: Node) -> void:
 		var my_skin: int = host._local_effective_skin_idx()
 		if host.pending_room_action == "list_rooms":
 			host.request_room_list.rpc_id(1)
+		elif host.pending_room_action == "tutorial":
+			host.request_create_room.rpc_id(1, true, "ffa", 1, host.player_name, host.preferred_color_idx, host.TankClasses.CLASS_SCOUT, "off", my_rank, my_skin)
 		elif host.pending_room_action == "create_private":
 			host.request_create_room.rpc_id(1, true, host.preferred_mode, host.preferred_bots, host.player_name, host.preferred_color_idx, host.preferred_class_idx, host.preferred_powerup_freq, my_rank, my_skin)
 		elif host.pending_room_action == "create_public":
@@ -664,6 +674,14 @@ static func reset_connection(host: Node, message: String) -> void:
 		host.rooms_panel.visible = false
 	if is_instance_valid(host.leaderboard_panel):
 		host.leaderboard_panel.visible = false
+	host.tutorial_active = false
+	if is_instance_valid(host.tutorial_banner):
+		host.tutorial_banner.visible = false
+	if is_instance_valid(host.tutorial_complete_panel):
+		host.tutorial_complete_panel.visible = false
+	if is_instance_valid(host.tutorial_highlight):
+		host.tutorial_highlight.active = false
+		host.tutorial_highlight.visible = false
 	host.ArenaVisuals.update_capture_zone_view(host.capture_zone_view, false, 0, 0.0)
 	host.scoreboard_tab_held = false
 	host.menu_status.text = message

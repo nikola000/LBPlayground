@@ -401,6 +401,8 @@ static func combat_event(host: Node, kind: int, pos: Vector2, owner: int = 0) ->
 		host._play_sound_at(shoot_key, pos, 0.045, 0.5 if powered else 0.0, owner == my_id and my_id != 0)
 		if owner == my_id and my_id != 0:
 			host._vibrate(14)
+			if bool(host.get("tutorial_active")):
+				host.TutorialController.on_real_fire(host)
 	elif kind == 1:
 		var is_my_hit: bool = owner == my_id and my_id != 0
 		host.ArenaVisuals.spawn_impact_vfx(host, host.world_root, pos, ground_y + 0.84, is_my_hit)
@@ -452,6 +454,8 @@ static func combat_event(host: Node, kind: int, pos: Vector2, owner: int = 0) ->
 			host._add_camera_shake(host.AimAssist.scale_shake(0.10, host.camera_shake_mode))
 			var my_cls2: int = int(host.targets[my_id][24]) if host.targets.has(my_id) and host.targets[my_id].size() > 24 else host.preferred_class_idx
 			host.local_dash_cd = float(host.TankClasses.get_def(my_cls2)["dash_cd"])
+			if bool(host.get("tutorial_active")):
+				host.TutorialController.on_real_dash(host)
 	elif kind == 5:
 		host.ArenaVisuals.spawn_sparks(host, host.world_root, pos, Color("b5ff70"), 9, ground_y + 0.86)
 		host.ArenaVisuals.spawn_flash(host, host.world_root, pos, Color("b5ff70"), 1.05, ground_y + 0.86)

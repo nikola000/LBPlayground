@@ -1,11 +1,8 @@
 extends RefCounted
-## Sprint 04 P10: First-launch onboarding & offline interactive tutorial.
-## Runs 100% locally using the real HUD controls (virtual sticks / dash button)
-## and a real 3D player + bot tank pair on Labudovo Brdo — zero network or protocol changes.
-
-const ArenaVisuals = preload("res://scripts/arena_visuals.gd")
-const MapData = preload("res://scripts/map_data.gd")
-const TankClasses = preload("res://scripts/tank_classes.gd")
+## Sprint 04 P10: First-launch onboarding & live-match interactive tutorial.
+## Opens a real private FFA room with 1 EASY bot on the live server so physics,
+## camera, aiming, shells, and HUD are 100% identical to real gameplay.
+## Career Profile stats and 90s auto-reconnect are bypassed while tutorial_active is true.
 
 const STEP_MOVE: int = 0
 const STEP_AIM: int = 1
@@ -23,19 +20,12 @@ const STEP_HINTS: Array[String] = [
 
 const MOVE_THRESHOLD: float = 1.6
 const AIM_THRESHOLD_RAD: float = 0.28
-const BOT_BASE_POS := Vector2(0.0, -3.5)
-const PLAYER_START_POS := Vector2(0.0, 9.5)
-const PLAYER_CLASS: int = TankClasses.CLASS_SCOUT
-const BOT_CLASS: int = TankClasses.CLASS_MEDIUM
-const DASH_BURST_TIME: float = 0.28
-const BOT_RESPAWN_TIME: float = 2.0
 
 
 class HighlightOverlay extends Control:
 	var target_rect := Rect2()
 	var pulse_t: float = 0.0
 	var active: bool = false
-	var arrow_text: String = "HERE"
 
 	func _init() -> void:
 		name = "TutorialHighlightOverlay"
@@ -52,7 +42,6 @@ class HighlightOverlay extends Control:
 		var col := Color(1.0, 0.82, 0.28, 0.55 + p * 0.40)
 		draw_rect(r, Color(1.0, 0.82, 0.28, 0.08 + p * 0.08), true)
 		draw_rect(r, col, false, 4.0)
-		# Bouncing downward triangle pointer centered above the target control.
 		var cx: float = target_rect.position.x + target_rect.size.x * 0.5
 		var top_y: float = maxf(24.0, r.position.y - 10.0 - p * 10.0)
 		var pts := PackedVector2Array([
@@ -71,19 +60,10 @@ static func new_state() -> Dictionary:
 		"aim_accum": 0.0,
 		"shots_fired": 0,
 		"ability_used": 0,
-		"bot_hits": 0,
-		"bot_moving": false,
-		"bot_phase": 0.0,
-		"bot_pos": BOT_BASE_POS,
-		"bot_yaw": PI,
-		"bot_hp": TankClasses.max_hp(BOT_CLASS),
-		"bot_respawn": 0.0,
-		"player_pos": PLAYER_START_POS,
-		"player_yaw": 0.0,
-		"turret_yaw": 0.0,
-		"dash_t": 0.0,
-		"dash_cd": 0.0,
-		"fire_cd": 0.0,
+		"has_prev_pos": false,
+		"prev_pos": Vector2.ZERO,
+		"has_prev_yaw": false,
+		"prev_yaw": 0.0,
 		"done_marked": false,
 		"pulse_t": 0.0,
 	}
@@ -98,7 +78,7 @@ static func step_title(step: int) -> String:
 static func step_hint(step: int) -> String:
 	if step >= 0 and step < STEP_HINTS.size():
 		return STEP_HINTS[step]
-	return "Tutorial complete! Ready for Labudovo Brdo."
+	return "Ready for battle!"
 
 
 static func step_target_key(step: int) -> String:
@@ -131,12 +111,10 @@ static func advance_state(st: Dictionary, moved_dist: float, aimed_rad: float, f
 		if fired:
 			st["shots_fired"] = int(st.get("shots_fired", 0)) + 1
 			cur = STEP_ABILITY
-			st["bot_moving"] = true
 	elif cur == STEP_ABILITY:
 		if used_ability:
 			st["ability_used"] = int(st.get("ability_used", 0)) + 1
 			cur = STEP_DONE
-			st["bot_moving"] = true
 
 	st["step"] = cur
 	return cur != prev_step
@@ -186,11 +164,7 @@ static func build_ui(host: Node, screen: Control, bold_font: Font, body_font: Fo
 	off_title.add_theme_font_override("font", bold_font)
 	off_stack.add_child(off_title)
 
-	var off_body: Label = ui.make_label(
-		"Quick 30s practice?",
-		20 if is_mob else 18,
-		Color("d6e6f2")
-	)
+	var off_body: Label = ui.make_label("Quick 30s practice?", 20 if is_mob else 18, Color("d6e6f2"))
 	off_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	off_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	off_body.add_theme_font_override("font", body_font)
@@ -347,7 +321,7 @@ static func build_ui(host: Node, screen: Control, bold_font: Font, body_font: Fo
 	retry_btn.focus_mode = Control.FOCUS_NONE
 	ui._style_ui_btn(retry_btn, "btn_steel", "btn_steel_hover", bold_font, 18)
 	retry_btn.pressed.connect(func() -> void:
-		start_tutorial(host)
+		retry_tutorial(host)
 	)
 	dn_btns.add_child(retry_btn)
 
@@ -381,82 +355,32 @@ static func skip_tutorial(host: Node) -> void:
 static func start_tutorial(host: Node) -> void:
 	if host.is_dedicated:
 		return
-	stop_tutorial(host, false)
 	if is_instance_valid(host.tutorial_offer_panel):
 		host.tutorial_offer_panel.visible = false
 	if is_instance_valid(host.settings_panel):
 		host.settings_panel.visible = false
 	if is_instance_valid(host.how_to_play_panel):
 		host.how_to_play_panel.visible = false
-	if is_instance_valid(host.menu_panel):
-		host.menu_panel.visible = false
-	if is_instance_valid(host.menu_tank_preview) and host.menu_tank_preview.has_method("set_active"):
-		host.menu_tank_preview.call("set_active", false)
+	if is_instance_valid(host.tutorial_complete_panel):
+		host.tutorial_complete_panel.visible = false
+
+	# If already in a regular room, leave cleanly before creating the private tutorial room.
+	if host.connected and host.in_room and not bool(host.get("tutorial_active")):
+		host.NetSession.connect_or_disconnect(host)
 
 	host.tutorial_active = true
 	host.tutorial_state = new_state()
-	host.tutorial_shells = []
+	host.pending_room_action = "tutorial"
+	host.pending_room_code = ""
+	host._play_sound("ui_click", 0.02)
+	host.NetSession.start_client_connect(host)
 
-	# Spawn dedicated local player & target bot tank visuals on the real arena.
-	for tv in host.tank_pool:
-		if tv is Dictionary and is_instance_valid(tv.get("root")):
-			tv["root"].visible = false
-	var p_view: Dictionary = ArenaVisuals.build_tank_view(host.world_root, 0, host.COLORS)
-	var b_view: Dictionary = ArenaVisuals.build_tank_view(host.world_root, 3, host.COLORS)
-	host.TankVisuals.apply_class(p_view, PLAYER_CLASS)
-	host.TankVisuals.apply_class(b_view, BOT_CLASS)
-	if is_instance_valid(p_view.get("tag")):
-		p_view["tag"].text = "YOU"
-		p_view["tag"].visible = true
-	if is_instance_valid(b_view.get("tag")):
-		b_view["tag"].text = "TARGET BOT"
-		b_view["tag"].visible = true
-	if is_instance_valid(p_view.get("shield")):
-		p_view["shield"].visible = false
-	if is_instance_valid(b_view.get("shield")):
-		b_view["shield"].visible = false
-	if is_instance_valid(p_view.get("aim_guide")):
-		p_view["aim_guide"].visible = bool(host.aim_guide_enabled)
-	if is_instance_valid(b_view.get("aim_guide")):
-		b_view["aim_guide"].visible = false
-	host.tutorial_player_view = p_view
-	host.tutorial_bot_view = b_view
-	host.camera_yaw = 0.0
-	host.local_turret_yaw = 0.0
-	host.local_turret_initialized = true
-	host.camera_anchor_init = false
-	host.camera_look_offset = Vector3.ZERO
-	host.free_look_touch_id = -1
-	host.free_look_rmb = false
-	host.free_look_offset = 0.0
-	_sync_tank_transforms(host, 0.0, true)
 
-	# Show real combat HUD controls; hide multiplayer-only overlays.
-	if is_instance_valid(host.hud):
-		host.hud.visible = true
-	if is_instance_valid(host.scores_panel):
-		host.scores_panel.visible = false
-	if is_instance_valid(host.chat_button):
-		host.chat_button.visible = false
-	if is_instance_valid(host.solo_practice_bar):
-		host.solo_practice_bar.visible = false
-	if is_instance_valid(host.minimap):
-		host.minimap.visible = false
-	if is_instance_valid(host.dash_button):
-		host.dash_button.visible = true
-		host.dash_button.text = "DASH"
-	if is_instance_valid(host.scope_button):
-		host.scope_button.visible = false
-	if is_instance_valid(host.health_label):
-		host.health_label.text = "%d HP" % TankClasses.max_hp(PLAYER_CLASS)
-	if is_instance_valid(host.health_bar):
-		host.health_bar.max_value = TankClasses.max_hp(PLAYER_CLASS)
-		host.health_bar.value = TankClasses.max_hp(PLAYER_CLASS)
-	if is_instance_valid(host.reload_bar):
-		host.reload_bar.value = 100
-	if is_instance_valid(host.dash_bar):
-		host.dash_bar.value = 100
-
+static func retry_tutorial(host: Node) -> void:
+	if not bool(host.get("tutorial_active")) or not host.connected or not host.in_room:
+		start_tutorial(host)
+		return
+	host.tutorial_state = new_state()
 	if is_instance_valid(host.tutorial_complete_panel):
 		host.tutorial_complete_panel.visible = false
 	if is_instance_valid(host.tutorial_banner):
@@ -465,8 +389,26 @@ static func start_tutorial(host: Node) -> void:
 		host.tutorial_highlight.visible = true
 		host.tutorial_highlight.active = true
 	_refresh_banner_ui(host)
-	host.SettingsStore.apply_hud_layout(host)
 	host._play_sound("ui_click", 0.02)
+
+
+static func on_room_joined(host: Node) -> void:
+	if not bool(host.get("tutorial_active")):
+		return
+	host.tutorial_state = new_state()
+	if host.connected and host.multiplayer.multiplayer_peer is ENetMultiplayerPeer:
+		host.set_bot_difficulty.rpc_id(1, 0)
+		host.request_start_match.rpc_id(1)
+	if is_instance_valid(host.lobby_panel):
+		host.lobby_panel.visible = false
+	if is_instance_valid(host.tutorial_complete_panel):
+		host.tutorial_complete_panel.visible = false
+	if is_instance_valid(host.tutorial_banner):
+		host.tutorial_banner.visible = true
+	if is_instance_valid(host.tutorial_highlight):
+		host.tutorial_highlight.visible = true
+		host.tutorial_highlight.active = true
+	_refresh_banner_ui(host)
 
 
 static func stop_tutorial(host: Node, mark_seen: bool = false) -> void:
@@ -475,19 +417,6 @@ static func stop_tutorial(host: Node, mark_seen: bool = false) -> void:
 	if mark_seen and not host.onboarding_seen:
 		host.onboarding_seen = true
 		host._save_settings()
-
-	# Clean up tutorial tanks & shells
-	for key in ["tutorial_player_view", "tutorial_bot_view"]:
-		var tv: Dictionary = host.get(key) if host.get(key) is Dictionary else {}
-		if is_instance_valid(tv.get("root")):
-			tv["root"].queue_free()
-		host.set(key, {})
-	if host.get("tutorial_shells") is Array:
-		for sh in host.tutorial_shells:
-			if sh is Dictionary and is_instance_valid(sh.get("node")):
-				sh["node"].queue_free()
-		host.tutorial_shells = []
-
 	if is_instance_valid(host.tutorial_banner):
 		host.tutorial_banner.visible = false
 	if is_instance_valid(host.tutorial_complete_panel):
@@ -495,39 +424,23 @@ static func stop_tutorial(host: Node, mark_seen: bool = false) -> void:
 	if is_instance_valid(host.tutorial_highlight):
 		host.tutorial_highlight.active = false
 		host.tutorial_highlight.visible = false
-
-	if was_active and not host.connected:
-		if is_instance_valid(host.hud):
-			host.hud.visible = false
-		if is_instance_valid(host.scores_panel):
-			host.scores_panel.visible = true
-		if is_instance_valid(host.chat_button):
-			host.chat_button.visible = true
-		if is_instance_valid(host.scope_button):
-			host.scope_button.visible = true
-		if is_instance_valid(host.menu_panel):
-			host.menu_panel.visible = true
-		if is_instance_valid(host.menu_tank_preview) and host.menu_tank_preview.has_method("set_active"):
-			host.menu_tank_preview.call("set_active", true)
-		host._clear_controls()
-		host._apply_settings()
+	if was_active and host.connected:
+		host.NetSession.connect_or_disconnect(host)
 
 
-static func trigger_ability(host: Node) -> void:
+static func on_real_fire(host: Node) -> void:
 	if not bool(host.get("tutorial_active")):
 		return
 	var st: Dictionary = host.tutorial_state
-	if float(st.get("dash_cd", 0.0)) > 0.0 or float(st.get("dash_t", 0.0)) > 0.0:
+	if advance_state(st, 0.0, 0.0, true, false):
+		_on_step_changed(host)
+
+
+static func on_real_dash(host: Node) -> void:
+	if not bool(host.get("tutorial_active")):
 		return
-	var cdef: Dictionary = TankClasses.get_def(PLAYER_CLASS)
-	st["dash_t"] = DASH_BURST_TIME
-	st["dash_cd"] = float(cdef["dash_cd"])
-	var p_pos: Vector2 = st["player_pos"]
-	ArenaVisuals.spawn_dash_vfx(host, host.world_root, p_pos, _ground_y(host, p_pos) + 0.65)
-	host._play_sound("dash", 0.04)
-	host._add_camera_shake(host.AimAssist.scale_shake(0.10, host.camera_shake_mode))
-	var advanced: bool = advance_state(st, 0.0, 0.0, false, true)
-	if advanced:
+	var st: Dictionary = host.tutorial_state
+	if advance_state(st, 0.0, 0.0, false, true):
 		_on_step_changed(host)
 
 
@@ -535,128 +448,37 @@ static func tick(host: Node, delta: float) -> void:
 	if not bool(host.get("tutorial_active")):
 		return
 	var st: Dictionary = host.tutorial_state
-	var cdef: Dictionary = TankClasses.get_def(PLAYER_CLASS)
-	var fire_cd_max: float = float(cdef["fire_cd"])
-	var dash_cd_max: float = float(cdef["dash_cd"])
 	st["pulse_t"] = float(st.get("pulse_t", 0.0)) + delta
-	st["fire_cd"] = maxf(0.0, float(st.get("fire_cd", 0.0)) - delta)
-	st["dash_t"] = maxf(0.0, float(st.get("dash_t", 0.0)) - delta)
-	st["dash_cd"] = maxf(0.0, float(st.get("dash_cd", 0.0)) - delta)
+	if bool(host.current_result.get("lobby", false)):
+		_update_highlight(host)
+		return
+	var my_id: int = host.multiplayer.get_unique_id() if host.connected else 0
+	if my_id == 0 or not host.targets.has(my_id):
+		_update_highlight(host)
+		return
+	var mine: Array = host.targets[my_id]
+	var alive: bool = int(mine[3]) > 0
+	var moved_dist: float = 0.0
+	var aimed_rad: float = 0.0
+	if alive:
+		var cur_pos: Vector2 = Vector2(mine[0])
+		if bool(st.get("has_prev_pos", false)):
+			var d: float = Vector2(st["prev_pos"]).distance_to(cur_pos)
+			if d < 4.0:
+				moved_dist = d
+		st["prev_pos"] = cur_pos
+		st["has_prev_pos"] = true
 
-	# 1) Real tank driving physics (ScopeController.directional_drive_intent + step_tank_2d + MapData collisions)
-	var prev_pos: Vector2 = st["player_pos"]
-	var p_yaw: float = float(st["player_yaw"])
-	var keyboard_steer: float = Input.get_axis("tank_left", "tank_right")
-	var keyboard_throttle: float = Input.get_axis("tank_reverse", "tank_forward")
-	var drive_stick: Vector2 = Vector2(host.local_drive.get("value")) if is_instance_valid(host.local_drive) else Vector2.ZERO
-	var turret_cam: bool = host._is_turret_camera()
-	var drive_dir: Vector2 = host._camera_relative_stick(drive_stick, host.camera_yaw) if turret_cam else drive_stick
-	var drive_intent: Vector2 = host.ScopeController.directional_drive_intent(host, drive_dir, p_yaw)
-	var throttle: float = clampf(keyboard_throttle + drive_intent.x, -1.0, 1.0)
-	var steer: float = clampf(keyboard_steer + drive_intent.y, -1.0, 1.0)
-	var dashing: bool = float(st["dash_t"]) > 0.0
-	var step_res: Array = host.ScopeController.step_tank_2d(host, prev_pos, p_yaw, throttle, steer, PLAYER_CLASS, "", dashing, delta)
-	var next_pos: Vector2 = step_res[0]
-	var next_yaw: float = float(step_res[1])
-	# Keep player from driving through the living target bot (same radius rule as server _position_blocked)
-	if int(st.get("bot_hp", 0)) > 0:
-		var bot_p: Vector2 = st["bot_pos"]
-		var pair_r: float = TankClasses.hitbox_radius(PLAYER_CLASS) + TankClasses.hitbox_radius(BOT_CLASS)
-		if next_pos.distance_squared_to(bot_p) < pair_r * pair_r and next_pos.distance_squared_to(bot_p) < prev_pos.distance_squared_to(bot_p):
-			next_pos = prev_pos
-	st["player_pos"] = next_pos
-	st["player_yaw"] = next_yaw
-	var moved_dist: float = prev_pos.distance_to(next_pos)
-
-	# 2) Real turret aiming (world yaw, identical to ScopeController.update_local_aim)
-	var prev_turret_yaw: float = float(st["turret_yaw"])
-	var turret_world_yaw: float = float(host.local_turret_yaw)
-	var aimed_rad: float = absf(angle_difference(prev_turret_yaw, turret_world_yaw))
-	var analog_aim: Vector2 = Vector2(host.local_aim.get("value")) if is_instance_valid(host.local_aim) else Vector2.ZERO
-	var arrows_x: float = float(int(Input.is_physical_key_pressed(KEY_RIGHT)) - int(Input.is_physical_key_pressed(KEY_LEFT)))
-	var arrows_y: float = float(int(Input.is_physical_key_pressed(KEY_DOWN)) - int(Input.is_physical_key_pressed(KEY_UP)))
-	var qe_turn: float = float(int(Input.is_key_pressed(KEY_E)) - int(Input.is_key_pressed(KEY_Q)))
-	var yaw_before_stick: float = turret_world_yaw
-	if turret_cam:
-		var stick_x_active: bool = absf(analog_aim.x) > float(host.stick_deadzone)
-		var turn_input: float = analog_aim.x if stick_x_active else (arrows_x if absf(arrows_x) > 0.01 else qe_turn)
-		if absf(turn_input) > 0.01:
-			turret_world_yaw = wrapf(turret_world_yaw - turn_input * float(host.TURRET_CAM_AIM_SPEED) * delta, -PI, PI)
+		var cur_yaw: float = float(host.local_turret_yaw) if bool(host.local_turret_initialized) else float(mine[2])
+		if bool(st.get("has_prev_yaw", false)):
+			aimed_rad = absf(angle_difference(float(st["prev_yaw"]), cur_yaw))
+		st["prev_yaw"] = cur_yaw
+		st["has_prev_yaw"] = true
 	else:
-		var desired_aim := Vector2.ZERO
-		if analog_aim.length_squared() > float(host.stick_deadzone) * float(host.stick_deadzone):
-			desired_aim = analog_aim.normalized()
-		elif absf(arrows_x) > 0.01 or absf(arrows_y) > 0.01:
-			desired_aim = Vector2(arrows_x, arrows_y).normalized()
-		if desired_aim.length_squared() > 0.01:
-			turret_world_yaw = lerp_angle(turret_world_yaw, atan2(-desired_aim.x, -desired_aim.y), 1.0 - exp(-18.0 * delta))
-		elif absf(qe_turn) > 0.01:
-			turret_world_yaw = wrapf(turret_world_yaw - qe_turn * float(host.TURRET_CAM_AIM_SPEED) * delta, -PI, PI)
-	var slew: float = TankClasses.turret_turn_speed(PLAYER_CLASS)
-	if slew > 0.0:
-		var d_yaw: float = angle_difference(yaw_before_stick, turret_world_yaw)
-		var max_yaw: float = slew * delta
-		if absf(d_yaw) > max_yaw:
-			turret_world_yaw = wrapf(yaw_before_stick + signf(d_yaw) * max_yaw, -PI, PI)
-	aimed_rad += absf(angle_difference(yaw_before_stick, turret_world_yaw))
-	st["turret_yaw"] = turret_world_yaw
-	host.local_turret_yaw = turret_world_yaw
+		st["has_prev_pos"] = false
 
-	# 3) Fire input (offline-safe: holding right aim stick on touch/mouse, Space, or desktop left-click)
-	var wants_fire: bool = wants_tutorial_fire(host)
-	var fired: bool = false
-	if wants_fire and float(st["fire_cd"]) <= 0.0:
-		st["fire_cd"] = fire_cd_max
-		fired = true
-		_spawn_tutorial_shell(host, next_pos, turret_world_yaw)
-		var pv: Dictionary = host.tutorial_player_view
-		if is_instance_valid(pv.get("barrel")):
-			pv["barrel"].position.z = 0.24
-		host.TankVisuals.kick_recoil(pv, false)
-		host._add_camera_shake(host.AimAssist.scale_shake(0.08, host.camera_shake_mode))
-		host._play_sound("shoot", 0.04)
-
-	# 4) Ability input (Shift key; touch button calls trigger_ability directly)
-	var used_ability: bool = false
-	if Input.is_key_pressed(KEY_SHIFT) and float(st["dash_cd"]) <= 0.0 and float(st["dash_t"]) <= 0.0:
-		st["dash_t"] = DASH_BURST_TIME
-		st["dash_cd"] = dash_cd_max
-		used_ability = true
-		ArenaVisuals.spawn_dash_vfx(host, host.world_root, next_pos, _ground_y(host, next_pos) + 0.65)
-		host._play_sound("dash", 0.04)
-		host._add_camera_shake(host.AimAssist.scale_shake(0.10, host.camera_shake_mode))
-
-	# 5) Step tutorial bot (static for steps 0–2, map-safe patrol for step 3+, respawns if destroyed)
-	if int(st.get("bot_hp", 0)) <= 0:
-		st["bot_respawn"] = maxf(0.0, float(st.get("bot_respawn", 0.0)) - delta)
-		if float(st["bot_respawn"]) <= 0.0:
-			st["bot_hp"] = TankClasses.max_hp(BOT_CLASS)
-			st["bot_pos"] = BOT_BASE_POS
-			st["bot_phase"] = 0.0
-	elif bool(st.get("bot_moving", false)):
-		st["bot_phase"] = float(st.get("bot_phase", 0.0)) + delta * 1.15
-		var prev_bot: Vector2 = st["bot_pos"]
-		var cand_bot := Vector2(sin(float(st["bot_phase"])) * 7.5, BOT_BASE_POS.y)
-		var bot_r: float = TankClasses.hitbox_radius(BOT_CLASS)
-		if not MapData.circle_hits_map(host.map_data, cand_bot, bot_r) and not MapData.step_blocked(host.map_data, prev_bot, cand_bot):
-			var mv: Vector2 = cand_bot - prev_bot
-			if mv.length_squared() > 0.0001:
-				st["bot_yaw"] = lerp_angle(float(st.get("bot_yaw", PI)), atan2(-mv.x, -mv.y), 1.0 - exp(-10.0 * delta))
-			st["bot_pos"] = cand_bot
-
-	# 6) Step local shells with real MapData wall/building collisions & bot damage
-	_tick_tutorial_shells(host, delta)
-
-	# 7) Advance state if real action completed
-	if advance_state(st, moved_dist, aimed_rad, fired, used_ability):
+	if advance_state(st, moved_dist, aimed_rad, false, false):
 		_on_step_changed(host)
-
-	# 8) Sync visuals, terrain tilt, tracks/recoil, match-identical camera & highlight ring
-	_sync_tank_transforms(host, delta, false)
-	if is_instance_valid(host.dash_bar):
-		host.dash_bar.value = 100.0 if float(st["dash_cd"]) <= 0.0 else clampf((1.0 - float(st["dash_cd"]) / maxf(0.1, dash_cd_max)) * 100.0, 0.0, 100.0)
-	if is_instance_valid(host.reload_bar):
-		host.reload_bar.value = clampf((1.0 - float(st["fire_cd"]) / maxf(0.1, fire_cd_max)) * 100.0, 0.0, 100.0)
 	_update_highlight(host)
 
 
@@ -675,21 +497,6 @@ static func _on_step_changed(host: Node) -> void:
 		if is_instance_valid(host.tutorial_highlight):
 			host.tutorial_highlight.active = false
 			host.tutorial_highlight.queue_redraw()
-
-
-static func wants_tutorial_fire(host: Node) -> bool:
-	var aim_held: bool = is_instance_valid(host.local_aim) and host.local_aim.is_visible_in_tree() and (
-		int(host.local_aim.get("touch_index")) != -1
-		or bool(host.local_aim.get("mouse_active"))
-		or Vector2(host.local_aim.get("value")).length() > float(host.stick_deadzone)
-	)
-	if aim_held or Input.is_action_pressed("tank_fire"):
-		return true
-	if not OS.has_feature("mobile") and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
-		var drv_mouse: bool = is_instance_valid(host.local_drive) and bool(host.local_drive.get("mouse_active"))
-		if not drv_mouse and host.get_viewport().gui_get_hovered_control() == null:
-			return true
-	return false
 
 
 static func _refresh_banner_ui(host: Node) -> void:
@@ -725,183 +532,3 @@ static func _update_highlight(host: Node) -> void:
 	else:
 		hl.active = false
 	hl.queue_redraw()
-
-
-static func _apply_terrain_pose(host: Node, v: Dictionary, pos: Vector2, yaw: float, delta: float, snap: bool) -> float:
-	var gy: float = _ground_y(host, pos)
-	var root: Node3D = v.get("root")
-	if is_instance_valid(root):
-		root.position = Vector3(pos.x, gy + 0.38, pos.y)
-		var target_norm: Vector3 = MapData.get_ground_normal(host.map_data, pos) if (host.map_data is Dictionary and not host.map_data.is_empty()) else Vector3.UP
-		var smooth_norm: Vector3 = target_norm if (snap or delta <= 0.0) else Vector3(v.get("ground_normal", Vector3.UP)).lerp(target_norm, minf(1.0, delta * 10.0)).normalized()
-		v["ground_normal"] = smooth_norm
-		var fwd_flat := Vector3(-sin(yaw), 0.0, -cos(yaw))
-		var hull_fwd: Vector3 = (fwd_flat - smooth_norm * fwd_flat.dot(smooth_norm)).normalized()
-		var hull_right: Vector3 = hull_fwd.cross(smooth_norm).normalized()
-		root.basis = Basis(hull_right, smooth_norm, -hull_fwd)
-	return gy
-
-
-static func _sync_tank_transforms(host: Node, delta: float = 0.0, snap_camera: bool = false) -> void:
-	var st: Dictionary = host.tutorial_state
-	var p_pos: Vector2 = st["player_pos"]
-	var b_pos: Vector2 = st["bot_pos"]
-	var p_yaw: float = float(st["player_yaw"])
-	var b_yaw: float = float(st.get("bot_yaw", PI))
-	var turret_world_yaw: float = float(st["turret_yaw"])
-	var bot_hp: int = int(st.get("bot_hp", 100))
-	var bot_alive: bool = bot_hp > 0
-
-	var pv: Dictionary = host.tutorial_player_view
-	var p_gy: float = _apply_terrain_pose(host, pv, p_pos, p_yaw, delta, snap_camera)
-	var p_y: float = p_gy + 0.38
-	if is_instance_valid(pv.get("turret")):
-		pv["turret"].rotation = Vector3(0.0, wrapf(turret_world_yaw - p_yaw, -PI, PI), 0.0)
-	if is_instance_valid(pv.get("barrel")) and delta > 0.0:
-		pv["barrel"].position.z = lerpf(pv["barrel"].position.z, 0.0, minf(1.0, delta * 14.0))
-	if is_instance_valid(pv.get("health")):
-		pv["health"].text = "%d HP" % TankClasses.max_hp(PLAYER_CLASS)
-	if is_instance_valid(pv.get("aim_guide")):
-		pv["aim_guide"].visible = bool(host.aim_guide_enabled)
-	if delta > 0.0:
-		host.TankVisuals.animate(pv, delta, p_yaw, true, TankClasses.max_hp(PLAYER_CLASS))
-
-	var bv: Dictionary = host.tutorial_bot_view
-	_apply_terrain_pose(host, bv, b_pos, b_yaw, delta, snap_camera)
-	if is_instance_valid(bv.get("root")):
-		bv["root"].visible = bot_alive
-	if is_instance_valid(bv.get("health")):
-		bv["health"].text = ("%d HP" % bot_hp) if bot_alive else "RESPAWNING"
-		bv["health"].modulate = Color("a2f3bd") if bot_hp > 35 else Color("ff8b79")
-	if delta > 0.0:
-		host.TankVisuals.animate(bv, delta, b_yaw, bot_alive, bot_hp)
-
-	if is_instance_valid(host.camera):
-		var shake_vec := Vector3.ZERO
-		if float(host.camera_shake) > 0.001 and delta > 0.0:
-			host.camera_shake = maxf(0.0, float(host.camera_shake) - delta * 1.9)
-			var s_mag: float = float(host.camera_shake)
-			shake_vec = Vector3(randf_range(-s_mag, s_mag), randf_range(-s_mag * 0.5, s_mag * 0.5), randf_range(-s_mag, s_mag))
-		var tank_3d := Vector3(p_pos.x, p_y, p_pos.y)
-		if not bool(host.camera_anchor_init) or snap_camera or delta <= 0.0:
-			host.camera_anchor = tank_3d
-			host.camera_anchor_init = true
-		else:
-			var cam_xz_w: float = 1.0 - exp(-22.0 * delta)
-			var cam_y_w: float = 1.0 - exp(-10.0 * delta)
-			host.camera_anchor.x = lerpf(host.camera_anchor.x, tank_3d.x, cam_xz_w)
-			host.camera_anchor.z = lerpf(host.camera_anchor.z, tank_3d.z, cam_xz_w)
-			host.camera_anchor.y = lerpf(host.camera_anchor.y, tank_3d.y, cam_y_w)
-		var cam_preset: Dictionary = host.CAMERA_PRESETS[clampi(int(host.camera_preset_index), 0, host.CAMERA_PRESETS.size() - 1)]
-		var cam_mode: String = str(cam_preset.get("mode", "turret"))
-		host.camera.fov = float(cam_preset.get("fov", 48.0))
-		if cam_mode == "turret":
-			if snap_camera or delta <= 0.0:
-				host.camera_yaw = turret_world_yaw
-			elif OS.has_feature("mobile") or int(host.free_look_touch_id) != -1:
-				host.camera_yaw = lerp_angle(host.camera_yaw, turret_world_yaw, 1.0 - exp(-12.0 * delta))
-			else:
-				var diff: float = angle_difference(host.camera_yaw, turret_world_yaw)
-				if absf(diff) > float(host.TURRET_CAM_DEADZONE):
-					var edge_yaw: float = wrapf(turret_world_yaw - signf(diff) * float(host.TURRET_CAM_DEADZONE), -PI, PI)
-					host.camera_yaw = lerp_angle(host.camera_yaw, edge_yaw, 1.0 - exp(-7.5 * delta))
-			var forward := Vector3(-sin(host.camera_yaw), 0.0, -cos(host.camera_yaw))
-			var back_d: float = float(cam_preset.get("back", 12.2))
-			var height_d: float = float(cam_preset.get("height", 7.8))
-			var look_d: float = float(cam_preset.get("look_ahead", 5.8))
-			host.camera_follow_target = host.camera_anchor + forward * look_d + Vector3(0.0, 0.7, 0.0)
-			host.camera.position = host.camera_anchor - forward * back_d + Vector3(0.0, height_d, 0.0) + shake_vec
-			host.camera.look_at(host.camera_follow_target)
-		elif cam_mode == "top_down":
-			host.camera_yaw = 0.0
-			var aim_fwd := Vector3(-sin(turret_world_yaw), 0.0, -cos(turret_world_yaw))
-			var td_look: float = float(cam_preset.get("look_ahead", 2.5))
-			host.camera_look_offset = aim_fwd * td_look if (snap_camera or delta <= 0.0) else host.camera_look_offset.lerp(aim_fwd * td_look, minf(1.0, delta * 7.0))
-			host.camera_follow_target = host.camera_anchor + host.camera_look_offset
-			host.camera.position = host.camera_follow_target + Vector3(cam_preset.get("offset", Vector3(0.0, 21.0, 4.0))) + shake_vec
-			host.camera.look_at(host.camera_follow_target)
-		else:
-			host.camera_yaw = 0.0
-			host.camera_follow_target = host.camera_anchor
-			host.camera.position = host.camera_follow_target + Vector3(cam_preset.get("offset", Vector3(0.0, 15.0, 14.0))) + shake_vec
-			host.camera.look_at(host.camera_follow_target)
-		if delta > 0.0:
-			host.ScopeController.update_camera_cutaway(host, delta, host.camera_anchor)
-
-
-static func _ground_y(host: Node, p: Vector2) -> float:
-	var md: Variant = host.get("map_data")
-	if md is Dictionary and not md.is_empty():
-		return MapData.get_ground_height(md, p)
-	return 0.0
-
-
-static func _spawn_tutorial_shell(host: Node, origin: Vector2, yaw: float) -> void:
-	var cdef: Dictionary = TankClasses.get_def(PLAYER_CLASS)
-	var dir := Vector2(-sin(yaw), -cos(yaw))
-	var start_pos: Vector2 = origin + dir * 1.9
-	var node: Node3D = ArenaVisuals.create_shell_view(host.world_root, start_pos, false, PLAYER_CLASS)
-	var pv: Dictionary = host.tutorial_player_view
-	if is_instance_valid(pv.get("turret")):
-		var m_pos: Vector3 = pv["turret"].global_transform * Vector3(0.0, 0.0, -1.90)
-		node.position = m_pos
-		start_pos = Vector2(m_pos.x, m_pos.z)
-	else:
-		node.position = Vector3(start_pos.x, _ground_y(host, start_pos) + 0.9, start_pos.y)
-	host._spawn_flash(start_pos, Color("ffd859"), 0.9, 0.92)
-	host.tutorial_shells.append({
-		"node": node,
-		"pos": start_pos,
-		"dir": dir,
-		"speed": float(cdef["shell_speed"]),
-		"dmg": int(cdef["shell_dmg"]),
-		"life": float(cdef["shell_life"]),
-	})
-
-
-static func _tick_tutorial_shells(host: Node, delta: float) -> void:
-	var st: Dictionary = host.tutorial_state
-	var b_pos: Vector2 = st["bot_pos"]
-	var bot_alive: bool = int(st.get("bot_hp", 0)) > 0
-	var bot_hit_r: float = TankClasses.hitbox_radius(BOT_CLASS) + 0.30
-	var i: int = host.tutorial_shells.size() - 1
-	while i >= 0:
-		var sh: Dictionary = host.tutorial_shells[i]
-		sh["life"] = float(sh["life"]) - delta
-		var pos: Vector2 = sh["pos"] + sh["dir"] * (float(sh.get("speed", 24.0)) * delta)
-		sh["pos"] = pos
-		var node: Node3D = sh["node"]
-		if is_instance_valid(node):
-			node.position = Vector3(pos.x, _ground_y(host, pos) + 0.9, pos.y)
-		var hit_wall: bool = host.map_data is Dictionary and not host.map_data.is_empty() and MapData.circle_hits_map(host.map_data, pos, 0.25)
-		if bot_alive and pos.distance_to(b_pos) <= bot_hit_r:
-			st["bot_hits"] = int(st.get("bot_hits", 0)) + 1
-			var dmg: int = int(sh.get("dmg", 26))
-			var new_hp: int = maxi(0, int(st.get("bot_hp", 100)) - dmg)
-			st["bot_hp"] = new_hp
-			host._spawn_sparks(pos, Color("ffd859"), 9, 0.92)
-			host._spawn_flash(pos, Color("ff9f57"), 1.2, 0.92)
-			if new_hp <= 0:
-				bot_alive = false
-				st["bot_respawn"] = BOT_RESPAWN_TIME
-				ArenaVisuals.spawn_explosion_vfx(host, host.world_root, b_pos, _ground_y(host, b_pos) + 0.90)
-				host._play_sound("boom", 0.05)
-				host._play_sound("kill_confirm", 0.02, -4.0)
-				host._add_camera_shake(host.AimAssist.scale_shake(0.24, host.camera_shake_mode))
-			else:
-				host._play_sound("hit", 0.05)
-			if is_instance_valid(node):
-				node.queue_free()
-			host.tutorial_shells.remove_at(i)
-		elif hit_wall:
-			host._spawn_sparks(pos, Color("ffd859"), 7, 0.9)
-			host._spawn_flash(pos, Color("ff9f57"), 0.85, 0.9)
-			host._play_sound("hit", 0.10, -10.0)
-			if is_instance_valid(node):
-				node.queue_free()
-			host.tutorial_shells.remove_at(i)
-		elif float(sh["life"]) <= 0.0:
-			if is_instance_valid(node):
-				node.queue_free()
-			host.tutorial_shells.remove_at(i)
-		i -= 1

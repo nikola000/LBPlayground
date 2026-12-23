@@ -232,7 +232,7 @@ static func sync_stick_input_lock(host: Node) -> void:
 
 
 static func handle_unhandled_input(host: Node, event: InputEvent) -> void:
-	if host.is_dedicated or (not host.connected and not bool(host.get("tutorial_active"))) or not host.input_focused:
+	if host.is_dedicated or not host.connected or not host.input_focused:
 		return
 	if is_blocking_ui_open(host):
 		host.free_look_touch_id = -1
