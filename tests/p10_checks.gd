@@ -115,6 +115,38 @@ func _init() -> void:
 		_check(is_equal_approx(host.camera.fov, float(preset["fov"])), "tutorial camera matches active preset FOV")
 		_check(host.tutorial_banner.custom_minimum_size.x <= 420.0, "tutorial banner is compact")
 
+		# Regression: tutorial uses real ScopeController tank physics, turret yaw rotation, bot damage & Scout DASH
+		var start_p: Vector2 = host.tutorial_state["player_pos"]
+		host.local_drive.set("value", Vector2(0.0, -1.0))
+		for _f in range(10):
+			TutorialController.tick(host, 1.0 / 30.0)
+		host.local_drive.set("value", Vector2.ZERO)
+		var moved_p: Vector2 = host.tutorial_state["player_pos"]
+		_check(moved_p.y < start_p.y - 1.0, "left stick forward drives tank forward via ScopeController.step_tank_2d")
+		var yaw0: float = float(host.tutorial_state["turret_yaw"])
+		host.local_aim.set("value", Vector2(1.0, 0.0))
+		TutorialController.tick(host, 0.1)
+		host.local_aim.set("value", Vector2.ZERO)
+		var yaw1: float = float(host.tutorial_state["turret_yaw"])
+		_check(absf(angle_difference(yaw0, yaw1)) > 0.05 and absf(angle_difference(yaw0, yaw1)) < 0.8, "right stick smoothly rotates world turret yaw in OVER-TURRET mode")
+		host.tutorial_state["turret_yaw"] = 0.0
+		host.local_turret_yaw = 0.0
+		host.tutorial_state["player_pos"] = Vector2(0.0, 2.0)
+		host.tutorial_state["bot_pos"] = Vector2(0.0, -3.5)
+		host.tutorial_state["bot_hp"] = 100
+		host.tutorial_state["fire_cd"] = 0.0
+		host.local_aim.set("touch_index", 2)
+		TutorialController.tick(host, 1.0 / 30.0)
+		host.local_aim.set("touch_index", -1)
+		for _s in range(12):
+			TutorialController.tick(host, 1.0 / 30.0)
+		_check(int(host.tutorial_state["bot_hp"]) < 100, "tutorial shell deals real Scout damage to target bot")
+		host.tutorial_state["step"] = TutorialController.STEP_ABILITY
+		host.tutorial_state["dash_cd"] = 0.0
+		TutorialController.trigger_ability(host)
+		_check(float(host.tutorial_state["dash_cd"]) > 0.0, "tutorial DASH applies real Scout dash cooldown")
+		_check(int(host.tutorial_state["step"]) == TutorialController.STEP_DONE, "tutorial DASH completes STEP_ABILITY")
+
 		TutorialController.stop_tutorial(host, true)
 		_check(not host.tutorial_active, "stop_tutorial deactivates tutorial")
 		_check(not host.tutorial_banner.visible, "stop_tutorial hides banner")
