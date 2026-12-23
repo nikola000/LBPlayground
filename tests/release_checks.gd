@@ -251,6 +251,20 @@ func _run() -> void:
 	_check(vis_modes_norm == 6 and vis_cls_norm == 6, "Non-DEV mode shows curated 6 core modes & 6 core tank classes (got modes=%d, cls=%d)" % [vis_modes_norm, vis_cls_norm])
 	# Top-right hamburger menu & circular ability action button
 	_check(is_instance_valid(mob_host.hud_menu_btn) and is_instance_valid(mob_host.hud_menu_panel) and is_instance_valid(mob_host.hud_menu_lobby_btn), "Top-right HUD uses unified hamburger menu with lobby/settings/debug/leave drawer")
+	var menu_btn_idx: int = mob_host.hud_menu_btn.get_index()
+	var menu_panel_idx: int = mob_host.hud_menu_panel.get_index()
+	var hud_scrim: Node = mob_host.hud_safe.get_node_or_null("HudModalBackdropScrim")
+	_check(
+		menu_panel_idx > mob_host.scope_button.get_index()
+		and menu_panel_idx > mob_host.dash_button.get_index()
+		and menu_panel_idx > mob_host.chat_button.get_index()
+		and menu_panel_idx > mob_host.local_drive.get_index()
+		and menu_panel_idx > mob_host.local_aim.get_index()
+		and menu_btn_idx > mob_host.scope_button.get_index()
+		and hud_scrim != null
+		and menu_panel_idx < hud_scrim.get_index(),
+		"Hamburger menu button/drawer sit above scope/dash/chat/sticks in scene tree hit-test order and below modal scrim"
+	)
 	mob_host.hud_menu_btn.button_pressed = true
 	_check(mob_host.hud_menu_panel.visible and mob_host._is_blocking_ui_open(), "Opening hamburger menu shows drawer and blocks touch sticks")
 	mob_host._close_hud_menu()

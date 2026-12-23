@@ -1162,6 +1162,12 @@ static func build_end_panel_and_scrim(host: Node, bold_font: Font, body_font: Fo
 		host.hud_safe.move_child(host.forge_drawer, host.hud_safe.get_child_count() - 1)
 	if is_instance_valid(host.prep_banner):
 		host.hud_safe.move_child(host.prep_banner, host.hud_safe.get_child_count() - 1)
+	# Keep hamburger menu button and dropdown above combat HUD controls (scope/dash/chat/sticks/forge)
+	# because Godot 4 hit-tests Controls by scene tree order, not z_index.
+	if is_instance_valid(host.hud_menu_btn):
+		host.hud_safe.move_child(host.hud_menu_btn, host.hud_safe.get_child_count() - 1)
+	if is_instance_valid(host.hud_menu_panel):
+		host.hud_safe.move_child(host.hud_menu_panel, host.hud_safe.get_child_count() - 1)
 
 	# Shared full-screen backdrop scrim for all hud_safe modals (end_panel, lobby_panel, leave_confirm_panel, leaderboard_panel)
 	var hud_modal_scrim := ColorRect.new()
