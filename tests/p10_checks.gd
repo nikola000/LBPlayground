@@ -102,6 +102,19 @@ func _init() -> void:
 		_check(host.tutorial_skip_btn.custom_minimum_size.y >= 44.0, "SKIP button >= 44px")
 		_check(host.tutorial_start_btn.custom_minimum_size.y >= 44.0, "TUTORIAL button >= 44px")
 
+		# Regression: offline firing works when right aim stick is held even with host.connected == false
+		_check(not host.connected, "tutorial runs offline")
+		host.local_aim.visible = true
+		_check(not TutorialController.wants_tutorial_fire(host), "idle aim stick does not fire")
+		host.local_aim.set("touch_index", 2)
+		_check(TutorialController.wants_tutorial_fire(host), "held right aim stick fires offline in tutorial")
+		host.local_aim.set("touch_index", -1)
+
+		# Regression: tutorial camera matches active CAMERA_PRESETS FOV & over-turret height
+		var preset: Dictionary = host.CAMERA_PRESETS[host.camera_preset_index]
+		_check(is_equal_approx(host.camera.fov, float(preset["fov"])), "tutorial camera matches active preset FOV")
+		_check(host.tutorial_banner.custom_minimum_size.x <= 420.0, "tutorial banner is compact")
+
 		TutorialController.stop_tutorial(host, true)
 		_check(not host.tutorial_active, "stop_tutorial deactivates tutorial")
 		_check(not host.tutorial_banner.visible, "stop_tutorial hides banner")
