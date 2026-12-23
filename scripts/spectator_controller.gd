@@ -256,7 +256,7 @@ static func update_feed_and_markers(host: Node, delta: float) -> void:
 
 
 static func track_local_profile_stats(host: Node, snapshot: Dictionary, my_id: int) -> void:
-	if host.is_dedicated or my_id == 0 or not host.targets.has(my_id):
+	if host.is_dedicated or bool(host.get("tutorial_active")) or my_id == 0 or not host.targets.has(my_id):
 		return
 	var in_lobby_p: bool = bool(snapshot.get("lobby", false))
 	var snap_round: int = int(snapshot.get("round", 0))

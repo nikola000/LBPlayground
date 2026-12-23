@@ -567,7 +567,7 @@ static func update_lobby_hud(
 	if not is_instance_valid(host.lobby_panel):
 		return
 	var ui = host.HudBuilder
-	host.lobby_panel.visible = in_lobby and not is_done
+	host.lobby_panel.visible = in_lobby and not is_done and not bool(host.get("tutorial_active"))
 	if not host.lobby_panel.visible:
 		return
 	var bcnt2: int = int(host.current_result.get("bots", 0))

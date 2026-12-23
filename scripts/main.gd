@@ -553,9 +553,6 @@ var loading_active: bool = false
 var onboarding_seen: bool = false
 var tutorial_active: bool = false
 var tutorial_state: Dictionary = {}
-var tutorial_shells: Array = []
-var tutorial_player_view: Dictionary = {}
-var tutorial_bot_view: Dictionary = {}
 var tutorial_offer_panel: PanelContainer
 var tutorial_skip_btn: Button
 var tutorial_start_btn: Button
@@ -1101,7 +1098,10 @@ func room_joined(code: String, is_private: bool, host_id: int) -> void:
 	current_room_code = code
 	current_room_private = is_private
 	current_room_host_id = host_id
-	_save_active_session(code)
+	if tutorial_active:
+		TutorialController.on_room_joined(self)
+	else:
+		_save_active_session(code)
 	get_viewport().gui_release_focus()
 	if is_instance_valid(menu_panel):
 		menu_panel.visible = false
@@ -1560,11 +1560,10 @@ func _physics_process(delta: float) -> void:
 		server_phys_tick += 1
 		_server_tick(delta)
 		return
-	if tutorial_active:
-		TutorialController.tick(self, delta)
-		return
 	if not connected or not in_room:
 		return
+	if tutorial_active:
+		TutorialController.tick(self, delta)
 	# Steady 30 Hz while active (zero beat jitter on 30 Hz physics), 10 Hz heartbeat when idle.
 	var active_now: bool = (
 		absf(last_input.x) > 0.01 or absf(last_input.y) > 0.01
@@ -3409,9 +3408,6 @@ func _record_practice_hit(hit_world: Vector2) -> void:
 		practice_hit_log.remove_at(0)
 
 func _trigger_dash() -> void:
-	if tutorial_active:
-		TutorialController.trigger_ability(self)
-		return
 	if not connected or not input_focused or local_dash_cd > 0.05:
 		return
 	var my_id: int = multiplayer.get_unique_id()
