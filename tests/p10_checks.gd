@@ -90,12 +90,15 @@ func _init() -> void:
 		_check(host.onboarding_seen, "skip marks onboarding_seen = true")
 
 		# Live-room observer lifecycle (real match HUD + private room)
+		_check(host.has_method("set_bot_difficulty"), "host exposes set_bot_difficulty RPC")
+		_check(host.has_method("toggle_lobby_ready"), "host exposes toggle_lobby_ready RPC")
 		host.onboarding_seen = false
 		host.tutorial_active = true
 		TutorialController.on_room_joined(host)
 		_check(host.tutorial_banner.visible, "on_room_joined shows step banner")
 		_check(host.tutorial_highlight.visible and host.tutorial_highlight.active, "on_room_joined activates highlight")
 		_check(not host.lobby_panel.visible, "lobby modal stays hidden during tutorial")
+		_check(not host.scores_panel.visible, "scores_panel hidden so tutorial_banner is unobstructed")
 
 		# Simulate real live-match snapshots feeding MOVE -> AIM -> FIRE -> DASH
 		host.connected = true

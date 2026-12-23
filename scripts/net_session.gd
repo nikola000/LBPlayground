@@ -682,6 +682,8 @@ static func reset_connection(host: Node, message: String) -> void:
 	if is_instance_valid(host.tutorial_highlight):
 		host.tutorial_highlight.active = false
 		host.tutorial_highlight.visible = false
+	if is_instance_valid(host.scores_panel):
+		host.scores_panel.visible = true
 	host.ArenaVisuals.update_capture_zone_view(host.capture_zone_view, false, 0, 0.0)
 	host.scoreboard_tab_held = false
 	host.menu_status.text = message

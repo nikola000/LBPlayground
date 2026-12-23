@@ -1509,7 +1509,7 @@ static func update_hud(host: Node) -> void:
 	var bdiff_now: int = int(host.current_result.get("bdiff", host.BotAI.DIFF_HARD))
 	var bdiff_lbl: String = host.BotAI.diff_label(bdiff_now)
 	if is_instance_valid(host.solo_practice_bar):
-		var show_practice: bool = human_cnt <= 1 and not is_done and not in_lobby and players_data.size() >= 1
+		var show_practice: bool = human_cnt <= 1 and not is_done and not in_lobby and not bool(host.get("tutorial_active")) and players_data.size() >= 1
 		host.solo_practice_bar.visible = show_practice
 		if show_practice:
 			host.solo_bot_btn.text = "BOTS: OFF" if bcnt_now == 0 else "BOTS: %d" % bcnt_now
