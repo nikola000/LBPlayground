@@ -215,13 +215,25 @@ static func build_settings_and_dev_modals(host: Node, screen: Control, bold_font
 	ui._style_ui_btn(lb_settings_btn, "btn_cyan", "btn_cyan_hover", bold_font, m_btn_font, Color("f0fcff"))
 	lb_settings_btn.pressed.connect(host._open_leaderboard)
 	match_row2.add_child(lb_settings_btn)
+	var help_row := HBoxContainer.new()
+	help_row.add_theme_constant_override("separation", 12)
+	tab_match.add_child(help_row)
 	var htp_settings_btn := Button.new()
 	htp_settings_btn.text = "HOW TO PLAY"
+	htp_settings_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	htp_settings_btn.custom_minimum_size.y = m_btn_h
 	htp_settings_btn.focus_mode = Control.FOCUS_NONE
 	ui._style_ui_btn(htp_settings_btn, "btn_steel", "btn_steel_hover", bold_font, m_btn_font)
 	htp_settings_btn.pressed.connect(host._open_how_to_play)
-	tab_match.add_child(htp_settings_btn)
+	help_row.add_child(htp_settings_btn)
+	var tut_settings_btn := Button.new()
+	tut_settings_btn.text = "TUTORIAL (30s)"
+	tut_settings_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tut_settings_btn.custom_minimum_size.y = m_btn_h
+	tut_settings_btn.focus_mode = Control.FOCUS_NONE
+	ui._style_ui_btn(tut_settings_btn, "btn_green", "btn_green_hover", bold_font, m_btn_font, Color.WHITE)
+	tut_settings_btn.pressed.connect(host._open_tutorial)
+	help_row.add_child(tut_settings_btn)
 
 	# TAB 1 — GAMEPLAY (Camera, Aim Guide, Deadzone, Sound, Shake)
 	var tab_game := VBoxContainer.new()
@@ -1116,6 +1128,8 @@ static func build_screen_info_modals(host: Node, screen: Control, bold_font: Fon
 	modal_scrim.mouse_filter = Control.MOUSE_FILTER_STOP
 	modal_scrim.visible = false
 	screen.add_child(modal_scrim)
+	host.TutorialController.build_ui(host, screen, bold_font, body_font, is_mob)
+
 	# Keep scrim strictly above menu/hud and strictly below centered modals (drawers stay live without scrim)
 	if is_instance_valid(host.mobile_code_sheet):
 		screen.move_child(host.mobile_code_sheet, screen.get_child_count() - 1)
@@ -1124,6 +1138,8 @@ static func build_screen_info_modals(host: Node, screen: Control, bold_font: Fon
 	screen.move_child(host.how_to_play_panel, screen.get_child_count() - 1)
 	screen.move_child(host.tank_stats_panel, screen.get_child_count() - 1)
 	screen.move_child(host.update_modal, screen.get_child_count() - 1)
+	if is_instance_valid(host.tutorial_offer_panel):
+		screen.move_child(host.tutorial_offer_panel, screen.get_child_count() - 1)
 	var sync_modal_scrim := func() -> void:
 		var any_open: bool = (
 			(is_instance_valid(host.mobile_code_sheet) and host.mobile_code_sheet.visible)
@@ -1132,11 +1148,14 @@ static func build_screen_info_modals(host: Node, screen: Control, bold_font: Fon
 			or (is_instance_valid(host.how_to_play_panel) and host.how_to_play_panel.visible)
 			or (is_instance_valid(host.tank_stats_panel) and host.tank_stats_panel.visible)
 			or (is_instance_valid(host.update_modal) and host.update_modal.visible)
+			or (is_instance_valid(host.tutorial_offer_panel) and host.tutorial_offer_panel.visible)
 		)
 		modal_scrim.visible = any_open
 	var modal_nodes: Array[Control] = [
 		host.rooms_panel, host.settings_panel, host.how_to_play_panel, host.tank_stats_panel, host.update_modal
 	]
+	if is_instance_valid(host.tutorial_offer_panel):
+		modal_nodes.append(host.tutorial_offer_panel)
 	if is_instance_valid(host.mobile_code_sheet):
 		modal_nodes.append(host.mobile_code_sheet)
 	for mn in modal_nodes:
@@ -1149,7 +1168,9 @@ static func build_screen_info_modals(host: Node, screen: Control, bold_font: Fon
 	modal_scrim.gui_input.connect(func(ev: InputEvent) -> void:
 		if (ev is InputEventMouseButton and ev.device != InputEvent.DEVICE_ID_EMULATION and ev.button_index == MOUSE_BUTTON_LEFT and ev.pressed) or (ev is InputEventScreenTouch and ev.pressed):
 			modal_scrim.accept_event()
-			if host.tank_stats_panel.visible:
+			if is_instance_valid(host.tutorial_offer_panel) and host.tutorial_offer_panel.visible:
+				host._skip_tutorial()
+			elif host.tank_stats_panel.visible:
 				host._close_tank_stats()
 			elif host.how_to_play_panel.visible:
 				host._close_how_to_play()

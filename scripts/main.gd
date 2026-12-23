@@ -35,6 +35,7 @@ const SnapshotClient = preload("res://scripts/snapshot_client.gd")
 const ScopeController = preload("res://scripts/scope_controller.gd")
 const SpectatorController = preload("res://scripts/spectator_controller.gd")
 const ServerHardening = preload("res://scripts/server_hardening.gd")
+const TutorialController = preload("res://scripts/tutorial_controller.gd")
 const JOYSTICK_SCRIPT: Script = preload("res://scripts/virtual_stick.gd")
 
 const PORT: int = 2456
@@ -544,6 +545,19 @@ var loading_status_label: Label
 var loading_elapsed: float = 0.0
 var loading_active: bool = false
 var onboarding_seen: bool = false
+var tutorial_active: bool = false
+var tutorial_state: Dictionary = {}
+var tutorial_shells: Array = []
+var tutorial_player_view: Dictionary = {}
+var tutorial_bot_view: Dictionary = {}
+var tutorial_offer_panel: PanelContainer
+var tutorial_skip_btn: Button
+var tutorial_start_btn: Button
+var tutorial_banner: PanelContainer
+var tutorial_step_label: Label
+var tutorial_hint_label: Label
+var tutorial_complete_panel: PanelContainer
+var tutorial_highlight: Control
 var effect_label: Label
 var feed_label: Label
 var minimap: Control
@@ -715,8 +729,8 @@ func _ready() -> void:
 		add_child(ap)
 		sfx_pool.append(ap)
 	MusicManager.init(self)
-	if not onboarding_seen and DisplayServer.get_name() != "headless" and is_instance_valid(how_to_play_panel):
-		how_to_play_panel.visible = true
+	if not onboarding_seen and DisplayServer.get_name() != "headless" and is_instance_valid(tutorial_offer_panel):
+		TutorialController.open_offer(self)
 	if DisplayServer.get_name() != "headless" and is_instance_valid(loading_overlay):
 		loading_overlay.visible = true
 		loading_overlay.modulate.a = 1.0
@@ -1524,6 +1538,9 @@ func _physics_process(delta: float) -> void:
 	if is_dedicated:
 		server_phys_tick += 1
 		_server_tick(delta)
+		return
+	if tutorial_active:
+		TutorialController.tick(self, delta)
 		return
 	if not connected or not in_room:
 		return
@@ -2385,6 +2402,20 @@ func _on_update_download_completed(result: int, response_code: int, headers: Pac
 
 func _apply_windows_self_update() -> void:
 	UpdateManager.apply_windows_self_update(self)
+
+func _open_tutorial() -> void:
+	if is_instance_valid(settings_button) and settings_button.button_pressed:
+		settings_button.button_pressed = false
+	TutorialController.start_tutorial(self)
+
+func _open_tutorial_offer() -> void:
+	TutorialController.open_offer(self)
+
+func _skip_tutorial() -> void:
+	TutorialController.skip_tutorial(self)
+
+func _stop_tutorial(mark_seen: bool = true) -> void:
+	TutorialController.stop_tutorial(self, mark_seen)
 
 func _open_how_to_play() -> void:
 	if is_instance_valid(settings_button) and settings_button.button_pressed:
@@ -3318,6 +3349,9 @@ func _record_practice_hit(hit_world: Vector2) -> void:
 		practice_hit_log.remove_at(0)
 
 func _trigger_dash() -> void:
+	if tutorial_active:
+		TutorialController.trigger_ability(self)
+		return
 	if not connected or not input_focused or local_dash_cd > 0.05:
 		return
 	var my_id: int = multiplayer.get_unique_id()
