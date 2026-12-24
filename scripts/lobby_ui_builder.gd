@@ -229,24 +229,32 @@ static func build_lobby_panel(host: Node, bold_font: Font, body_font: Font, end_
 		for _ti_r in range(host.ModeSystem.MAX_TEAMS):
 			var rtb := Button.new()
 			rtb.text = host.ModeSystem.TEAM_COLOR_LABELS[host.ModeSystem.DEFAULT_TEAM_COLORS[_ti_r]]
-			rtb.custom_minimum_size = Vector2(72, 44)
+			rtb.custom_minimum_size = Vector2(62, 44)
 			rtb.focus_mode = Control.FOCUS_NONE
 			rtb.mouse_filter = Control.MOUSE_FILTER_PASS
 			rtb.add_theme_font_override("font", bold_font)
-			rtb.add_theme_font_size_override("font_size", 13)
+			rtb.add_theme_font_size_override("font_size", 12)
 			rtb.add_theme_constant_override("outline_size", 2)
 			rtb.add_theme_color_override("font_outline_color", Color(0.02, 0.05, 0.09, 0.92))
 			rtb.visible = false
 			rteam_box.add_child(rtb)
 			rteam_btns.append(rtb)
+		var rbdiff_btn := Button.new()
+		rbdiff_btn.text = "HARD"
+		rbdiff_btn.custom_minimum_size = Vector2(74, 44)
+		rbdiff_btn.focus_mode = Control.FOCUS_NONE
+		rbdiff_btn.mouse_filter = Control.MOUSE_FILTER_PASS
+		ui._style_ui_btn(rbdiff_btn, "btn_steel", "btn_steel_hover", bold_font, 12, Color("ffdf7a"))
+		rbdiff_btn.visible = false
+		rrow.add_child(rbdiff_btn)
 		var rkick_btn := Button.new()
 		rkick_btn.text = "KICK"
-		rkick_btn.custom_minimum_size = Vector2(72, 44)
+		rkick_btn.custom_minimum_size = Vector2(64, 44)
 		rkick_btn.focus_mode = Control.FOCUS_NONE
 		rkick_btn.mouse_filter = Control.MOUSE_FILTER_PASS
-		ui._style_ui_btn(rkick_btn, "btn_steel", "btn_steel_hover", bold_font, 13, Color("ff9e9e"))
+		ui._style_ui_btn(rkick_btn, "btn_steel", "btn_steel_hover", bold_font, 12, Color("ff9e9e"))
 		rrow.add_child(rkick_btn)
-		host.lobby_roster_rows.append({"panel": rpanel, "label": rlbl, "team_box": rteam_box, "team_btns": rteam_btns, "team_btn": rteam_btns[0], "kick_btn": rkick_btn, "pid": 0, "team": 1})
+		host.lobby_roster_rows.append({"panel": rpanel, "label": rlbl, "team_box": rteam_box, "team_btns": rteam_btns, "team_btn": rteam_btns[0], "bdiff_btn": rbdiff_btn, "kick_btn": rkick_btn, "pid": 0, "team": 1, "bdiff": -1})
 
 	var players_bottom := HBoxContainer.new()
 	players_bottom.add_theme_constant_override("separation", 8)
@@ -285,11 +293,11 @@ static func build_lobby_panel(host: Node, bold_font: Font, body_font: Font, end_
 	host.lobby_swap_btn.pressed.connect(host._request_swap_team)
 	players_bottom.add_child(host.lobby_swap_btn)
 	host.lobby_fill_bots_btn = Button.new()
-	host.lobby_fill_bots_btn.text = "FILL BOTS"
-	host.lobby_fill_bots_btn.custom_minimum_size = Vector2(118, 44)
+	host.lobby_fill_bots_btn.text = "+ ADD BOT"
+	host.lobby_fill_bots_btn.custom_minimum_size = Vector2(124, 44)
 	host.lobby_fill_bots_btn.focus_mode = Control.FOCUS_NONE
 	ui._style_ui_btn(host.lobby_fill_bots_btn, "btn_amber", "btn_amber_hover", bold_font, 14, Color("fff6dc"))
-	host.lobby_fill_bots_btn.pressed.connect(host._request_fill_bots_for_mode)
+	host.lobby_fill_bots_btn.pressed.connect(host._request_add_bot)
 	players_bottom.add_child(host.lobby_fill_bots_btn)
 
 	# --- PAGE 1: MATCH RULES (1-Tap Presets Strip + 2x2 Card Grid) ---
@@ -846,9 +854,13 @@ static func update_lobby_hud(
 		host.lobby_class_btn.disabled = not can_pick_class
 		host.lobby_class_btn.modulate.a = 1.0 if can_pick_class else 0.40
 	if is_instance_valid(host.lobby_fill_bots_btn):
-		var can_fill: bool = need_more and is_host
-		host.lobby_fill_bots_btn.disabled = not can_fill
-		host.lobby_fill_bots_btn.modulate.a = 1.0 if can_fill else 0.35
+		var cur_bot_cnt: int = 0
+		for spid in sorted_ids:
+			if int(spid) < 0:
+				cur_bot_cnt += 1
+		var can_add_bot: bool = is_host and sorted_ids.size() < host.MAX_CLIENTS and cur_bot_cnt < host.BotAI.MAX_BOTS
+		host.lobby_fill_bots_btn.disabled = not can_add_bot
+		host.lobby_fill_bots_btn.modulate.a = 1.0 if can_add_bot else 0.35
 	if is_instance_valid(host.lobby_team_colors_row):
 		host.lobby_team_colors_row.visible = is_tm_mode
 		for ti in range(host.lobby_team_color_btns.size()):
@@ -900,12 +912,13 @@ static func update_lobby_hud(
 		var rteam_btns: Array = rdict["team_btns"]
 		rteam_box.visible = is_tm_mode
 		var can_pick_team: bool = is_host or lid == my_id
-		var cur_tm: int = clampi(maxi(1, ltm), 1, maxi(2, tc_hud))
+		var pick_slots: int = host.ModeSystem.MAX_TEAMS if can_multi_team else tc_hud
+		var cur_tm: int = clampi(maxi(1, ltm), 1, maxi(2, pick_slots))
 		if is_tm_mode:
 			for tidx in range(rteam_btns.size()):
 				var tb_i: Button = rteam_btns[tidx]
 				var tm_num: int = tidx + 1
-				var show_tb: bool = tm_num <= tc_hud and (can_pick_team or tm_num == cur_tm)
+				var show_tb: bool = tm_num <= pick_slots and (can_pick_team or tm_num == cur_tm)
 				tb_i.visible = show_tb
 				if not show_tb:
 					continue
@@ -924,6 +937,23 @@ static func update_lobby_hud(
 					for c in tb_i.pressed.get_connections():
 						tb_i.pressed.disconnect(c["callable"])
 					tb_i.pressed.connect(host._set_player_team.bind(lid, tm_num))
+		var rbdiff_btn: Button = rdict["bdiff_btn"]
+		var is_bot_row: bool = lid < 0
+		rbdiff_btn.visible = is_bot_row
+		if is_bot_row:
+			var bdiffs_dict: Dictionary = host.current_result.get("bdiffs", {}) if host.current_result.get("bdiffs") is Dictionary else {}
+			var row_bdiff: int = host.BotAI.clamp_difficulty(int(bdiffs_dict.get(lid, bdiff_idx2)))
+			var bd_txt: String = host.BotAI.diff_label(row_bdiff)
+			if rbdiff_btn.text != bd_txt:
+				rbdiff_btn.text = bd_txt
+			var bd_cols: Array[Color] = [Color("6ef0a8"), Color("7fd4ff"), Color("ffdf7a"), Color("ff8080")]
+			rbdiff_btn.add_theme_color_override("font_color", bd_cols[row_bdiff])
+			rbdiff_btn.disabled = not is_host
+			if int(rdict["pid"]) != lid or int(rdict.get("bdiff", -1)) != row_bdiff or rbdiff_btn.pressed.get_connections().is_empty():
+				for c in rbdiff_btn.pressed.get_connections():
+					rbdiff_btn.pressed.disconnect(c["callable"])
+				rbdiff_btn.pressed.connect(host._cycle_single_bot_difficulty.bind(lid, row_bdiff))
+			rdict["bdiff"] = row_bdiff
 		var rkick_btn: Button = rdict["kick_btn"]
 		var can_kick: bool = is_host and lid != my_id
 		rkick_btn.visible = can_kick

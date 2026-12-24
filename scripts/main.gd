@@ -1293,6 +1293,16 @@ func set_bot_count(count: int) -> void:
 func set_bot_difficulty(diff: int) -> void:
 	RoomLobbyController.set_bot_difficulty(self, diff)
 
+
+@rpc("any_peer", "call_remote", "reliable")
+func add_one_bot() -> void:
+	RoomLobbyController.add_one_bot(self)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func set_single_bot_difficulty(bot_id: int, diff: int) -> void:
+	RoomLobbyController.set_single_bot_difficulty(self, bot_id, diff)
+
 @rpc("any_peer", "call_remote", "reliable")
 func set_powerup_freq(freq: String) -> void:
 	RoomLobbyController.set_powerup_freq(self, freq)
@@ -1470,7 +1480,7 @@ func _update_mines(delta: float) -> void:
 		if triggered_id != 0:
 			mines.remove_at(i)
 			var my_y: float = MapData.get_ground_height(map_data, mpos) + 0.65
-			_room_combat_event(2, mpos, owner_id)
+			_room_combat_event(8, mpos, owner_id)
 			_damage_tank(triggered_id, owner_id, mpos, 45, 2)
 			if finished_match:
 				return
@@ -3752,6 +3762,19 @@ func _is_minimap_allowed() -> bool:
 func _request_fill_bots_for_mode() -> void:
 	if connected:
 		fill_bots_for_mode.rpc_id(1)
+	_play_sound("ui_click", 0.02)
+
+
+func _request_add_bot() -> void:
+	if connected:
+		add_one_bot.rpc_id(1)
+	_play_sound("ui_click", 0.02)
+
+
+func _cycle_single_bot_difficulty(bot_id: int, cur_diff: int) -> void:
+	if connected:
+		var nxt: int = (BotAI.clamp_difficulty(cur_diff) + 1) % BotAI.DIFF_NAMES.size()
+		set_single_bot_difficulty.rpc_id(1, bot_id, nxt)
 	_play_sound("ui_click", 0.02)
 
 func _close_lobby_overlay() -> void:

@@ -119,7 +119,7 @@ static func check_shell_hit(host: Node, point: Vector2, shell_y: float, dmg: int
 				continue
 			cv["hp"] = maxi(0, int(cv["hp"]) - maxi(10, dmg))
 			if int(cv["hp"]) <= 0:
-				host._room_combat_event(2, cpos, 0)
+				host._room_combat_event(9, cpos, int(cv["kind"]))
 			else:
 				host._room_combat_event(1, point, 0)
 			host._send_lifecycle()
@@ -137,5 +137,5 @@ static func check_dash_ram(host: Node, pos: Vector2, tank_radius: float) -> void
 		var pair_r: float = tank_radius + float(cv["r"]) + 0.35
 		if pos.distance_squared_to(cpos) <= pair_r * pair_r:
 			cv["hp"] = 0
-			host._room_combat_event(2, cpos, 0)
+			host._room_combat_event(9, cpos, int(cv["kind"]))
 			host._send_lifecycle()

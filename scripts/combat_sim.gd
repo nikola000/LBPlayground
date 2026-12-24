@@ -163,7 +163,7 @@ static func step_shell(host: Node, i: int, delta: float) -> bool:
 				host._room_combat_event(5, point, int(shell["owner"]))
 				bounced = true
 				break
-			host._room_combat_event(2 if splash > 0.0 else 1, point, 0)
+			host._room_combat_event(8 if splash > 0.0 else 1, point, 0)
 			hit = true
 			hit_point = point
 			break

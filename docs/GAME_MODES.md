@@ -29,7 +29,7 @@ Source of truth: [scripts/mode_system.gd](../scripts/mode_system.gd), [scripts/r
 | Setting | Snapshot Key | Values | Default |
 | --- | --- | --- | --- |
 | Mode | `mode` | 10 modes above | `ffa` |
-| AI Bots | `bots` | `0..4` (`OFF`, `1..4`) | `0` |
+| AI Bots | `bots` | `0..7` (`OFF`, `1..7`; Lobby `+ ADD BOT` adds 1 at a time) | `0` |
 | AI Difficulty | `bdiff` | `0=EASY`, `1=NORMAL`, `2=HARD`, `3=INSANE` | `2` (`HARD`) |
 | Powerup Freq | `pfreq` | `off`, `low`, `normal`, `high` | `normal` |
 | Match Length / Goal | `mlen` | `short` (2m), `normal` (5m), `long` (8m) — also scales mode score targets | `normal` |

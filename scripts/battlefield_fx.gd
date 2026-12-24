@@ -23,6 +23,8 @@ const TRACK_BASE_ALPHA: float = 0.52
 static var _wreck_hull_mat: StandardMaterial3D = null
 static var _wreck_trim_mat: StandardMaterial3D = null
 static var _wreck_track_mat: StandardMaterial3D = null
+static var _rubble_wood_mat: StandardMaterial3D = null
+static var _rubble_concrete_mat: StandardMaterial3D = null
 static var _track_mesh: QuadMesh = null
 static var _track_mat: StandardMaterial3D = null
 
@@ -43,6 +45,14 @@ static func _ensure_wreck_materials() -> void:
 	_wreck_track_mat = StandardMaterial3D.new()
 	_wreck_track_mat.albedo_color = Color(0.06, 0.06, 0.06, 1.0)
 	_wreck_track_mat.roughness = 1.0
+
+	_rubble_wood_mat = StandardMaterial3D.new()
+	_rubble_wood_mat.albedo_color = Color(0.48, 0.31, 0.16, 1.0)
+	_rubble_wood_mat.roughness = 0.94
+
+	_rubble_concrete_mat = StandardMaterial3D.new()
+	_rubble_concrete_mat.albedo_color = Color(0.46, 0.48, 0.50, 1.0)
+	_rubble_concrete_mat.roughness = 0.96
 
 
 static func find_victim_pose(host: Node, pos: Vector2, owner_id: int) -> Dictionary:
@@ -150,6 +160,53 @@ static func spawn_wreck(host: Node, pos: Vector2, hull_yaw: float, turret_yaw: f
 	}
 	host.wreck_list.append(entry)
 	return entry
+
+
+## Short-lived low-poly rubble chunks for destroyed cover (0=wooden crate planks, 1=concrete barrier slabs).
+static func spawn_cover_rubble(host: Node, pos: Vector2, cover_kind: int = 0) -> void:
+	if not is_instance_valid(host.world_root):
+		return
+	_ensure_wreck_materials()
+	var is_low: bool = bool(host.graphics_low)
+	var gy: float = MapData.get_ground_height(host.map_data, pos)
+	var root := Node3D.new()
+	root.name = "CoverRubble"
+	root.position = Vector3(pos.x, gy, pos.y)
+	host.world_root.add_child(root)
+
+	var mat: StandardMaterial3D = _rubble_concrete_mat if cover_kind == 1 else _rubble_wood_mat
+	var count: int = 4 if is_low else 6
+	var tw := host.create_tween()
+	tw.set_parallel(true)
+	var stay_sec: float = 1.8 if is_low else 2.8
+	var sink_sec: float = 0.65
+
+	for i in range(count):
+		var bm := BoxMesh.new()
+		if cover_kind == 1:
+			# Chunky broken concrete blocks
+			bm.size = Vector3(randf_range(0.32, 0.58), randf_range(0.18, 0.36), randf_range(0.28, 0.52))
+		else:
+			# Splintered wooden crate planks/blocks
+			bm.size = Vector3(randf_range(0.50, 0.85), randf_range(0.08, 0.14), randf_range(0.16, 0.28))
+		var chunk := MeshInstance3D.new()
+		chunk.mesh = bm
+		chunk.material_override = mat
+		chunk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var ang: float = (TAU / float(count)) * float(i) + randf_range(-0.32, 0.32)
+		var out_dist: float = randf_range(0.65, 1.85)
+		var end_x: float = cos(ang) * out_dist
+		var end_z: float = sin(ang) * out_dist
+		var rest_y: float = bm.size.y * 0.45
+		chunk.position = Vector3(cos(ang) * 0.25, 0.45 + randf_range(0.0, 0.35), sin(ang) * 0.25)
+		chunk.rotation = Vector3(randf_range(-0.6, 0.6), randf_range(0.0, TAU), randf_range(-0.6, 0.6))
+		root.add_child(chunk)
+		var end_rot := Vector3(randf_range(-0.22, 0.22), chunk.rotation.y + randf_range(-1.2, 1.2), randf_range(-0.22, 0.22))
+		tw.tween_property(chunk, "position", Vector3(end_x, rest_y, end_z), 0.36).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(chunk, "rotation", end_rot, 0.36).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(chunk, "position:y", -0.35, sink_sec).set_delay(0.36 + stay_sec).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+
+	tw.finished.connect(root.queue_free)
 
 
 static func step_wrecks(host: Node, delta: float) -> void:

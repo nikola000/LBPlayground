@@ -2230,71 +2230,130 @@ static func spawn_dash_vfx(host: Node, world_root: Node3D, p: Vector2, height: f
 static func spawn_fire_zone_vfx(host: Node, world_root: Node3D, p: Vector2, height: float, dur: float = 3.0, radius: float = 2.8) -> void:
 	if not is_instance_valid(world_root):
 		return
+	var is_low: bool = bool(host.get("graphics_low"))
 	var root := Node3D.new()
 	root.position = Vector3(p.x, height, p.y)
 	world_root.add_child(root)
+
 	# Glowing hazard perimeter ring on the ground
 	var ring_mesh := TorusMesh.new()
-	ring_mesh.inner_radius = maxf(0.4, radius - 0.28)
+	ring_mesh.inner_radius = maxf(0.4, radius - 0.26)
 	ring_mesh.outer_radius = radius
 	ring_mesh.rings = 24
 	ring_mesh.ring_segments = 6
 	var ring_mat := StandardMaterial3D.new()
-	ring_mat.albedo_color = Color(1.0, 0.42, 0.10, 0.72)
+	ring_mat.albedo_color = Color(1.0, 0.42, 0.10, 0.68)
 	ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	var ring := MeshInstance3D.new()
 	ring.mesh = ring_mesh
 	ring.material_override = ring_mat
-	ring.scale = Vector3(1.0, 0.22, 1.0)
+	ring.scale = Vector3(1.0, 0.20, 1.0)
 	root.add_child(ring)
+
 	# Warm inner scorched ember disc
 	var disc_mesh := CylinderMesh.new()
 	disc_mesh.top_radius = radius * 0.88
 	disc_mesh.bottom_radius = radius * 0.92
 	disc_mesh.height = 0.05
-	disc_mesh.radial_segments = 18
+	disc_mesh.radial_segments = 16
 	var disc_mat := StandardMaterial3D.new()
-	disc_mat.albedo_color = Color(0.95, 0.26, 0.06, 0.34)
+	disc_mat.albedo_color = Color(0.88, 0.22, 0.05, 0.36)
 	disc_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	disc_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	var disc := MeshInstance3D.new()
 	disc.mesh = disc_mesh
 	disc.material_override = disc_mat
 	root.add_child(disc)
-	# Flickering flame tongues inside the patch
-	var flame_mats: Array[StandardMaterial3D] = []
-	var flame_nodes: Array[MeshInstance3D] = []
+
+	# Stylized faceted low-poly fire clusters (layered red-orange base -> bright orange mid -> golden yellow core)
+	# Uses diamond-rotated low-poly BoxMesh/SphereMesh(4x2) instead of sharp cones/spikes!
+	var poly_mesh := SphereMesh.new()
+	poly_mesh.radius = 0.42
+	poly_mesh.height = 0.92
+	poly_mesh.radial_segments = 5
+	poly_mesh.rings = 2
+	var ember_mesh := BoxMesh.new()
+	ember_mesh.size = Vector3(0.14, 0.14, 0.14)
+
 	var offsets: Array[Vector2] = [
-		Vector2(0.0, 0.0), Vector2(1.1, 0.65), Vector2(-1.05, 0.75),
-		Vector2(0.85, -1.05), Vector2(-0.95, -0.85), Vector2(0.15, 1.45)
+		Vector2(0.0, 0.0), Vector2(1.05, 0.55), Vector2(-1.0, 0.65),
+		Vector2(0.80, -0.95), Vector2(-0.88, -0.78), Vector2(0.12, 1.32),
+		Vector2(-0.22, -1.25)
 	]
-	for fi in range(offsets.size()):
-		var fmat := StandardMaterial3D.new()
-		fmat.albedo_color = Color(1.0, 0.68, 0.16, 0.85) if fi % 2 == 0 else Color(1.0, 0.34, 0.08, 0.80)
-		fmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		fmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		var cone := MeshInstance3D.new()
-		cone.mesh = _get_vfx_cone()
-		cone.material_override = fmat
-		var off: Vector2 = offsets[fi]
-		var sc: float = 1.15 if fi == 0 else randf_range(0.75, 1.05)
-		cone.position = Vector3(off.x, 0.55 * sc, off.y)
-		cone.scale = Vector3(sc * 1.4, sc * 1.1, sc * 1.4)
-		root.add_child(cone)
-		flame_mats.append(fmat)
-		flame_nodes.append(cone)
+	if is_low:
+		offsets = offsets.slice(0, 4)
+
+	var layer_colors: Array[Color] = [
+		Color(0.95, 0.24, 0.05, 0.86),  # Outer red-orange flame
+		Color(1.00, 0.52, 0.08, 0.90),  # Mid vibrant orange flame
+		Color(1.00, 0.86, 0.24, 0.92)   # Inner golden-yellow core
+	]
+	var layer_mats: Array[StandardMaterial3D] = []
+	for col in layer_colors:
+		var lm := StandardMaterial3D.new()
+		lm.albedo_color = col
+		lm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		lm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		layer_mats.append(lm)
+
 	var tw := host.create_tween()
 	tw.set_parallel(true)
-	# Subtle flame flicker loop via scale pulse + smooth fade-out in final 0.7s
-	for fi in range(flame_nodes.size()):
-		var fn: MeshInstance3D = flame_nodes[fi]
-		var base_s: Vector3 = fn.scale
-		tw.tween_property(fn, "scale", Vector3(base_s.x * 0.85, base_s.y * 1.32, base_s.z * 0.85), dur * 0.45).set_trans(Tween.TRANS_SINE)
-		tw.tween_property(fn, "scale", Vector3(base_s.x * 0.35, 0.08, base_s.z * 0.35), dur * 0.55).set_delay(dur * 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		tw.tween_property(flame_mats[fi], "albedo_color", Color(1.0, 0.3, 0.05, 0.0), 0.75).set_delay(maxf(0.1, dur - 0.75))
-	tw.tween_property(ring_mat, "albedo_color", Color(1.0, 0.35, 0.08, 0.0), 0.75).set_delay(maxf(0.1, dur - 0.75))
-	tw.tween_property(disc_mat, "albedo_color", Color(0.95, 0.24, 0.05, 0.0), 0.75).set_delay(maxf(0.1, dur - 0.75))
+
+	for fi in range(offsets.size()):
+		var off: Vector2 = offsets[fi]
+		var sc: float = 1.25 if fi == 0 else randf_range(0.75, 1.08)
+		var cluster := Node3D.new()
+		cluster.position = Vector3(off.x, 0.08, off.y)
+		cluster.rotation.y = randf_range(0.0, TAU)
+		root.add_child(cluster)
+
+		# 3 layered low-poly flame blobs per cluster (2 on GRAPHICS: LOW)
+		var layers: int = 2 if is_low else 3
+		for li in range(layers):
+			var f_mi := MeshInstance3D.new()
+			f_mi.mesh = poly_mesh
+			f_mi.material_override = layer_mats[li]
+			var w_sc: float = sc * (1.28 - float(li) * 0.28)
+			var h_sc: float = sc * (0.92 + float(li) * 0.26)
+			f_mi.position = Vector3(randf_range(-0.10, 0.10), 0.28 * sc + float(li) * 0.20 * sc, randf_range(-0.10, 0.10))
+			f_mi.rotation = Vector3(randf_range(-0.22, 0.22), randf_range(0.0, TAU), randf_range(-0.22, 0.22))
+			f_mi.scale = Vector3(w_sc, h_sc, w_sc)
+			cluster.add_child(f_mi)
+
+		# Organic multi-beat flicker + gentle swirl + smooth die-down
+		var phase_d: float = float(fi % 3) * 0.08
+		var beat: float = maxf(0.28, (dur - 0.65) / 4.0)
+		var c_tw := host.create_tween()
+		c_tw.tween_property(cluster, "scale", Vector3(0.92, 1.24, 0.92), beat).set_delay(phase_d).set_trans(Tween.TRANS_SINE)
+		c_tw.tween_property(cluster, "scale", Vector3(1.12, 0.86, 1.12), beat).set_trans(Tween.TRANS_SINE)
+		c_tw.tween_property(cluster, "scale", Vector3(0.95, 1.18, 0.95), beat).set_trans(Tween.TRANS_SINE)
+		c_tw.tween_property(cluster, "scale", Vector3(0.25, 0.05, 0.25), maxf(0.4, dur - beat * 3.0 - phase_d)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_property(cluster, "rotation:y", cluster.rotation.y + (1.4 if fi % 2 == 0 else -1.4), dur)
+
+	# Rising low-poly ember cubes
+	var ember_count: int = 3 if is_low else 6
+	for ei in range(ember_count):
+		var em := MeshInstance3D.new()
+		em.mesh = ember_mesh
+		em.material_override = layer_mats[2]
+		var ang: float = randf_range(0.0, TAU)
+		var r_em: float = randf_range(0.2, radius * 0.65)
+		em.position = Vector3(cos(ang) * r_em, 0.35, sin(ang) * r_em)
+		em.rotation = Vector3(randf_range(0.0, PI), randf_range(0.0, PI), randf_range(0.0, PI))
+		root.add_child(em)
+		var e_delay: float = randf_range(0.0, dur * 0.45)
+		var e_dur: float = clampf(dur - e_delay - 0.15, 0.6, 1.6)
+		tw.tween_property(em, "position", Vector3(em.position.x + randf_range(-0.5, 0.5), randf_range(2.1, 3.4), em.position.z + randf_range(-0.5, 0.5)), e_dur).set_delay(e_delay).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(em, "scale", Vector3.ONE * 0.05, e_dur).set_delay(e_delay)
+
+	# Soft rising dark smoke puffs above the fire patch
+	spawn_smoke_puffs(host, world_root, p, Color(0.16, 0.15, 0.15, 0.46), 3 if is_low else 5, height + 0.85, 1.2, 2.2, 0.45, minf(1.6, dur * 0.7), 1.45)
+
+	for lm in layer_mats:
+		tw.tween_property(lm, "albedo_color", Color(1.0, 0.32, 0.05, 0.0), 0.70).set_delay(maxf(0.1, dur - 0.70))
+	tw.tween_property(ring_mat, "albedo_color", Color(1.0, 0.35, 0.08, 0.0), 0.70).set_delay(maxf(0.1, dur - 0.70))
+	tw.tween_property(disc_mat, "albedo_color", Color(0.88, 0.22, 0.05, 0.0), 0.70).set_delay(maxf(0.1, dur - 0.70))
 	tw.finished.connect(root.queue_free)
 
 

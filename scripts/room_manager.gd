@@ -517,6 +517,12 @@ static func make_snapshot(host: Node, include_static: bool = true, include_playe
 	if full_players:
 		out["bots"] = host.bot_target_count
 		out["bdiff"] = host.bot_difficulty
+		var bdiffs_map: Dictionary = {}
+		for b_pid in host.players.keys():
+			if int(b_pid) < 0:
+				bdiffs_map[int(b_pid)] = BotAI.get_bot_difficulty(host, host.players[b_pid])
+		if not bdiffs_map.is_empty():
+			out["bdiffs"] = bdiffs_map
 		out["humans"] = BotAI.human_count(host)
 		out["mode"] = host.game_mode
 		out["pfreq"] = host.powerup_freq

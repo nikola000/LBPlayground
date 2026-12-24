@@ -166,7 +166,7 @@ static func detonate(host: Node, barrel: Dictionary, shooter_id: int, depth: int
 	barrel["respawn"] = BARREL_RESPAWN
 	barrel["fuse"] = 0.0
 	var bpos: Vector2 = barrel["pos"]
-	host._room_combat_event(2, bpos, shooter_id)
+	host._room_combat_event(8, bpos, shooter_id)
 	# Spawn 3-second lingering fire zone at blast site.
 	if host.get("fire_zones") != null:
 		host.fire_zones.append({

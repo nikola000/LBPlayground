@@ -1,7 +1,7 @@
 # LBTanks — Gameplay Features & Combat Systems
 
 ## 1. AI Bots & 4 Difficulties (`scripts/bot_ai.gd`, `scripts/main.gd`)
-- Bots live in `players` under negative peer IDs (`-1, -2, ...`, `MAX_BOTS = 4`), spawn across all **9 tank classes**, and share the exact server-authoritative ability handler (`_activate_ability`).
+- Bots live in `players` under negative peer IDs (`-1, -2, ...`, `MAX_BOTS = 7`), spawn across all **9 tank classes**, support per-bot difficulty (`bot_diff` / snapshot `"bdiffs"`), and share the exact server-authoritative ability handler (`_activate_ability`).
 - **Difficulty profiles (`bot_difficulty` `0..3`, default `2 = HARD`):**
   - **0 — EASY:** `aim_rate=2.0`, `wobble=0.15`, `lead=0.0`, `fire_pause=0.42..0.85s`, `los_range=34m`, `radar_range=38m`, `throttle=74%`, `obj_weight=0.35`, `coop=0.0`, no abilities/bubbles/hazards.
   - **1 — NORMAL:** `aim_rate=3.2`, `wobble=0.085`, `lead=0.30`, `fire_pause=0.12..0.28s`, `los_range=42m`, `radar_range=75m`, `throttle=90%`, `obj_weight=0.65`, `coop=0.45`, grabs bubbles/repair pads, avoids fire zones/mines, moderate ability use & basic team escort.
@@ -26,7 +26,7 @@
 ## 4. Explosive Barrels, Chain Reactions & Fire Zones (`scripts/barrel_system.gd`, `scripts/arena_visuals.gd`)
 - 4–8 tactical spots (layout-dependent) plus up to **2 paired companion barrels (`3.8m` apart)** for natural chain reactions. `r = 0.72m`, blast radius `6.8m`, damage `24–55` with falloff, `18s` respawn (blocked if a tank stands on the spot).
 - **Staggered Chain Reaction:** Detonating a barrel queues nearby live barrels within `6.8m` on a **`0.18s` fuse** (capped depth 3) instead of instant simultaneous pops.
-- **3s Post-Explosion Fire Zone:** Every detonated barrel spawns a server-authoritative `3.0s` burning zone (`r = 2.8m`) that ticks `6 DMG` every `0.5s` on unshielded tanks inside, paired with client ground flame/ember VFX via `combat_event kind=7` (`spawn_fire_zone_vfx`).
+- **3s Post-Explosion Fire Zone:** Every detonated barrel emits `combat_event kind=8` (non-tank explosion — no tank wreck) and spawns a server-authoritative `3.0s` burning zone (`r = 2.8m`) that ticks `6 DMG` every `0.5s` on unshielded tanks inside, paired with stylized faceted low-poly fire clusters + rising ember cubes + smoke via `combat_event kind=7` (`spawn_fire_zone_vfx`). Destroyed covers emit `combat_event kind=9` spawning short-lived low-poly wood/concrete rubble (`BattlefieldFx.spawn_cover_rubble`) instead of tank wrecks.
 
 ## 5. Powerup & Mystery Bubbles (`scripts/bubble_system.gd`)
 - Positive buffs: `repair`, `overdrive`, `power`, `shield`. Mystery `?` bubbles can grant buffs or nerfs (`slow`, `overheat`).

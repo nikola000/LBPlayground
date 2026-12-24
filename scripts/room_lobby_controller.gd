@@ -55,15 +55,74 @@ static func set_bot_difficulty(host: Node, diff: int) -> void:
 		host._unbind_room(room)
 		return
 	var clamped: int = host.BotAI.clamp_difficulty(diff)
-	if clamped == host.bot_difficulty:
+	var changed_any: bool = (clamped != host.bot_difficulty)
+	host.bot_difficulty = clamped
+	for pid in host.players.keys():
+		if int(pid) < 0:
+			if int(host.players[pid].get("bot_diff", clamped)) != clamped:
+				changed_any = true
+			host.players[pid]["bot_diff"] = clamped
+	if not changed_any:
 		host._unbind_room(room)
 		return
-	host.bot_difficulty = clamped
 	if host.finished_match:
 		host.rematch_countdown = host.AUTO_REMATCH_SECONDS
 	var pname: String = str(host.players[sender_id].get("name", "Player"))
 	host._room_feed_event("%s set AI Difficulty: %s" % [pname, host.BotAI.diff_label(host.bot_difficulty)], "7fd4ff")
 	host._send_lifecycle()
+	host._unbind_room(room)
+
+
+static func add_one_bot_in_bound_room(host: Node) -> bool:
+	var humans: int = host.BotAI.human_count(host)
+	var cur_bots: int = host.BotAI.bot_count(host)
+	var max_allowed: int = mini(host.BotAI.MAX_BOTS, host.MAX_CLIENTS - humans)
+	if cur_bots >= max_allowed or host.players.size() >= host.MAX_CLIENTS:
+		return false
+	host.bot_target_count = cur_bots + 1
+	host.BotAI.sync_bots(host)
+	if host.ModeSystem.is_team_active(host.game_mode, host.team_count):
+		host.ModeSystem.rebalance_teams(host)
+	return host.BotAI.bot_count(host) > cur_bots
+
+
+static func add_one_bot(host: Node) -> void:
+	if not host.is_dedicated or not host.multiplayer.is_server():
+		return
+	var sender_id: int = host.multiplayer.get_remote_sender_id()
+	var room: RoomState = _host_room_check(host, sender_id, "Only the Room Host can add bots.")
+	if room == null:
+		return
+	if add_one_bot_in_bound_room(host):
+		if host.finished_match:
+			host.rematch_countdown = host.AUTO_REMATCH_SECONDS
+		var pname: String = str(host.players.get(sender_id, {}).get("name", "Host"))
+		host._room_feed_event("%s added a bot (%d bots in room)." % [pname, host.BotAI.bot_count(host)], "74f2ce")
+		host._send_lifecycle()
+	host._unbind_room(room)
+
+
+static func set_single_bot_difficulty_in_bound_room(host: Node, bot_id: int, diff: int) -> bool:
+	if bot_id >= 0 or not host.players.has(bot_id):
+		return false
+	var clamped: int = host.BotAI.clamp_difficulty(diff)
+	if int(host.players[bot_id].get("bot_diff", host.bot_difficulty)) == clamped:
+		return false
+	host.players[bot_id]["bot_diff"] = clamped
+	return true
+
+
+static func set_single_bot_difficulty(host: Node, bot_id: int, diff: int) -> void:
+	if not host.is_dedicated or not host.multiplayer.is_server():
+		return
+	var sender_id: int = host.multiplayer.get_remote_sender_id()
+	var room: RoomState = _host_room_check(host, sender_id, "Only the Room Host can change bot difficulty.")
+	if room == null:
+		return
+	if set_single_bot_difficulty_in_bound_room(host, bot_id, diff):
+		var bname: String = str(host.players.get(bot_id, {}).get("name", "BOT"))
+		host._room_feed_event("%s difficulty: %s" % [bname, host.BotAI.diff_label(diff)], "7fd4ff")
+		host._send_lifecycle()
 	host._unbind_room(room)
 
 
@@ -521,12 +580,17 @@ static func set_player_team_in_bound_room(host: Node, sender_id: int, target_id:
 	var is_host_req: bool = (host.active_room_host_id == 0 or sender_id == host.active_room_host_id)
 	if target_id != sender_id and not is_host_req:
 		return false
-	var tc: int = host.ModeSystem.effective_team_count(host.game_mode, host.team_count)
-	var clamped_tm: int = clampi(team_id, 1, maxi(2, tc))
+	var can_multi_team: bool = host.game_mode == "tdm" or host.game_mode == "capture" or host.game_mode == "forge"
+	var max_tm: int = host.ModeSystem.MAX_TEAMS if can_multi_team else maxi(2, host.ModeSystem.effective_team_count(host.game_mode, host.team_count))
+	var clamped_tm: int = clampi(team_id, 1, max_tm)
+	var changed: bool = false
+	if can_multi_team and clamped_tm > host.team_count:
+		host.team_count = clamped_tm
+		changed = true
 	if int(host.players[target_id].get("team", 1)) != clamped_tm:
 		host.players[target_id]["team"] = clamped_tm
-		return true
-	return false
+		changed = true
+	return changed
 
 
 static func set_player_team(host: Node, target_id: int, team_id: int) -> void:

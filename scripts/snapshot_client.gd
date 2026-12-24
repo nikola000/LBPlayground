@@ -486,6 +486,22 @@ static func combat_event(host: Node, kind: int, pos: Vector2, owner: int = 0) ->
 		host._add_camera_shake(mb_shake)
 	elif kind == 7:
 		host.ArenaVisuals.spawn_fire_zone_vfx(host, host.world_root, pos, ground_y + 0.06, host.BarrelSystem.FIRE_DURATION, host.BarrelSystem.FIRE_RADIUS)
+	elif kind == 8:
+		# Non-tank explosion (explosive barrel, mine, splash wall impact) — NO tank wreck!
+		host.ArenaVisuals.spawn_explosion_vfx(host, host.world_root, pos, ground_y + 0.90)
+		host._place_scorch(pos, 3.0)
+		var nt_ref: Vector2 = Vector2(host.targets[my_id][0]) if host.targets.has(my_id) else Vector2(host.camera_anchor.x, host.camera_anchor.z)
+		var nt_shake: float = host.AimAssist.explosion_shake(nt_ref.distance_to(pos), 26.0, 0.30, host.camera_shake_mode)
+		host._add_camera_shake(nt_shake)
+		host._play_sound_at("boom", pos, 0.06, 0.5, false)
+	elif kind == 9:
+		# Destructible cover broken (owner=0 wooden crate, owner=1 concrete barrier) — low-poly rubble chunks, NO tank wreck!
+		host.BattlefieldFx.spawn_cover_rubble(host, pos, owner)
+		host.ArenaVisuals.spawn_smoke_puffs(host, host.world_root, pos, Color(0.58, 0.54, 0.48, 0.72), 5, ground_y + 0.65, 1.4, 1.8, 0.35, 0.65, 1.35)
+		host._place_scorch(pos, 1.6)
+		var cv_ref: Vector2 = Vector2(host.targets[my_id][0]) if host.targets.has(my_id) else Vector2(host.camera_anchor.x, host.camera_anchor.z)
+		host._add_camera_shake(host.AimAssist.explosion_shake(cv_ref.distance_to(pos), 18.0, 0.14, host.camera_shake_mode))
+		host._play_sound_at("impact_2", pos, 0.08, -1.0, false)
 
 
 static func damage_number_event(host: Node, pos: Vector2, amount: int, kind: int, shooter_id: int) -> void:

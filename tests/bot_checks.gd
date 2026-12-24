@@ -158,7 +158,18 @@ func run_checks() -> void:
 	BotAI._consider_ability(game, bot_id, game.players[bot_id], game.bot_brains[bot_id], Vector2(0.0, 0.0), p_hard, "tdm", true, -1, 1e9, false, {})
 	check(int(game.players[101]["hp"]) > 45 and float(game.players[bot_id]["dash_cd"]) > 0.0, "Engineer bot should trigger Repair Pulse to heal nearby wounded ally")
 
-	# 11. Clearing last human clears all bots.
+	# 11. MAX_BOTS supports 6+ bots, add_one_bot adds 1, per-bot difficulty overrides global, and 4 factions selectable in TDM.
+	check(BotAI.MAX_BOTS >= 7, "MAX_BOTS should allow up to 7 bots (1 human + 7 bots = 8)")
+	var added_ok: bool = game.RoomLobbyController.add_one_bot_in_bound_room(game)
+	check(added_ok and BotAI.bot_count(game) == 2, "add_one_bot_in_bound_room should add 1 bot")
+	var diff_ok: bool = game.RoomLobbyController.set_single_bot_difficulty_in_bound_room(game, bot_id, BotAI.DIFF_EASY)
+	check(diff_ok and BotAI.get_bot_difficulty(game, game.players[bot_id]) == BotAI.DIFF_EASY, "per-bot difficulty should override room default")
+	game.team_count = 2
+	game.active_room_host_id = 101
+	var pick_f4: bool = game.RoomLobbyController.set_player_team_in_bound_room(game, 101, 101, 4)
+	check(pick_f4 and int(game.players[101]["team"]) == 4 and game.team_count == 4, "TDM player should be able to pick any of the 4 factions")
+
+	# 12. Clearing last human clears all bots.
 	game.players.erase(101)
 	BotAI.sync_bots(game)
 	check(game.players.is_empty(), "bots not cleared when last human left")

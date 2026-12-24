@@ -9,9 +9,9 @@ const CoverSystem = preload("res://scripts/cover_system.gd")
 const UpgradeSystem = preload("res://scripts/upgrade_system.gd")
 
 const BOT_NAMES: Array[String] = [
-	"BOT Alpha", "BOT Bravo", "BOT Charlie", "BOT Delta", "BOT Echo", "BOT Foxtrot"
+	"BOT Alpha", "BOT Bravo", "BOT Charlie", "BOT Delta", "BOT Echo", "BOT Foxtrot", "BOT Golf", "BOT Hotel"
 ]
-const MAX_BOTS: int = 4
+const MAX_BOTS: int = 7
 const POSITIVE_BUBBLES: Array[String] = ["repair", "overdrive", "power", "shield"]
 
 const DIFF_EASY: int = 0
@@ -62,6 +62,16 @@ static func diff_label(diff: int) -> String:
 static func get_profile(host: Node) -> Dictionary:
 	var d: int = clamp_difficulty(int(host.get("bot_difficulty"))) if host != null else DIFF_HARD
 	return DIFF_PROFILES[d]
+
+
+static func get_bot_difficulty(host: Node, s: Dictionary) -> int:
+	if s.has("bot_diff"):
+		return clamp_difficulty(int(s["bot_diff"]))
+	return clamp_difficulty(int(host.get("bot_difficulty"))) if host != null else DIFF_HARD
+
+
+static func get_profile_for(host: Node, s: Dictionary) -> Dictionary:
+	return DIFF_PROFILES[get_bot_difficulty(host, s)]
 
 
 static func is_bot(id: int) -> bool:
@@ -147,6 +157,7 @@ static func sync_bots(host: Node) -> bool:
 		var bot_class: int = host.bubble_rng.randi_range(0, TankClasses.CLASS_COUNT - 1) if host.get("bubble_rng") != null else ((absi(next_neg) - 1) % TankClasses.CLASS_COUNT)
 		var fresh: Dictionary = host._initial_player(slot, bot_class)
 		fresh["is_bot"] = true
+		fresh["bot_diff"] = clamp_difficulty(int(host.get("bot_difficulty")))
 		fresh["ping_ms"] = 0
 		fresh["name"] = BOT_NAMES[(absi(next_neg) - 1) % BOT_NAMES.size()]
 		fresh["input_ms"] = Time.get_ticks_msec()
@@ -254,7 +265,7 @@ static func update_bots(host: Node, delta: float) -> void:
 static func _tick_bot(host: Node, bot_id: int, s: Dictionary, brain: Dictionary, delta: float) -> void:
 	var p: Vector2 = Vector2(s["p"])
 	var yaw: float = float(s["yaw"])
-	var prof: Dictionary = get_profile(host)
+	var prof: Dictionary = get_profile_for(host, s)
 	var throttle_mult: float = float(prof["throttle_mult"])
 	brain["wobble_t"] = float(brain["wobble_t"]) + delta
 	brain["fire_delay_t"] = maxf(0.0, float(brain.get("fire_delay_t", 0.0)) - delta)
