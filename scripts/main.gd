@@ -1306,13 +1306,16 @@ func request_dash() -> void:
 	if room == null:
 		return
 	_bind_room(room)
+	_activate_ability(id)
+	_unbind_room(room)
+
+
+func _activate_ability(id: int) -> bool:
 	if not players.has(id) or finished_match:
-		_unbind_room(room)
-		return
+		return false
 	var s: Dictionary = players[id]
 	if int(s["hp"]) <= 0 or float(s.get("dash_cd", 0.0)) > 0.0:
-		_unbind_room(room)
-		return
+		return false
 	var cidx: int = int(s.get("class_idx", 0))
 	var cdef: Dictionary = TankClasses.get_def(cidx)
 	s["spawn_swap_ok"] = false
@@ -1358,7 +1361,7 @@ func request_dash() -> void:
 		else:
 			s["dash_t"] = DASH_DURATION
 			_room_combat_event(4, s["p"], id)
-	_unbind_room(room)
+	return true
 
 
 func _trigger_brawler_shockwave(owner_id: int, center: Vector2) -> void:
@@ -2697,6 +2700,7 @@ func request_team_ping(world_pos: Vector2) -> void:
 	var hz: float = maxf(10.0, float(map_data.get("half_z", 100.0)))
 	var clamped_pos := Vector2(clampf(world_pos.x, -hx, hx), clampf(world_pos.y, -hz, hz))
 	var sender_name: String = str(s.get("name", "P%d" % (int(s["slot"]) + 1)))
+	BotAI.on_team_ping(self, int(s.get("team", 1)), clamped_pos)
 	for pid in players.keys():
 		if int(pid) > 0 and _is_connected_enet_peer(int(pid)) and ModeSystem.is_same_team(self, id, int(pid)):
 			team_ping_event.rpc_id(int(pid), id, sender_name, clamped_pos)

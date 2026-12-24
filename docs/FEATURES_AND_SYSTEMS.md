@@ -1,12 +1,14 @@
 # LBTanks — Gameplay Features & Combat Systems
 
-## 1. AI Bots & 4 Difficulties (`scripts/bot_ai.gd`)
-- Bots live in `players` under negative peer IDs (`-1, -2, ...`, `MAX_BOTS = 4`) and spawn across all **9 tank classes**.
+## 1. AI Bots & 4 Difficulties (`scripts/bot_ai.gd`, `scripts/main.gd`)
+- Bots live in `players` under negative peer IDs (`-1, -2, ...`, `MAX_BOTS = 4`), spawn across all **9 tank classes**, and share the exact server-authoritative ability handler (`_activate_ability`).
 - **Difficulty profiles (`bot_difficulty` `0..3`, default `2 = HARD`):**
-  - **0 — EASY:** `aim_rate=1.9`, `wobble=0.16`, `lead=0.0`, `fire_pause=0.45..0.95s`, `los_range=34m`, `throttle=72%`, ignores powerups.
-  - **1 — NORMAL:** `aim_rate=3.0`, `wobble=0.095`, `lead=0.22`, `fire_pause=0.14..0.34s`, `los_range=40m`, `throttle=88%`, grabs bubbles.
-  - **2 — HARD (legacy baseline):** `aim_rate=4.0`, `wobble=0.055`, `lead=0.42`, no extra fire pause, `los_range=46m`, `throttle=100%`, full objective & bubble logic.
-  - **3 — INSANE:** `aim_rate=5.8`, `wobble=0.018`, `lead=0.72`, `los_range=54m`, `throttle=100%`, uses **Dash** to dodge incoming shells or escape at low HP.
+  - **0 — EASY:** `aim_rate=2.0`, `wobble=0.15`, `lead=0.0`, `fire_pause=0.42..0.85s`, `los_range=34m`, `radar_range=38m`, `throttle=74%`, `obj_weight=0.35`, `coop=0.0`, no abilities/bubbles/hazards.
+  - **1 — NORMAL:** `aim_rate=3.2`, `wobble=0.085`, `lead=0.30`, `fire_pause=0.12..0.28s`, `los_range=42m`, `radar_range=75m`, `throttle=90%`, `obj_weight=0.65`, `coop=0.45`, grabs bubbles/repair pads, avoids fire zones/mines, moderate ability use & basic team escort.
+  - **2 — HARD (stronger than an average player):** `aim_rate=4.8`, `wobble=0.032`, `lead=0.68` (using real target class speed & bot shell speed), no extra fire pause, `los_range=54m`, full-map minimap hunting (`radar_range=180m`), `throttle=100%`, `obj_weight=0.95`, `coop=0.85`, flanking/crossfire, perpendicular shell dodging, explosive barrel detonation near enemies, class-aware engagement ranges, full class abilities, and 6.5s last-known-position memory.
+  - **3 — INSANE:** `aim_rate=6.6`, `wobble=0.012`, `lead=0.90`, `los_range=60m`, `radar_range=220m`, `obj_weight=1.0`, `coop=1.0`, `9.0s` memory, elite competitive aggression & coordination.
+- **Minimap Awareness & Stealth Fairness:** When `minimap_enabled=true`, bots hunt enemies across the arena up to `radar_range` using multi-hop `candidate_spots` waypoint routing around buildings; when `minimap_enabled=false`, bots rely on LOS, close audio (`18m`), and last-known-position memory. Bots **strictly respect Sniper CLOAK** (cloaked enemies are invisible to bots beyond `3.5m`).
+- **Mode & Team Cooperation:** Bots play every mode objective (CTF flag capture/intercept/return/carrier-escort/base-defense, VIP bodyguard screen/VIP retreat/enemy-VIP hunt, KOTH 5s next-hill pre-rotation, Capture Zone perimeter crossfire, Boss Hunt focus-fire, LTS ring survival, Supply Drop contest, Repair Pads). In team modes, bots avoid clumping, focus-fire targets engaged by teammates, flank for crossfire, hold fire when `friendly_fire=true` and an ally is in the aim line, Engineers actively move to heal wounded allies, and allied bots rally to human teammates' minimap **Team Tactical Pings** (`BotAI.on_team_ping`).
 
 ## 2. Solo Practice Bar (`scripts/hud_builder.gd`, `scripts/main.gd`)
 - Visible whenever `humans <= 1`, not in lobby, and match not finished.
