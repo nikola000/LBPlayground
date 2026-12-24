@@ -100,10 +100,14 @@ static func send_input(host: Node, step_dt: float = 1.0 / 30.0) -> void:
 static func wants_fire(host: Node) -> bool:
 	if not host.connected or not host.input_focused:
 		return false
+	var fire_btn_held: bool = is_instance_valid(host.fire_button) and host.fire_button.is_visible_in_tree() and bool(host.fire_button.call("is_firing"))
+	# When separate_fire_button is enabled outside Scope-FIRE-ONLY mode, the aim stick aims only and does not fire.
+	var aim_stick_fires: bool = (not bool(host.separate_fire_button)) or (host.scope_active and host.scope_stick_fire_only)
 	# Finger ownership keeps firing at the last aim even inside the dead zone.
-	var aiming_touch: bool = host.local_aim.is_visible_in_tree() and int(host.local_aim.get("touch_index")) != -1
-	var firing: bool = aiming_touch or Input.is_action_pressed("tank_fire")
-	if not OS.has_feature("mobile") and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not host.local_drive.get("mouse_active") and not host.local_aim.get("mouse_active") and host.get_viewport().gui_get_hovered_control() == null:
+	var aiming_touch: bool = aim_stick_fires and host.local_aim.is_visible_in_tree() and int(host.local_aim.get("touch_index")) != -1
+	var firing: bool = fire_btn_held or aiming_touch or Input.is_action_pressed("tank_fire")
+	var fire_btn_mouse: bool = is_instance_valid(host.fire_button) and bool(host.fire_button.get("mouse_active"))
+	if not OS.has_feature("mobile") and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not host.local_drive.get("mouse_active") and not host.local_aim.get("mouse_active") and not fire_btn_mouse and host.get_viewport().gui_get_hovered_control() == null:
 		firing = true
 	return firing
 
@@ -205,6 +209,7 @@ static func is_blocking_ui_open(host: Node) -> bool:
 		or (is_instance_valid(host.tank_stats_panel) and host.tank_stats_panel.visible)
 		or (is_instance_valid(host.rooms_panel) and host.rooms_panel.visible)
 		or (is_instance_valid(host.reconnect_overlay) and host.reconnect_overlay.visible)
+		or (is_instance_valid(host.reconnect_prompt_overlay) and host.reconnect_prompt_overlay.visible)
 		or (is_instance_valid(host.profile_modal) and host.profile_modal.visible)
 	)
 
@@ -213,8 +218,8 @@ static func is_stick_touch_blocked(host: Node, pos: Vector2) -> bool:
 	if is_blocking_ui_open(host):
 		return true
 	var guard_controls: Array[Control] = [
-		host.forge_drawer, host.forge_upgrade_btn, host.prep_banner, host.quick_chat_bar, host.respawn_class_bar,
-		host.dash_button, host.scope_button, host.chat_button, host.minimap, host.hud_menu_btn, host.hud_menu_panel,
+		host.forge_drawer, host.forge_upgrade_btn, host.prep_banner, host.quick_chat_bar, host.respawn_class_bar, host.death_change_tank_btn,
+		host.fire_button, host.dash_button, host.scope_button, host.chat_button, host.minimap, host.hud_menu_btn, host.hud_menu_panel,
 		host.settings_button, host.disconnect_btn, host.room_badge_btn, host.scores_panel
 	]
 	for ctrl in guard_controls:
@@ -229,6 +234,8 @@ static func sync_stick_input_lock(host: Node) -> void:
 		host.local_drive.call("set_input_locked", lock_sticks)
 	if is_instance_valid(host.local_aim) and host.local_aim.has_method("set_input_locked") and bool(host.local_aim.get("input_locked")) != lock_sticks:
 		host.local_aim.call("set_input_locked", lock_sticks)
+	if is_instance_valid(host.fire_button) and host.fire_button.has_method("set_input_locked") and bool(host.fire_button.get("input_locked")) != lock_sticks:
+		host.fire_button.call("set_input_locked", lock_sticks)
 
 
 static func handle_unhandled_input(host: Node, event: InputEvent) -> void:
@@ -241,11 +248,13 @@ static func handle_unhandled_input(host: Node, event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		var drive_tid: int = int(host.local_drive.get("touch_index")) if is_instance_valid(host.local_drive) else -1
 		var aim_tid: int = int(host.local_aim.get("touch_index")) if is_instance_valid(host.local_aim) else -1
+		var fire_tid: int = int(host.fire_button.get("touch_index")) if is_instance_valid(host.fire_button) else -1
 		if event.pressed and host.free_look_touch_id == -1:
 			var on_hud_control: bool = (
-				event.index == drive_tid or event.index == aim_tid
+				event.index == drive_tid or event.index == aim_tid or event.index == fire_tid
 				or (is_instance_valid(host.local_drive) and host.local_drive.visible and host.local_drive.get_global_rect().has_point(event.position))
 				or (is_instance_valid(host.local_aim) and host.local_aim.visible and host.local_aim.get_global_rect().has_point(event.position))
+				or (is_instance_valid(host.fire_button) and host.fire_button.visible and host.fire_button.get_global_rect().has_point(event.position))
 				or (is_instance_valid(host.minimap) and host.minimap.visible and host.minimap.get_global_rect().has_point(event.position))
 				or (is_instance_valid(host.scores_panel) and host.scores_panel.get_global_rect().has_point(event.position))
 				or (is_instance_valid(host.chat_button) and host.chat_button.visible and host.chat_button.get_global_rect().has_point(event.position))
@@ -259,6 +268,7 @@ static func handle_unhandled_input(host: Node, event: InputEvent) -> void:
 				or (is_instance_valid(host.room_badge_btn) and host.room_badge_btn.visible and host.room_badge_btn.get_global_rect().has_point(event.position))
 				or (is_instance_valid(host.debug_button) and host.debug_button.visible and host.debug_button.get_global_rect().has_point(event.position))
 				or (is_instance_valid(host.respawn_class_bar) and host.respawn_class_bar.visible and host.respawn_class_bar.get_global_rect().has_point(event.position))
+				or (is_instance_valid(host.death_change_tank_btn) and host.death_change_tank_btn.visible and host.death_change_tank_btn.get_global_rect().has_point(event.position))
 				or (is_instance_valid(host.spectate_bar) and host.spectate_bar.visible and host.spectate_bar.get_global_rect().has_point(event.position))
 				or (is_instance_valid(host.solo_practice_bar) and host.solo_practice_bar.visible and host.solo_practice_bar.get_global_rect().has_point(event.position))
 				or (is_instance_valid(host.solo_bot_btn) and host.solo_bot_btn.visible and host.solo_bot_btn.get_global_rect().has_point(event.position))
@@ -324,7 +334,8 @@ static func update_local_aim(host: Node, delta: float, my_id: int) -> void:
 		float(int(Input.is_physical_key_pressed(KEY_DOWN)) - int(Input.is_physical_key_pressed(KEY_UP)))
 	)
 	var ui_open: bool = is_blocking_ui_open(host)
-	var can_mouse_aim: bool = not OS.has_feature("mobile") and host.mouse_aim_used and not host.free_look_rmb and not ui_open and not host.local_drive.get("mouse_active") and not host.local_aim.get("mouse_active")
+	var fire_btn_mouse_aim: bool = is_instance_valid(host.fire_button) and bool(host.fire_button.get("mouse_active"))
+	var can_mouse_aim: bool = not OS.has_feature("mobile") and host.mouse_aim_used and not host.free_look_rmb and not ui_open and not host.local_drive.get("mouse_active") and not host.local_aim.get("mouse_active") and not fire_btn_mouse_aim
 	var active_aim: bool = false
 	var using_touch_aim: bool = false
 	var my_cls: int = int(my_data[24]) if my_data.size() > 24 else host.preferred_class_idx
@@ -566,8 +577,11 @@ static func set_scope(host: Node, enabled: bool) -> void:
 		host.scope_pitch_offset = 0.0
 	if is_instance_valid(host.scope_button):
 		host.scope_button.set_pressed_no_signal(host.scope_active)
-		host.scope_button.text = "SCOPE 2x" if host.scope_active else "SCOPE"
-		host.scope_button.modulate = Color(1.0, 0.94, 0.68, 1.0) if host.scope_active else Color(1.0, 1.0, 1.0, 0.92)
+		host.scope_button.text = ""
+		host.scope_button.modulate = Color(1.0, 0.96, 0.78, 1.0) if host.scope_active else Color(1.0, 1.0, 1.0, 0.92)
+		var scope_ico: Control = host.scope_button.get_meta("icon_overlay", null) as Control
+		if is_instance_valid(scope_ico):
+			scope_ico.queue_redraw()
 	host.SettingsStore.apply_hud_layout(host)
 	if is_instance_valid(host.combat_overlay):
 		host.combat_overlay.queue_redraw()
@@ -585,6 +599,8 @@ static func clear_controls(host: Node) -> void:
 		host.local_drive.call("reset")
 	if is_instance_valid(host.local_aim):
 		host.local_aim.call("reset")
+	if is_instance_valid(host.fire_button):
+		host.fire_button.call("reset")
 	host.free_look_touch_id = -1
 	host.free_look_rmb = false
 	host.free_look_offset = 0.0

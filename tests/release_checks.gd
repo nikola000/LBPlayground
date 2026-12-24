@@ -288,7 +288,9 @@ func _run() -> void:
 	mob_host._open_class_picker()
 	_check(mob_host.class_picker_modal.visible and mob_host._is_blocking_ui_open(), "Opening class_picker_modal shows modal and blocks touch sticks")
 	mob_host._select_class_from_modal(mob_host.TankClasses.CLASS_RICOCHET)
-	_check(mob_host.preferred_class_idx == mob_host.TankClasses.CLASS_RICOCHET and not mob_host.class_picker_modal.visible, "Selecting tank from class_picker_modal updates class and closes modal")
+	_check(mob_host.class_picker_pending_idx == mob_host.TankClasses.CLASS_RICOCHET and mob_host.class_picker_modal.visible, "Selecting tank from class_picker_modal previews class and waits for CONFIRM")
+	mob_host._confirm_class_from_modal()
+	_check(mob_host.preferred_class_idx == mob_host.TankClasses.CLASS_RICOCHET and not mob_host.class_picker_modal.visible, "Confirming tank in class_picker_modal updates class and closes modal")
 	mob_host._toggle_dev_mode()
 	_check((not mob_host.dev_mode_enabled) and mob_host.preferred_class_idx == mob_host.TankClasses.CLASS_MEDIUM, "Turning DEV MODE off resets DEV-only tank selection back to core Medium")
 	# Respawn class bar sits above local_drive in child order so Ricochet (bottom-left) is always tappable
@@ -330,6 +332,45 @@ func _run() -> void:
 					break
 	_check(first_rcb_ico != null and first_rcb_ico.custom_minimum_size.x >= 90.0, "Respawn/spawn-swap class cards show enlarged tank icons (>=90px)")
 	_check(mob_host.spectate_bar.offset_bottom <= mob_host.minimap.offset_top, "Spectator bar sits cleanly above minimap with zero overlap")
+	# Cold-start Reconnect Prompt (asks RECONNECT / NO instead of hijacking Main Menu)
+	_check(is_instance_valid(mob_host.reconnect_prompt_overlay) and is_instance_valid(mob_host.reconnect_prompt_label), "Cold-start Reconnect Prompt overlay is built")
+	mob_host.reconnect_prompt_room_code = "4829"
+	mob_host.reconnect_prompt_overlay.visible = true
+	_check(mob_host._is_blocking_ui_open(), "Visible reconnect_prompt_overlay blocks touch sticks")
+	mob_host._dismiss_reconnect_prompt()
+	_check(not mob_host.reconnect_prompt_overlay.visible and mob_host.reconnect_prompt_room_code.is_empty() and not mob_host.reconnecting, "Dismissing reconnect prompt hides modal and does not reconnect")
+	mob_host.reconnect_prompt_room_code = "4829"
+	mob_host.reconnect_prompt_overlay.visible = true
+	mob_host._accept_reconnect_prompt()
+	_check(not mob_host.reconnect_prompt_overlay.visible and mob_host.reconnecting and mob_host.reconnect_room_code == "4829", "Accepting reconnect prompt starts reconnect to saved room")
+	mob_host._cancel_auto_reconnect()
+	# Clean sticks (no MOVE / AIM + FIRE labels), circular icon-only Scope button, and Separate Fire Button option
+	var has_stick_hint_lbl: bool = false
+	for hc in mob_host.hud_safe.get_children():
+		if hc is Label and ((hc as Label).text == "MOVE" or (hc as Label).text == "AIM + FIRE"):
+			has_stick_hint_lbl = true
+	_check(not has_stick_hint_lbl, "Stick hint labels (MOVE / AIM + FIRE) are removed from hud_safe")
+	var scope_btn_w: float = mob_host.scope_button.offset_right - mob_host.scope_button.offset_left
+	var scope_btn_h: float = mob_host.scope_button.offset_bottom - mob_host.scope_button.offset_top
+	_check(mob_host.scope_button.text == "" and absf(scope_btn_w - scope_btn_h) <= 1.0 and is_instance_valid(mob_host.scope_button.get_meta("icon_overlay", null)), "Scope button is circular (w==h) and uses procedural icon without text")
+	_check(not mob_host.separate_fire_button and is_instance_valid(mob_host.fire_button) and not mob_host.fire_button.visible, "separate_fire_button defaults to false and hides fire_button")
+	mob_host._toggle_fire_control_mode()
+	_check(mob_host.separate_fire_button and mob_host.fire_button.visible and mob_host.fire_control_mode_btn.text == "FIRE: SEPARATE BUTTON", "Enabling separate_fire_button shows circular bullet fire_button on touch UI")
+	mob_host.connected = true
+	mob_host.input_focused = true
+	mob_host.hud.visible = true
+	mob_host.local_aim.set("touch_index", 2)
+	_check(not mob_host._wants_fire(), "When separate_fire_button is ON, touching right aim stick alone does NOT fire")
+	mob_host.fire_button.set("touch_index", 3)
+	_check(mob_host._wants_fire(), "When separate_fire_button is ON, holding fire_button fires")
+	mob_host.fire_button.call("reset")
+	mob_host._set_scope(true)
+	_check(not mob_host.fire_button.visible, "In Scope FIRE ONLY mode, duplicate fire_button is hidden")
+	mob_host._set_scope(false)
+	mob_host._toggle_fire_control_mode()
+	_check(not mob_host.separate_fire_button and not mob_host.fire_button.visible and mob_host._wants_fire(), "Disabling separate_fire_button hides fire_button and restores Aim+Fire on right stick")
+	mob_host.local_aim.call("reset")
+	mob_host.connected = false
 	mob_host.queue_free()
 	await process_frame
 	OS.set_environment("LBTANKS_MOBILE_UI", "")
@@ -401,10 +442,17 @@ func _run() -> void:
 	var sp_p2: Dictionary = gf_host._initial_player(1, 0)
 	gf_host.players = {1: sp_p1, 2: sp_p2}
 	var swap_at_spawn: bool = gf_host._apply_player_class_request(1, 2)
-	_check(swap_at_spawn and int(gf_host.players[1]["class_idx"]) == 2 and int(gf_host.players[1]["hp"]) == gf_host.TankClasses.max_hp(2), "Player standing at spawn can immediately swap tank class")
+	_check(not swap_at_spawn and int(gf_host.players[1]["class_idx"]) == 0 and int(gf_host.players[1]["pending_class_idx"]) == 2, "Alive player in active multi-player match queues class swap for next respawn even at spawn")
 	gf_host.players[1]["spawn_swap_ok"] = false
 	var swap_after_move: bool = gf_host._apply_player_class_request(1, 3)
-	_check(not swap_after_move and int(gf_host.players[1]["class_idx"]) == 2 and int(gf_host.players[1]["pending_class_idx"]) == 3, "Moving away from spawn locks immediate class swap (queues for next respawn)")
+	_check(not swap_after_move and int(gf_host.players[1]["class_idx"]) == 0 and int(gf_host.players[1]["pending_class_idx"]) == 3, "Moving away from spawn keeps class swap queued for next respawn")
+	var av_room_a = gf_host.RoomState.new("1111", false, 1, "ffa", 0, 300.0, "normal")
+	av_room_a.players = {1: {}}
+	var av_room_b = gf_host.RoomState.new("2222", false, 2, "ffa", 0, 300.0, "normal")
+	gf_host.rooms = {"1111": av_room_a, "2222": av_room_b}
+	var picked_avoid = gf_host.RoomManager.find_quick_play_room(gf_host, "ffa", "1111")
+	_check(picked_avoid != null and picked_avoid.code == "2222", "Quick Play skips explicitly left avoid_code room")
+	gf_host.rooms.clear()
 	gf_host.players[1]["hp"] = 0
 	var swap_while_dead: bool = gf_host._apply_player_class_request(1, 4)
 	_check(swap_while_dead and int(gf_host.players[1]["class_idx"]) == 4 and int(gf_host.players[1]["pending_class_idx"]) == 4, "Dead player during death cooldown can immediately choose next tank class")

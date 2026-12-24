@@ -669,6 +669,18 @@ func _run_resolution(cfg: Dictionary, log_sz: Vector2i) -> void:
 			var ok_hb: bool = await _probe_button_tap(svp, hb as BaseButton, hr.get_center())
 			_check(ok_hb, "in_match_hud: real touch tap failed on %s" % _ctrl_path(hb))
 			_assert_no_stick_or_minimap_bleed(game, "in_match_hud tap on %s" % _ctrl_path(hb))
+	# Also verify circular separate Fire button bounds & size when enabled on mobile
+	if is_mob and is_instance_valid(game.fire_button):
+		game.separate_fire_button = true
+		game.SettingsStore.apply_hud_layout(game)
+		await _wait_frames(1)
+		_check(game.fire_button.visible, "in_match_hud: fire_button visible when separate_fire_button=true")
+		var fr: Rect2 = game.fire_button.get_global_rect()
+		var vp_rect_f := Rect2(Vector2.ZERO, svp.get_visible_rect().size)
+		_check(fr.position.x >= -EDGE_EPS and fr.position.y >= -EDGE_EPS and fr.end.x <= vp_rect_f.size.x + EDGE_EPS and fr.end.y <= vp_rect_f.size.y + EDGE_EPS, "in_match_hud: fire_button out of bounds %s" % fr)
+		_check(fr.size.x + 0.5 >= MIN_TOUCH_PX and fr.size.y + 0.5 >= MIN_TOUCH_PX and absf(fr.size.x - fr.size.y) <= 1.0, "in_match_hud: fire_button circular touch target valid (%dx%d)" % [int(round(fr.size.x)), int(round(fr.size.y))])
+		game.separate_fire_button = false
+		game.SettingsStore.apply_hud_layout(game)
 	await _capture_shot(svp, "13_in_match_hud")
 
 	# 9. HAMBURGER MENU (functional tap on hud_menu_btn)
@@ -715,12 +727,12 @@ func _run_resolution(cfg: Dictionary, log_sz: Vector2i) -> void:
 		var kbr: Rect2 = game.killer_banner.get_global_rect()
 		var vp_rect := Rect2(Vector2.ZERO, svp.get_visible_rect().size)
 		_check(kbr.position.x >= -EDGE_EPS and kbr.position.y >= -EDGE_EPS and kbr.end.x <= vp_rect.size.x + EDGE_EPS and kbr.end.y <= vp_rect.size.y + EDGE_EPS, "death_state: killer_banner out of bounds %s" % kbr)
-	await _audit_container(svp, game, game.respawn_class_bar, "respawn_class_bar", true, is_mob)
+	await _audit_container(svp, game, game.death_change_tank_btn, "death_change_tank_btn", true, is_mob)
 	await _audit_container(svp, game, game.spectate_bar, "spectate_bar", true, is_mob)
-	if game.killer_banner.visible and game.respawn_class_bar.visible:
-		_check(not game.killer_banner.get_global_rect().intersects(game.respawn_class_bar.get_global_rect()), "death_state: killer_banner overlaps respawn_class_bar (%s vs %s)" % [game.killer_banner.get_global_rect(), game.respawn_class_bar.get_global_rect()])
-	if game.respawn_class_bar.visible and game.spectate_bar.visible:
-		_check(not game.respawn_class_bar.get_global_rect().intersects(game.spectate_bar.get_global_rect()), "death_state: respawn_class_bar overlaps spectate_bar (%s vs %s)" % [game.respawn_class_bar.get_global_rect(), game.spectate_bar.get_global_rect()])
+	if game.killer_banner.visible and game.death_change_tank_btn.visible:
+		_check(not game.killer_banner.get_global_rect().intersects(game.death_change_tank_btn.get_global_rect()), "death_state: killer_banner overlaps death_change_tank_btn (%s vs %s)" % [game.killer_banner.get_global_rect(), game.death_change_tank_btn.get_global_rect()])
+	if game.death_change_tank_btn.visible and game.spectate_bar.visible:
+		_check(not game.death_change_tank_btn.get_global_rect().intersects(game.spectate_bar.get_global_rect()), "death_state: death_change_tank_btn overlaps spectate_bar (%s vs %s)" % [game.death_change_tank_btn.get_global_rect(), game.spectate_bar.get_global_rect()])
 	await _capture_shot(svp, "18_death_spectate")
 
 	# 13. RECONNECT OVERLAY
@@ -732,6 +744,17 @@ func _run_resolution(cfg: Dictionary, log_sz: Vector2i) -> void:
 	await _audit_modal_bleed_over_hud(svp, game, "reconnect_overlay")
 	await _capture_shot(svp, "19_reconnect_overlay")
 	game.reconnect_overlay.visible = false
+
+	# 13b. COLD-START RECONNECT PROMPT
+	game.reconnect_prompt_room_code = "4829"
+	if is_instance_valid(game.reconnect_prompt_label):
+		game.reconnect_prompt_label.text = "You were recently in Room #4829 (85s left).\nDo you want to reconnect?"
+	game.reconnect_prompt_overlay.visible = true
+	game._sync_stick_input_lock()
+	await _audit_container(svp, game, game.reconnect_prompt_overlay, "reconnect_prompt_overlay", true, is_mob)
+	await _audit_modal_bleed_over_hud(svp, game, "reconnect_prompt_overlay")
+	game.reconnect_prompt_overlay.visible = false
+	game.reconnect_prompt_room_code = ""
 	game._sync_stick_input_lock()
 
 	# 14. END-OF-MATCH / REMATCH PANEL

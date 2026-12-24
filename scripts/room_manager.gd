@@ -193,14 +193,17 @@ static func create_room_internal(host: Node, creator_id: int, is_private: bool, 
 	return room
 
 
-static func find_quick_play_room(host: Node, preferred_mode_name: String) -> RoomState:
+static func find_quick_play_room(host: Node, preferred_mode_name: String, avoid_code: String = "") -> RoomState:
 	var best_match: RoomState = null
 	var best_match_humans: int = -1
 	var best_any: RoomState = null
 	var best_any_humans: int = -1
+	var clean_avoid: String = host._sanitize_room_code(avoid_code) if not avoid_code.is_empty() else ""
 	for code in host.rooms.keys():
 		var r: RoomState = host.rooms[code]
 		if r.is_private:
+			continue
+		if not clean_avoid.is_empty() and str(r.code) == clean_avoid:
 			continue
 		var h: int = r.human_count()
 		if h >= host.MAX_CLIENTS:

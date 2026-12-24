@@ -334,8 +334,17 @@ var menu_bots_touched: bool = false
 var mode_picker_btns: Array[Button] = []
 var mode_group_btns: Array[Button] = []
 var mode_picker_modal: Control
+const DEPLOY_HOLD_MAX_SECONDS: float = 30.0
+var last_left_room_code: String = ""
+var last_left_room_until_ms: int = 0
 var class_picker_modal: Control
 var class_picker_modal_btns: Array[Button] = []
+var class_picker_pending_idx: int = 0
+var class_picker_deploy_hold: bool = false
+var class_picker_confirm_btn: Button
+var class_picker_hint_label: Label
+var hud_menu_class_btn: Button
+var death_change_tank_btn: Button
 var mode_picker_desc_label: Label
 var mode_picker_preview_id: String = "ffa"
 var mode_picker_preview_icon: TextureRect
@@ -401,6 +410,9 @@ var lobby_invite_btn: Button
 var leave_confirm_panel: PanelContainer
 var reconnect_overlay: ColorRect
 var reconnect_status_label: Label
+var reconnect_prompt_overlay: ColorRect
+var reconnect_prompt_label: Label
+var reconnect_prompt_room_code: String = ""
 var end_mvp_label: Label
 var end_mode_btn: Button
 var end_bots_btn: Button
@@ -477,6 +489,7 @@ var hud_opacity_label: Label
 var aim_guide_btn: Button
 var deadzone_btn: Button
 var scope_stick_mode_btn: Button
+var fire_control_mode_btn: Button
 var aim_assist_btn: Button
 var shake_toggle_btn: Button
 var dev_mode_btn: Button
@@ -581,6 +594,7 @@ var reload_duration: float = FIRE_COOLDOWN
 var dash_bar: ProgressBar
 var dash_button: Button
 var scope_button: Button
+var fire_button: Control
 var scope_active: bool = false
 var scope_blend: float = 0.0
 var scope_pitch_offset: float = 0.0
@@ -623,6 +637,7 @@ var hud_custom_scales: Dictionary = {}
 var hud_editor_overlay: Control
 var stick_deadzone: float = 0.12
 var scope_stick_fire_only: bool = true
+var separate_fire_button: bool = false
 var aim_assist_mode: int = 1 if OS.has_feature("mobile") else 0
 var aim_guide_enabled: bool = false
 var camera_shake_mode: int = 2
@@ -804,8 +819,8 @@ func _sanitize_room_code(raw: String) -> String:
 func _create_room_internal(creator_id: int, is_private: bool, mode_name: String, bots: int, pfreq: String = "normal", start_in_lobby: bool = false) -> RoomState:
 	return RoomManager.create_room_internal(self, creator_id, is_private, mode_name, bots, pfreq, start_in_lobby)
 
-func _find_quick_play_room(preferred_mode_name: String) -> RoomState:
-	return RoomManager.find_quick_play_room(self, preferred_mode_name)
+func _find_quick_play_room(preferred_mode_name: String, avoid_code: String = "") -> RoomState:
+	return RoomManager.find_quick_play_room(self, preferred_mode_name, avoid_code)
 
 func _build_public_room_list() -> Array:
 	return RoomManager.build_public_room_list(self)
@@ -899,13 +914,13 @@ func _peer_disconnected(id: int) -> void:
 	ServerHardening.clear_peer(self, id)
 
 @rpc("any_peer", "call_remote", "reliable", 4)
-func request_quick_play(_mode_name: String = "ffa", bots: int = 0, req_name: String = "", req_color: int = -1, req_class: int = 0, pfreq: String = "normal", req_rank: int = -1, req_skin: int = -1) -> void:
+func request_quick_play(_mode_name: String = "ffa", bots: int = 0, req_name: String = "", req_color: int = -1, req_class: int = 0, pfreq: String = "normal", req_rank: int = -1, req_skin: int = -1, avoid_code: String = "") -> void:
 	if not is_dedicated or not multiplayer.is_server():
 		return
 	var id: int = multiplayer.get_remote_sender_id()
 	if not ServerHardening.check_rate_limit(self, id, "room_req"):
 		return
-	if not ServerHardening.is_valid_string_arg(_mode_name, ServerHardening.MAX_MODE_ARG_LEN) or not ServerHardening.is_valid_string_arg(req_name, ServerHardening.MAX_NAME_ARG_LEN) or not ServerHardening.is_valid_string_arg(pfreq, ServerHardening.MAX_RULE_ARG_LEN):
+	if not ServerHardening.is_valid_string_arg(_mode_name, ServerHardening.MAX_MODE_ARG_LEN) or not ServerHardening.is_valid_string_arg(req_name, ServerHardening.MAX_NAME_ARG_LEN) or not ServerHardening.is_valid_string_arg(pfreq, ServerHardening.MAX_RULE_ARG_LEN) or not ServerHardening.is_valid_string_arg(avoid_code, ServerHardening.MAX_CODE_ARG_LEN):
 		ServerHardening.record_invalid_arg(self, id)
 		return
 	if req_rank >= 0:
@@ -914,7 +929,7 @@ func request_quick_play(_mode_name: String = "ffa", bots: int = 0, req_name: Str
 		peer_skins[id] = ProgressionSystem.clamp_skin(req_skin)
 	# Quick Play always matches into FFA so players never fragment across modes.
 	var valid_mode: String = "ffa"
-	var room: RoomState = _find_quick_play_room(valid_mode)
+	var room: RoomState = _find_quick_play_room(valid_mode, avoid_code)
 	if room == null:
 		if not ServerHardening.can_create_room_ip(self, id):
 			if _is_connected_enet_peer(id):
@@ -1632,7 +1647,12 @@ func _server_tick_active_room(delta: float) -> void:
 					if game_mode == "lts" or bool(s.get("afk_spectator", false)) or (sudden_death_active and float(s.get("respawn", 0.0)) >= 900.0):
 						continue
 					s["respawn"] = maxf(0.0, float(s["respawn"]) - delta)
-					if float(s["respawn"]) <= 0.0:
+					if bool(s.get("deploy_hold", false)):
+						var hold_left: float = maxf(0.0, float(s.get("deploy_hold_t", 0.0)) - delta)
+						s["deploy_hold_t"] = hold_left
+						if hold_left <= 0.0:
+							s["deploy_hold"] = false
+					if float(s["respawn"]) <= 0.0 and not bool(s.get("deploy_hold", false)):
 						_respawn(id)
 					continue
 				s["shield"] = maxf(0.0, float(s["shield"]) - delta)
@@ -1885,6 +1905,12 @@ func _begin_auto_reconnect(code: String, is_cold_start: bool) -> void:
 
 func _cancel_auto_reconnect() -> void:
 	NetSession.cancel_auto_reconnect(self)
+
+func _accept_reconnect_prompt() -> void:
+	NetSession.accept_reconnect_prompt(self)
+
+func _dismiss_reconnect_prompt() -> void:
+	NetSession.dismiss_reconnect_prompt(self)
 
 func _resolve_server_address() -> String:
 	return NetSession.resolve_server_address(self)
@@ -2731,7 +2757,7 @@ func _apply_player_class_request(id: int, class_idx: int) -> bool:
 	s["pending_class_idx"] = cidx
 	var can_swap_now: bool = (
 		in_lobby or not active_match or BotAI.human_count(self) <= 1
-		or int(s["hp"]) <= 0 or bool(s.get("spawn_swap_ok", false))
+		or int(s["hp"]) <= 0
 	)
 	if can_swap_now:
 		s["class_idx"] = cidx
@@ -2839,15 +2865,35 @@ func _refresh_skin_picker_ui() -> void:
 func _select_tank_class(idx: int) -> void:
 	MenuController.select_tank_class(self, idx)
 
-func _open_class_picker() -> void:
-	MenuController.open_class_picker(self)
+@rpc("any_peer", "call_remote", "reliable")
+func set_deploy_hold(held: bool) -> void:
+	if not is_dedicated or not multiplayer.is_server():
+		return
+	var id: int = multiplayer.get_remote_sender_id()
+	var room: RoomState = _get_peer_room(id)
+	if room == null:
+		return
+	_bind_room(room)
+	if players.has(id):
+		var s: Dictionary = players[id]
+		var allow_hold: bool = held and active_match and not finished_match and not in_lobby and game_mode != "lts" and int(s.get("hp", 0)) <= 0
+		s["deploy_hold"] = allow_hold
+		s["deploy_hold_t"] = DEPLOY_HOLD_MAX_SECONDS if allow_hold else 0.0
+		if not held and int(s.get("hp", 0)) <= 0 and float(s.get("respawn", 0.0)) <= 0.0 and game_mode != "lts" and not bool(s.get("afk_spectator", false)) and not (sudden_death_active and float(s.get("respawn", 0.0)) >= 900.0):
+			_respawn(id)
+	_unbind_room(room)
+
+func _open_class_picker(hold_deploy: bool = false) -> void:
+	MenuController.open_class_picker(self, hold_deploy)
 
 func _close_class_picker() -> void:
 	MenuController.close_class_picker(self)
 
 func _select_class_from_modal(idx: int) -> void:
-	MenuController.select_tank_class(self, idx)
-	MenuController.close_class_picker(self)
+	MenuController.preview_class_in_modal(self, idx)
+
+func _confirm_class_from_modal() -> void:
+	MenuController.confirm_class_from_modal(self)
 
 func _select_respawn_class(idx: int) -> void:
 	_select_tank_class(idx)
@@ -3296,6 +3342,12 @@ func _toggle_aim_guide() -> void:
 
 func _toggle_scope_stick_mode() -> void:
 	scope_stick_fire_only = not scope_stick_fire_only
+	_apply_settings()
+	_save_settings()
+	_play_sound("ui_click", 0.02)
+
+func _toggle_fire_control_mode() -> void:
+	separate_fire_button = not separate_fire_button
 	_apply_settings()
 	_save_settings()
 	_play_sound("ui_click", 0.02)

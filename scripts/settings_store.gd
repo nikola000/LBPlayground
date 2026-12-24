@@ -26,6 +26,7 @@ static func load_settings(host: Node) -> void:
 	host.music_volume = clampf(float(cfg.get_value("audio", "music_volume", host.MusicManager.DEFAULT_VOLUME)), 0.0, 1.0)
 	host.haptic_enabled = bool(cfg.get_value("controls", "haptic_enabled", true))
 	host.scope_stick_fire_only = bool(cfg.get_value("controls", "scope_stick_fire_only", true))
+	host.separate_fire_button = bool(cfg.get_value("controls", "separate_fire_button", false))
 	host.aim_assist_mode = host.AimAssist.clamp_mode(int(cfg.get_value("controls", "aim_assist_mode", host.AimAssist.default_mode())))
 	host.minimap_pos_idx = clampi(int(cfg.get_value("hud", "minimap_pos", 0)), 0, 2)
 	host.hud_scale = clampf(float(cfg.get_value("hud", "scale", 1.0)), 0.75, 1.30)
@@ -74,6 +75,7 @@ static func save_settings(host: Node) -> void:
 	cfg.set_value("audio", "music_volume", host.music_volume)
 	cfg.set_value("controls", "haptic_enabled", host.haptic_enabled)
 	cfg.set_value("controls", "scope_stick_fire_only", host.scope_stick_fire_only)
+	cfg.set_value("controls", "separate_fire_button", host.separate_fire_button)
 	cfg.set_value("controls", "aim_assist_mode", host.AimAssist.clamp_mode(host.aim_assist_mode))
 	cfg.set_value("hud", "minimap_pos", host.minimap_pos_idx)
 	cfg.set_value("hud", "scale", host.hud_scale)
@@ -163,6 +165,8 @@ static func apply_settings(host: Node) -> void:
 		host.deadzone_btn.text = "DEADZONE: %s" % deadzone_label(host)
 	if is_instance_valid(host.scope_stick_mode_btn):
 		host.scope_stick_mode_btn.text = "SCOPE STICK: %s" % ("FIRE ONLY" if host.scope_stick_fire_only else "AIM + FIRE")
+	if is_instance_valid(host.fire_control_mode_btn):
+		host.fire_control_mode_btn.text = "FIRE: %s" % ("SEPARATE BUTTON" if host.separate_fire_button else "AIM STICK")
 	if is_instance_valid(host.aim_assist_btn):
 		host.aim_assist_btn.text = "AIM ASSIST: %s" % host.AimAssist.mode_label(host.aim_assist_mode)
 	if is_instance_valid(host.shake_toggle_btn):
@@ -234,10 +238,12 @@ static func apply_hud_layout(host: Node) -> void:
 	var chat_off: Vector2 = Vector2(custom_offs.get("chat", Vector2.ZERO))
 	var dash_off: Vector2 = Vector2(custom_offs.get("dash", Vector2.ZERO))
 	var scope_off: Vector2 = Vector2(custom_offs.get("scope", Vector2.ZERO))
+	var fire_off: Vector2 = Vector2(custom_offs.get("fire", Vector2.ZERO))
 	var mm_sc: float = clampf(float(custom_scales.get("minimap", 1.0)), 0.65, 1.65)
 	var chat_sc: float = clampf(float(custom_scales.get("chat", 1.0)), 0.65, 1.65)
 	var dash_sc: float = clampf(float(custom_scales.get("dash", 1.0)), 0.65, 1.65)
 	var scope_sc: float = clampf(float(custom_scales.get("scope", 1.0)), 0.65, 1.65)
+	var fire_sc: float = clampf(float(custom_scales.get("fire", 1.0)), 0.65, 1.65)
 	var mm_sz: float = round(148.0 * sc * mm_sc)
 	if is_instance_valid(host.minimap):
 		host.minimap.visible = allow_mm
@@ -381,10 +387,27 @@ static func apply_hud_layout(host: Node) -> void:
 		host.local_aim.queue_redraw()
 
 	var dash_sz: float = round(86.0 * sc * dash_sc)
-	var scope_w: float = round(92.0 * sc * scope_sc)
-	var scope_h: float = round(46.0 * sc * scope_sc)
+	var scope_sz: float = round(74.0 * sc * scope_sc)
+	var fire_sz: float = round(92.0 * sc * fire_sc)
 	var chat_w: float = round(96.0 * sc * chat_sc)
 	var chat_h: float = round(52.0 * sc * chat_sc)
+	if is_instance_valid(host.fire_button):
+		var scoped_now: bool = bool(host.get("scope_active"))
+		var fire_only_now: bool = scoped_now and bool(host.get("scope_stick_fire_only"))
+		var show_fire_btn: bool = bool(host.get("separate_fire_button")) and host._is_touch_ui() and not fire_only_now
+		host.fire_button.visible = show_fire_btn
+		if not show_fire_btn and host.fire_button.has_method("reset"):
+			host.fire_button.call("reset")
+		host.fire_button.modulate.a = op
+		host.fire_button.anchor_left = 0.0 if lh else 1.0
+		host.fire_button.anchor_right = 0.0 if lh else 1.0
+		host.fire_button.anchor_top = 1.0
+		host.fire_button.anchor_bottom = 1.0
+		host.fire_button.offset_left = (212.0 if lh else (-212.0 - fire_sz)) + fire_off.x
+		host.fire_button.offset_right = ((212.0 + fire_sz) if lh else -212.0) + fire_off.x
+		host.fire_button.offset_top = -216.0 - fire_sz + fire_off.y
+		host.fire_button.offset_bottom = -216.0 + fire_off.y
+		host.fire_button.queue_redraw()
 	if is_instance_valid(host.chat_button):
 		var chat_right: float = minf(-88.0, -20.0 - mm_sz - 12.0) if (allow_mm and mp == 1) else -88.0
 		host.chat_button.modulate.a = op
@@ -416,12 +439,16 @@ static func apply_hud_layout(host: Node) -> void:
 		host.dash_button.offset_top = -356.0 - dash_sz + dash_off.y
 		host.dash_button.offset_bottom = -356.0 + dash_off.y
 	if is_instance_valid(host.scope_button):
+		var scope_inset: float = 24.0 + (dash_sz - scope_sz) * 0.5
 		host.scope_button.modulate.a = op
 		host.scope_button.anchor_left = 0.0 if lh else 1.0
 		host.scope_button.anchor_right = 0.0 if lh else 1.0
 		host.scope_button.anchor_top = 1.0
 		host.scope_button.anchor_bottom = 1.0
-		host.scope_button.offset_left = (22.0 if lh else (-22.0 - scope_w)) + scope_off.x
-		host.scope_button.offset_right = ((22.0 + scope_w) if lh else -22.0) + scope_off.x
-		host.scope_button.offset_top = -356.0 - dash_sz - 10.0 - scope_h + scope_off.y
-		host.scope_button.offset_bottom = -356.0 - dash_sz - 10.0 + scope_off.y
+		host.scope_button.offset_left = (scope_inset if lh else (-scope_inset - scope_sz)) + scope_off.x
+		host.scope_button.offset_right = ((scope_inset + scope_sz) if lh else -scope_inset) + scope_off.x
+		host.scope_button.offset_top = -356.0 - dash_sz - 12.0 - scope_sz + scope_off.y
+		host.scope_button.offset_bottom = -356.0 - dash_sz - 12.0 + scope_off.y
+		var scope_ico: Control = host.scope_button.get_meta("icon_overlay", null) as Control
+		if is_instance_valid(scope_ico):
+			scope_ico.queue_redraw()

@@ -26,6 +26,7 @@ const RESIZE_HIT_PX: float = 40.0
 const ITEMS: Array[Dictionary] = [
 	{"key": "dash", "label": "DASH", "color": Color("52e5ff")},
 	{"key": "scope", "label": "SCOPE", "color": Color("ffd859")},
+	{"key": "fire", "label": "FIRE BTN", "color": Color("ff5c38")},
 	{"key": "chat", "label": "CHAT", "color": Color("74f2ce")},
 	{"key": "minimap", "label": "MINIMAP", "color": Color("ff9e5e")},
 	{"key": "drive", "label": "DRIVE STICK", "color": Color("86d7ef")},
@@ -216,6 +217,8 @@ func _set_sticks_locked(locked: bool) -> void:
 		host.local_drive.call("set_input_locked", locked)
 	if is_instance_valid(host.local_aim) and host.local_aim.has_method("set_input_locked"):
 		host.local_aim.call("set_input_locked", locked)
+	if is_instance_valid(host.fire_button) and host.fire_button.has_method("set_input_locked"):
+		host.fire_button.call("set_input_locked", locked)
 
 
 func _elem_scale(key: String) -> float:
@@ -251,6 +254,7 @@ func sync_handles() -> void:
 	var map_nodes: Dictionary = {
 		"dash": host.dash_button,
 		"scope": host.scope_button,
+		"fire": host.fire_button,
 		"chat": host.chat_button,
 		"minimap": host.minimap,
 		"drive": host.local_drive,

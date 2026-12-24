@@ -268,7 +268,7 @@ static func on_connected_to_server(host: Node) -> void:
 	elif host.pending_room_action == "join_code":
 		host.request_join_room.rpc_id(1, host.pending_room_code, host.player_name, host.preferred_color_idx, host.preferred_class_idx, my_rank, my_skin)
 	else:
-		host.request_quick_play.rpc_id(1, host.preferred_mode, host.preferred_bots, host.player_name, host.preferred_color_idx, host.preferred_class_idx, host.preferred_powerup_freq, my_rank, my_skin)
+		host.request_quick_play.rpc_id(1, host.preferred_mode, host.preferred_bots, host.player_name, host.preferred_color_idx, host.preferred_class_idx, host.preferred_powerup_freq, my_rank, my_skin, active_avoid_room_code(host))
 	print("CLIENT_CONNECTED peer=%d action=%s" % [host.multiplayer.get_unique_id(), host.pending_room_action])
 	host._device_log("NET", "connected peer=%d action=%s" % [host.multiplayer.get_unique_id(), host.pending_room_action])
 
@@ -370,13 +370,44 @@ static func try_cold_start_reconnect(host: Node) -> void:
 	var saved_srv: String = str(sess.get("server", "")).strip_edges()
 	if not saved_srv.is_empty() and is_instance_valid(host.server_field):
 		host.server_field.text = saved_srv
-	begin_auto_reconnect(host, str(sess["room_code"]), true)
+	var code: String = str(sess["room_code"])
+	var rem_s: int = maxi(1, int(host.RECONNECT_GRACE_SECONDS) - int(sess.get("age_s", 0)))
+	host.reconnect_prompt_room_code = code
+	if is_instance_valid(host.reconnect_prompt_label):
+		host.reconnect_prompt_label.text = "You were recently in Room #%s (%ds left).\nDo you want to reconnect?" % [code, rem_s]
+	if is_instance_valid(host.reconnect_prompt_overlay):
+		host.reconnect_prompt_overlay.visible = true
+		var p: Node = host.reconnect_prompt_overlay.get_parent()
+		if p != null:
+			p.move_child(host.reconnect_prompt_overlay, p.get_child_count() - 1)
+	host._device_log("NET", "reconnect_prompt room=%s rem=%ds" % [code, rem_s])
+
+
+static func accept_reconnect_prompt(host: Node) -> void:
+	var code: String = host.reconnect_prompt_room_code
+	host.reconnect_prompt_room_code = ""
+	if is_instance_valid(host.reconnect_prompt_overlay):
+		host.reconnect_prompt_overlay.visible = false
+	host._play_sound("ui_click", 0.04)
+	if not code.is_empty():
+		begin_auto_reconnect(host, code, true)
+
+
+static func dismiss_reconnect_prompt(host: Node) -> void:
+	host.reconnect_prompt_room_code = ""
+	if is_instance_valid(host.reconnect_prompt_overlay):
+		host.reconnect_prompt_overlay.visible = false
+	clear_active_session(host)
+	host._play_sound("ui_click", -0.04)
 
 
 static func begin_auto_reconnect(host: Node, code: String, is_cold_start: bool) -> void:
 	var clean_code: String = host._sanitize_room_code(code)
 	if clean_code.length() != 4:
 		return
+	host.reconnect_prompt_room_code = ""
+	if is_instance_valid(host.reconnect_prompt_overlay):
+		host.reconnect_prompt_overlay.visible = false
 	host.reconnecting = true
 	host.reconnect_room_code = clean_code
 	host.reconnect_cold_start = is_cold_start
@@ -394,9 +425,12 @@ static func cancel_auto_reconnect(host: Node) -> void:
 	host.reconnecting = false
 	host.reconnect_cold_start = false
 	host.reconnect_room_code = ""
+	host.reconnect_prompt_room_code = ""
 	clear_active_session(host)
 	if is_instance_valid(host.reconnect_overlay):
 		host.reconnect_overlay.visible = false
+	if is_instance_valid(host.reconnect_prompt_overlay):
+		host.reconnect_prompt_overlay.visible = false
 	host._play_sound("ui_click", -0.04)
 	reset_connection(host, "Returned to Main Menu.")
 
@@ -428,10 +462,23 @@ static func resolve_server_port(host: Node) -> int:
 	return host.PORT
 
 
+static func active_avoid_room_code(host: Node) -> String:
+	if host.last_left_room_code.is_empty():
+		return ""
+	if Time.get_ticks_msec() >= host.last_left_room_until_ms:
+		host.last_left_room_code = ""
+		host.last_left_room_until_ms = 0
+		return ""
+	return host.last_left_room_code
+
+
 static func connect_or_disconnect(host: Node) -> void:
 	if host.connected:
 		host.intentional_disconnect = true
 		clear_active_session(host)
+		if host.in_room and not host.tutorial_active and not host.current_room_code.is_empty():
+			host.last_left_room_code = host.current_room_code
+			host.last_left_room_until_ms = Time.get_ticks_msec() + 60000
 		if host.in_room and host.multiplayer.multiplayer_peer is ENetMultiplayerPeer:
 			host.request_leave_room.rpc_id(1)
 			var enet_p: ENetMultiplayerPeer = host.multiplayer.multiplayer_peer as ENetMultiplayerPeer
@@ -446,6 +493,9 @@ static func connect_or_disconnect(host: Node) -> void:
 
 
 static func start_client_connect(host: Node) -> void:
+	host.reconnect_prompt_room_code = ""
+	if is_instance_valid(host.reconnect_prompt_overlay):
+		host.reconnect_prompt_overlay.visible = false
 	if host.connected:
 		var my_rank: int = host._local_rank_idx()
 		var my_skin: int = host._local_effective_skin_idx()
@@ -460,7 +510,7 @@ static func start_client_connect(host: Node) -> void:
 		elif host.pending_room_action == "join_code":
 			host.request_join_room.rpc_id(1, host.pending_room_code, host.player_name, host.preferred_color_idx, host.preferred_class_idx, my_rank, my_skin)
 		else:
-			host.request_quick_play.rpc_id(1, host.preferred_mode, host.preferred_bots, host.player_name, host.preferred_color_idx, host.preferred_class_idx, host.preferred_powerup_freq, my_rank, my_skin)
+			host.request_quick_play.rpc_id(1, host.preferred_mode, host.preferred_bots, host.player_name, host.preferred_color_idx, host.preferred_class_idx, host.preferred_powerup_freq, my_rank, my_skin, active_avoid_room_code(host))
 		return
 	var address: String = host.server_field.text.strip_edges() if is_instance_valid(host.server_field) else resolve_server_address(host)
 	if address.is_empty():
@@ -621,6 +671,11 @@ static func reset_connection(host: Node, message: String) -> void:
 		host.profile_modal.visible = false
 	if is_instance_valid(host.killer_banner):
 		host.killer_banner.visible = false
+	host.class_picker_deploy_hold = false
+	if is_instance_valid(host.class_picker_modal):
+		host.class_picker_modal.visible = false
+	if is_instance_valid(host.death_change_tank_btn):
+		host.death_change_tank_btn.visible = false
 	if is_instance_valid(host.respawn_class_bar):
 		host.respawn_class_bar.visible = false
 	if is_instance_valid(host.solo_practice_bar):
