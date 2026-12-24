@@ -3,7 +3,7 @@
 > **Start here before searching the codebase.** Every subsystem, stat table, protocol layout, and ops command is documented in the focused files below.
 
 - **Product:** LBPlayground (platform) / **LBTanks** (3D multiplayer tank game, Godot 4.7.2 / GDScript)
-- **Current Version:** `v1.0.38` (`version/code=58`, branch `main`)
+- **Current Version:** `v1.0.39` (`version/code=59`, branch `main`)
 - **Repository & Releases:** https://github.com/nikola000/LBPlayground (`releases/latest`)
 - **Live Server:** `87.106.165.69:2456` (ENet UDP, 30 Hz authoritative physics, ~15 Hz snapshots)
 
@@ -21,6 +21,7 @@
 | Map bounds, Labudovo Brdo heightmap, tank colors, Time of Day, VFX & cover visuals | [MAP_AND_VISUALS.md](MAP_AND_VISUALS.md) | `scripts/map_data.gd`, `scripts/arena_visuals.gd`, `scripts/tank_visuals.gd` |
 | Pending physical Android tests, known issues, tech debt & future backlog | [BACKLOG_AND_KNOWN_ISSUES.md](BACKLOG_AND_KNOWN_ISSUES.md) | — |
 | Sprint 04 plan: phone UI tests, device logs, refactor, netcode interp/lag-comp, aim assist, wrecks/music, ranks/skins, onboarding | [SPRINT_04_PLAN.md](SPRINT_04_PLAN.md) | — |
+| Sprint 05 plan: HUD/Settings cleanup, Welcome onboarding & Profile, Lobby presets/bot-kick/teams/close, Sniper cloak & `LB Chrome` skins | [SPRINT_05_PLAN.md](SPRINT_05_PLAN.md) | — |
 | Design & engineering decisions ("what & why" log) | [DECISIONS.md](DECISIONS.md) | — |
 | Tests, Godot export presets, GitHub Releases, ADB, VPS deploy & rollback | [RELEASE_AND_OPS.md](RELEASE_AND_OPS.md) | `tools/verify.ps1`, `tools/publish_release.ps1`, `tools/test_solo.py`, `tools/test_local.py` |
 
