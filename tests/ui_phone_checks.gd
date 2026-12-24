@@ -732,6 +732,17 @@ func _run_resolution(cfg: Dictionary, log_sz: Vector2i) -> void:
 	await _audit_modal_bleed_over_hud(svp, game, "reconnect_overlay")
 	await _capture_shot(svp, "19_reconnect_overlay")
 	game.reconnect_overlay.visible = false
+
+	# 13b. COLD-START RECONNECT PROMPT
+	game.reconnect_prompt_room_code = "4829"
+	if is_instance_valid(game.reconnect_prompt_label):
+		game.reconnect_prompt_label.text = "You were recently in Room #4829 (85s left).\nDo you want to reconnect?"
+	game.reconnect_prompt_overlay.visible = true
+	game._sync_stick_input_lock()
+	await _audit_container(svp, game, game.reconnect_prompt_overlay, "reconnect_prompt_overlay", true, is_mob)
+	await _audit_modal_bleed_over_hud(svp, game, "reconnect_prompt_overlay")
+	game.reconnect_prompt_overlay.visible = false
+	game.reconnect_prompt_room_code = ""
 	game._sync_stick_input_lock()
 
 	# 14. END-OF-MATCH / REMATCH PANEL

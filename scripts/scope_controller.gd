@@ -205,6 +205,7 @@ static func is_blocking_ui_open(host: Node) -> bool:
 		or (is_instance_valid(host.tank_stats_panel) and host.tank_stats_panel.visible)
 		or (is_instance_valid(host.rooms_panel) and host.rooms_panel.visible)
 		or (is_instance_valid(host.reconnect_overlay) and host.reconnect_overlay.visible)
+		or (is_instance_valid(host.reconnect_prompt_overlay) and host.reconnect_prompt_overlay.visible)
 		or (is_instance_valid(host.profile_modal) and host.profile_modal.visible)
 	)
 

@@ -1225,6 +1225,56 @@ static func build_reconnect_and_loading_overlays(host: Node, screen: Control, bo
 	rc_cancel_btn.pressed.connect(host._cancel_auto_reconnect)
 	rc_stack.add_child(rc_cancel_btn)
 
+	# Cold-start Reconnect Prompt (asks user before auto-rejoining on Main Menu)
+	host.reconnect_prompt_overlay = ColorRect.new()
+	host.reconnect_prompt_overlay.name = "ReconnectPromptOverlay"
+	host.reconnect_prompt_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	host.reconnect_prompt_overlay.color = Color(0.02, 0.05, 0.09, 0.78)
+	host.reconnect_prompt_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	host.reconnect_prompt_overlay.z_index = 60
+	host.reconnect_prompt_overlay.visible = false
+	screen.add_child(host.reconnect_prompt_overlay)
+	var rp_panel := PanelContainer.new()
+	rp_panel.set_anchors_preset(Control.PRESET_CENTER)
+	rp_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	rp_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	rp_panel.offset_left = -240
+	rp_panel.offset_right = 240
+	rp_panel.custom_minimum_size = Vector2(480, 0)
+	rp_panel.add_theme_stylebox_override("panel", end_style.duplicate())
+	host.reconnect_prompt_overlay.add_child(rp_panel)
+	var rp_stack := VBoxContainer.new()
+	rp_stack.add_theme_constant_override("separation", 14)
+	rp_panel.add_child(rp_stack)
+	var rp_title: Label = ui.make_label("RECONNECT TO MATCH?", 26, Color("ffd859"))
+	rp_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rp_title.add_theme_font_override("font", bold_font)
+	rp_stack.add_child(rp_title)
+	host.reconnect_prompt_label = ui.make_label("Return to your active room?", 17, Color("dceaf5"))
+	host.reconnect_prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	host.reconnect_prompt_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	host.reconnect_prompt_label.add_theme_font_override("font", body_font)
+	rp_stack.add_child(host.reconnect_prompt_label)
+	var rp_btns := HBoxContainer.new()
+	rp_btns.add_theme_constant_override("separation", 12)
+	rp_stack.add_child(rp_btns)
+	var rp_no_btn := Button.new()
+	rp_no_btn.text = "NO"
+	rp_no_btn.custom_minimum_size = Vector2(140, 52)
+	rp_no_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rp_no_btn.focus_mode = Control.FOCUS_NONE
+	ui._style_ui_btn(rp_no_btn, "btn_steel", "btn_steel_hover", bold_font, 17, Color("ffb3b3"), 14.0, 10.0, 4.0)
+	rp_no_btn.pressed.connect(host._dismiss_reconnect_prompt)
+	rp_btns.add_child(rp_no_btn)
+	var rp_yes_btn := Button.new()
+	rp_yes_btn.text = "RECONNECT"
+	rp_yes_btn.custom_minimum_size = Vector2(200, 52)
+	rp_yes_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rp_yes_btn.focus_mode = Control.FOCUS_NONE
+	ui._style_ui_btn(rp_yes_btn, "btn_green", "btn_green_hover", bold_font, 17, Color("f2fff6"), 14.0, 10.0, 4.0)
+	rp_yes_btn.pressed.connect(host._accept_reconnect_prompt)
+	rp_btns.add_child(rp_yes_btn)
+
 	# Fullscreen startup loading screen (seamless continuation of boot_splash)
 	host.loading_overlay = Control.new()
 	host.loading_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

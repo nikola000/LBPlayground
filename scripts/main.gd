@@ -410,6 +410,9 @@ var lobby_invite_btn: Button
 var leave_confirm_panel: PanelContainer
 var reconnect_overlay: ColorRect
 var reconnect_status_label: Label
+var reconnect_prompt_overlay: ColorRect
+var reconnect_prompt_label: Label
+var reconnect_prompt_room_code: String = ""
 var end_mvp_label: Label
 var end_mode_btn: Button
 var end_bots_btn: Button
@@ -1899,6 +1902,12 @@ func _begin_auto_reconnect(code: String, is_cold_start: bool) -> void:
 
 func _cancel_auto_reconnect() -> void:
 	NetSession.cancel_auto_reconnect(self)
+
+func _accept_reconnect_prompt() -> void:
+	NetSession.accept_reconnect_prompt(self)
+
+func _dismiss_reconnect_prompt() -> void:
+	NetSession.dismiss_reconnect_prompt(self)
 
 func _resolve_server_address() -> String:
 	return NetSession.resolve_server_address(self)

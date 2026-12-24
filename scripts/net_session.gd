@@ -370,13 +370,44 @@ static func try_cold_start_reconnect(host: Node) -> void:
 	var saved_srv: String = str(sess.get("server", "")).strip_edges()
 	if not saved_srv.is_empty() and is_instance_valid(host.server_field):
 		host.server_field.text = saved_srv
-	begin_auto_reconnect(host, str(sess["room_code"]), true)
+	var code: String = str(sess["room_code"])
+	var rem_s: int = maxi(1, int(host.RECONNECT_GRACE_SECONDS) - int(sess.get("age_s", 0)))
+	host.reconnect_prompt_room_code = code
+	if is_instance_valid(host.reconnect_prompt_label):
+		host.reconnect_prompt_label.text = "You were recently in Room #%s (%ds left).\nDo you want to reconnect?" % [code, rem_s]
+	if is_instance_valid(host.reconnect_prompt_overlay):
+		host.reconnect_prompt_overlay.visible = true
+		var p: Node = host.reconnect_prompt_overlay.get_parent()
+		if p != null:
+			p.move_child(host.reconnect_prompt_overlay, p.get_child_count() - 1)
+	host._device_log("NET", "reconnect_prompt room=%s rem=%ds" % [code, rem_s])
+
+
+static func accept_reconnect_prompt(host: Node) -> void:
+	var code: String = host.reconnect_prompt_room_code
+	host.reconnect_prompt_room_code = ""
+	if is_instance_valid(host.reconnect_prompt_overlay):
+		host.reconnect_prompt_overlay.visible = false
+	host._play_sound("ui_click", 0.04)
+	if not code.is_empty():
+		begin_auto_reconnect(host, code, true)
+
+
+static func dismiss_reconnect_prompt(host: Node) -> void:
+	host.reconnect_prompt_room_code = ""
+	if is_instance_valid(host.reconnect_prompt_overlay):
+		host.reconnect_prompt_overlay.visible = false
+	clear_active_session(host)
+	host._play_sound("ui_click", -0.04)
 
 
 static func begin_auto_reconnect(host: Node, code: String, is_cold_start: bool) -> void:
 	var clean_code: String = host._sanitize_room_code(code)
 	if clean_code.length() != 4:
 		return
+	host.reconnect_prompt_room_code = ""
+	if is_instance_valid(host.reconnect_prompt_overlay):
+		host.reconnect_prompt_overlay.visible = false
 	host.reconnecting = true
 	host.reconnect_room_code = clean_code
 	host.reconnect_cold_start = is_cold_start
@@ -394,9 +425,12 @@ static func cancel_auto_reconnect(host: Node) -> void:
 	host.reconnecting = false
 	host.reconnect_cold_start = false
 	host.reconnect_room_code = ""
+	host.reconnect_prompt_room_code = ""
 	clear_active_session(host)
 	if is_instance_valid(host.reconnect_overlay):
 		host.reconnect_overlay.visible = false
+	if is_instance_valid(host.reconnect_prompt_overlay):
+		host.reconnect_prompt_overlay.visible = false
 	host._play_sound("ui_click", -0.04)
 	reset_connection(host, "Returned to Main Menu.")
 
@@ -459,6 +493,9 @@ static func connect_or_disconnect(host: Node) -> void:
 
 
 static func start_client_connect(host: Node) -> void:
+	host.reconnect_prompt_room_code = ""
+	if is_instance_valid(host.reconnect_prompt_overlay):
+		host.reconnect_prompt_overlay.visible = false
 	if host.connected:
 		var my_rank: int = host._local_rank_idx()
 		var my_skin: int = host._local_effective_skin_idx()

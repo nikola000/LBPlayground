@@ -332,6 +332,18 @@ func _run() -> void:
 					break
 	_check(first_rcb_ico != null and first_rcb_ico.custom_minimum_size.x >= 90.0, "Respawn/spawn-swap class cards show enlarged tank icons (>=90px)")
 	_check(mob_host.spectate_bar.offset_bottom <= mob_host.minimap.offset_top, "Spectator bar sits cleanly above minimap with zero overlap")
+	# Cold-start Reconnect Prompt (asks RECONNECT / NO instead of hijacking Main Menu)
+	_check(is_instance_valid(mob_host.reconnect_prompt_overlay) and is_instance_valid(mob_host.reconnect_prompt_label), "Cold-start Reconnect Prompt overlay is built")
+	mob_host.reconnect_prompt_room_code = "4829"
+	mob_host.reconnect_prompt_overlay.visible = true
+	_check(mob_host._is_blocking_ui_open(), "Visible reconnect_prompt_overlay blocks touch sticks")
+	mob_host._dismiss_reconnect_prompt()
+	_check(not mob_host.reconnect_prompt_overlay.visible and mob_host.reconnect_prompt_room_code.is_empty() and not mob_host.reconnecting, "Dismissing reconnect prompt hides modal and does not reconnect")
+	mob_host.reconnect_prompt_room_code = "4829"
+	mob_host.reconnect_prompt_overlay.visible = true
+	mob_host._accept_reconnect_prompt()
+	_check(not mob_host.reconnect_prompt_overlay.visible and mob_host.reconnecting and mob_host.reconnect_room_code == "4829", "Accepting reconnect prompt starts reconnect to saved room")
+	mob_host._cancel_auto_reconnect()
 	mob_host.queue_free()
 	await process_frame
 	OS.set_environment("LBTANKS_MOBILE_UI", "")
