@@ -83,6 +83,19 @@ static func apply_state(host: Node, snapshot: Dictionary) -> void:
 				snapshot[rk] = host.current_result[rk]
 	var prev_mmap: bool = bool(host.current_result.get("mmap", true))
 	host.current_result = snapshot
+	var my_peer_id: int = host.multiplayer.get_unique_id() if host.multiplayer != null else 0
+	var afk_dict: Dictionary = snapshot.get("afk", {}) if snapshot.get("afk", null) is Dictionary else {}
+	if my_peer_id > 0 and afk_dict.has(my_peer_id):
+		var my_afk: Array = afk_dict[my_peer_id]
+		var next_stage: int = int(my_afk[0]) if my_afk.size() > 0 else 0
+		var next_rem: int = int(my_afk[1]) if my_afk.size() > 1 else 0
+		if next_stage == 1 and (host.local_afk_stage != 1 or (next_rem != host.local_afk_rem and (next_rem == 30 or next_rem == 15 or next_rem <= 10))):
+			host._play_sound("ui_click", 0.10 if next_rem <= 5 else 0.04)
+		host.local_afk_stage = next_stage
+		host.local_afk_rem = next_rem
+	else:
+		host.local_afk_stage = 0
+		host.local_afk_rem = 0
 	if str(host.current_result.get("mode", "ffa")) == "forge" and snapshot.has("fg"):
 		host.forge_states = snapshot.get("fg", {})
 	elif str(host.current_result.get("mode", "ffa")) != "forge":

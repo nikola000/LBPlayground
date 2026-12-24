@@ -3,9 +3,10 @@ extends RefCounted
 ## - Per-peer token-bucket rate limiting (chat, team ping, lobby presets, lobby rules, room requests)
 ## - Strict RPC argument validation (string lengths, finite Vector2 bounds, mode/room sanitization)
 ## - Per-IP concurrent player and room caps (loopback exempted for local testing)
-## - Active-match AFK detection (90s -> spectator, +90s -> kick; skipped in lobby and death cooldown)
+## - Active-match AFK detection (60s -> 30s live countdown warning, 90s -> spectator, +90s -> kick in public multi-human rooms; skipped in lobby and death cooldown)
 
 const AFK_TO_SPECTATOR_SEC: float = 90.0
+const AFK_WARN_BEFORE_SEC: float = 30.0
 const AFK_TO_KICK_SEC: float = 90.0
 
 const MAX_PEERS_PER_IP: int = 6
@@ -177,10 +178,40 @@ static func reset_room_afk(players: Dictionary) -> void:
 		s["afk_spectator"] = false
 
 
+static func _should_kick_afk(host: Node) -> bool:
+	var priv_v: Variant = host.get("active_room_private")
+	if priv_v is bool and priv_v:
+		return false
+	var humans: int = 0
+	for pid_v in host.players.keys():
+		if int(pid_v) > 0:
+			humans += 1
+	return humans >= 2
+
+
+## Returns AFK UI status for a player state:
+## stage 0 = normal, stage 1 = pre-AFK warning (rem = 30..1s), stage 2 = AFK spectator (rem = 90..1s or -1 if kick disabled).
+static func afk_status_for(host: Node, state: Dictionary) -> Dictionary:
+	if not host.active_match or host.in_lobby or host.finished_match or float(host.prep_timer) > 0.0:
+		return {"stage": 0, "rem": 0.0}
+	if bool(state.get("afk_spectator", false)):
+		var kick_enabled: bool = _should_kick_afk(host)
+		var rem_kick: float = maxf(0.0, AFK_TO_KICK_SEC - float(state.get("afk_t", 0.0))) if kick_enabled else -1.0
+		return {"stage": 2, "rem": rem_kick}
+	if int(state.get("hp", 0)) <= 0:
+		return {"stage": 0, "rem": 0.0}
+	var afk_t: float = float(state.get("afk_t", 0.0))
+	var warn_at: float = AFK_TO_SPECTATOR_SEC - AFK_WARN_BEFORE_SEC
+	if afk_t >= warn_at:
+		return {"stage": 1, "rem": maxf(0.0, AFK_TO_SPECTATOR_SEC - afk_t)}
+	return {"stage": 0, "rem": 0.0}
+
+
 static func tick_afk(host: Node, delta: float) -> Array[int]:
 	var kicked: Array[int] = []
 	if not host.active_match or host.in_lobby or host.finished_match or float(host.prep_timer) > 0.0:
 		return kicked
+	var allow_kick: bool = _should_kick_afk(host)
 	for pid_v in host.players.keys():
 		var pid: int = int(pid_v)
 		if pid <= 0:
@@ -188,6 +219,8 @@ static func tick_afk(host: Node, delta: float) -> Array[int]:
 		var s: Dictionary = host.players[pid_v]
 		var pname: String = str(s.get("name", "Player"))
 		if bool(s.get("afk_spectator", false)):
+			if not allow_kick:
+				continue
 			var spec_t: float = float(s.get("afk_t", 0.0)) + delta
 			s["afk_t"] = spec_t
 			if spec_t >= AFK_TO_KICK_SEC:

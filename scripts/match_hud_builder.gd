@@ -138,8 +138,12 @@ static func build_match_hud(host: Node, screen: Control, joystick_script: Script
 	host.match_label.visible = false
 	left_info.add_child(host.match_label)
 	host.connection_label = ui.make_label("Connected | measuring ping...", 13, Color("93b0c2"))
-	host.connection_label.visible = false
+	host.connection_label.visible = true
 	left_info.add_child(host.connection_label)
+	top.resized.connect(func() -> void:
+		if host.is_inside_tree() and int(host.minimap_pos_idx) == 0:
+			host.SettingsStore.apply_hud_layout(host)
+	)
 
 	var scores := PanelContainer.new()
 	host.scores_panel = scores
@@ -576,6 +580,53 @@ static func build_match_hud(host: Node, screen: Control, joystick_script: Script
 	)
 	host.death_change_tank_btn.visible = false
 	host.hud_safe.add_child(host.death_change_tank_btn)
+
+	host.afk_warn_banner = PanelContainer.new()
+	host.afk_warn_banner.name = "AfkWarnBanner"
+	host.afk_warn_banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	host.afk_warn_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	host.afk_warn_banner.offset_left = -250
+	host.afk_warn_banner.offset_right = 250
+	host.afk_warn_banner.offset_top = 104
+	host.afk_warn_banner.offset_bottom = 148
+	host.afk_warn_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	host.afk_warn_banner.z_index = 18
+	var afk_w_style: StyleBoxFlat = ui.panel_style(Color(0.28, 0.18, 0.04, 0.94))
+	afk_w_style.border_width_left = 2
+	afk_w_style.border_width_top = 2
+	afk_w_style.border_width_right = 2
+	afk_w_style.border_width_bottom = 2
+	afk_w_style.border_color = Color("ffcf52")
+	afk_w_style.content_margin_left = 18
+	afk_w_style.content_margin_right = 18
+	afk_w_style.content_margin_top = 8
+	afk_w_style.content_margin_bottom = 8
+	host.afk_warn_banner.add_theme_stylebox_override("panel", afk_w_style)
+	host.afk_warn_banner.visible = false
+	host.hud_safe.add_child(host.afk_warn_banner)
+	host.afk_warn_label = ui.make_label("AFK WARNING — MOVE OR SHOOT IN 30s", 17, Color("fff1b8"))
+	host.afk_warn_label.add_theme_font_override("font", bold_font)
+	host.afk_warn_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	host.afk_warn_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	host.afk_warn_banner.add_child(host.afk_warn_label)
+
+	host.afk_rejoin_btn = Button.new()
+	host.afk_rejoin_btn.name = "AfkRejoinBtn"
+	host.afk_rejoin_btn.text = "I'M BACK — REJOIN"
+	host.afk_rejoin_btn.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	host.afk_rejoin_btn.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	host.afk_rejoin_btn.offset_left = -140
+	host.afk_rejoin_btn.offset_right = 140
+	host.afk_rejoin_btn.offset_top = 180
+	host.afk_rejoin_btn.offset_bottom = 228
+	host.afk_rejoin_btn.z_index = 16
+	host.afk_rejoin_btn.focus_mode = Control.FOCUS_NONE
+	ui._style_ui_btn(host.afk_rejoin_btn, "btn_green", "btn_green_hover", bold_font, 16, Color("f3fff6"), 18.0, 8.0, 4.0)
+	host.afk_rejoin_btn.pressed.connect(func() -> void:
+		host._request_afk_rejoin()
+	)
+	host.afk_rejoin_btn.visible = false
+	host.hud_safe.add_child(host.afk_rejoin_btn)
 
 	# Quick visual class switcher while dead (death cooldown) or at spawn before moving
 	# Unified Phone & PC 5x2 grid with large tank icons, raised above sticks so Ricochet (bottom-left) is always tappable
@@ -1113,19 +1164,24 @@ static func build_match_hud(host: Node, screen: Control, joystick_script: Script
 	)
 	host.hud_safe.add_child(host.scope_button)
 
+	var chat_ico_tex: Texture2D = load("res://assets/ui/icon_chat.svg") as Texture2D
 	host.chat_button = Button.new()
-	host.chat_button.text = "CHAT"
+	host.chat_button.text = ""
+	host.chat_button.icon = chat_ico_tex
+	host.chat_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	host.chat_button.expand_icon = true
+	host.chat_button.tooltip_text = "Quick Chat"
 	host.chat_button.toggle_mode = true
 	host.chat_button.anchor_left = 1.0
 	host.chat_button.anchor_right = 1.0
 	host.chat_button.anchor_top = 0.0
 	host.chat_button.anchor_bottom = 0.0
-	host.chat_button.offset_left = -304.0
-	host.chat_button.offset_right = -200.0
-	host.chat_button.offset_top = 84.0
-	host.chat_button.offset_bottom = 136.0
+	host.chat_button.offset_left = -144.0
+	host.chat_button.offset_right = -88.0
+	host.chat_button.offset_top = 20.0
+	host.chat_button.offset_bottom = 76.0
 	host.chat_button.focus_mode = Control.FOCUS_NONE
-	ui._style_ui_btn(host.chat_button, "btn_steel", "btn_steel_hover", bold_font, 15, Color("ffe59e"), 14.0, 10.0, 4.0)
+	ui._style_ui_btn(host.chat_button, "btn_steel", "btn_steel_hover", bold_font, 20, Color("ffe59e"), 10.0, 10.0, 4.0)
 	host.hud_safe.add_child(host.chat_button)
 
 	host.quick_chat_bar = PanelContainer.new()
@@ -1163,7 +1219,8 @@ static func build_match_hud(host: Node, screen: Control, joystick_script: Script
 		qc_row.add_child(qb)
 	host.chat_button.toggled.connect(func(enabled: bool) -> void:
 		host.quick_chat_bar.visible = enabled
-		host.chat_button.text = "CLOSE" if enabled else "CHAT"
+		host.chat_button.text = "✕" if enabled else ""
+		host.chat_button.icon = null if enabled else chat_ico_tex
 	)
 
 	# Keep full-screen overlays and respawn class bar above HUD buttons & joysticks so taps are never swallowed
@@ -1462,9 +1519,21 @@ static func update_hud(host: Node) -> void:
 		var low_hp_cut: int = int(round(float(my_max_hp) * 0.35))
 		var tag_str: String = "FORGE" if is_forge_mode else host.TankClasses.class_short(my_cls)
 		var shd_str: String = ("  +%d SHD" % my_fg_es) if (is_forge_mode and my_fg_es > 0) else ""
+		var is_afk_spec: bool = int(host.local_afk_stage) == 2
+		var is_afk_warn: bool = int(host.local_afk_stage) == 1 and int(mine[3]) > 0 and not is_done and not in_lobby
+		if is_instance_valid(host.afk_warn_banner) and is_instance_valid(host.afk_warn_label):
+			host.afk_warn_banner.visible = is_afk_warn
+			if is_afk_warn:
+				host.afk_warn_label.text = "AFK WARNING — MOVE OR SHOOT IN %ds" % maxi(1, int(host.local_afk_rem))
 		host.health_label.text = "%d / %d HP%s  •  %s" % [int(mine[3]), my_max_hp, shd_str, tag_str]
 		if int(mine[3]) <= 0 and not is_done:
-			host.health_label.text = "RESPAWN IN %.1f s" % maxf(float(mine[7]), 0.0)
+			var rem_hp_s: float = maxf(float(mine[7]), 0.0)
+			if is_afk_spec:
+				host.health_label.text = "AFK SPECTATOR"
+			elif rem_hp_s >= 900.0:
+				host.health_label.text = "SPECTATING ROUND"
+			else:
+				host.health_label.text = "RESPAWN IN %.1f s" % rem_hp_s
 		elif int(mine[3]) > 0 and float(mine[8]) > 0:
 			host.health_label.text += " | SHIELD"
 		host.health_bar.max_value = my_max_hp
@@ -1491,24 +1560,34 @@ static func update_hud(host: Node) -> void:
 			if int(mine[3]) <= 0 and not is_done and not in_lobby:
 				var rem_s: float = maxf(float(mine[7]), 0.0)
 				var is_round_elim: bool = rem_s >= 900.0
-				if not host.killer_cam_name.is_empty():
-					var cls_part: String = (" (%s)" % host.TankClasses.class_short(host.killer_cam_class)) if host.killer_cam_class >= 0 else ""
-					host.killer_banner_label.text = "ELIMINATED BY %s%s" % [host.killer_cam_name, cls_part]
+				if is_afk_spec:
+					host.killer_banner_label.text = "AFK — SPECTATING"
+					var afk_detail: String = "MOVE OR SHOOT TO REJOIN"
+					if int(host.local_afk_rem) > 0:
+						afk_detail += "  •  KICK IN %ds" % int(host.local_afk_rem)
+					if is_instance_valid(host.killer_recap_detail_label):
+						host.killer_recap_detail_label.text = afk_detail
 				else:
-					host.killer_banner_label.text = "ELIMINATED"
-				var detail_parts: Array[String] = []
-				if host.killer_cam_dmg > 0:
-					detail_parts.append("%d DMG" % host.killer_cam_dmg)
-				if host.killer_cam_hp >= 0:
-					detail_parts.append("%d HP LEFT" % host.killer_cam_hp)
-				detail_parts.append("SPECTATING ROUND" if is_round_elim else ("READY — CONFIRM TANK" if (rem_s <= 0.0 and host.class_picker_deploy_hold) else ("RESPAWN IN %.1fs" % rem_s)))
-				if is_instance_valid(host.killer_recap_detail_label):
-					host.killer_recap_detail_label.text = "  •  ".join(detail_parts)
+					if not host.killer_cam_name.is_empty():
+						var cls_part: String = (" (%s)" % host.TankClasses.class_short(host.killer_cam_class)) if host.killer_cam_class >= 0 else ""
+						host.killer_banner_label.text = "ELIMINATED BY %s%s" % [host.killer_cam_name, cls_part]
+					else:
+						host.killer_banner_label.text = "ELIMINATED"
+					var detail_parts: Array[String] = []
+					if host.killer_cam_dmg > 0:
+						detail_parts.append("%d DMG" % host.killer_cam_dmg)
+					if host.killer_cam_hp >= 0:
+						detail_parts.append("%d HP LEFT" % host.killer_cam_hp)
+					detail_parts.append("SPECTATING ROUND" if is_round_elim else ("READY — CONFIRM TANK" if (rem_s <= 0.0 and host.class_picker_deploy_hold) else ("RESPAWN IN %.1fs" % rem_s)))
+					if is_instance_valid(host.killer_recap_detail_label):
+						host.killer_recap_detail_label.text = "  •  ".join(detail_parts)
 				host.killer_banner.visible = true
 			else:
 				host.killer_banner.visible = false
+		if is_instance_valid(host.afk_rejoin_btn):
+			host.afk_rejoin_btn.visible = is_afk_spec and int(mine[3]) <= 0 and not is_done and not in_lobby
 		if is_instance_valid(host.death_change_tank_btn):
-			var dead_can_swap: bool = can_pick_class and int(mine[3]) <= 0 and not is_done and not in_lobby and not bool(host.get("tutorial_active")) and cur_mode != "lts"
+			var dead_can_swap: bool = can_pick_class and not is_afk_spec and int(mine[3]) <= 0 and not is_done and not in_lobby and not bool(host.get("tutorial_active")) and cur_mode != "lts"
 			host.death_change_tank_btn.visible = dead_can_swap and not (is_instance_valid(host.class_picker_modal) and host.class_picker_modal.visible)
 		if is_instance_valid(host.hud_menu_class_btn):
 			host.hud_menu_class_btn.visible = can_pick_class and not is_done and not in_lobby and not bool(host.get("tutorial_active"))

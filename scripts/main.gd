@@ -458,6 +458,12 @@ var killer_cam_class: int = -1
 var killer_cam_dmg: int = 0
 var killer_cam_hp: int = -1
 var killer_cam_focus: Vector3 = Vector3.ZERO
+var afk_warn_banner: PanelContainer
+var afk_warn_label: Label
+var afk_rejoin_btn: Button
+var local_afk_stage: int = 0
+var local_afk_rem: int = 0
+var pending_kick_reason: String = ""
 var debug_label: Label
 var debug_panel: PanelContainer
 var debug_button: Button
@@ -1725,6 +1731,8 @@ func _server_tick_active_room(delta: float) -> void:
 			var afk_kicks: Array[int] = ServerHardening.tick_afk(self, delta)
 			if not afk_kicks.is_empty():
 				for kpid in afk_kicks:
+					if _is_connected_enet_peer(kpid):
+						receive_kick_reason.rpc_id(kpid, "Removed from match due to inactivity (AFK).")
 					_remove_peer_from_room(kpid, false)
 					peer_session_tokens.erase(kpid)
 					ServerHardening.clear_peer(self, kpid)
@@ -2893,12 +2901,43 @@ func set_deploy_hold(held: bool) -> void:
 	_bind_room(room)
 	if players.has(id):
 		var s: Dictionary = players[id]
+		ServerHardening.mark_active(s)
 		var allow_hold: bool = held and active_match and not finished_match and not in_lobby and game_mode != "lts" and int(s.get("hp", 0)) <= 0
 		s["deploy_hold"] = allow_hold
 		s["deploy_hold_t"] = DEPLOY_HOLD_MAX_SECONDS if allow_hold else 0.0
 		if not held and int(s.get("hp", 0)) <= 0 and float(s.get("respawn", 0.0)) <= 0.0 and game_mode != "lts" and not bool(s.get("afk_spectator", false)) and not (sudden_death_active and float(s.get("respawn", 0.0)) >= 900.0):
 			_respawn(id)
 	_unbind_room(room)
+
+@rpc("authority", "call_remote", "reliable")
+func receive_kick_reason(reason: String) -> void:
+	if is_dedicated:
+		return
+	var msg: String = reason.strip_edges()
+	if msg.is_empty():
+		msg = "Removed from match."
+	pending_kick_reason = msg
+	intentional_disconnect = true
+	NetSession.clear_active_session(self)
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_afk_rejoin() -> void:
+	if not is_dedicated or not multiplayer.is_server():
+		return
+	var id: int = multiplayer.get_remote_sender_id()
+	var room: RoomState = _get_peer_room(id)
+	if room == null:
+		return
+	_bind_room(room)
+	if players.has(id):
+		ServerHardening.mark_active(players[id])
+	_unbind_room(room)
+
+func _request_afk_rejoin() -> void:
+	if not connected or not in_room:
+		return
+	request_afk_rejoin.rpc_id(1)
+	_play_sound("ui_click", 0.04)
 
 func _open_class_picker(hold_deploy: bool = false) -> void:
 	MenuController.open_class_picker(self, hold_deploy)

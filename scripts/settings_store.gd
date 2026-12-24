@@ -188,7 +188,7 @@ static func apply_settings(host: Node) -> void:
 	if is_instance_valid(host.debug_panel) and not host.dev_mode_enabled:
 		host.debug_panel.visible = false
 	if is_instance_valid(host.connection_label):
-		host.connection_label.visible = host.dev_mode_enabled
+		host.connection_label.visible = true
 	if is_instance_valid(host.name_field) and host.name_field.text.is_empty() and not host.player_name.is_empty():
 		host.name_field.text = host.player_name
 	host._refresh_color_picker_ui()
@@ -247,16 +247,17 @@ static func apply_hud_layout(host: Node) -> void:
 	var scope_sc: float = clampf(float(custom_scales.get("scope", 1.0)), 0.65, 1.65)
 	var fire_sc: float = clampf(float(custom_scales.get("fire", 1.0)), 0.65, 1.65)
 	var mm_sz: float = round(148.0 * sc * mm_sc)
+	var chat_sz: float = round(56.0 * sc * chat_sc)
 	if is_instance_valid(host.minimap):
 		host.minimap.visible = allow_mm
 		host.minimap.modulate.a = op
 		if mp == 0:
-			var mm_top: float = 188.0
+			var mm_top: float = 148.0
 			if is_instance_valid(host.hud_safe):
 				var top_panel: Control = host.hud_safe.get_node_or_null("TopHudPanel") as Control
 				if top_panel != null and top_panel.visible:
 					var top_h: float = maxf(top_panel.size.y, top_panel.get_combined_minimum_size().y)
-					mm_top = maxf(mm_top, top_panel.position.y + top_h + 8.0)
+					mm_top = top_panel.position.y + top_h + 8.0
 			host.minimap.anchor_left = 0.0
 			host.minimap.anchor_right = 0.0
 			host.minimap.anchor_top = 0.0
@@ -266,14 +267,15 @@ static func apply_hud_layout(host: Node) -> void:
 			host.minimap.offset_top = mm_top + mm_off.y
 			host.minimap.offset_bottom = mm_top + mm_sz + mm_off.y
 		elif mp == 1:
+			var mm_right_top: float = maxf(86.0, 20.0 + chat_sz + 10.0)
 			host.minimap.anchor_left = 1.0
 			host.minimap.anchor_right = 1.0
 			host.minimap.anchor_top = 0.0
 			host.minimap.anchor_bottom = 0.0
 			host.minimap.offset_left = -20.0 - mm_sz + mm_off.x
 			host.minimap.offset_right = -20.0 + mm_off.x
-			host.minimap.offset_top = 86.0 + mm_off.y
-			host.minimap.offset_bottom = 86.0 + mm_sz + mm_off.y
+			host.minimap.offset_top = mm_right_top + mm_off.y
+			host.minimap.offset_bottom = mm_right_top + mm_sz + mm_off.y
 		else:
 			host.minimap.anchor_left = 0.5
 			host.minimap.anchor_right = 0.5
@@ -397,8 +399,6 @@ static func apply_hud_layout(host: Node) -> void:
 	var dash_sz: float = round(86.0 * sc * dash_sc)
 	var scope_sz: float = round(74.0 * sc * scope_sc)
 	var fire_sz: float = round(92.0 * sc * fire_sc)
-	var chat_w: float = round(96.0 * sc * chat_sc)
-	var chat_h: float = round(52.0 * sc * chat_sc)
 	if is_instance_valid(host.fire_button):
 		var scoped_now: bool = bool(host.get("scope_active"))
 		var fire_only_now: bool = scoped_now and bool(host.get("scope_stick_fire_only"))
@@ -417,16 +417,16 @@ static func apply_hud_layout(host: Node) -> void:
 		host.fire_button.offset_bottom = -216.0 + fire_off.y
 		host.fire_button.queue_redraw()
 	if is_instance_valid(host.chat_button):
-		var chat_right: float = minf(-88.0, -20.0 - mm_sz - 12.0) if (allow_mm and mp == 1) else -88.0
+		var chat_right: float = -88.0
 		host.chat_button.modulate.a = op
 		host.chat_button.anchor_left = 1.0
 		host.chat_button.anchor_right = 1.0
 		host.chat_button.anchor_top = 0.0
 		host.chat_button.anchor_bottom = 0.0
-		host.chat_button.offset_left = chat_right - chat_w + chat_off.x
+		host.chat_button.offset_left = chat_right - chat_sz + chat_off.x
 		host.chat_button.offset_right = chat_right + chat_off.x
-		host.chat_button.offset_top = 22.0 + chat_off.y
-		host.chat_button.offset_bottom = 22.0 + chat_h + chat_off.y
+		host.chat_button.offset_top = 20.0 + chat_off.y
+		host.chat_button.offset_bottom = 20.0 + chat_sz + chat_off.y
 	if is_instance_valid(host.quick_chat_bar):
 		host.quick_chat_bar.anchor_left = 0.5
 		host.quick_chat_bar.anchor_right = 0.5

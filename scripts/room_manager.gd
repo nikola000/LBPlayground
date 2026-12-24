@@ -504,6 +504,16 @@ static func make_snapshot(host: Node, include_static: bool = true, include_playe
 		"rematch_t": snappedf(host.rematch_countdown, 0.1) if host.finished_match else 0.0,
 		"lobby": host.in_lobby
 	}
+	var afk_map: Dictionary = {}
+	for pid_v in host.players.keys():
+		if int(pid_v) <= 0:
+			continue
+		var st_afk: Dictionary = ServerHardening.afk_status_for(host, host.players[pid_v])
+		if int(st_afk["stage"]) > 0:
+			var rem_val: float = float(st_afk["rem"])
+			afk_map[int(pid_v)] = [int(st_afk["stage"]), (-1 if rem_val < 0.0 else maxi(1, int(ceil(rem_val))))]
+	if not afk_map.is_empty():
+		out["afk"] = afk_map
 	if full_players:
 		out["bots"] = host.bot_target_count
 		out["bdiff"] = host.bot_difficulty

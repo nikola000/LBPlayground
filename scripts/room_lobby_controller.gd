@@ -598,6 +598,8 @@ static func request_upgrade(host: Node, stat_idx: int) -> void:
 	if room == null:
 		return
 	host._bind_room(room)
+	if host.players.has(sender_id):
+		host.ServerHardening.mark_active(host.players[sender_id])
 	if host.UpgradeSystem.spend_point(host, sender_id, stat_idx):
 		host._send_lifecycle()
 	host._unbind_room(room)
@@ -611,6 +613,8 @@ static func request_reset_upgrades(host: Node) -> void:
 	if room == null:
 		return
 	host._bind_room(room)
+	if host.players.has(sender_id):
+		host.ServerHardening.mark_active(host.players[sender_id])
 	if host.UpgradeSystem.reset_build(host, sender_id):
 		host._send_lifecycle()
 	host._unbind_room(room)

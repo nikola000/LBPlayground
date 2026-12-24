@@ -103,20 +103,39 @@ func _init() -> void:
 	var k1: Array[int] = ServerHardening.tick_afk(host, 100.0)
 	_check(k1.is_empty() and float(host.players[1]["afk_t"]) == 0.0, "afk_paused_in_prep")
 	host.prep_timer = 0.0
-	# Active match 90s -> Alice becomes spectator; Bob (dead/cooldown) does not; Bot does not
-	var k2: Array[int] = ServerHardening.tick_afk(host, 90.0)
+	# Active match 59s -> no warning yet; 60s -> pre-AFK warning stage 1 with 30s countdown
+	var k_pre59: Array[int] = ServerHardening.tick_afk(host, 59.0)
+	var st59: Dictionary = ServerHardening.afk_status_for(host, host.players[1])
+	_check(k_pre59.is_empty() and int(st59["stage"]) == 0, "afk_no_warning_at_59s")
+	ServerHardening.tick_afk(host, 1.0)
+	var st60: Dictionary = ServerHardening.afk_status_for(host, host.players[1])
+	_check(int(st60["stage"]) == 1 and is_equal_approx(float(st60["rem"]), 30.0), "afk_warning_30s_at_60s")
+	# Active match +30s (total 90s) -> Alice becomes spectator; Bob (dead/cooldown) does not; Bot does not
+	var k2: Array[int] = ServerHardening.tick_afk(host, 30.0)
 	_check(k2.is_empty(), "afk_no_kick_at_90s")
 	_check(bool(host.players[1]["afk_spectator"]) and int(host.players[1]["hp"]) == 0, "alice_moved_to_spectator")
+	var st90: Dictionary = ServerHardening.afk_status_for(host, host.players[1])
+	_check(int(st90["stage"]) == 2 and is_equal_approx(float(st90["rem"]), 90.0), "afk_spectator_kick_countdown_90s")
 	_check(not bool(host.players[2]["afk_spectator"]) and float(host.players[2]["afk_t"]) == 0.0, "bob_skipped_death_cooldown")
 	_check(not bool(host.players[-1]["afk_spectator"]), "bot_never_afk")
 	# Meaningful input restores spectator before kick
 	ServerHardening.mark_active(host.players[1])
 	_check(not bool(host.players[1]["afk_spectator"]) and float(host.players[1]["afk_t"]) == 0.0, "alice_returned_on_input")
-	# Simulate completed respawn before going AFK again (90s -> spectator, +90s -> kicked)
+	# Simulate completed respawn before going AFK again (90s -> spectator, +90s -> kicked in public multi-human room)
 	host.players[1]["hp"] = 100
 	ServerHardening.tick_afk(host, 90.0)
 	var k3: Array[int] = ServerHardening.tick_afk(host, 90.0)
 	_check(k3.size() == 1 and k3[0] == 1, "alice_kicked_after_180s")
+	# Private room: moves to spectator at 90s, but never kicks (rem = -1)
+	ServerHardening.reset_room_afk(host.players)
+	host.players[1]["hp"] = 100
+	host.set_meta("active_room_private_test", true)
+	# Solo (1 human + bot) room: moves to spectator at 90s, never kicks
+	host.players.erase(2)
+	ServerHardening.tick_afk(host, 90.0)
+	var st_solo: Dictionary = ServerHardening.afk_status_for(host, host.players[1])
+	var k_solo: Array[int] = ServerHardening.tick_afk(host, 180.0)
+	_check(int(st_solo["stage"]) == 2 and float(st_solo["rem"]) < 0.0 and k_solo.is_empty(), "solo_room_no_afk_kick")
 	# reset_room_afk clears state
 	ServerHardening.reset_room_afk(host.players)
 	_check(not bool(host.players[1]["afk_spectator"]) and float(host.players[1]["afk_t"]) == 0.0, "reset_room_afk_clears")

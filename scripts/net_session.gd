@@ -287,6 +287,12 @@ static func on_connection_failed(host: Node) -> void:
 
 static func on_server_disconnected(host: Node) -> void:
 	host._device_log("NET", "server_disconnected in_room=%s room=%s intentional=%s" % [str(host.in_room), host.current_room_code, str(host.intentional_disconnect)])
+	if not host.pending_kick_reason.is_empty():
+		var kick_msg: String = host.pending_kick_reason
+		host.pending_kick_reason = ""
+		clear_active_session(host)
+		reset_connection(host, kick_msg)
+		return
 	if host.tutorial_active:
 		host.TutorialController.stop_tutorial(host, false)
 		reset_connection(host, "Disconnected from tutorial.")
@@ -566,6 +572,8 @@ static func reset_connection(host: Node, message: String) -> void:
 	host.public_rooms_cache.clear()
 	host.input_sequence = 0
 	host.ping_ms = -1
+	host.local_afk_stage = 0
+	host.local_afk_rem = 0
 	host.last_snapshot_ms = 0
 	host.snapshot_count = 0
 	host.last_state_serial = -1

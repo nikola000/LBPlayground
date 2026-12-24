@@ -141,7 +141,8 @@ func _run() -> void:
 	var dash_w_scaled: float = host.dash_button.offset_right - host.dash_button.offset_left
 	var dash_h_scaled: float = host.dash_button.offset_bottom - host.dash_button.offset_top
 	var chat_w_scaled: float = host.chat_button.offset_right - host.chat_button.offset_left
-	_check(dash_w_scaled > 115.0 and is_equal_approx(dash_w_scaled, dash_h_scaled) and chat_w_scaled > 120.0, "Per-element hud_custom_scales resizes circular dash and chat buttons")
+	var chat_h_scaled: float = host.chat_button.offset_bottom - host.chat_button.offset_top
+	_check(dash_w_scaled > 115.0 and is_equal_approx(dash_w_scaled, dash_h_scaled) and chat_w_scaled > 68.0 and is_equal_approx(chat_w_scaled, chat_h_scaled), "Per-element hud_custom_scales resizes circular dash and square chat buttons")
 	_check(float(host.local_drive.get("stick_radius")) > un_r + 10.0, "Per-element hud_custom_scales resizes drive stick radius")
 	host.dash_button.free()
 	host.chat_button.free()
