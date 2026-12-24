@@ -509,6 +509,8 @@ var lobby_ready_btn: Button
 var lobby_room_label: Label
 var lobby_privacy_btn: Button
 var lobby_copy_btn: Button
+var lobby_close_btn: Button
+var lobby_overlay_open: bool = false
 var room_badge_btn: Button
 var room_code_field: LineEdit
 var private_room_btn: Button
@@ -3677,15 +3679,18 @@ func _cycle_team_color(team_id: int) -> void:
 		set_team_color.rpc_id(1, team_id, next_sec)
 	_play_sound("ui_click", 0.02)
 
+func _set_player_team(target_id: int, team_id: int) -> void:
+	if connected:
+		set_player_team.rpc_id(1, target_id, team_id)
+	_play_sound("ui_click", 0.02)
+
 func _cycle_player_team(target_id: int, cur_team: int) -> void:
 	var tc: int = clampi(int(current_result.get("tc", 2)), 2, ModeSystem.MAX_TEAMS)
 	var next_tm: int = (maxi(1, cur_team) % tc) + 1
-	if connected:
-		set_player_team.rpc_id(1, target_id, next_tm)
-	_play_sound("ui_click", 0.02)
+	_set_player_team(target_id, next_tm)
 
 func _request_kick_player(target_id: int) -> void:
-	if connected and target_id > 0:
+	if connected and target_id != 0 and target_id != multiplayer.get_unique_id():
 		kick_player.rpc_id(1, target_id)
 	_play_sound("ui_click", 0.02)
 
@@ -3706,15 +3711,31 @@ func _request_fill_bots_for_mode() -> void:
 		fill_bots_for_mode.rpc_id(1)
 	_play_sound("ui_click", 0.02)
 
+func _close_lobby_overlay() -> void:
+	lobby_overlay_open = false
+	if is_instance_valid(lobby_panel) and not bool(current_result.get("lobby", false)):
+		lobby_panel.visible = false
+	_sync_stick_input_lock()
+	_play_sound("ui_click", 0.02)
+
 func _request_open_lobby() -> void:
 	_close_hud_menu()
 	if is_instance_valid(settings_button):
 		settings_button.button_pressed = false
-	if connected:
+	var in_lobby_now: bool = bool(current_result.get("lobby", false))
+	var is_done_now: bool = bool(current_result.get("finished", false))
+	if connected and not in_lobby_now and not is_done_now:
+		lobby_overlay_open = true
+		_update_hud()
+		_sync_stick_input_lock()
+	elif connected:
 		open_lobby.rpc_id(1)
 	_play_sound("ui_click", 0.02)
 
 func _toggle_lobby_ready() -> void:
+	if lobby_overlay_open and not bool(current_result.get("lobby", false)):
+		_close_lobby_overlay()
+		return
 	if connected:
 		toggle_lobby_ready.rpc_id(1)
 	_play_sound("ui_click", 0.02)

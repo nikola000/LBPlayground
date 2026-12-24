@@ -502,12 +502,31 @@ static func set_team_color(host: Node, team_id: int, sector_idx: int) -> void:
 	while host.team_colors.size() < host.ModeSystem.MAX_TEAMS:
 		host.team_colors.append(host.ModeSystem.DEFAULT_TEAM_COLORS[host.team_colors.size()])
 	var next_sec: int = clampi(sector_idx, 0, host.ModeSystem.TEAM_SECTOR_NAMES.size() - 1)
-	if int(host.team_colors[team_id - 1]) != next_sec:
+	var old_sec: int = int(host.team_colors[team_id - 1])
+	if old_sec != next_sec:
+		for oi in range(host.team_colors.size()):
+			if oi != team_id - 1 and int(host.team_colors[oi]) == next_sec:
+				host.team_colors[oi] = old_sec
+				break
 		host.team_colors[team_id - 1] = next_sec
 		var pname: String = str(host.players.get(sender_id, {}).get("name", "Host"))
 		host._room_feed_event("%s set Team %d -> %s zgrade" % [pname, team_id, host.ModeSystem.TEAM_SECTOR_NAMES[next_sec]], "ffd166")
 		host._send_lifecycle()
 	host._unbind_room(room)
+
+
+static func set_player_team_in_bound_room(host: Node, sender_id: int, target_id: int, team_id: int) -> bool:
+	if not host.ModeSystem.is_team_active(host.game_mode, host.team_count) or not host.players.has(target_id):
+		return false
+	var is_host_req: bool = (host.active_room_host_id == 0 or sender_id == host.active_room_host_id)
+	if target_id != sender_id and not is_host_req:
+		return false
+	var tc: int = host.ModeSystem.effective_team_count(host.game_mode, host.team_count)
+	var clamped_tm: int = clampi(team_id, 1, maxi(2, tc))
+	if int(host.players[target_id].get("team", 1)) != clamped_tm:
+		host.players[target_id]["team"] = clamped_tm
+		return true
+	return false
 
 
 static func set_player_team(host: Node, target_id: int, team_id: int) -> void:
@@ -518,19 +537,27 @@ static func set_player_team(host: Node, target_id: int, team_id: int) -> void:
 	if room == null:
 		return
 	host._bind_room(room)
-	if not host.ModeSystem.is_team_active(host.game_mode, host.team_count) or not host.players.has(target_id):
-		host._unbind_room(room)
-		return
-	var is_host_req: bool = (host.active_room_host_id == 0 or sender_id == host.active_room_host_id)
-	if target_id != sender_id and not is_host_req:
-		host._unbind_room(room)
-		return
-	var tc: int = host.ModeSystem.effective_team_count(host.game_mode, host.team_count)
-	var clamped_tm: int = clampi(team_id, 1, maxi(2, tc))
-	if int(host.players[target_id].get("team", 1)) != clamped_tm:
-		host.players[target_id]["team"] = clamped_tm
+	if set_player_team_in_bound_room(host, sender_id, target_id, team_id):
 		host._send_lifecycle()
 	host._unbind_room(room)
+
+
+static func kick_bot_in_bound_room(host: Node, sender_id: int, target_id: int) -> Dictionary:
+	if target_id >= 0 or target_id == sender_id or not host.players.has(target_id):
+		return {"ok": false}
+	var is_host_req: bool = (host.active_room_host_id == 0 or sender_id == host.active_room_host_id)
+	if not is_host_req:
+		return {"ok": false}
+	var kicked_name: String = str(host.players[target_id].get("name", "BOT"))
+	host.BotAI.remove_bot(host, target_id)
+	host.bot_target_count = maxi(0, host.BotAI.bot_count(host))
+	if host.players.size() < 2 and host.disconnected_seats.is_empty() and (host.active_match or host.finished_match):
+		host.active_match = false
+		host.finished_match = false
+		host.winner_id = 0
+		host.time_left = host.ROUND_LENGTH
+		host.rematch_votes.clear()
+	return {"ok": true, "name": kicked_name}
 
 
 static func kick_player(host: Node, target_id: int) -> void:
@@ -540,7 +567,14 @@ static func kick_player(host: Node, target_id: int) -> void:
 	var room: RoomState = _host_room_check(host, sender_id)
 	if room == null:
 		return
-	if target_id <= 0 or target_id == sender_id or not host.players.has(target_id):
+	if target_id == 0 or target_id == sender_id or not host.players.has(target_id):
+		host._unbind_room(room)
+		return
+	if target_id < 0:
+		var bot_res: Dictionary = kick_bot_in_bound_room(host, sender_id, target_id)
+		if bool(bot_res.get("ok", false)):
+			host._room_feed_event("Host removed %s from the room." % str(bot_res.get("name", "BOT")), "ff8a8a")
+			host._send_lifecycle()
 		host._unbind_room(room)
 		return
 	var kicked_name: String = str(host.players[target_id].get("name", "Player"))

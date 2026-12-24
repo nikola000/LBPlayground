@@ -54,6 +54,15 @@ static func build_lobby_panel(host: Node, bold_font: Font, body_font: Font, end_
 	ui._style_ui_btn(host.lobby_privacy_btn, "btn_amber", "btn_amber_hover", bold_font, 15, Color("fff6dc"), 10.0, 8.0, 4.0)
 	host.lobby_privacy_btn.pressed.connect(host._toggle_room_privacy)
 	lobby_room_row.add_child(host.lobby_privacy_btn)
+	host.lobby_close_btn = Button.new()
+	host.lobby_close_btn.text = "✕"
+	host.lobby_close_btn.tooltip_text = "Close Lobby (return to match)"
+	host.lobby_close_btn.custom_minimum_size = Vector2(48, 44)
+	host.lobby_close_btn.focus_mode = Control.FOCUS_NONE
+	host.lobby_close_btn.visible = false
+	ui._style_ui_btn(host.lobby_close_btn, "btn_steel", "btn_steel_hover", bold_font, 18, Color("ffd0d0"), 10.0, 8.0, 4.0)
+	host.lobby_close_btn.pressed.connect(host._close_lobby_overlay)
+	lobby_room_row.add_child(host.lobby_close_btn)
 
 	# 2. Mode Summary Strip: Icon + Mode/Time/Target/Bots Summary + CHANGE MODE button
 	var mode_strip_panel := PanelContainer.new()
@@ -211,13 +220,25 @@ static func build_lobby_panel(host: Node, bold_font: Font, body_font: Font, end_
 		rlbl.clip_text = true
 		rlbl.add_theme_font_override("font", body_font)
 		rrow.add_child(rlbl)
-		var rteam_btn := Button.new()
-		rteam_btn.text = "PLAVE"
-		rteam_btn.custom_minimum_size = Vector2(104, 44)
-		rteam_btn.focus_mode = Control.FOCUS_NONE
-		rteam_btn.mouse_filter = Control.MOUSE_FILTER_PASS
-		ui._style_ui_btn(rteam_btn, "btn_steel", "btn_steel_hover", bold_font, 13)
-		rrow.add_child(rteam_btn)
+		var rteam_box := HBoxContainer.new()
+		rteam_box.mouse_filter = Control.MOUSE_FILTER_PASS
+		rteam_box.add_theme_constant_override("separation", 4)
+		rteam_box.visible = false
+		rrow.add_child(rteam_box)
+		var rteam_btns: Array[Button] = []
+		for _ti_r in range(host.ModeSystem.MAX_TEAMS):
+			var rtb := Button.new()
+			rtb.text = host.ModeSystem.TEAM_COLOR_LABELS[host.ModeSystem.DEFAULT_TEAM_COLORS[_ti_r]]
+			rtb.custom_minimum_size = Vector2(72, 44)
+			rtb.focus_mode = Control.FOCUS_NONE
+			rtb.mouse_filter = Control.MOUSE_FILTER_PASS
+			rtb.add_theme_font_override("font", bold_font)
+			rtb.add_theme_font_size_override("font_size", 13)
+			rtb.add_theme_constant_override("outline_size", 2)
+			rtb.add_theme_color_override("font_outline_color", Color(0.02, 0.05, 0.09, 0.92))
+			rtb.visible = false
+			rteam_box.add_child(rtb)
+			rteam_btns.append(rtb)
 		var rkick_btn := Button.new()
 		rkick_btn.text = "KICK"
 		rkick_btn.custom_minimum_size = Vector2(72, 44)
@@ -225,7 +246,7 @@ static func build_lobby_panel(host: Node, bold_font: Font, body_font: Font, end_
 		rkick_btn.mouse_filter = Control.MOUSE_FILTER_PASS
 		ui._style_ui_btn(rkick_btn, "btn_steel", "btn_steel_hover", bold_font, 13, Color("ff9e9e"))
 		rrow.add_child(rkick_btn)
-		host.lobby_roster_rows.append({"panel": rpanel, "label": rlbl, "team_btn": rteam_btn, "kick_btn": rkick_btn, "pid": 0, "team": 1})
+		host.lobby_roster_rows.append({"panel": rpanel, "label": rlbl, "team_box": rteam_box, "team_btns": rteam_btns, "team_btn": rteam_btns[0], "kick_btn": rkick_btn, "pid": 0, "team": 1})
 
 	var players_bottom := HBoxContainer.new()
 	players_bottom.add_theme_constant_override("separation", 8)
@@ -544,6 +565,48 @@ static func build_lobby_panel(host: Node, bold_font: Font, body_font: Font, end_
 	lobby_action_row.add_child(lobby_leave_btn)
 
 
+static func _apply_team_pill_style(btn: Button, team_col: Color, selected: bool) -> void:
+	var make_box := func(bg: Color, border: Color, bw: int) -> StyleBoxFlat:
+		var st := StyleBoxFlat.new()
+		st.bg_color = bg
+		st.border_width_left = bw
+		st.border_width_top = bw
+		st.border_width_right = bw
+		st.border_width_bottom = bw
+		st.border_color = border
+		st.corner_radius_top_left = 8
+		st.corner_radius_top_right = 8
+		st.corner_radius_bottom_left = 8
+		st.corner_radius_bottom_right = 8
+		st.content_margin_left = 6
+		st.content_margin_right = 6
+		st.content_margin_top = 4
+		st.content_margin_bottom = 4
+		return st
+	if selected:
+		var fill := Color(team_col.r * 0.62, team_col.g * 0.62, team_col.b * 0.62, 0.96)
+		var fill_h := Color(team_col.r * 0.74, team_col.g * 0.74, team_col.b * 0.74, 0.98)
+		var brd: Color = team_col.lightened(0.32)
+		btn.add_theme_stylebox_override("normal", make_box.call(fill, brd, 2))
+		btn.add_theme_stylebox_override("hover", make_box.call(fill_h, Color.WHITE, 2))
+		btn.add_theme_stylebox_override("pressed", make_box.call(fill.darkened(0.14), brd, 2))
+		btn.add_theme_stylebox_override("disabled", make_box.call(Color(fill.r, fill.g, fill.b, 0.85), Color(brd.r, brd.g, brd.b, 0.80), 2))
+		btn.add_theme_color_override("font_color", Color.WHITE)
+		btn.add_theme_color_override("font_hover_color", Color.WHITE)
+		btn.add_theme_color_override("font_disabled_color", Color("f4f8ff"))
+	else:
+		var bg := Color(0.06, 0.10, 0.16, 0.90)
+		var bg_h := Color(team_col.r * 0.24, team_col.g * 0.24, team_col.b * 0.24, 0.92)
+		var brd := Color(team_col.r, team_col.g, team_col.b, 0.62)
+		btn.add_theme_stylebox_override("normal", make_box.call(bg, brd, 2))
+		btn.add_theme_stylebox_override("hover", make_box.call(bg_h, team_col, 2))
+		btn.add_theme_stylebox_override("pressed", make_box.call(bg_h.darkened(0.12), team_col, 2))
+		btn.add_theme_stylebox_override("disabled", make_box.call(Color(0.06, 0.09, 0.13, 0.60), Color(brd.r, brd.g, brd.b, 0.30), 1))
+		btn.add_theme_color_override("font_color", team_col.lightened(0.28))
+		btn.add_theme_color_override("font_hover_color", Color.WHITE)
+		btn.add_theme_color_override("font_disabled_color", Color(team_col.r, team_col.g, team_col.b, 0.50))
+
+
 static func update_lobby_hud(
 	host: Node,
 	players_data: Dictionary,
@@ -567,7 +630,12 @@ static func update_lobby_hud(
 	if not is_instance_valid(host.lobby_panel):
 		return
 	var ui = host.HudBuilder
-	host.lobby_panel.visible = in_lobby and not is_done and not bool(host.get("tutorial_active"))
+	if in_lobby or is_done:
+		host.lobby_overlay_open = false
+	var overlay_open: bool = bool(host.get("lobby_overlay_open")) and not in_lobby and not is_done
+	host.lobby_panel.visible = (in_lobby or overlay_open) and not is_done and not bool(host.get("tutorial_active"))
+	if is_instance_valid(host.lobby_close_btn):
+		host.lobby_close_btn.visible = overlay_open
 	if not host.lobby_panel.visible:
 		return
 	var bcnt2: int = int(host.current_result.get("bots", 0))
@@ -702,19 +770,24 @@ static func update_lobby_hud(
 			dp.set_meta("is_sel", sel_d)
 			ui._apply_slice_btn_styles(dp, "chip_selected" if sel_d else "chip_default", "chip_selected_hover" if sel_d else "chip_hover", 10.0, 6.0, 4.0)
 			dp.add_theme_color_override("font_color", Color("ffdf7a") if sel_d else Color("dceaf5"))
-	# 1-Tap Lobby Preset strip (dirty-checked)
+	# 1-Tap Lobby Preset strip (dirty-checked; active preset uses bright green btn_green + ✓)
 	var active_preset: String = host.ModeSystem.detect_lobby_preset(host.current_result)
 	for pbtn in host.lobby_preset_btns:
 		if not is_instance_valid(pbtn):
 			continue
 		var pid_v: String = str(pbtn.get_meta("preset_id"))
+		var base_lbl: String = str(host.ModeSystem.LOBBY_PRESETS.get(pid_v, {}).get("label", pid_v.to_upper()))
 		pbtn.disabled = not is_host
 		var sel_p: bool = (pid_v == active_preset)
 		var prev_p: bool = bool(pbtn.get_meta("is_sel")) if pbtn.has_meta("is_sel") else false
 		if prev_p != sel_p or not pbtn.has_meta("is_sel"):
 			pbtn.set_meta("is_sel", sel_p)
-			ui._apply_slice_btn_styles(pbtn, "chip_selected" if sel_p else "chip_default", "chip_selected_hover" if sel_p else "chip_hover", 10.0, 6.0, 4.0)
-			pbtn.add_theme_color_override("font_color", Color("ffdf7a") if sel_p else Color("dceaf5"))
+			pbtn.set_meta("active_style", "btn_green" if sel_p else "chip_default")
+			ui._apply_slice_btn_styles(pbtn, "btn_green" if sel_p else "chip_default", "btn_green_hover" if sel_p else "chip_hover", 10.0, 6.0, 4.0)
+			pbtn.add_theme_color_override("font_color", Color("f4fff8") if sel_p else Color("dceaf5"))
+		var want_ptxt: String = ("✓ %s" % base_lbl) if sel_p else base_lbl
+		if pbtn.text != want_ptxt:
+			pbtn.text = want_ptxt
 	# Match Options & Arena & Extras buttons (dirty-checked)
 	if is_instance_valid(host.lobby_sd_btn):
 		var sd_txt: String = "SUDDEN DEATH: ON" if bool(host.current_result.get("sd", true)) else "SUDDEN DEATH: OFF"
@@ -811,7 +884,6 @@ static func update_lobby_hud(
 		var le: Array = players_data[lid]
 		var lname: String = host._display_name(lid, le)
 		var ltm: int = int(le[22]) if le.size() > 22 else 0
-		var tm_sec: String = host.ModeSystem.team_sector_name(ltm, tcols_hud) if (is_tm_mode and ltm >= 1) else ""
 		var lcls: String = host.TankClasses.class_short(int(le[24]) if le.size() > 24 else 0)
 		var lping: int = int(le[19]) if le.size() > 19 else 0
 		var ping_str: String = "BOT" if lid < 0 else ("%dms" % lping)
@@ -824,23 +896,38 @@ static func update_lobby_hud(
 		if rlbl.text != rtxt:
 			rlbl.text = rtxt
 		rlbl.add_theme_color_override("font_color", Color("6ef0a8") if (lrd or lid < 0) else Color("edf5fa"))
-		var rteam_btn: Button = rdict["team_btn"]
-		rteam_btn.visible = is_tm_mode
+		var rteam_box: HBoxContainer = rdict["team_box"]
+		var rteam_btns: Array = rdict["team_btns"]
+		rteam_box.visible = is_tm_mode
+		var can_pick_team: bool = is_host or lid == my_id
+		var cur_tm: int = clampi(maxi(1, ltm), 1, maxi(2, tc_hud))
 		if is_tm_mode:
-			var tcol_r: Color = host.ModeSystem.team_color(maxi(1, ltm), tcols_hud)
-			var rt_txt: String = "T%d %s" % [maxi(1, ltm), tm_sec]
-			if rteam_btn.text != rt_txt:
-				rteam_btn.text = rt_txt
-				rteam_btn.add_theme_color_override("font_color", tcol_r.lightened(0.28))
-			rteam_btn.disabled = not (is_host or lid == my_id)
-			if int(rdict["pid"]) != lid or int(rdict["team"]) != ltm:
-				for c in rteam_btn.pressed.get_connections():
-					rteam_btn.pressed.disconnect(c["callable"])
-				rteam_btn.pressed.connect(host._cycle_player_team.bind(lid, maxi(1, ltm)))
+			for tidx in range(rteam_btns.size()):
+				var tb_i: Button = rteam_btns[tidx]
+				var tm_num: int = tidx + 1
+				var show_tb: bool = tm_num <= tc_hud and (can_pick_team or tm_num == cur_tm)
+				tb_i.visible = show_tb
+				if not show_tb:
+					continue
+				var tcol_i: Color = host.ModeSystem.team_color(tm_num, tcols_hud)
+				var tlbl_i: String = host.ModeSystem.team_color_label(tm_num, tcols_hud)
+				var is_sel_tm: bool = (tm_num == cur_tm)
+				var want_tbtn_txt: String = ("✓ %s" % tlbl_i) if is_sel_tm else tlbl_i
+				if tb_i.text != want_tbtn_txt:
+					tb_i.text = want_tbtn_txt
+				var skey: String = "%s|%s" % ["1" if is_sel_tm else "0", tcol_i.to_html(false)]
+				if str(tb_i.get_meta("team_style_key", "")) != skey:
+					tb_i.set_meta("team_style_key", skey)
+					_apply_team_pill_style(tb_i, tcol_i, is_sel_tm)
+				tb_i.disabled = not can_pick_team
+				if int(rdict["pid"]) != lid or tb_i.pressed.get_connections().is_empty():
+					for c in tb_i.pressed.get_connections():
+						tb_i.pressed.disconnect(c["callable"])
+					tb_i.pressed.connect(host._set_player_team.bind(lid, tm_num))
 		var rkick_btn: Button = rdict["kick_btn"]
-		var can_kick: bool = is_host and lid > 0 and lid != my_id
+		var can_kick: bool = is_host and lid != my_id
 		rkick_btn.visible = can_kick
-		if can_kick and int(rdict["pid"]) != lid:
+		if can_kick and (int(rdict["pid"]) != lid or rkick_btn.pressed.get_connections().is_empty()):
 			for c in rkick_btn.pressed.get_connections():
 				rkick_btn.pressed.disconnect(c["callable"])
 			rkick_btn.pressed.connect(host._request_kick_player.bind(lid))
@@ -849,6 +936,6 @@ static func update_lobby_hud(
 		llines.append(rlbl.text)
 	host.lobby_players_label.text = "\n".join(llines) if not llines.is_empty() else "  Waiting for players..."
 	host.lobby_players_label.visible = sorted_ids.is_empty()
-	var rdy_txt: String = ("UNREADY (%d/%d)" % [lvotes, htotal]) if my_ready else ("READY TO START (%d/%d)" % [lvotes, htotal])
+	var rdy_txt: String = "RESUME MATCH" if overlay_open else (("UNREADY (%d/%d)" % [lvotes, htotal]) if my_ready else ("READY TO START (%d/%d)" % [lvotes, htotal]))
 	if host.lobby_ready_btn.text != rdy_txt:
 		host.lobby_ready_btn.text = rdy_txt

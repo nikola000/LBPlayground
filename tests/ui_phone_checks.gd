@@ -662,17 +662,49 @@ func _run_resolution(cfg: Dictionary, log_sz: Vector2i) -> void:
 	game._close_settings_panel()
 
 	# 7. LOBBY — all 3 tabs + 8-player scroll + size stability + no stick/minimap bleed
-	_populate_mock_match_state(game, "lobby", "tdm", 8)
+	_populate_mock_match_state(game, "lobby", "tdm", 7)
+	# Include a bot entry (8 total participants) so bot KICK + color team buttons are audited across all resolutions
+	var bot_mock: Array = _make_mock_player_entry(-1, "BOT Alpha", 1, 2, 100, 1, 0, 120)
+	bot_mock[22] = 2
+	game.targets[-1] = bot_mock
+	game.current_result["p"] = game.targets.duplicate(true)
+	game.current_result["bots"] = 1
+	game.current_result["tc"] = 4
+	game.current_result["tcol"] = [1, 2, 0, 3]
+	game.current_result["mlen"] = "3m"
+	game.current_result["pfreq"] = "high"
+	game.current_result["rpad"] = true
+	game.current_result["lay"] = 2
+	game._update_hud()
 	if is_mob:
 		game.local_drive.visible = true
 		game.local_aim.visible = true
 	await _wait_frames(2)
+	_check(is_instance_valid(game.lobby_close_btn) and not game.lobby_close_btn.visible, "lobby: CLOSE (✕) button must stay hidden during pre-match lobby phase")
+	var found_bot_kick: bool = false
+	var found_four_team_btns: bool = false
+	for rd_p3 in game.lobby_roster_rows:
+		if int(rd_p3.get("pid", 0)) == -1:
+			found_bot_kick = (rd_p3["kick_btn"] as Button).visible
+			var v_tb: int = 0
+			for tb_p3 in rd_p3["team_btns"]:
+				if (tb_p3 as Button).visible:
+					v_tb += 1
+			found_four_team_btns = (v_tb == 4)
+	_check(found_bot_kick, "lobby: host must see KICK button on bot roster row")
+	_check(found_four_team_btns, "lobby: 4-team TDM must show all 4 color team buttons per roster row")
 	var lobby_sz_0: Vector2 = game.lobby_panel.get_global_rect().size
 	for ti in range(game.lobby_tab_btns.size()):
 		game._set_lobby_tab(ti)
 		await _wait_frames(2)
 		var lsz: Vector2 = game.lobby_panel.get_global_rect().size
 		_check(lsz.distance_to(lobby_sz_0) <= 1.5, "lobby_panel size changed on tab %d: %s vs %s" % [ti, lsz, lobby_sz_0])
+		if ti == 1:
+			var turbo_green: bool = false
+			for pb_ui in game.lobby_preset_btns:
+				if str(pb_ui.get_meta("preset_id", "")) == "turbo":
+					turbo_green = (str(pb_ui.get_meta("active_style", "")) == "btn_green") and ("✓" in pb_ui.text)
+			_check(turbo_green, "lobby_tab_1: TURBO CHAOS preset should be highlighted green with checkmark")
 		await _audit_container(svp, game, game.lobby_panel, "lobby_tab_%d" % ti, true, is_mob)
 		await _capture_shot(svp, "12_lobby_tab_%d" % ti)
 	# Lobby 8-player roster ScrollContainer check (Tab 0)
@@ -754,13 +786,20 @@ func _run_resolution(cfg: Dictionary, log_sz: Vector2i) -> void:
 		game.SettingsStore.apply_hud_layout(game)
 	await _capture_shot(svp, "13_in_match_hud")
 
-	# 9. HAMBURGER MENU (functional tap on hud_menu_btn)
+	# 9. HAMBURGER MENU (functional tap on hud_menu_btn) + ACTIVE-MATCH LOBBY CLOSE (✕)
 	await _send_touch_tap(svp, game.hud_menu_btn.get_global_rect().get_center(), 0)
 	await _wait_frames(2)
 	_check(game.hud_menu_panel.visible, "real touch tap on hud_menu_btn did not open hud_menu_panel")
 	await _audit_container(svp, game, game.hud_menu_panel, "hud_menu_panel", true, is_mob)
 	await _audit_modal_bleed_over_hud(svp, game, "hud_menu_panel")
 	await _capture_shot(svp, "14_hud_menu")
+	game._request_open_lobby()
+	await _wait_frames(2)
+	_check(game.lobby_panel.visible and game.lobby_close_btn.visible, "active_match_lobby: opening Lobby mid-match must show CLOSE (✕) button")
+	await _audit_container(svp, game, game.lobby_panel, "lobby_active_match_overlay", true, is_mob)
+	await _send_touch_tap(svp, game.lobby_close_btn.get_global_rect().get_center(), 0)
+	await _wait_frames(2)
+	_check(not game.lobby_panel.visible and game.connected, "active_match_lobby: real touch tap on CLOSE (✕) must close Lobby without leaving room")
 	game._close_hud_menu()
 
 	# 10. TANK FORGE PICKER DRAWER

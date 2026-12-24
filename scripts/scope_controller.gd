@@ -160,6 +160,9 @@ static func handle_input(host: Node, event: InputEvent) -> void:
 		if is_instance_valid(host.leave_confirm_panel) and host.leave_confirm_panel.visible:
 			host._cancel_leave_room()
 			return
+		if bool(host.get("lobby_overlay_open")) and not bool(host.current_result.get("lobby", false)):
+			host._close_lobby_overlay()
+			return
 	if event is InputEventKey and event.physical_keycode == KEY_TAB and not event.echo:
 		host.scoreboard_tab_held = event.pressed
 		if is_instance_valid(host.scoreboard_overlay):

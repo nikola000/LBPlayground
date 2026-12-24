@@ -154,13 +154,32 @@ static func sync_bots(host: Node) -> bool:
 	return changed
 
 
+static func remove_bot(host: Node, bot_id: int) -> void:
+	_remove_bot(host, bot_id)
+
+
 static func _remove_bot(host: Node, bot_id: int) -> void:
+	var departing: Dictionary = host.players.get(bot_id, {})
 	host.players.erase(bot_id)
 	host.rematch_votes.erase(bot_id)
+	host.lobby_ready.erase(bot_id)
 	host.bot_brains.erase(bot_id)
 	for i in range(host.shells.size() - 1, -1, -1):
 		if int(host.shells[i]["owner"]) == bot_id:
 			host.shells.remove_at(i)
+	for i in range(host.mines.size() - 1, -1, -1):
+		if int(host.mines[i].get("owner", 0)) == bot_id:
+			host.mines.remove_at(i)
+	for tm_k in host.ctf_cores.keys():
+		if int(host.ctf_cores[tm_k].get("carrier", 0)) == bot_id:
+			host.ctf_cores[tm_k]["carrier"] = 0
+			host.ctf_cores[tm_k]["pos"] = Vector2(departing.get("p", host.ctf_cores[tm_k].get("home", Vector2.ZERO)))
+			host.ctf_cores[tm_k]["drop_t"] = host.ModeSystem.CTF_DROP_RETURN_SECONDS
+	if int(host.boss_id) == bot_id:
+		host.boss_id = 0
+	for v_tm in host.vip_ids.keys():
+		if int(host.vip_ids[v_tm]) == bot_id:
+			host.vip_ids[v_tm] = 0
 	print("BOT_LEFT id=%d clients=%d" % [bot_id, host.players.size()])
 
 

@@ -45,7 +45,8 @@ Source of truth: [scripts/mode_system.gd](../scripts/mode_system.gd), [scripts/r
 | Team Building Colors | `tcol` | Per-team Labudovo Brdo sector: `0=ZUTE`, `1=PLAVE`, `2=CRVENE`, `3=ZELENE` | `[1, 2, 0, 3]` |
 | Privacy | `priv` | `PUBLIC` / `PRIVATE` (4-digit room code `#XXXX`) | depends on create button |
 
-- **Lobby Roster Controls:** Displays each player's class, ping/BOT tag, and Ready status. In team modes, players can cycle their own team and the Host can assign any player/bot (`set_player_team`) or kick non-host humans (`kick_player`). `INVITE` copies a shareable room code message to clipboard.
+- **Lobby Roster Controls (Updated Sprint 05 P3):** Displays each player's class, ping/BOT tag, and Ready status. In team modes, players (for themselves) and the Host (for any player or bot) pick a team directly via color-coded active-sector buttons (`ZUTI` / `PLAVI` / `CRVENI` / `ZELENI`, matching mode team count: `2` for CTF/VIP, `2–4` for TDM/Capture/Forge Teams; `set_team_color` swaps colors to prevent duplicate team colors). The Host can kick any non-host participant — **including AI bots** (`kick_player` with `target_id < 0` removes the bot, cleans up its shells/mines/CTF carry/Boss/VIP references, decrements `bot_target_count`, and broadcasts a lifecycle snapshot). `INVITE` copies a shareable room code message to clipboard.
+- **1-Tap Lobby Presets (`CLASSIC`, `TURBO CHAOS`, `HARDCORE`):** `ModeSystem.detect_lobby_preset` reads snapshot `"mlen"` (with `"ml"` fallback), normalizes minute values (`5m == normal`, `3m == 3m`), ignores `ff` in solo modes, and highlights the active preset button in bright green (`btn_green` + `✓`).
 
 ---
 

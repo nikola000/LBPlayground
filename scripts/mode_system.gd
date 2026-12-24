@@ -161,6 +161,7 @@ const MAX_TEAMS: int = 4
 
 # Labudovo Brdo building-sector team colors: 0=ZUTE, 1=PLAVE, 2=CRVENE, 3=ZELENE
 const TEAM_SECTOR_NAMES: Array[String] = ["ZUTE", "PLAVE", "CRVENE", "ZELENE"]
+const TEAM_COLOR_LABELS: Array[String] = ["ZUTI", "PLAVI", "CRVENI", "ZELENI"]
 const TEAM_SECTOR_GROUPS: Array[String] = ["yellow", "blue", "red", "green"]
 const TEAM_SECTOR_COLORS: Array[Color] = [
 	Color("f2c94c"),  # 0: ZUTE (Žute zgrade)
@@ -214,6 +215,10 @@ static func team_sector_idx(team_id: int, team_colors: Array) -> int:
 
 static func team_sector_name(team_id: int, team_colors: Array) -> String:
 	return TEAM_SECTOR_NAMES[team_sector_idx(team_id, team_colors)]
+
+
+static func team_color_label(team_id: int, team_colors: Array) -> String:
+	return TEAM_COLOR_LABELS[team_sector_idx(team_id, team_colors)]
 
 
 static func team_color(team_id: int, team_colors: Array) -> Color:
@@ -273,19 +278,26 @@ static func lobby_preset_config(preset_id: String) -> Dictionary:
 
 
 static func detect_lobby_preset(state: Dictionary) -> String:
-	var ml: String = sanitize_match_length(str(state.get("ml", "normal")))
+	var raw_ml: String = str(state.get("mlen", state.get("ml", "normal")))
+	var ml_norm: String = match_length_from_minutes(match_length_minutes(raw_ml))
 	var pfreq: String = str(state.get("pfreq", "normal")).strip_edges().to_lower()
 	var mmap: bool = bool(state.get("mmap", true))
 	var ff: bool = bool(state.get("ff", false))
 	var rpad: bool = bool(state.get("rpad", false))
 	var lay: int = int(state.get("lay", 0))
 	var sd: bool = bool(state.get("sd", true))
+	var check_ff: bool = true
+	if state.has("mode"):
+		var raw_mode: String = sanitize_mode(str(state.get("mode", "ffa")))
+		var raw_tc: int = int(state.get("tc", 0 if raw_mode == "forge" else 2))
+		check_ff = is_team_active(raw_mode, raw_tc)
 	for pid in LOBBY_PRESET_ORDER:
 		var cfg: Dictionary = LOBBY_PRESETS[pid]
-		if ml == sanitize_match_length(str(cfg["match_length"])) \
+		var cfg_ml_norm: String = match_length_from_minutes(match_length_minutes(str(cfg["match_length"])))
+		if ml_norm == cfg_ml_norm \
 			and pfreq == str(cfg["powerup_freq"]) \
 			and mmap == bool(cfg["minimap_enabled"]) \
-			and ff == bool(cfg["friendly_fire"]) \
+			and (not check_ff or ff == bool(cfg["friendly_fire"])) \
 			and rpad == bool(cfg["repair_pads_enabled"]) \
 			and lay == int(cfg["arena_layout"]) \
 			and sd == bool(cfg["sudden_death_enabled"]):

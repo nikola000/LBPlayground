@@ -559,6 +559,7 @@ static func open_rooms_browser(host: Node) -> void:
 static func reset_connection(host: Node, message: String) -> void:
 	host.connected = false
 	host.in_room = false
+	host.lobby_overlay_open = false
 	host.current_room_code = ""
 	host.current_room_private = false
 	host.current_room_host_id = 0

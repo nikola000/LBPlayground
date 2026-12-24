@@ -645,6 +645,83 @@ func _run() -> void:
 	_check(str(loaded_sess.get("room_code", "")) == "4821" and str(loaded_sess.get("token", "")) == "abcd1234ef567890", "Client persists and loads active room session for cold-start reconnect")
 	gf_host._clear_active_session(tmp_sess_path)
 	_check(gf_host._load_recent_session(tmp_sess_path).is_empty(), "Clearing active session removes saved reconnect file")
+
+	# 21) Sprint 05 P3: Match Lobby Presets (mlen + green highlight), Bot Kick, Color Team Selection & Active-Match Close
+	_check(gf_host.ModeSystem.detect_lobby_preset({"mode": "ffa", "mlen": "3m", "pfreq": "high", "mmap": true, "ff": false, "rpad": true, "lay": 2, "sd": true}) == "turbo", "detect_lobby_preset reads snapshot 'mlen' key and detects TURBO CHAOS")
+	_check(gf_host.ModeSystem.detect_lobby_preset({"mode": "ffa", "mlen": "5m", "pfreq": "normal", "mmap": true, "ff": false, "rpad": false, "lay": 0, "sd": true}) == "classic", "detect_lobby_preset normalizes '5m' to 'normal' for CLASSIC")
+	_check(gf_host.ModeSystem.detect_lobby_preset({"mode": "ffa", "mlen": "normal", "pfreq": "off", "mmap": false, "ff": false, "rpad": false, "lay": 0, "sd": true}) == "hardcore", "detect_lobby_preset ignores FF in solo FFA mode for HARDCORE")
+	_check(gf_host.ModeSystem.detect_lobby_preset({"mode": "tdm", "tc": 2, "mlen": "normal", "pfreq": "off", "mmap": false, "ff": false, "rpad": false, "lay": 0, "sd": true}) == "", "detect_lobby_preset enforces FF=true for HARDCORE in team modes")
+	# Server-side Bot Kick & Direct Team Assignment in bound room
+	gf_host.is_dedicated = true
+	gf_host.rooms.clear()
+	gf_host.peer_room.clear()
+	var p3_room = gf_host._create_room_internal(501, true, "tdm", 2, "normal", true)
+	gf_host._admit_peer_to_room(501, p3_room, "HostA", 0, 0)
+	gf_host._admit_peer_to_room(502, p3_room, "GuestB", 1, 1)
+	gf_host._bind_room(p3_room)
+	gf_host.team_count = 4
+	gf_host.ModeSystem.rebalance_teams(gf_host)
+	var bot_ids_before: Array[int] = []
+	for pid_k in gf_host.players.keys():
+		if int(pid_k) < 0:
+			bot_ids_before.append(int(pid_k))
+	bot_ids_before.sort()
+	_check(bot_ids_before.size() == 2, "P3 room starts with 2 bots for kick & team checks")
+	var first_bot: int = bot_ids_before[0]
+	var second_bot: int = bot_ids_before[1]
+	# Non-host cannot kick a bot; Host can kick a bot and bot_target_count decrements
+	var non_host_kick: Dictionary = gf_host.RoomLobbyController.kick_bot_in_bound_room(gf_host, 502, first_bot)
+	_check(not bool(non_host_kick.get("ok", false)) and gf_host.players.has(first_bot), "Non-host cannot kick a bot")
+	var host_kick: Dictionary = gf_host.RoomLobbyController.kick_bot_in_bound_room(gf_host, 501, first_bot)
+	_check(bool(host_kick.get("ok", false)) and not gf_host.players.has(first_bot) and not gf_host.bot_brains.has(first_bot) and gf_host.bot_target_count == 1 and gf_host.players.has(second_bot), "Host can kick a specific bot and decrements bot_target_count")
+	# Direct team selection by color/team_id (guest for self, host for anyone including bots, clamped to mode team count)
+	_check(gf_host.RoomLobbyController.set_player_team_in_bound_room(gf_host, 502, 502, 3) and int(gf_host.players[502]["team"]) == 3, "Non-host player can directly pick their own team (T3)")
+	_check(not gf_host.RoomLobbyController.set_player_team_in_bound_room(gf_host, 502, 501, 4), "Non-host player cannot reassign another player's team")
+	_check(gf_host.RoomLobbyController.set_player_team_in_bound_room(gf_host, 501, second_bot, 4) and int(gf_host.players[second_bot]["team"]) == 4, "Host can directly assign a bot to Team 4")
+	gf_host.game_mode = "ctf"
+	gf_host.RoomLobbyController.set_player_team_in_bound_room(gf_host, 501, 502, 4)
+	_check(int(gf_host.players[502]["team"]) == 2, "CTF clamps direct team selection to 2 teams")
+	gf_host._unbind_room(p3_room)
+	# Client-side active-match Lobby overlay & CLOSE (✕) button visibility + green preset highlight
+	gf_host.is_dedicated = false
+	gf_host.connected = true
+	var my_uid_p3: int = gf_host.multiplayer.get_unique_id()
+	gf_host.current_room_host_id = my_uid_p3
+	gf_host.current_result = {
+		"p": {
+			my_uid_p3: [Vector2.ZERO, 0.0, 0.0, 100, 0, 0, 0, 0.0, 0.0, 1, 0.0, 0.0, "", 0.0, "HostA", false, 0, 0, 0, 12, 0, 0.0, 1, false, 0, -1, 0, 0],
+			-1: [Vector2(5, 0), 0.0, 0.0, 100, 0, 0, 1, 0.0, 0.0, 1, 0.0, 0.0, "", 0.0, "BOT Alpha", false, 0, 0, 0, 0, 1, 0.0, 2, true, 1, -1, 0, 0]
+		},
+		"lobby": true, "active": false, "finished": false, "mode": "tdm", "tc": 4, "tcol": [1, 2, 0, 3],
+		"mlen": "3m", "pfreq": "high", "mmap": true, "ff": false, "rpad": true, "lay": 2, "sd": true,
+		"bots": 1, "bdiff": 2, "humans": 1, "lvotes": 0, "wrule": "both", "stgt": -1, "crule": "all", "tod": 0
+	}
+	gf_host._update_hud()
+	_check(gf_host.lobby_panel.visible and not gf_host.lobby_close_btn.visible, "Pre-match lobby shows lobby_panel and keeps CLOSE (✕) hidden")
+	var turbo_btn_green: bool = false
+	for pb in gf_host.lobby_preset_btns:
+		if str(pb.get_meta("preset_id", "")) == "turbo":
+			turbo_btn_green = (str(pb.get_meta("active_style", "")) == "btn_green") and ("✓" in pb.text)
+	_check(turbo_btn_green, "TURBO CHAOS preset highlights with green active style and checkmark")
+	var bot_kick_vis: bool = false
+	var team_btns_vis_cnt: int = 0
+	for rd in gf_host.lobby_roster_rows:
+		if int(rd.get("pid", 0)) == -1:
+			bot_kick_vis = (rd["kick_btn"] as Button).visible
+			for tb_chk in rd["team_btns"]:
+				if (tb_chk as Button).visible:
+					team_btns_vis_cnt += 1
+	_check(bot_kick_vis, "Host sees KICK button on bot rows in Lobby roster")
+	_check(team_btns_vis_cnt == 4, "4-team TDM shows all 4 color team buttons for Host (got %d)" % team_btns_vis_cnt)
+	# Switch to active match -> Lobby hides until opened as overlay with visible CLOSE (✕) button
+	gf_host.current_result["lobby"] = false
+	gf_host.current_result["active"] = true
+	gf_host._update_hud()
+	_check(not gf_host.lobby_panel.visible, "Lobby hides when match becomes active")
+	gf_host._request_open_lobby()
+	_check(gf_host.lobby_panel.visible and gf_host.lobby_close_btn.visible and gf_host.lobby_ready_btn.text == "RESUME MATCH", "Opening Lobby mid-match shows CLOSE (✕) button and RESUME MATCH action")
+	gf_host._close_lobby_overlay()
+	_check(not gf_host.lobby_panel.visible and gf_host.connected, "Closing active-match Lobby overlay hides panel without leaving room")
 	gf_host.queue_free()
 	await process_frame
 
