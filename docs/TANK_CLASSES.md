@@ -19,6 +19,7 @@ Source of truth: [scripts/tank_classes.gd](../scripts/tank_classes.gd)
 - **Index `0` (`MEDIUM`)** preserves legacy baseline constants for all automated tests.
 - **Overdrive / Overheat** multiply reload speed via per-class `overdrive_cd` and `overheat_cd`.
 - **Class switching:** Instant in Lobby, during respawn/spawn-shield, and anytime in **Solo Practice** (`humans <= 1`). Otherwise queued as `pending_class_idx` for next respawn.
+- **Sniper `CLOAK` visuals (`tank_visuals.gd`, `snapshot_client.gd`, Sprint 05 P4):** Enemies see the cloaked Sniper as 100% hidden (`root.visible = false`); the Sniper player and teammates see a semi-transparent ghost shader (`TRANSPARENCY_ALPHA`, `alpha = 0.35`, purple-cyan emissive tint, shadows off) that cleanly restores opaque materials on uncloak/respawn without ever flashing visibility.
 - **Class SFX mapping (`main.gd::_class_shoot_sound`):**
   - `shoot_heavy`: Heavy, Artillery, Sapper
   - `shoot_sniper`: Sniper, Ricochet

@@ -9,7 +9,7 @@ const SKIN_URBAN_CAMO: int = 1
 const SKIN_HAZARD_STRIPES: int = 2
 const SKIN_CARBON: int = 3
 const SKIN_GOLD_TRIM: int = 4
-const SKIN_LB_YELLOW: int = 5
+const SKIN_LB_CHROME: int = 5
 const SKIN_COUNT: int = 6
 
 const RANKS: Array[Dictionary] = [
@@ -30,42 +30,54 @@ const SKINS: Array[Dictionary] = [
 		"name": "Matte", "short": "MATTE", "hint": "DEFAULT",
 		"roughness": 0.56, "metallic": 0.08, "specular": 0.42,
 		"trim_tint": Color(0, 0, 0, 0), "trim_blend": 0.0,
+		"trim_roughness": 0.52, "trim_metallic": 0.14, "trim_emission": Color(0, 0, 0),
 		"body_tint": Color(0, 0, 0, 0), "body_blend": 0.0,
+		"gun_color": Color("3a4148"), "gun_metallic": 0.62, "gun_roughness": 0.40, "gun_emission": Color(0, 0, 0),
 		"req_key": "", "req_val": 0
 	},
 	{
 		"name": "Urban Camo", "short": "CAMO", "hint": "25 KILLS",
-		"roughness": 0.62, "metallic": 0.06, "specular": 0.36,
-		"trim_tint": Color("6b7680"), "trim_blend": 0.12,
+		"roughness": 0.66, "metallic": 0.06, "specular": 0.34,
+		"trim_tint": Color("4a5562"), "trim_blend": 0.30,
+		"trim_roughness": 0.62, "trim_metallic": 0.10, "trim_emission": Color(0, 0, 0),
 		"body_tint": Color(0, 0, 0, 0), "body_blend": 0.0,
+		"gun_color": Color("343c44"), "gun_metallic": 0.54, "gun_roughness": 0.48, "gun_emission": Color(0, 0, 0),
 		"req_key": "total_kills", "req_val": 25
 	},
 	{
 		"name": "Hazard Stripes", "short": "HAZARD", "hint": "5 STREAK",
-		"roughness": 0.48, "metallic": 0.14, "specular": 0.48,
-		"trim_tint": Color("f5c542"), "trim_blend": 0.24,
+		"roughness": 0.44, "metallic": 0.18, "specular": 0.52,
+		"trim_tint": Color("f5b82e"), "trim_blend": 0.50,
+		"trim_roughness": 0.38, "trim_metallic": 0.26, "trim_emission": Color(0, 0, 0),
 		"body_tint": Color(0, 0, 0, 0), "body_blend": 0.0,
+		"gun_color": Color("353b42"), "gun_metallic": 0.66, "gun_roughness": 0.36, "gun_emission": Color(0, 0, 0),
 		"req_key": "best_streak", "req_val": 5
 	},
 	{
 		"name": "Carbon", "short": "CARBON", "hint": "10 WINS",
-		"roughness": 0.34, "metallic": 0.32, "specular": 0.62,
-		"trim_tint": Color("1f262e"), "trim_blend": 0.22,
+		"roughness": 0.26, "metallic": 0.44, "specular": 0.72,
+		"trim_tint": Color("181e26"), "trim_blend": 0.46,
+		"trim_roughness": 0.24, "trim_metallic": 0.52, "trim_emission": Color(0, 0, 0),
 		"body_tint": Color(0, 0, 0, 0), "body_blend": 0.0,
+		"gun_color": Color("242b33"), "gun_metallic": 0.72, "gun_roughness": 0.28, "gun_emission": Color(0, 0, 0),
 		"req_key": "matches_won", "req_val": 10
 	},
 	{
 		"name": "Gold Trim", "short": "GOLD", "hint": "50 MATCHES",
-		"roughness": 0.38, "metallic": 0.24, "specular": 0.58,
-		"trim_tint": Color("d4a843"), "trim_blend": 0.42,
+		"roughness": 0.36, "metallic": 0.24, "specular": 0.62,
+		"trim_tint": Color("f5c542"), "trim_blend": 0.85,
+		"trim_roughness": 0.22, "trim_metallic": 0.86, "trim_emission": Color(0.18, 0.13, 0.03),
 		"body_tint": Color(0, 0, 0, 0), "body_blend": 0.0,
+		"gun_color": Color("d9a638"), "gun_metallic": 0.85, "gun_roughness": 0.22, "gun_emission": Color(0.16, 0.11, 0.02),
 		"req_key": "matches_played", "req_val": 50
 	},
 	{
-		"name": "LB Yellow", "short": "LB YLW", "hint": "100 MATCHES",
-		"roughness": 0.40, "metallic": 0.18, "specular": 0.54,
-		"trim_tint": Color("ffd166"), "trim_blend": 0.46,
-		"body_tint": Color("ffd166"), "body_blend": 0.14,
+		"name": "LB Chrome", "short": "CHROME", "hint": "100 MATCHES",
+		"roughness": 0.22, "metallic": 0.72, "specular": 0.80,
+		"trim_tint": Color("eef4fa"), "trim_blend": 0.65,
+		"trim_roughness": 0.18, "trim_metallic": 0.84, "trim_emission": Color(0.06, 0.07, 0.09),
+		"body_tint": Color("dce4ee"), "body_blend": 0.16,
+		"gun_color": Color("525e6c"), "gun_metallic": 0.80, "gun_roughness": 0.24, "gun_emission": Color(0.05, 0.06, 0.08),
 		"req_key": "matches_played", "req_val": 100
 	},
 ]
@@ -167,7 +179,7 @@ static func skin_trim_color(base_color: Color, skin_idx: int) -> Color:
 	return base_trim.lerp(cfg["trim_tint"] as Color, blend)
 
 
-static func apply_skin_to_materials(body_mat: StandardMaterial3D, trim_mat: StandardMaterial3D, base_color: Color, skin_idx: int) -> void:
+static func apply_skin_to_materials(body_mat: StandardMaterial3D, trim_mat: StandardMaterial3D, base_color: Color, skin_idx: int, gun_mat: StandardMaterial3D = null) -> void:
 	var c: int = clamp_skin(skin_idx)
 	var cfg: Dictionary = SKINS[c]
 	var tex: Texture2D = StylizedMaterials.tank_skin_tex(c)
@@ -182,6 +194,14 @@ static func apply_skin_to_materials(body_mat: StandardMaterial3D, trim_mat: Stan
 	if trim_mat != null:
 		trim_mat.albedo_texture = tex
 		trim_mat.albedo_color = trim_col
-		trim_mat.roughness = clampf(float(cfg["roughness"]) - 0.04, 0.22, 0.85)
-		trim_mat.metallic = clampf(float(cfg["metallic"]) + 0.06, 0.05, 0.65)
+		trim_mat.roughness = float(cfg["trim_roughness"])
+		trim_mat.metallic = float(cfg["trim_metallic"])
 		trim_mat.metallic_specular = float(cfg["specular"])
+		trim_mat.emission_enabled = true
+		trim_mat.emission = cfg["trim_emission"] as Color
+	if gun_mat != null:
+		gun_mat.albedo_color = cfg["gun_color"] as Color
+		gun_mat.metallic = float(cfg["gun_metallic"])
+		gun_mat.roughness = float(cfg["gun_roughness"])
+		gun_mat.emission_enabled = true
+		gun_mat.emission = cfg["gun_emission"] as Color

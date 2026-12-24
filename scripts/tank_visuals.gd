@@ -286,8 +286,9 @@ static func _build_mesh(key: String) -> ArrayMesh:
 			_box(st, Vector3(0.18, 0.15, 0.20), _xf(Vector3(-0.28, 0.285, -0.26)), 0.02, 0.02)
 			for sx in [-1.0, 1.0]:
 				_box(st, Vector3(0.08, 0.12, 0.30), _xf(Vector3(sx * 0.63, 0.04, -0.18), Vector3(0.0, 0.0, sx * 20.0)))
-		"turret_dark":
+		"turret_ring":
 			_cyl(st, 0.64, 0.64, 0.06, 16, _xf(Vector3(0.0, -0.21, 0.0)))
+		"turret_dark":
 			# Roof machine gun on the commander cupola
 			_box(st, Vector3(0.07, 0.07, 0.08), _xf(Vector3(0.24, 0.39, 0.02)))
 			_box(st, Vector3(0.09, 0.08, 0.22), _xf(Vector3(0.24, 0.45, -0.02)), 0.01, 0.015)
@@ -394,7 +395,7 @@ static func _get_beam_mesh() -> CylinderMesh:
 	return _beam_mesh
 
 
-static func _inst(parent: Node3D, key: String, mats: Array, shadow: bool = true, pos: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+static func _inst(parent: Node3D, key: String, mats: Array, shadow: bool = true, pos: Vector3 = Vector3.ZERO, cloak_entries: Array = []) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = get_mesh(key)
 	if mats.size() == 1:
@@ -406,6 +407,7 @@ static func _inst(parent: Node3D, key: String, mats: Array, shadow: bool = true,
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.position = pos
 	parent.add_child(mi)
+	cloak_entries.append([mi, mi.material_override, mi.cast_shadow])
 	return mi
 
 
@@ -416,6 +418,7 @@ static func _inst(parent: Node3D, key: String, mats: Array, shadow: bool = true,
 static func build_model(root: Node3D, c: Color) -> Dictionary:
 	var body_mat: StandardMaterial3D = StylizedMaterials.tank_armor_material(c)
 	var trim_mat: StandardMaterial3D = StylizedMaterials.tank_armor_material(c.darkened(0.32))
+	var gun_mat: StandardMaterial3D = StylizedMaterials.tank_gunmetal_slot_material()
 	var track_l: StandardMaterial3D = StylizedMaterials.tank_track_material()
 	var track_r: StandardMaterial3D = StylizedMaterials.tank_track_material()
 	var gun: StandardMaterial3D = StylizedMaterials.tank_gunmetal_material()
@@ -423,32 +426,33 @@ static func build_model(root: Node3D, c: Color) -> Dictionary:
 	var glass: StandardMaterial3D = StylizedMaterials.tank_glass_material()
 	var lens: StandardMaterial3D = StylizedMaterials.tank_light_material(Color("fff3c4"), "mat_tank_lens")
 	var tail: StandardMaterial3D = StylizedMaterials.tank_light_material(Color("ff3b30"), "mat_tank_tail")
+	var cloak_entries: Array = []
 
 	var hull := Node3D.new()
 	hull.name = "Hull"
 	root.add_child(hull)
-	_inst(hull, "hull_body", [body_mat])
-	_inst(hull, "hull_trim", [trim_mat])
-	_inst(hull, "hull_dark", [gun])
-	_inst(hull, "hull_lens", [lens], false)
-	_inst(hull, "hull_tail", [tail], false)
-	_inst(hull, "track", [track_l, rubber], true, Vector3(-TRACK_X, 0.0, 0.0))
-	_inst(hull, "track", [track_r, rubber], true, Vector3(TRACK_X, 0.0, 0.0))
+	_inst(hull, "hull_body", [body_mat], true, Vector3.ZERO, cloak_entries)
+	_inst(hull, "hull_trim", [trim_mat], true, Vector3.ZERO, cloak_entries)
+	_inst(hull, "hull_dark", [gun], true, Vector3.ZERO, cloak_entries)
+	_inst(hull, "hull_lens", [lens], false, Vector3.ZERO, cloak_entries)
+	_inst(hull, "hull_tail", [tail], false, Vector3.ZERO, cloak_entries)
+	_inst(hull, "track", [track_l, rubber], true, Vector3(-TRACK_X, 0.0, 0.0), cloak_entries)
+	_inst(hull, "track", [track_r, rubber], true, Vector3(TRACK_X, 0.0, 0.0), cloak_entries)
 	var wheels_l: Array = []
 	var wheels_r: Array = []
 	for sx in [-1.0, 1.0]:
 		var list: Array = wheels_l if sx < 0.0 else wheels_r
 		for wz in ROAD_WHEEL_Z:
-			list.append([_inst(hull, "wheel", [rubber, gun], false, Vector3(sx * WHEEL_X, -0.20, wz)), 1.0])
-		list.append([_inst(hull, "wheel_small", [rubber, gun], false, Vector3(sx * WHEEL_X, -0.10, -1.16)), WHEEL_R / SMALL_WHEEL_R])
-		list.append([_inst(hull, "wheel_small", [rubber, gun], false, Vector3(sx * WHEEL_X, -0.10, 1.14)), WHEEL_R / SMALL_WHEEL_R])
-	var skirts: MeshInstance3D = _inst(hull, "skirts", [trim_mat])
-	var era: MeshInstance3D = _inst(hull, "era", [body_mat])
+			list.append([_inst(hull, "wheel", [rubber, gun], false, Vector3(sx * WHEEL_X, -0.20, wz), cloak_entries), 1.0])
+		list.append([_inst(hull, "wheel_small", [rubber, gun], false, Vector3(sx * WHEEL_X, -0.10, -1.16), cloak_entries), WHEEL_R / SMALL_WHEEL_R])
+		list.append([_inst(hull, "wheel_small", [rubber, gun], false, Vector3(sx * WHEEL_X, -0.10, 1.14), cloak_entries), WHEEL_R / SMALL_WHEEL_R])
+	var skirts: MeshInstance3D = _inst(hull, "skirts", [trim_mat], true, Vector3.ZERO, cloak_entries)
+	var era: MeshInstance3D = _inst(hull, "era", [body_mat], true, Vector3.ZERO, cloak_entries)
 	era.visible = false
-	var heavy_plate: MeshInstance3D = _inst(hull, "heavy_plate", [trim_mat])
+	var heavy_plate: MeshInstance3D = _inst(hull, "heavy_plate", [trim_mat], true, Vector3.ZERO, cloak_entries)
 	heavy_plate.visible = false
 	var mine_mat: StandardMaterial3D = StylizedMaterials.tank_light_material(Color("ff6b35"), "mat_mine_accent")
-	var mine_rack: MeshInstance3D = _inst(hull, "mine_rack", [gun, mine_mat])
+	var mine_rack: MeshInstance3D = _inst(hull, "mine_rack", [gun, mine_mat], true, Vector3.ZERO, cloak_entries)
 	mine_rack.visible = false
 
 	# Headlight beams + spot (visible at Sunset/Night via apply_time_of_day)
@@ -488,44 +492,47 @@ static func build_model(root: Node3D, c: Color) -> Dictionary:
 	turret.name = "Turret"
 	turret.position.y = 0.50
 	mount.add_child(turret)
-	_inst(turret, "turret_body", [body_mat])
-	_inst(turret, "turret_trim", [trim_mat])
-	_inst(turret, "turret_dark", [gun])
-	_inst(turret, "turret_glass", [glass], false)
-	var cheeks: MeshInstance3D = _inst(turret, "heavy_cheeks", [trim_mat])
+	_inst(turret, "turret_body", [body_mat], true, Vector3.ZERO, cloak_entries)
+	_inst(turret, "turret_trim", [trim_mat], true, Vector3.ZERO, cloak_entries)
+	_inst(turret, "turret_ring", [gun_mat], true, Vector3.ZERO, cloak_entries)
+	_inst(turret, "turret_dark", [gun], true, Vector3.ZERO, cloak_entries)
+	_inst(turret, "turret_glass", [glass], false, Vector3.ZERO, cloak_entries)
+	var cheeks: MeshInstance3D = _inst(turret, "heavy_cheeks", [trim_mat], true, Vector3.ZERO, cloak_entries)
 	cheeks.visible = false
 	var antenna := Node3D.new()
 	antenna.name = "Antenna"
 	antenna.position = Vector3(-0.38, 0.21, 0.84)
 	turret.add_child(antenna)
-	_inst(antenna, "antenna", [gun], false)
-	var mast: MeshInstance3D = _inst(turret, "mast", [gun, glass], false, Vector3(0.40, 0.15, 0.80))
+	_inst(antenna, "antenna", [gun], false, Vector3.ZERO, cloak_entries)
+	var mast: MeshInstance3D = _inst(turret, "mast", [gun, glass], false, Vector3(0.40, 0.15, 0.80), cloak_entries)
 	mast.visible = false
 	var med_mat: StandardMaterial3D = StylizedMaterials.tank_light_material(Color("4ade80"), "mat_med_beacon")
-	var med_beacon: MeshInstance3D = _inst(turret, "med_beacon", [gun, med_mat], false, Vector3(-0.28, 0.24, 0.54))
+	var med_beacon: MeshInstance3D = _inst(turret, "med_beacon", [gun, med_mat], false, Vector3(-0.28, 0.24, 0.54), cloak_entries)
 	med_beacon.visible = false
 
 	var barrel := Node3D.new()
 	barrel.name = "Barrel"
 	turret.add_child(barrel)
-	var barrel_std: MeshInstance3D = _inst(barrel, "barrel_metal", [gun])
-	var barrel_acc: MeshInstance3D = _inst(barrel, "barrel_accent", [body_mat], false)
-	var brake_std: MeshInstance3D = _inst(barrel, "brake_std", [gun, rubber])
-	var brake_heavy: MeshInstance3D = _inst(barrel, "brake_heavy", [gun, rubber])
+	var barrel_std: MeshInstance3D = _inst(barrel, "barrel_metal", [gun_mat], true, Vector3.ZERO, cloak_entries)
+	var barrel_acc: MeshInstance3D = _inst(barrel, "barrel_accent", [body_mat], false, Vector3.ZERO, cloak_entries)
+	var brake_std: MeshInstance3D = _inst(barrel, "brake_std", [gun_mat, rubber], true, Vector3.ZERO, cloak_entries)
+	var brake_heavy: MeshInstance3D = _inst(barrel, "brake_heavy", [gun_mat, rubber], true, Vector3.ZERO, cloak_entries)
 	brake_heavy.visible = false
 	var ric_mat: StandardMaterial3D = StylizedMaterials.tank_light_material(Color("38f2b6"), "mat_ricochet_ring")
-	var brake_ricochet: MeshInstance3D = _inst(barrel, "brake_ricochet", [gun, ric_mat])
+	var brake_ricochet: MeshInstance3D = _inst(barrel, "brake_ricochet", [gun_mat, ric_mat], true, Vector3.ZERO, cloak_entries)
 	brake_ricochet.visible = false
-	var barrel_sniper: MeshInstance3D = _inst(barrel, "barrel_sniper", [gun, body_mat])
+	var barrel_sniper: MeshInstance3D = _inst(barrel, "barrel_sniper", [gun_mat, body_mat], true, Vector3.ZERO, cloak_entries)
 	barrel_sniper.visible = false
-	var barrel_brawler: MeshInstance3D = _inst(barrel, "barrel_brawler", [gun, rubber])
+	var barrel_brawler: MeshInstance3D = _inst(barrel, "barrel_brawler", [gun_mat, rubber], true, Vector3.ZERO, cloak_entries)
 	barrel_brawler.visible = false
-	var barrel_artillery: MeshInstance3D = _inst(barrel, "barrel_artillery", [gun, rubber])
+	var barrel_artillery: MeshInstance3D = _inst(barrel, "barrel_artillery", [gun_mat, rubber], true, Vector3.ZERO, cloak_entries)
 	barrel_artillery.visible = false
 
 	return {
 		"hull": hull, "mount": mount, "turret": turret, "barrel": barrel,
-		"body_mat": body_mat, "trim_mat": trim_mat,
+		"body_mat": body_mat, "trim_mat": trim_mat, "gun_mat": gun_mat,
+		"trim_base_emission": Color(0.0, 0.0, 0.0),
+		"cloak_entries": cloak_entries, "is_cloaked": false,
 		"track_mat_l": track_l, "track_mat_r": track_r,
 		"wheels_l": wheels_l, "wheels_r": wheels_r, "antenna": antenna,
 		"class_parts": {
@@ -575,16 +582,40 @@ static func apply_class(visual: Dictionary, class_idx: int) -> void:
 		ant.scale = Vector3(1.0, ay, 1.0)
 
 
+## Toggles Sniper CLOAK semi-transparent ghost visual (self & teammates only; enemies hide root).
+## Dirty-checked and uses a single cached ghost material so GRAPHICS: LOW stays allocation-free.
+static func set_cloak(visual: Dictionary, cloaked: bool) -> void:
+	if bool(visual.get("is_cloaked", false)) == cloaked:
+		return
+	visual["is_cloaked"] = cloaked
+	var entries: Array = visual.get("cloak_entries", [])
+	var ghost_mat: StandardMaterial3D = StylizedMaterials.tank_cloak_ghost_material() if cloaked else null
+	for entry in entries:
+		if not (entry is Array) or entry.size() < 3:
+			continue
+		var mi: MeshInstance3D = entry[0]
+		if not is_instance_valid(mi):
+			continue
+		if cloaked:
+			mi.material_override = ghost_mat
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		else:
+			mi.material_override = entry[1]
+			mi.cast_shadow = int(entry[2])
+
+
 # ----------------------------- ANIMATION ------------------------------
 
 static func reset_anim(visual: Dictionary) -> void:
+	set_cloak(visual, false)
 	for k in ["anim_prev_pos", "anim_prev_yaw", "anim_speed", "anim_yaw_rate", "anim_accel", "rk_pitch", "rk_pitch_v", "rk_roll", "rk_roll_v", "ant_x", "ant_v", "flash_t", "last_hp"]:
 		visual.erase(k)
 	var body_mat: StandardMaterial3D = visual.get("body_mat")
 	var trim_mat: StandardMaterial3D = visual.get("trim_mat")
-	for m in [body_mat, trim_mat]:
-		if m != null:
-			m.emission = Color(0.0, 0.0, 0.0)
+	if body_mat != null:
+		body_mat.emission = Color(0.0, 0.0, 0.0)
+	if trim_mat != null:
+		trim_mat.emission = visual.get("trim_base_emission", Color(0.0, 0.0, 0.0)) as Color
 	var hull: Node3D = visual.get("hull")
 	if hull != null:
 		hull.rotation = Vector3.ZERO
@@ -701,7 +732,8 @@ static func animate(visual: Dictionary, delta: float, hull_yaw: float, alive: bo
 		if body_mat != null:
 			body_mat.emission = em
 		if trim_mat != null:
-			trim_mat.emission = em * 0.7
+			var base_trim_em: Color = visual.get("trim_base_emission", Color(0.0, 0.0, 0.0)) as Color
+			trim_mat.emission = base_trim_em + em * 0.7
 		if flash_t <= 0.0:
 			visual.erase("flash_t")
 		else:

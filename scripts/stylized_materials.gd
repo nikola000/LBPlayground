@@ -361,7 +361,7 @@ static func tank_armor_material(tint: Color) -> StandardMaterial3D:
 
 static func tank_skin_tex(skin_idx: int) -> ImageTexture:
 	var s_idx: int = clampi(skin_idx, 0, 5)
-	if s_idx == 0 or s_idx == 4 or s_idx == 5:
+	if s_idx == 0 or s_idx == 4:
 		return _tank_armor_tex()
 	var key: String = "tank_skin_%d" % s_idx
 	if _tex_cache.has(key):
@@ -376,35 +376,54 @@ static func tank_skin_tex(skin_idx: int) -> ImageTexture:
 			var lx: int = (x + shift) % 64
 			var val: float = 0.86
 			if ly == 0 or lx == 0:
-				val = 0.56
+				val = 0.34 if s_idx != 5 else 0.28
 			elif ly == 1 or lx == 1:
-				val = 0.98
+				val = 1.0
 			elif s_idx == 1:
-				# Urban Camo: subtle bright/mid/dark angular patches (keeps base hue dominant).
-				var cx: int = int(x / 16)
-				var cy: int = int(y / 16)
-				var h: float = _hash2(cx, cy, 311)
-				if h < 0.28:
-					val = 0.66
-				elif h > 0.72:
+				# Urban Camo: high-contrast angular splinter patches (keeps base hue dominant).
+				var sx1: int = int((x + int(y / 3)) / 20)
+				var sy1: int = int((y - int(x / 4) + 128) / 18)
+				var h1: float = _hash2(sx1, sy1, 311)
+				var h2: float = _hash2(int(x / 12), int(y / 12), 317)
+				if h1 < 0.32:
+					val = 0.38
+				elif h1 > 0.68 or h2 > 0.80:
 					val = 1.0
 				else:
-					val = 0.86
+					val = 0.76
 			elif s_idx == 2:
-				# Hazard Stripes: diagonal caution bands near panel edges.
-				var edge: bool = ly < 7 or ly > 24
-				var diag: int = (x + y) % 16
-				if edge and diag < 8:
-					val = 0.52
+				# Hazard Stripes: bold high-contrast diagonal caution bands along panel borders.
+				var edge: bool = ly < 10 or ly > 21
+				var border_line: bool = ly == 10 or ly == 21
+				var diag: int = (x + y) % 20
+				if border_line:
+					val = 0.24
+				elif edge and diag < 10:
+					val = 0.20
 				elif edge:
 					val = 1.0
+				else:
+					val = 0.84
 			elif s_idx == 3:
-				# Carbon: crisp 2x2 diagonal twill weave.
+				# Carbon: crisp high-contrast 2x2 diagonal twill weave.
 				var wx: int = x % 8
 				var wy: int = y % 8
-				var weave: bool = ((wx + wy) % 8) < 4
-				val = (0.72 if weave else 0.96) if (ly > 1 and lx > 1) else val
-			val += (_hash2(x, y, 223 + s_idx) - 0.5) * 0.03
+				var diag_c: int = (wx + wy) % 8
+				var weave: bool = diag_c < 4
+				var sub_hi: bool = (wx % 4 == 0) or (wy % 4 == 0)
+				val = (0.34 if weave else (0.98 if not sub_hi else 0.82)) if (ly > 1 and lx > 1) else val
+			elif s_idx == 5:
+				# LB Chrome: brushed titanium horizontal grain + dark asphalt inset panels + bright silver bevels.
+				var in_asphalt: bool = ly >= 18 and ly <= 28 and lx >= 6 and lx <= 57
+				var asphalt_bevel: bool = (ly == 17 or ly == 29) and lx >= 5 and lx <= 58
+				var brushed: float = 0.90 + sin(float(y) * 1.35) * 0.05 + (_hash2(int(x / 8), y, 409) - 0.5) * 0.08
+				if in_asphalt:
+					val = 0.40 + (_hash2(x, y, 419) - 0.5) * 0.06
+				elif asphalt_bevel:
+					val = 1.0
+				else:
+					val = brushed
+			val += (_hash2(x, y, 223 + s_idx) - 0.5) * 0.025
 			val = clampf(val, 0.0, 1.0)
 			img.set_pixel(x, y, Color(val, val, val, 1.0))
 	return _make_tex(key, img)
@@ -454,6 +473,40 @@ static func tank_gunmetal_material() -> StandardMaterial3D:
 	mat.metallic = 0.62
 	mat.roughness = 0.40
 	_tex_cache["mat_gunmetal"] = mat
+	return mat
+
+
+## Per-slot gunmetal/accent material (gun barrel, muzzle brake, turret ring) so skins like
+## Gold Trim and LB Chrome can restyle barrel & ring without mutating shared tank materials.
+static func tank_gunmetal_slot_material() -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color("3a4148")
+	mat.metallic = 0.62
+	mat.roughness = 0.40
+	mat.emission_enabled = true
+	mat.emission = Color(0.0, 0.0, 0.0)
+	mat.emission_energy_multiplier = 1.0
+	return mat
+
+
+## Shared semi-transparent ghost material for Sniper CLOAK (self & teammates only).
+## Single cached StandardMaterial3D avoids shader recompiles and keeps GRAPHICS: LOW fast.
+static func tank_cloak_ghost_material() -> StandardMaterial3D:
+	if _tex_cache.has("mat_cloak_ghost"):
+		return _tex_cache["mat_cloak_ghost"]
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = _tank_armor_tex()
+	mat.albedo_color = Color(0.56, 0.72, 1.0, 0.35)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY
+	mat.cull_mode = BaseMaterial3D.CULL_BACK
+	mat.metallic = 0.25
+	mat.roughness = 0.28
+	mat.emission_enabled = true
+	mat.emission = Color("7b6cff")
+	mat.emission_energy_multiplier = 0.65
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_tex_cache["mat_cloak_ghost"] = mat
 	return mat
 
 

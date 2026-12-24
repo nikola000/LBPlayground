@@ -5,6 +5,8 @@ extends SceneTree
 
 const ProgressionSystem = preload("res://scripts/progression_system.gd")
 const StylizedMaterials = preload("res://scripts/stylized_materials.gd")
+const TankVisuals = preload("res://scripts/tank_visuals.gd")
+const ArenaVisuals = preload("res://scripts/arena_visuals.gd")
 
 var _checks: int = 0
 var _failures: Array[String] = []
@@ -61,20 +63,65 @@ func _init() -> void:
 	_check(ProgressionSystem.is_skin_unlocked(2, {"best_streak": 5}), "Hazard Stripes unlocks at 5 streak")
 	_check(ProgressionSystem.is_skin_unlocked(3, {"matches_won": 10}), "Carbon unlocks at 10 wins")
 	_check(ProgressionSystem.is_skin_unlocked(4, {"matches_played": 50}), "Gold Trim unlocks at 50 matches")
-	_check(ProgressionSystem.is_skin_unlocked(5, {"matches_played": 100}), "LB Yellow unlocks at 100 matches")
+	_check(ProgressionSystem.is_skin_unlocked(5, {"matches_played": 100}), "LB Chrome unlocks at 100 matches")
+	_check(ProgressionSystem.SKIN_LB_CHROME == 5, "SKIN_LB_CHROME constant is index 5")
+	_check(ProgressionSystem.skin_name(ProgressionSystem.SKIN_LB_CHROME) == "LB Chrome", "skin 5 name is LB Chrome")
+	_check(ProgressionSystem.skin_short(ProgressionSystem.SKIN_LB_CHROME) == "CHROME", "skin 5 short is CHROME")
 
-	# 4. Material override preserves dominant team colors & produces valid textures
+	# 4. Material override preserves dominant team colors, produces valid textures & upgrades Gold Trim / LB Chrome
 	var team_blue := Color("3b82f6")
 	var team_red := Color("ef4444")
 	var body_mat := StylizedMaterials.tank_armor_material(team_blue)
 	var trim_mat := StylizedMaterials.tank_armor_material(team_blue.darkened(0.32))
+	var gun_mat := StylizedMaterials.tank_gunmetal_slot_material()
 	for si in range(ProgressionSystem.SKIN_COUNT):
-		ProgressionSystem.apply_skin_to_materials(body_mat, trim_mat, team_blue, si)
+		ProgressionSystem.apply_skin_to_materials(body_mat, trim_mat, team_blue, si, gun_mat)
 		_check(body_mat.albedo_texture != null, "skin %d assigns armor texture" % si)
 		_check(_rgb_dist(body_mat.albedo_color, team_blue) < 0.25, "skin %d keeps blue team color dominant (dist=%.3f)" % [si, _rgb_dist(body_mat.albedo_color, team_blue)])
-		ProgressionSystem.apply_skin_to_materials(body_mat, trim_mat, team_red, si)
+		ProgressionSystem.apply_skin_to_materials(body_mat, trim_mat, team_red, si, gun_mat)
 		_check(_rgb_dist(body_mat.albedo_color, team_red) < 0.25, "skin %d keeps red team color dominant (dist=%.3f)" % [si, _rgb_dist(body_mat.albedo_color, team_red)])
 		_check(body_mat.albedo_color.r > body_mat.albedo_color.b, "skin %d keeps red > blue on red team" % si)
+	# Verify Gold Trim metallic + emissive on trim & barrel/ring gun_mat
+	ProgressionSystem.apply_skin_to_materials(body_mat, trim_mat, team_blue, ProgressionSystem.SKIN_GOLD_TRIM, gun_mat)
+	_check(trim_mat.metallic >= 0.80 and trim_mat.roughness <= 0.25, "Gold Trim trim_mat is strong metallic gold")
+	_check(trim_mat.emission.r >= 0.14, "Gold Trim trim_mat has subtle gold emissive glow")
+	_check(gun_mat.metallic >= 0.80 and gun_mat.roughness <= 0.25, "Gold Trim gun_mat (barrel + turret ring) is metallic gold")
+	_check(gun_mat.emission.r >= 0.12, "Gold Trim gun_mat has gold emissive glow")
+	# Verify LB Chrome neutral titanium/chrome finish + dedicated procedural texture
+	ProgressionSystem.apply_skin_to_materials(body_mat, trim_mat, team_blue, ProgressionSystem.SKIN_LB_CHROME, gun_mat)
+	_check(body_mat.metallic >= 0.65 and body_mat.roughness <= 0.25, "LB Chrome body_mat is brushed metallic chrome")
+	_check(trim_mat.metallic >= 0.80 and trim_mat.roughness <= 0.22, "LB Chrome trim_mat is silver/chrome trim")
+	_check(body_mat.albedo_texture != StylizedMaterials.tank_skin_tex(ProgressionSystem.SKIN_MATTE), "LB Chrome uses dedicated brushed chrome + asphalt texture")
+
+	# 4b. Sniper CLOAK semi-transparent ghost visual (self & teammates) + clean opaque restore
+	var ghost_root := Node3D.new()
+	root.add_child(ghost_root)
+	var tv: Dictionary = TankVisuals.build_model(ghost_root, team_blue)
+	ArenaVisuals.set_tank_color(tv, team_blue)
+	ArenaVisuals.set_tank_skin(tv, ProgressionSystem.SKIN_GOLD_TRIM)
+	var entries: Array = tv.get("cloak_entries", [])
+	_check(entries.size() >= 15, "tank visual tracks cloakable mesh entries (got %d)" % entries.size())
+	var ghost_mat: StandardMaterial3D = StylizedMaterials.tank_cloak_ghost_material()
+	_check(ghost_mat.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA, "cloak ghost material uses TRANSPARENCY_ALPHA")
+	_check(ghost_mat.albedo_color.a >= 0.28 and ghost_mat.albedo_color.a <= 0.42, "cloak ghost alpha near 0.35 (got %.2f)" % ghost_mat.albedo_color.a)
+	_check(ghost_mat.emission_enabled and ghost_mat.emission_energy_multiplier > 0.3, "cloak ghost has subtle emissive glow")
+	var sample_mi: MeshInstance3D = entries[0][0]
+	var orig_mat: Material = entries[0][1]
+	var orig_shadow: int = int(entries[0][2])
+	TankVisuals.set_cloak(tv, true)
+	_check(bool(tv.get("is_cloaked", false)), "set_cloak(true) marks visual cloaked")
+	_check(sample_mi.material_override == ghost_mat, "cloaked mesh switches to ghost material")
+	_check(sample_mi.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "cloaked mesh disables opaque shadow")
+	TankVisuals.set_cloak(tv, false)
+	_check(not bool(tv.get("is_cloaked", true)), "set_cloak(false) clears cloaked flag")
+	_check(sample_mi.material_override == orig_mat, "uncloaked mesh restores original opaque material")
+	_check(sample_mi.cast_shadow == orig_shadow, "uncloaked mesh restores original shadow casting")
+	# Resetting animation while cloaked also cleanly restores opaque materials & Gold Trim base emission
+	TankVisuals.set_cloak(tv, true)
+	TankVisuals.reset_anim(tv)
+	_check(not bool(tv.get("is_cloaked", true)) and sample_mi.material_override == orig_mat, "reset_anim cleanly uncloaks tank")
+	_check((tv["trim_mat"] as StandardMaterial3D).emission.r >= 0.14, "reset_anim preserves Gold Trim base emission")
+	ghost_root.queue_free()
 
 	# 5. Protocol v10 snapshot tuple structure & clamping
 	var game_scene: PackedScene = preload("res://scenes/main.tscn")

@@ -660,6 +660,7 @@ static func step_world_visuals(host: Node, delta: float, my_id: int) -> void:
 		if bar.modulate != hp_col:
 			bar.modulate = hp_col
 		root.visible = alive and not cloak_hidden_from_me
+		host.TankVisuals.set_cloak(v, is_cloaked and not cloak_hidden_from_me)
 		host.TankVisuals.animate(v, delta, cur_hull_yaw, alive and not cloak_hidden_from_me, int(data[3]))
 		var shield_ring: MeshInstance3D = v["shield"]
 		var show_ring: bool = (has_shield or has_iron_shield or (alive and fg_aegis)) and not cloak_hidden_from_me

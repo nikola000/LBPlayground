@@ -1726,8 +1726,10 @@ static func set_tank_color(visual: Dictionary, color: Color) -> void:
 	visual["skin_applied"] = skin_idx
 	var body_mat: StandardMaterial3D = visual.get("body_mat")
 	var trim_mat: StandardMaterial3D = visual.get("trim_mat")
+	var gun_mat: StandardMaterial3D = visual.get("gun_mat")
 	var ps := preload("res://scripts/progression_system.gd")
-	ps.apply_skin_to_materials(body_mat, trim_mat, color, skin_idx)
+	ps.apply_skin_to_materials(body_mat, trim_mat, color, skin_idx, gun_mat)
+	visual["trim_base_emission"] = trim_mat.emission if trim_mat != null else Color(0.0, 0.0, 0.0)
 
 
 static func set_tank_skin(visual: Dictionary, skin_idx: int) -> void:
@@ -1740,7 +1742,9 @@ static func set_tank_skin(visual: Dictionary, skin_idx: int) -> void:
 	var col: Color = visual.get("color", Color.WHITE)
 	var body_mat: StandardMaterial3D = visual.get("body_mat")
 	var trim_mat: StandardMaterial3D = visual.get("trim_mat")
-	ps.apply_skin_to_materials(body_mat, trim_mat, col, c_skin)
+	var gun_mat: StandardMaterial3D = visual.get("gun_mat")
+	ps.apply_skin_to_materials(body_mat, trim_mat, col, c_skin, gun_mat)
+	visual["trim_base_emission"] = trim_mat.emission if trim_mat != null else Color(0.0, 0.0, 0.0)
 
 
 static func create_tread_pool(world_root: Node3D, count: int = 480) -> Array[MeshInstance3D]:
