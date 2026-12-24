@@ -127,13 +127,13 @@ static func build_settings_and_dev_modals(host: Node, screen: Control, bold_font
 	settings_title.add_theme_font_override("font", bold_font)
 	settings_stack.add_child(settings_title)
 
-	# Tab bar: MATCH | GAMEPLAY | DISPLAY
+	# Tab bar: GUIDE | GAMEPLAY | DISPLAY
 	var tab_bar := HBoxContainer.new()
 	tab_bar.add_theme_constant_override("separation", 12 if is_mob else 10)
 	settings_stack.add_child(tab_bar)
 	host.settings_tab_btns.clear()
 	host.settings_tab_panels.clear()
-	var tab_names: Array[String] = ["MATCH", "GAMEPLAY", "DISPLAY"]
+	var tab_names: Array[String] = ["GUIDE", "GAMEPLAY", "DISPLAY"]
 	for ti in range(tab_names.size()):
 		var tbtn := Button.new()
 		tbtn.text = tab_names[ti]
@@ -153,79 +153,20 @@ static func build_settings_and_dev_modals(host: Node, screen: Control, bold_font
 	set_div.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	settings_stack.add_child(set_div)
 
-	# TAB 0 — MATCH (Mode, Bots, Class, Lobby, Leaderboard, Help)
-	var tab_match := VBoxContainer.new()
-	tab_match.add_theme_constant_override("separation", 12)
-	settings_stack.add_child(tab_match)
-	host.settings_tab_panels.append(tab_match)
-	var match_row1 := HBoxContainer.new()
-	match_row1.add_theme_constant_override("separation", 12)
-	tab_match.add_child(match_row1)
-	host.mode_toggle_btn = Button.new()
-	host.mode_toggle_btn.text = "MODE: FREE FOR ALL"
-	host.mode_toggle_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host.mode_toggle_btn.custom_minimum_size.y = m_btn_h
-	host.mode_toggle_btn.focus_mode = Control.FOCUS_NONE
-	ui._style_ui_btn(host.mode_toggle_btn, "btn_steel", "btn_steel_hover", bold_font, m_btn_font)
-	host.mode_toggle_btn.pressed.connect(host._cycle_game_mode)
-	match_row1.add_child(host.mode_toggle_btn)
-	host.bots_toggle_btn = Button.new()
-	host.bots_toggle_btn.text = "AI BOTS: OFF"
-	host.bots_toggle_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host.bots_toggle_btn.custom_minimum_size.y = m_btn_h
-	host.bots_toggle_btn.focus_mode = Control.FOCUS_NONE
-	ui._style_ui_btn(host.bots_toggle_btn, "btn_steel", "btn_steel_hover", bold_font, m_btn_font)
-	host.bots_toggle_btn.pressed.connect(host._cycle_bot_count)
-	match_row1.add_child(host.bots_toggle_btn)
-	host.class_toggle_btn = Button.new()
-	host.class_toggle_btn.text = "TANK CLASS: MEDIUM"
-	host.class_toggle_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host.class_toggle_btn.custom_minimum_size.y = m_btn_h
-	host.class_toggle_btn.focus_mode = Control.FOCUS_NONE
-	ui._style_ui_btn(host.class_toggle_btn, "btn_steel", "btn_steel_hover", bold_font, m_btn_font)
-	host.class_toggle_btn.pressed.connect(host._cycle_tank_class)
-	var match_row1b := HBoxContainer.new()
-	match_row1b.add_theme_constant_override("separation", 12)
-	tab_match.add_child(match_row1b)
-	match_row1b.add_child(host.class_toggle_btn)
-	host.powerup_toggle_btn = Button.new()
-	host.powerup_toggle_btn.text = "POWERUPS: NORMAL"
-	host.powerup_toggle_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host.powerup_toggle_btn.custom_minimum_size.y = m_btn_h
-	host.powerup_toggle_btn.focus_mode = Control.FOCUS_NONE
-	ui._style_ui_btn(host.powerup_toggle_btn, "btn_steel", "btn_steel_hover", bold_font, m_btn_font)
-	host.powerup_toggle_btn.pressed.connect(host._cycle_powerup_freq)
-	match_row1b.add_child(host.powerup_toggle_btn)
-	var match_row2 := HBoxContainer.new()
-	match_row2.add_theme_constant_override("separation", 12)
-	tab_match.add_child(match_row2)
-	host.lobby_open_btn = Button.new()
-	host.lobby_open_btn.text = "OPEN MATCH LOBBY"
-	host.lobby_open_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host.lobby_open_btn.custom_minimum_size.y = m_btn_h
-	host.lobby_open_btn.focus_mode = Control.FOCUS_NONE
-	ui._style_ui_btn(host.lobby_open_btn, "btn_cyan", "btn_cyan_hover", bold_font, m_btn_font, Color("f0fcff"))
-	host.lobby_open_btn.pressed.connect(host._request_open_lobby)
-	match_row2.add_child(host.lobby_open_btn)
-	var lb_settings_btn := Button.new()
-	lb_settings_btn.text = "LEADERBOARD"
-	lb_settings_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lb_settings_btn.custom_minimum_size.y = m_btn_h
-	lb_settings_btn.focus_mode = Control.FOCUS_NONE
-	ui._style_ui_btn(lb_settings_btn, "btn_cyan", "btn_cyan_hover", bold_font, m_btn_font, Color("f0fcff"))
-	lb_settings_btn.pressed.connect(host._open_leaderboard)
-	match_row2.add_child(lb_settings_btn)
-	var help_row := HBoxContainer.new()
-	help_row.add_theme_constant_override("separation", 12)
-	tab_match.add_child(help_row)
-	var htp_settings_btn := Button.new()
-	htp_settings_btn.text = "HOW TO PLAY"
-	htp_settings_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	htp_settings_btn.custom_minimum_size.y = m_btn_h
-	htp_settings_btn.focus_mode = Control.FOCUS_NONE
-	ui._style_ui_btn(htp_settings_btn, "btn_steel", "btn_steel_hover", bold_font, m_btn_font)
-	htp_settings_btn.pressed.connect(host._open_how_to_play)
-	help_row.add_child(htp_settings_btn)
+	# TAB 0 — GUIDE (Tutorial, How to Play, Tank Details, Check for Updates)
+	var tab_guide := VBoxContainer.new()
+	tab_guide.add_theme_constant_override("separation", 12)
+	settings_stack.add_child(tab_guide)
+	host.settings_tab_panels.append(tab_guide)
+	host.mode_toggle_btn = null
+	host.bots_toggle_btn = null
+	host.class_toggle_btn = null
+	host.powerup_toggle_btn = null
+	host.lobby_open_btn = null
+
+	var guide_row1 := HBoxContainer.new()
+	guide_row1.add_theme_constant_override("separation", 12)
+	tab_guide.add_child(guide_row1)
 	var tut_settings_btn := Button.new()
 	tut_settings_btn.text = "TUTORIAL (30s)"
 	tut_settings_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -233,7 +174,38 @@ static func build_settings_and_dev_modals(host: Node, screen: Control, bold_font
 	tut_settings_btn.focus_mode = Control.FOCUS_NONE
 	ui._style_ui_btn(tut_settings_btn, "btn_green", "btn_green_hover", bold_font, m_btn_font, Color.WHITE)
 	tut_settings_btn.pressed.connect(host._open_tutorial)
-	help_row.add_child(tut_settings_btn)
+	guide_row1.add_child(tut_settings_btn)
+	var htp_settings_btn := Button.new()
+	htp_settings_btn.text = "HOW TO PLAY"
+	htp_settings_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	htp_settings_btn.custom_minimum_size.y = m_btn_h
+	htp_settings_btn.focus_mode = Control.FOCUS_NONE
+	ui._style_ui_btn(htp_settings_btn, "btn_steel", "btn_steel_hover", bold_font, m_btn_font)
+	htp_settings_btn.pressed.connect(host._open_how_to_play)
+	guide_row1.add_child(htp_settings_btn)
+
+	var guide_row2 := HBoxContainer.new()
+	guide_row2.add_theme_constant_override("separation", 12)
+	tab_guide.add_child(guide_row2)
+	var details_settings_btn := Button.new()
+	details_settings_btn.text = "TANK DETAILS"
+	details_settings_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	details_settings_btn.custom_minimum_size.y = m_btn_h
+	details_settings_btn.focus_mode = Control.FOCUS_NONE
+	ui._style_ui_btn(details_settings_btn, "btn_cyan", "btn_cyan_hover", bold_font, m_btn_font, Color("f0fcff"))
+	details_settings_btn.pressed.connect(host._open_tank_stats)
+	guide_row2.add_child(details_settings_btn)
+	var update_check_btn := Button.new()
+	update_check_btn.text = "CHECK FOR UPDATES"
+	update_check_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	update_check_btn.custom_minimum_size.y = m_btn_h
+	update_check_btn.focus_mode = Control.FOCUS_NONE
+	ui._style_ui_btn(update_check_btn, "btn_amber", "btn_amber_hover", bold_font, m_btn_font, Color("fff6dc"))
+	update_check_btn.pressed.connect(func() -> void:
+		host._close_settings_panel()
+		host._start_update_check(true)
+	)
+	guide_row2.add_child(update_check_btn)
 
 	# TAB 1 — GAMEPLAY (Camera, Aim Assist, Aim Guide, Deadzone, Fire Control, Scope Stick, Sound, Shake)
 	var tab_game := VBoxContainer.new()

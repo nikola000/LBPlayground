@@ -217,15 +217,6 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 	menu_settings_btn.pressed.connect(host._open_menu_settings)
 	header_actions.add_child(menu_settings_btn)
 
-	var how_to_btn := Button.new()
-	how_to_btn.custom_minimum_size = Vector2(148, 54)
-	how_to_btn.focus_mode = Control.FOCUS_NONE
-	HudBuilder._apply_slice_btn_styles(how_to_btn, "btn_steel", "btn_steel_hover", 14.0, 12.0, 6.0)
-	HudBuilder._populate_centered_icon_btn(how_to_btn, "res://assets/ui/icon_gamepad.svg", "HELP", 20, 24, Color("f4faff"), Color(0.04, 0.09, 0.15, 0.92), bold_font)
-	HudBuilder._wire_btn_feel(how_to_btn, 1.02)
-	how_to_btn.pressed.connect(host._open_how_to_play)
-	header_actions.add_child(how_to_btn)
-
 	var menu_div := ColorRect.new()
 	menu_div.custom_minimum_size = Vector2(0, 2)
 	menu_div.color = Color(0.36, 0.78, 0.98, 0.48)
@@ -616,7 +607,7 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 	am_info.add_child(host.mode_desc_label)
 
 	var change_mode_btn := Button.new()
-	change_mode_btn.text = "CHANGE MODE (%d) ▸" % host.ModeSystem.MODES.size()
+	change_mode_btn.text = "CHANGE MODE ▸"
 	change_mode_btn.custom_minimum_size = Vector2(0, 52)
 	change_mode_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	change_mode_btn.focus_mode = Control.FOCUS_NONE

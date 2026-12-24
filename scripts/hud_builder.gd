@@ -811,7 +811,7 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	am_info.add_child(host.mode_desc_label)
 
 	var change_mode_btn := Button.new()
-	change_mode_btn.text = "CHANGE MODE (%d) ▸" % host.ModeSystem.MODES.size()
+	change_mode_btn.text = "CHANGE MODE ▸"
 	change_mode_btn.custom_minimum_size = Vector2(0, 42)
 	change_mode_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	change_mode_btn.focus_mode = Control.FOCUS_NONE

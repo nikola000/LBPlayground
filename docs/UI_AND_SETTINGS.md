@@ -30,11 +30,11 @@
 
 ## 2. HUD Coordinates & Layout (`scripts/hud_builder.gd`, `scripts/settings_store.gd`)
 - Base resolution: `1280×720` safe-area container (`hud_safe`).
-- **Top-Center:** `scores_panel` (`x=425..855`). Below it when solo: `solo_practice_bar` (`top=104..144`).
+- **Top-Center:** `scores_panel` (`x=425..855`). (`solo_practice_bar` removed in Sprint 05 P1 so it never overlaps `killer_banner`; bots and tank switching live in Lobby and the `☰` menu.)
 - **Top-Right (`hud_menu_btn` + `hud_menu_panel`):** Consolidated into a single `56×56` **`☰`** hamburger button (`-76..-20, top=20..76`) with `chat_button` (`-184..-88, top=22..74`, auto-shifted left when `TOP-RIGHT` minimap is active). Tapping `☰` opens `hud_menu_panel` containing Room Code copy badge (`room_badge_btn`), `GAME LOBBY` (`hud_menu_lobby_btn`), `SETTINGS` (`settings_button`), `DEBUG OVERLAY` (`debug_button`, visible only when DEV mode is unlocked), `SEND REPORT` (`hud_menu_report_btn`), and `LEAVE ROOM` (`disconnect_btn`). Both `hud_menu_btn` and `hud_menu_panel` are explicitly moved after combat HUD controls (`scope_button`, `dash_button`, `chat_button`, sticks, Forge drawer) and before `HudModalBackdropScrim` so Godot 4 GUI hit-testing matches visual `z_index` order (preventing `SETTINGS` from triggering `SCOPE` underneath). `quick_chat_bar` opens centered at top (`offset_left=-290..290, top=148..204`).
 - **Circular Action Button (`dash_button`):** `86×86` circular button (`corner_radius=999`, cyan ring border + live radial cooldown `ring_overlay`) positioned in the lower-right combat zone above the Aim/Fire stick (mirrored left in Left-Handed mode), with `scope_button` (`92×46`) tucked cleanly above it. Both remain draggable & resizable in `EDIT HUD`.
 - **Minimap (`SettingsStore.apply_hud_layout`):**
-  - Default `TOP-LEFT`: `x=20..(20+148*scale), y=160..(160+148*scale)` — clear of HP bar, `chat_button`, and thumbs.
+  - Default `TOP-LEFT`: `x=20..(20+148*scale), y=188..(188+148*scale)` — dynamically pushed below `TopHudPanel` (`+8px`) so it never overlaps `connection_label` or `shield_bar`, while staying clear above `local_drive` on 720p.
   - `TOP-RIGHT` or `BOTTOM` selectable in *Settings → Display*; `DASH` & `SCOPE` auto-offset below minimap if on the same side.
   - Can be disabled per room by the Lobby Host via `MAP: ON/OFF` (`mmap` snapshot flag); hides both the corner radar and expanded tactical map overlay.
 - **Left-Handed Mode:** Swaps `local_drive` ↔ `local_aim` and moves `dash_button` & `scope_button` to the left edge.
@@ -91,3 +91,11 @@
   - Removed the `MOVE` and `AIM + FIRE` text labels above the virtual sticks for a cleaner combat HUD.
   - Replaced the rectangular `SCOPE` button with a circular `74×74` icon button (`scope_button`, `text = ""`) drawing a procedural sniper-scope reticle icon with golden active glow.
   - Added `FIRE: AIM STICK / SEPARATE BUTTON` (`controls/separate_fire_button`, default `false`) in **Settings → Gameplay**. When enabled outside Scope-FIRE-ONLY mode, the right stick aims only (no firing) and a dedicated circular **`FireButton`** (`92×92`, procedural angled bullet/shell icon, independent multi-touch `touch_index`, movable/resizable in the HUD Layout Editor) handles firing.
+- **Sprint 05 P1 — HUD, Minimap, Settings & Icon Cleanup:**
+  - Lowered `TOP-LEFT` minimap default Y from `160px` to `188px` (dynamically floored at `TopHudPanel` bottom + `8px`) so `connection_label` and `shield_bar` never overlap.
+  - Removed `solo_practice_bar` (`BOTS`, `AI`, `CLASS`) so it never overlaps Death Recap (`killer_banner`); bots and tank switching stay in Lobby and `☰` menu.
+  - Renamed Settings tab 0 from `MATCH` to **`GUIDE`** and removed duplicate match controls (`MODE`, `AI BOTS`, `TANK CLASS`, `POWERUPS`, `OPEN MATCH LOBBY`, `LEADERBOARD`), keeping **`TUTORIAL (30s)`**, **`HOW TO PLAY`**, **`TANK DETAILS`**, and **`CHECK FOR UPDATES`** (manual trigger with up-to-date/failure feedback modal).
+  - Hidden `CAMERA` (`camera_mode_btn`) and `DEADZONE` (`deadzone_btn`) in *Settings → Gameplay* outside DEV mode (remain visible when `dev_mode_enabled == true`).
+  - Removed redundant `HELP` button (`how_to_btn`) from the Main Menu header and replaced `assets/ui/icon_settings.svg` with a mathematically symmetric 8-tooth gear centered at `(32, 32)`.
+  - Removed hardcoded mode count from `CHANGE MODE (11) ▸` → **`CHANGE MODE ▸`**.
+  - Added `4.0s` auto-clear (`menu_status_clear_timer` / `set_menu_status_transient`) for transient Main Menu status messages (`Disconnected.`, `Left room.`, etc.).

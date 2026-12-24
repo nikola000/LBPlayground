@@ -741,4 +741,9 @@ static func reset_connection(host: Node, message: String) -> void:
 		host.scores_panel.visible = true
 	host.ArenaVisuals.update_capture_zone_view(host.capture_zone_view, false, 0, 0.0)
 	host.scoreboard_tab_held = false
-	host.menu_status.text = message
+	var msg_low: String = message.to_lower()
+	if message.is_empty() or "disconnect" in msg_low or "left room" in msg_low or "connection lost" in msg_low or "expired" in msg_low:
+		host.set_menu_status_transient(message, 4.0)
+	else:
+		host.menu_status_clear_timer = 0.0
+		host.menu_status.text = message

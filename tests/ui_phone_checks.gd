@@ -600,8 +600,13 @@ func _run_resolution(cfg: Dictionary, log_sz: Vector2i) -> void:
 	await _capture_shot(svp, "10_how_to_play")
 	game._close_how_to_play()
 
-	# 6. SETTINGS MODAL — all 3 tabs (MATCH, GAMEPLAY, DISPLAY)
+	# 6. SETTINGS MODAL — all 3 tabs (GUIDE, GAMEPLAY, DISPLAY)
 	game._open_menu_settings()
+	_check(game.settings_tab_btns.size() >= 3 and game.settings_tab_btns[0].text == "GUIDE", "settings: tab 0 should be named GUIDE")
+	_check(not game.dev_mode_enabled, "settings: expected dev_mode_enabled=false for default check")
+	if not game.dev_mode_enabled:
+		_check(is_instance_valid(game.camera_mode_btn) and not game.camera_mode_btn.visible, "settings: camera_mode_btn should be hidden outside DEV mode")
+		_check(is_instance_valid(game.deadzone_btn) and not game.deadzone_btn.visible, "settings: deadzone_btn should be hidden outside DEV mode")
 	for ti in range(game.settings_tab_btns.size()):
 		game._select_settings_tab(ti)
 		await _audit_container(svp, game, game.settings_panel, "settings_tab_%d" % ti, false, is_mob)
@@ -655,6 +660,24 @@ func _run_resolution(cfg: Dictionary, log_sz: Vector2i) -> void:
 		game.local_drive.visible = true
 		game.local_aim.visible = true
 	await _wait_frames(2)
+	_check(not is_instance_valid(game.solo_practice_bar) or not game.solo_practice_bar.visible, "in_match_hud: solo_practice_bar should be removed/hidden")
+	# Verify TOP-LEFT minimap clears TopHudPanel / connection_label
+	var prev_mm_pos: int = game.minimap_pos_idx
+	game.minimap_pos_idx = 0
+	var top_hud: Control = game.hud_safe.get_node_or_null("TopHudPanel") as Control
+	var prev_conn_vis: bool = game.connection_label.visible if is_instance_valid(game.connection_label) else false
+	if is_instance_valid(game.connection_label):
+		game.connection_label.visible = true
+	await _wait_frames(1)
+	game.SettingsStore.apply_hud_layout(game)
+	await _wait_frames(1)
+	if top_hud != null and is_instance_valid(game.minimap):
+		_check(not top_hud.get_global_rect().intersects(game.minimap.get_global_rect()), "in_match_hud: TOP-LEFT minimap overlaps TopHudPanel/connection_label (%s vs %s)" % [game.minimap.get_global_rect(), top_hud.get_global_rect()])
+	if is_instance_valid(game.connection_label):
+		game.connection_label.visible = prev_conn_vis
+	game.minimap_pos_idx = prev_mm_pos
+	game.SettingsStore.apply_hud_layout(game)
+	await _wait_frames(1)
 	var hud_btns: Array[Control] = [
 		game.hud_menu_btn, game.dash_button, game.scope_button, game.chat_button, game.forge_upgrade_btn
 	]

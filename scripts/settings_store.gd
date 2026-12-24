@@ -124,6 +124,7 @@ static func apply_settings(host: Node) -> void:
 		host.local_aim.call("set_deadzone", host.stick_deadzone)
 	if is_instance_valid(host.camera_mode_btn):
 		host.camera_mode_btn.text = "CAMERA: %s" % str(cam_preset["name"])
+		host.camera_mode_btn.visible = host.dev_mode_enabled
 	if is_instance_valid(host.time_of_day_btn):
 		host.time_of_day_btn.text = "TIME OF DAY: %s" % host.ArenaVisuals.TIME_OF_DAY_NAMES[clampi(host.time_of_day_idx, 0, host.ArenaVisuals.TIME_OF_DAY_NAMES.size() - 1)]
 		if not host.connected:
@@ -163,6 +164,7 @@ static func apply_settings(host: Node) -> void:
 		host.aim_guide_btn.text = "AIM GUIDE: %s" % ("ON" if host.aim_guide_enabled else "OFF")
 	if is_instance_valid(host.deadzone_btn):
 		host.deadzone_btn.text = "DEADZONE: %s" % deadzone_label(host)
+		host.deadzone_btn.visible = host.dev_mode_enabled
 	if is_instance_valid(host.scope_stick_mode_btn):
 		host.scope_stick_mode_btn.text = "SCOPE STICK: %s" % ("FIRE ONLY" if host.scope_stick_fire_only else "AIM + FIRE")
 	if is_instance_valid(host.fire_control_mode_btn):
@@ -249,14 +251,20 @@ static func apply_hud_layout(host: Node) -> void:
 		host.minimap.visible = allow_mm
 		host.minimap.modulate.a = op
 		if mp == 0:
+			var mm_top: float = 188.0
+			if is_instance_valid(host.hud_safe):
+				var top_panel: Control = host.hud_safe.get_node_or_null("TopHudPanel") as Control
+				if top_panel != null and top_panel.visible:
+					var top_h: float = maxf(top_panel.size.y, top_panel.get_combined_minimum_size().y)
+					mm_top = maxf(mm_top, top_panel.position.y + top_h + 8.0)
 			host.minimap.anchor_left = 0.0
 			host.minimap.anchor_right = 0.0
 			host.minimap.anchor_top = 0.0
 			host.minimap.anchor_bottom = 0.0
 			host.minimap.offset_left = 20.0 + mm_off.x
 			host.minimap.offset_right = 20.0 + mm_sz + mm_off.x
-			host.minimap.offset_top = 160.0 + mm_off.y
-			host.minimap.offset_bottom = 160.0 + mm_sz + mm_off.y
+			host.minimap.offset_top = mm_top + mm_off.y
+			host.minimap.offset_bottom = mm_top + mm_sz + mm_off.y
 		elif mp == 1:
 			host.minimap.anchor_left = 1.0
 			host.minimap.anchor_right = 1.0

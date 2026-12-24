@@ -26,6 +26,7 @@ static func build_match_hud(host: Node, screen: Control, joystick_script: Script
 	host.hud_safe.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	host.hud.add_child(host.hud_safe)
 	var top := PanelContainer.new()
+	top.name = "TopHudPanel"
 	top.position = Vector2(18, 14)
 	top.custom_minimum_size = Vector2(248, 0)
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -646,47 +647,12 @@ static func build_match_hud(host: Node, screen: Control, joystick_script: Script
 		rcb_grid.add_child(rbtn)
 		host.respawn_class_btns.append(rbtn)
 
-	# Solo Practice quick bar (visible whenever 1 human is in the room, for live testing of classes & 4 bot difficulties)
-	host.solo_practice_bar = HBoxContainer.new()
-	host.solo_practice_bar.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	host.solo_practice_bar.offset_left = -310
-	host.solo_practice_bar.offset_right = 310
-	host.solo_practice_bar.offset_top = 104
-	host.solo_practice_bar.offset_bottom = 144
-	host.solo_practice_bar.alignment = BoxContainer.ALIGNMENT_CENTER
-	host.solo_practice_bar.add_theme_constant_override("separation", 8)
-	host.solo_practice_bar.visible = false
-	host.hud_safe.add_child(host.solo_practice_bar)
-
-	host.solo_bot_btn = Button.new()
-	host.solo_bot_btn.text = "BOTS: OFF"
-	host.solo_bot_btn.custom_minimum_size = Vector2(118, 38)
-	host.solo_bot_btn.focus_mode = Control.FOCUS_NONE
-	ui._style_ui_btn(host.solo_bot_btn, "btn_cyan", "btn_cyan_hover", bold_font, 14, Color("e8fbff"), 10.0, 8.0, 4.0)
-	host.solo_bot_btn.pressed.connect(host._cycle_bot_count)
-	host.solo_practice_bar.add_child(host.solo_bot_btn)
-
-	host.solo_diff_btn = Button.new()
-	host.solo_diff_btn.text = "AI: HARD"
-	host.solo_diff_btn.custom_minimum_size = Vector2(118, 38)
-	host.solo_diff_btn.focus_mode = Control.FOCUS_NONE
-	ui._style_ui_btn(host.solo_diff_btn, "btn_amber", "btn_amber_hover", bold_font, 14, Color("fff3cf"), 10.0, 8.0, 4.0)
-	host.solo_diff_btn.pressed.connect(host._cycle_bot_difficulty)
-	host.solo_practice_bar.add_child(host.solo_diff_btn)
-
-	host.solo_class_btn = Button.new()
-	host.solo_class_btn.text = "CLASS: MED"
-	host.solo_class_btn.custom_minimum_size = Vector2(142, 38)
-	host.solo_class_btn.focus_mode = Control.FOCUS_NONE
-	ui._style_ui_btn(host.solo_class_btn, "btn_steel", "btn_steel_hover", bold_font, 14, Color("e8f4fc"), 10.0, 8.0, 4.0)
-	host.solo_class_btn.pressed.connect(host._cycle_tank_class)
-	host.solo_practice_bar.add_child(host.solo_class_btn)
-
-	host.solo_stats_label = ui.make_label("", 13, Color("ffe082"))
-	host.solo_stats_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	host.solo_stats_label.add_theme_font_override("font", bold_font)
-	host.solo_stats_label.visible = false
-	host.solo_practice_bar.add_child(host.solo_stats_label)
+	# solo_practice_bar removed in Sprint 05 P1 (bots and tank switching live in Lobby and ☰ menu)
+	host.solo_practice_bar = null
+	host.solo_bot_btn = null
+	host.solo_diff_btn = null
+	host.solo_class_btn = null
+	host.solo_stats_label = null
 
 	# --- Pre-Round Prep / Build Phase Banner ---
 	host.prep_banner = PanelContainer.new()
@@ -1583,29 +1549,7 @@ static func update_hud(host: Node) -> void:
 	var bdiff_now: int = int(host.current_result.get("bdiff", host.BotAI.DIFF_HARD))
 	var bdiff_lbl: String = host.BotAI.diff_label(bdiff_now)
 	if is_instance_valid(host.solo_practice_bar):
-		var show_practice: bool = human_cnt <= 1 and not is_done and not in_lobby and not bool(host.get("tutorial_active")) and players_data.size() >= 1
-		host.solo_practice_bar.visible = show_practice
-		if show_practice:
-			host.solo_bot_btn.text = "BOTS: OFF" if bcnt_now == 0 else "BOTS: %d" % bcnt_now
-			host.solo_diff_btn.text = "AI: %s" % bdiff_lbl
-			var my_cls_now: int = int(players_data[my_id][24]) if players_data.has(my_id) and players_data[my_id].size() > 24 else host.preferred_class_idx
-			host.solo_class_btn.text = "CLASS: %s" % host.TankClasses.class_name_str(my_cls_now)
-			host.solo_class_btn.visible = can_pick_class
-			if is_instance_valid(host.solo_stats_label):
-				if host.practice_last_dmg > 0:
-					var now_s: float = float(Time.get_ticks_msec()) * 0.001
-					var sum_dmg: int = 0
-					var oldest_t: float = now_s
-					for entry_h in host.practice_hit_log:
-						if now_s - float(entry_h["t"]) <= 5.0:
-							sum_dmg += int(entry_h["dmg"])
-							oldest_t = minf(oldest_t, float(entry_h["t"]))
-					var span: float = maxf(1.0, now_s - oldest_t)
-					var dps_val: int = int(round(float(sum_dmg) / span))
-					host.solo_stats_label.text = "DMG %d • %.0fm • %d DPS" % [host.practice_last_dmg, host.practice_last_dist, dps_val]
-					host.solo_stats_label.visible = true
-				else:
-					host.solo_stats_label.visible = false
+		host.solo_practice_bar.visible = false
 	var sorted_ids: Array = players_data.keys()
 	sorted_ids.sort_custom(func(a, b) -> bool:
 		var ea: Array = players_data[a]

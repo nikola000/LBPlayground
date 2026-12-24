@@ -57,9 +57,12 @@ static func is_newer_version(remote_ver: String, local_ver: String) -> bool:
 	return false
 
 
-static func start_update_check(host: Node) -> void:
+static func start_update_check(host: Node, manual: bool = false) -> void:
+	host.update_check_manual = manual
 	if host.is_dedicated or DisplayServer.get_name() == "headless":
 		return
+	if manual and is_instance_valid(host.menu_status) and not host.connected:
+		host.set_menu_status_transient("Checking for updates...", 4.0)
 	if is_instance_valid(host.update_check_http):
 		host.update_check_http.queue_free()
 	host.update_check_http = HTTPRequest.new()
@@ -72,10 +75,29 @@ static func start_update_check(host: Node) -> void:
 
 
 static func on_update_check_completed(host: Node, result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	var was_manual: bool = bool(host.update_check_manual)
+	host.update_check_manual = false
 	if is_instance_valid(host.update_check_http):
 		host.update_check_http.queue_free()
 		host.update_check_http = null
 	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200:
+		if was_manual:
+			if is_instance_valid(host.update_modal_title):
+				host.update_modal_title.text = "UPDATE CHECK FAILED"
+				host.update_modal_title.add_theme_color_override("font_color", Color("ff8a9b"))
+			if is_instance_valid(host.update_modal_body):
+				host.update_modal_body.text = "Could not reach GitHub Releases (HTTP %d).\nPlease try again later." % response_code
+			if is_instance_valid(host.update_download_btn):
+				host.update_download_btn.disabled = true
+				host.update_download_btn.text = "UNAVAILABLE"
+			if is_instance_valid(host.update_close_btn):
+				host.update_close_btn.text = "OK"
+			if is_instance_valid(host.update_progress_bar):
+				host.update_progress_bar.visible = false
+			if is_instance_valid(host.update_status_label):
+				host.update_status_label.visible = false
+			if is_instance_valid(host.update_modal):
+				host.update_modal.visible = true
 		return
 	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
 	if not (parsed is Dictionary):
@@ -83,6 +105,23 @@ static func on_update_check_completed(host: Node, result: int, response_code: in
 	var tag: String = str(parsed.get("tag_name", "")).strip_edges()
 	var remote_ver: String = tag.trim_prefix("v").trim_prefix("V")
 	if remote_ver.is_empty() or not is_newer_version(remote_ver, host.APP_VERSION):
+		if was_manual:
+			if is_instance_valid(host.update_modal_title):
+				host.update_modal_title.text = "UP TO DATE"
+				host.update_modal_title.add_theme_color_override("font_color", Color("6ef0a8"))
+			if is_instance_valid(host.update_modal_body):
+				host.update_modal_body.text = "You are running the latest version of LBTanks (v%s)." % host.APP_VERSION
+			if is_instance_valid(host.update_download_btn):
+				host.update_download_btn.disabled = true
+				host.update_download_btn.text = "LATEST INSTALLED"
+			if is_instance_valid(host.update_close_btn):
+				host.update_close_btn.text = "OK"
+			if is_instance_valid(host.update_progress_bar):
+				host.update_progress_bar.visible = false
+			if is_instance_valid(host.update_status_label):
+				host.update_status_label.visible = false
+			if is_instance_valid(host.update_modal):
+				host.update_modal.visible = true
 		return
 	host.update_latest_version = remote_ver
 	host.update_download_url = default_update_url(host)

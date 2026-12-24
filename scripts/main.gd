@@ -290,7 +290,9 @@ var server_field: LineEdit
 var server_online_btn: Button
 var server_local_btn: Button
 var connect_btn: Button
+const DEFAULT_MENU_STATUS: String = "Tap PLAY to join or start an arena. Tap LOADOUT or MATCH to customize."
 var menu_status: Label
+var menu_status_clear_timer: float = 0.0
 var hud: Control
 var scores_panel: Control
 var scoreboard: Label
@@ -555,6 +557,7 @@ var update_close_btn: Button
 var update_check_http: HTTPRequest
 var update_dl_http: HTTPRequest
 var update_downloading: bool = false
+var update_check_manual: bool = false
 var update_latest_version: String = ""
 var update_download_url: String = ""
 var update_download_path: String = ""
@@ -2061,6 +2064,10 @@ func _process(delta: float) -> void:
 		_perf_log_clock = 0.0
 		_perf_fps_sum = 0.0
 		_perf_fps_samples = 0
+	if menu_status_clear_timer > 0.0:
+		menu_status_clear_timer = maxf(0.0, menu_status_clear_timer - delta)
+		if menu_status_clear_timer <= 0.0 and not connected and is_instance_valid(menu_status):
+			menu_status.text = DEFAULT_MENU_STATUS
 	if reconnecting:
 		var rem_ms: int = reconnect_deadline_ms - Time.get_ticks_msec()
 		if rem_ms <= 0:
@@ -2449,8 +2456,13 @@ func _parse_semver(ver: String) -> Array[int]:
 func _is_newer_version(remote_ver: String, local_ver: String) -> bool:
 	return UpdateManager.is_newer_version(remote_ver, local_ver)
 
-func _start_update_check() -> void:
-	UpdateManager.start_update_check(self)
+func set_menu_status_transient(message: String, duration: float = 4.0) -> void:
+	if is_instance_valid(menu_status):
+		menu_status.text = message
+	menu_status_clear_timer = maxf(0.0, duration)
+
+func _start_update_check(manual: bool = false) -> void:
+	UpdateManager.start_update_check(self, manual)
 
 func _on_update_check_completed(result: int, response_code: int, headers: PackedStringArray, body: PackedByteArray) -> void:
 	UpdateManager.on_update_check_completed(self, result, response_code, headers, body)
