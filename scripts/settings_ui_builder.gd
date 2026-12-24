@@ -235,17 +235,29 @@ static func build_settings_and_dev_modals(host: Node, screen: Control, bold_font
 	tut_settings_btn.pressed.connect(host._open_tutorial)
 	help_row.add_child(tut_settings_btn)
 
-	# TAB 1 — GAMEPLAY (Camera, Aim Guide, Deadzone, Sound, Shake)
+	# TAB 1 — GAMEPLAY (Camera, Aim Assist, Aim Guide, Deadzone, Fire Control, Scope Stick, Sound, Shake)
 	var tab_game := VBoxContainer.new()
 	tab_game.add_theme_constant_override("separation", 12)
 	settings_stack.add_child(tab_game)
 	host.settings_tab_panels.append(tab_game)
+	var game_row0 := HBoxContainer.new()
+	game_row0.add_theme_constant_override("separation", 12)
+	tab_game.add_child(game_row0)
 	host.camera_mode_btn = Button.new()
+	host.camera_mode_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	host.camera_mode_btn.custom_minimum_size.y = m_btn_h
 	host.camera_mode_btn.focus_mode = Control.FOCUS_NONE
 	ui._style_ui_btn(host.camera_mode_btn, "btn_steel", "btn_steel_hover", bold_font, m_btn_font)
 	host.camera_mode_btn.pressed.connect(host._cycle_camera_preset)
-	tab_game.add_child(host.camera_mode_btn)
+	game_row0.add_child(host.camera_mode_btn)
+	host.aim_assist_btn = Button.new()
+	host.aim_assist_btn.text = "AIM ASSIST: OFF"
+	host.aim_assist_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.aim_assist_btn.custom_minimum_size.y = m_btn_h
+	host.aim_assist_btn.focus_mode = Control.FOCUS_NONE
+	ui._style_ui_btn(host.aim_assist_btn, "btn_steel", "btn_steel_hover", bold_font, m_btn_font)
+	host.aim_assist_btn.pressed.connect(host._cycle_aim_assist)
+	game_row0.add_child(host.aim_assist_btn)
 	var game_row1 := HBoxContainer.new()
 	game_row1.add_theme_constant_override("separation", 12)
 	tab_game.add_child(game_row1)
@@ -266,6 +278,14 @@ static func build_settings_and_dev_modals(host: Node, screen: Control, bold_font
 	var game_row1b := HBoxContainer.new()
 	game_row1b.add_theme_constant_override("separation", 12)
 	tab_game.add_child(game_row1b)
+	host.fire_control_mode_btn = Button.new()
+	host.fire_control_mode_btn.text = "FIRE: AIM STICK"
+	host.fire_control_mode_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.fire_control_mode_btn.custom_minimum_size.y = m_btn_h
+	host.fire_control_mode_btn.focus_mode = Control.FOCUS_NONE
+	ui._style_ui_btn(host.fire_control_mode_btn, "btn_steel", "btn_steel_hover", bold_font, m_btn_font)
+	host.fire_control_mode_btn.pressed.connect(host._toggle_fire_control_mode)
+	game_row1b.add_child(host.fire_control_mode_btn)
 	host.scope_stick_mode_btn = Button.new()
 	host.scope_stick_mode_btn.text = "SCOPE STICK: FIRE ONLY"
 	host.scope_stick_mode_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -274,14 +294,6 @@ static func build_settings_and_dev_modals(host: Node, screen: Control, bold_font
 	ui._style_ui_btn(host.scope_stick_mode_btn, "btn_steel", "btn_steel_hover", bold_font, m_btn_font)
 	host.scope_stick_mode_btn.pressed.connect(host._toggle_scope_stick_mode)
 	game_row1b.add_child(host.scope_stick_mode_btn)
-	host.aim_assist_btn = Button.new()
-	host.aim_assist_btn.text = "AIM ASSIST: OFF"
-	host.aim_assist_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host.aim_assist_btn.custom_minimum_size.y = m_btn_h
-	host.aim_assist_btn.focus_mode = Control.FOCUS_NONE
-	ui._style_ui_btn(host.aim_assist_btn, "btn_steel", "btn_steel_hover", bold_font, m_btn_font)
-	host.aim_assist_btn.pressed.connect(host._cycle_aim_assist)
-	game_row1b.add_child(host.aim_assist_btn)
 	var game_row2 := HBoxContainer.new()
 	game_row2.add_theme_constant_override("separation", 12)
 	tab_game.add_child(game_row2)

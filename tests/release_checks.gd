@@ -344,6 +344,33 @@ func _run() -> void:
 	mob_host._accept_reconnect_prompt()
 	_check(not mob_host.reconnect_prompt_overlay.visible and mob_host.reconnecting and mob_host.reconnect_room_code == "4829", "Accepting reconnect prompt starts reconnect to saved room")
 	mob_host._cancel_auto_reconnect()
+	# Clean sticks (no MOVE / AIM + FIRE labels), circular icon-only Scope button, and Separate Fire Button option
+	var has_stick_hint_lbl: bool = false
+	for hc in mob_host.hud_safe.get_children():
+		if hc is Label and ((hc as Label).text == "MOVE" or (hc as Label).text == "AIM + FIRE"):
+			has_stick_hint_lbl = true
+	_check(not has_stick_hint_lbl, "Stick hint labels (MOVE / AIM + FIRE) are removed from hud_safe")
+	var scope_btn_w: float = mob_host.scope_button.offset_right - mob_host.scope_button.offset_left
+	var scope_btn_h: float = mob_host.scope_button.offset_bottom - mob_host.scope_button.offset_top
+	_check(mob_host.scope_button.text == "" and absf(scope_btn_w - scope_btn_h) <= 1.0 and is_instance_valid(mob_host.scope_button.get_meta("icon_overlay", null)), "Scope button is circular (w==h) and uses procedural icon without text")
+	_check(not mob_host.separate_fire_button and is_instance_valid(mob_host.fire_button) and not mob_host.fire_button.visible, "separate_fire_button defaults to false and hides fire_button")
+	mob_host._toggle_fire_control_mode()
+	_check(mob_host.separate_fire_button and mob_host.fire_button.visible and mob_host.fire_control_mode_btn.text == "FIRE: SEPARATE BUTTON", "Enabling separate_fire_button shows circular bullet fire_button on touch UI")
+	mob_host.connected = true
+	mob_host.input_focused = true
+	mob_host.hud.visible = true
+	mob_host.local_aim.set("touch_index", 2)
+	_check(not mob_host._wants_fire(), "When separate_fire_button is ON, touching right aim stick alone does NOT fire")
+	mob_host.fire_button.set("touch_index", 3)
+	_check(mob_host._wants_fire(), "When separate_fire_button is ON, holding fire_button fires")
+	mob_host.fire_button.call("reset")
+	mob_host._set_scope(true)
+	_check(not mob_host.fire_button.visible, "In Scope FIRE ONLY mode, duplicate fire_button is hidden")
+	mob_host._set_scope(false)
+	mob_host._toggle_fire_control_mode()
+	_check(not mob_host.separate_fire_button and not mob_host.fire_button.visible and mob_host._wants_fire(), "Disabling separate_fire_button hides fire_button and restores Aim+Fire on right stick")
+	mob_host.local_aim.call("reset")
+	mob_host.connected = false
 	mob_host.queue_free()
 	await process_frame
 	OS.set_environment("LBTANKS_MOBILE_UI", "")

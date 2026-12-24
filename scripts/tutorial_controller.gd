@@ -520,14 +520,18 @@ static func _update_highlight(host: Node) -> void:
 	if not is_instance_valid(hl):
 		return
 	var st: Dictionary = host.tutorial_state
-	var key: String = step_target_key(int(st.get("step", STEP_MOVE)))
+	var cur_step: int = int(st.get("step", STEP_MOVE))
+	var key: String = step_target_key(cur_step)
 	hl.pulse_t = float(st.get("pulse_t", 0.0))
 	var ctrl: Control = null
 	match key:
 		"drive":
 			ctrl = host.local_drive
 		"aim":
-			ctrl = host.local_aim
+			if cur_step == STEP_FIRE and bool(host.get("separate_fire_button")) and is_instance_valid(host.get("fire_button")) and (host.get("fire_button") as Control).visible:
+				ctrl = host.fire_button
+			else:
+				ctrl = host.local_aim
 		"dash":
 			ctrl = host.dash_button
 	if is_instance_valid(ctrl) and ctrl.visible:

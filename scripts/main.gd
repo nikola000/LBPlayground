@@ -489,6 +489,7 @@ var hud_opacity_label: Label
 var aim_guide_btn: Button
 var deadzone_btn: Button
 var scope_stick_mode_btn: Button
+var fire_control_mode_btn: Button
 var aim_assist_btn: Button
 var shake_toggle_btn: Button
 var dev_mode_btn: Button
@@ -593,6 +594,7 @@ var reload_duration: float = FIRE_COOLDOWN
 var dash_bar: ProgressBar
 var dash_button: Button
 var scope_button: Button
+var fire_button: Control
 var scope_active: bool = false
 var scope_blend: float = 0.0
 var scope_pitch_offset: float = 0.0
@@ -635,6 +637,7 @@ var hud_custom_scales: Dictionary = {}
 var hud_editor_overlay: Control
 var stick_deadzone: float = 0.12
 var scope_stick_fire_only: bool = true
+var separate_fire_button: bool = false
 var aim_assist_mode: int = 1 if OS.has_feature("mobile") else 0
 var aim_guide_enabled: bool = false
 var camera_shake_mode: int = 2
@@ -3339,6 +3342,12 @@ func _toggle_aim_guide() -> void:
 
 func _toggle_scope_stick_mode() -> void:
 	scope_stick_fire_only = not scope_stick_fire_only
+	_apply_settings()
+	_save_settings()
+	_play_sound("ui_click", 0.02)
+
+func _toggle_fire_control_mode() -> void:
+	separate_fire_button = not separate_fire_button
 	_apply_settings()
 	_save_settings()
 	_play_sound("ui_click", 0.02)

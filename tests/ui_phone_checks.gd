@@ -669,6 +669,18 @@ func _run_resolution(cfg: Dictionary, log_sz: Vector2i) -> void:
 			var ok_hb: bool = await _probe_button_tap(svp, hb as BaseButton, hr.get_center())
 			_check(ok_hb, "in_match_hud: real touch tap failed on %s" % _ctrl_path(hb))
 			_assert_no_stick_or_minimap_bleed(game, "in_match_hud tap on %s" % _ctrl_path(hb))
+	# Also verify circular separate Fire button bounds & size when enabled on mobile
+	if is_mob and is_instance_valid(game.fire_button):
+		game.separate_fire_button = true
+		game.SettingsStore.apply_hud_layout(game)
+		await _wait_frames(1)
+		_check(game.fire_button.visible, "in_match_hud: fire_button visible when separate_fire_button=true")
+		var fr: Rect2 = game.fire_button.get_global_rect()
+		var vp_rect_f := Rect2(Vector2.ZERO, svp.get_visible_rect().size)
+		_check(fr.position.x >= -EDGE_EPS and fr.position.y >= -EDGE_EPS and fr.end.x <= vp_rect_f.size.x + EDGE_EPS and fr.end.y <= vp_rect_f.size.y + EDGE_EPS, "in_match_hud: fire_button out of bounds %s" % fr)
+		_check(fr.size.x + 0.5 >= MIN_TOUCH_PX and fr.size.y + 0.5 >= MIN_TOUCH_PX and absf(fr.size.x - fr.size.y) <= 1.0, "in_match_hud: fire_button circular touch target valid (%dx%d)" % [int(round(fr.size.x)), int(round(fr.size.y))])
+		game.separate_fire_button = false
+		game.SettingsStore.apply_hud_layout(game)
 	await _capture_shot(svp, "13_in_match_hud")
 
 	# 9. HAMBURGER MENU (functional tap on hud_menu_btn)
