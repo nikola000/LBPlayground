@@ -72,6 +72,9 @@ func _init() -> void:
 		_check(is_instance_valid(host.tutorial_offer_panel), "tutorial_offer_panel exists")
 		_check(is_instance_valid(host.tutorial_skip_btn), "tutorial_skip_btn exists")
 		_check(is_instance_valid(host.tutorial_start_btn), "tutorial_start_btn exists")
+		_check(is_instance_valid(host.welcome_name_field), "welcome_name_field exists")
+		_check(is_instance_valid(host.welcome_ctrl_basic_btn), "welcome_ctrl_basic_btn exists")
+		_check(is_instance_valid(host.welcome_ctrl_adv_btn), "welcome_ctrl_adv_btn exists")
 		_check(is_instance_valid(host.tutorial_banner), "tutorial_banner exists")
 		_check(is_instance_valid(host.tutorial_complete_panel), "tutorial_complete_panel exists")
 		_check(is_instance_valid(host.tutorial_highlight), "tutorial_highlight exists")
@@ -81,13 +84,19 @@ func _init() -> void:
 		_check(host.tutorial_start_btn.custom_minimum_size.y >= 44.0, "TUTORIAL button >= 44px")
 		_check(host.tutorial_banner.custom_minimum_size.x <= 420.0, "tutorial banner is compact")
 
-		# Offer + Skip marks onboarding_seen
+		# Offer + Controls preset + Nickname + Skip marks onboarding_seen
 		host.onboarding_seen = false
 		TutorialController.open_offer(host)
 		_check(host.tutorial_offer_panel.visible, "open_offer shows offer panel")
+		TutorialController.set_welcome_controls(host, true)
+		_check(host.separate_fire_button == true, "ADVANCED preset enables separate_fire_button")
+		TutorialController.set_welcome_controls(host, false)
+		_check(host.separate_fire_button == false, "BASIC preset disables separate_fire_button")
+		host.welcome_name_field.text = "AceTanker"
 		TutorialController.skip_tutorial(host)
 		_check(not host.tutorial_offer_panel.visible, "skip hides offer panel")
 		_check(host.onboarding_seen, "skip marks onboarding_seen = true")
+		_check(host.player_name == "AceTanker", "skip saves welcome nickname")
 
 		# Live-room observer lifecycle (real match HUD + private room)
 		_check(host.has_method("set_bot_difficulty"), "host exposes set_bot_difficulty RPC")

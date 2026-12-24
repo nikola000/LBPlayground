@@ -309,12 +309,27 @@ static func track_local_profile_stats(host: Node, snapshot: Dictionary, my_id: i
 static func refresh_profile_ui(host: Node) -> void:
 	if host.profile_stats.is_empty():
 		host.profile_stats = host.ProfileStore.default_stats()
+	var cname: String = host.name_field.text.strip_edges() if is_instance_valid(host.name_field) else host.player_name.strip_edges()
+	if cname.is_empty():
+		cname = host.player_name.strip_edges()
 	if is_instance_valid(host.profile_badge_btn):
-		host.profile_badge_btn.text = host.ProfileStore.badge_text(host.profile_stats)
+		var k_cnt: int = int(host.profile_stats.get("total_kills", 0))
+		var m_cnt: int = int(host.profile_stats.get("matches_played", 0))
+		var badge_str: String
+		if not cname.is_empty():
+			if k_cnt <= 0 and m_cnt <= 0:
+				badge_str = "%s  •  %s" % [cname.to_upper(), host.ProgressionSystem.rank_name(host._local_rank_idx()).to_upper()]
+			else:
+				badge_str = "%s  •  K/D %.1f" % [cname.to_upper(), host.ProfileStore.kd_ratio(host.profile_stats)]
+		else:
+			badge_str = host.ProfileStore.badge_text(host.profile_stats)
+		if host.profile_badge_btn.has_meta("btn_label"):
+			var blbl: Label = host.profile_badge_btn.get_meta("btn_label")
+			if is_instance_valid(blbl):
+				blbl.text = badge_str
+		else:
+			host.profile_badge_btn.text = badge_str
 	if is_instance_valid(host.profile_modal_title):
-		var cname: String = host.player_name.strip_edges()
-		if cname.is_empty() and is_instance_valid(host.name_field):
-			cname = host.name_field.text.strip_edges()
 		host.profile_modal_title.text = "CAREER PROFILE  •  %s" % (cname.to_upper() if not cname.is_empty() else "TANKER")
 	if not host.profile_modal_kpi_labels.is_empty():
 		var k_val: int = int(host.profile_stats.get("total_kills", 0))

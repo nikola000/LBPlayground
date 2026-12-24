@@ -602,10 +602,8 @@ static func refresh_class_picker_ui(host: Node) -> void:
 static func refresh_mobile_summaries(host: Node) -> void:
 	if is_instance_valid(host.mobile_loadout_summary):
 		var cname: String = host.TankClasses.class_name_str(host.preferred_class_idx)
-		var nick: String = host.name_field.text.strip_edges() if is_instance_valid(host.name_field) else host.player_name
-		if nick.is_empty():
-			nick = "AUTO NAME"
-		host.mobile_loadout_summary.text = "%s  •  %s" % [cname, nick]
+		var sname: String = host.ProgressionSystem.skin_short(host._local_effective_skin_idx())
+		host.mobile_loadout_summary.text = "%s  •  %s" % [cname, sname]
 	if is_instance_valid(host.mobile_color_dot):
 		var st := host.mobile_color_dot.get_theme_stylebox("panel") as StyleBoxFlat
 		if st != null:

@@ -123,8 +123,8 @@ static func advance_state(st: Dictionary, moved_dist: float, aimed_rad: float, f
 static func build_ui(host: Node, screen: Control, bold_font: Font, body_font: Font, is_mob: bool) -> void:
 	var ui = host.HudBuilder
 
-	# 1) First-launch onboarding offer modal (TUTORIAL (30s) / SKIP)
-	var off_w: float = 760.0 if is_mob else 640.0
+	# 1) First-launch WELCOME modal (Nickname + Controls Preset + Tutorial / Skip)
+	var off_w: float = 780.0 if is_mob else 680.0
 	var offer := PanelContainer.new()
 	offer.name = "TutorialOfferPanel"
 	offer.set_anchors_preset(Control.PRESET_CENTER)
@@ -148,15 +148,15 @@ static func build_ui(host: Node, screen: Control, bold_font: Font, body_font: Fo
 	off_st.border_color = Color("52e5ff")
 	off_st.content_margin_left = 26
 	off_st.content_margin_right = 26
-	off_st.content_margin_top = 22
-	off_st.content_margin_bottom = 22
+	off_st.content_margin_top = 20
+	off_st.content_margin_bottom = 20
 	offer.add_theme_stylebox_override("panel", off_st)
 	offer.visible = false
 	screen.add_child(offer)
 	host.tutorial_offer_panel = offer
 
 	var off_stack := VBoxContainer.new()
-	off_stack.add_theme_constant_override("separation", 14)
+	off_stack.add_theme_constant_override("separation", 12)
 	offer.add_child(off_stack)
 
 	var off_title: Label = ui.make_label("WELCOME TO LBTANKS", 28 if is_mob else 24, Color("ffcf70"))
@@ -164,22 +164,99 @@ static func build_ui(host: Node, screen: Control, bold_font: Font, body_font: Fo
 	off_title.add_theme_font_override("font", bold_font)
 	off_stack.add_child(off_title)
 
-	var off_body: Label = ui.make_label("Quick 30s practice?", 20 if is_mob else 18, Color("d6e6f2"))
+	var off_body: Label = ui.make_label("Set your callsign and touch controls preset before rolling out", 16 if is_mob else 15, Color("b9d3e3"))
 	off_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	off_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	off_body.add_theme_font_override("font", body_font)
 	off_stack.add_child(off_body)
+
+	# Nickname input row (optional; blank uses auto name)
+	var inp_st: StyleBoxFlat = ui._make_input_style()
+	var inp_focus: StyleBoxFlat = inp_st.duplicate() as StyleBoxFlat
+	inp_focus.border_color = Color("5cc8ff")
+	var nick_row := HBoxContainer.new()
+	nick_row.add_theme_constant_override("separation", 10)
+	off_stack.add_child(nick_row)
+	var nick_lbl: Label = ui.make_label("NICKNAME:", 16 if is_mob else 15, Color("cde2f2"))
+	nick_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	nick_lbl.add_theme_font_override("font", bold_font)
+	nick_row.add_child(nick_lbl)
+	var w_name := LineEdit.new()
+	w_name.text = host.player_name
+	w_name.placeholder_text = "Optional (blank = auto name)"
+	w_name.max_length = host.NAME_MAX_LEN
+	w_name.virtual_keyboard_enabled = true
+	w_name.select_all_on_focus = true
+	w_name.clear_button_enabled = true
+	w_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	w_name.custom_minimum_size = Vector2(0, 48 if is_mob else 44)
+	w_name.add_theme_font_override("font", body_font)
+	w_name.add_theme_font_size_override("font_size", 18 if is_mob else 16)
+	w_name.add_theme_stylebox_override("normal", inp_st)
+	w_name.add_theme_stylebox_override("focus", inp_focus)
+	nick_row.add_child(w_name)
+	host.welcome_name_field = w_name
+
+	# Controls preset selector (BASIC vs ADVANCED)
+	var ctrl_hdr: Label = ui.make_label("CONTROLS PRESET", 15 if is_mob else 14, Color("8cd8ff"))
+	ctrl_hdr.add_theme_font_override("font", bold_font)
+	off_stack.add_child(ctrl_hdr)
+
+	var ctrl_row := HBoxContainer.new()
+	ctrl_row.add_theme_constant_override("separation", 12)
+	off_stack.add_child(ctrl_row)
+
+	var _make_ctrl_card := func(title_txt: String, desc_txt: String, separate_val: bool) -> Button:
+		var cbtn := Button.new()
+		cbtn.text = ""
+		cbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cbtn.custom_minimum_size = Vector2(0, 86 if is_mob else 78)
+		cbtn.focus_mode = Control.FOCUS_NONE
+		ui._wire_btn_feel(cbtn, 1.015)
+		cbtn.pressed.connect(func() -> void:
+			set_welcome_controls(host, separate_val)
+		)
+		var cm := MarginContainer.new()
+		cm.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		cm.add_theme_constant_override("margin_left", 14)
+		cm.add_theme_constant_override("margin_right", 14)
+		cm.add_theme_constant_override("margin_top", 8)
+		cm.add_theme_constant_override("margin_bottom", 8)
+		cm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cbtn.add_child(cm)
+		var cvb := VBoxContainer.new()
+		cvb.alignment = BoxContainer.ALIGNMENT_CENTER
+		cvb.add_theme_constant_override("separation", 4)
+		cvb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cm.add_child(cvb)
+		var ct: Label = ui.make_label(title_txt, 20 if is_mob else 18, Color("eef6ff"))
+		ct.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		ct.add_theme_font_override("font", bold_font)
+		cvb.add_child(ct)
+		var cd: Label = ui.make_label(desc_txt, 14 if is_mob else 13, Color("b9d3e3"))
+		cd.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cd.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		cd.add_theme_font_override("font", body_font)
+		cvb.add_child(cd)
+		cbtn.set_meta("card_title", ct)
+		return cbtn
+
+	host.welcome_ctrl_basic_btn = _make_ctrl_card.call("BASIC", "Aim + Fire on right stick", false)
+	ctrl_row.add_child(host.welcome_ctrl_basic_btn)
+	host.welcome_ctrl_adv_btn = _make_ctrl_card.call("ADVANCED", "Separate Fire button", true)
+	ctrl_row.add_child(host.welcome_ctrl_adv_btn)
+	refresh_welcome_ui(host)
 
 	var off_btns := HBoxContainer.new()
 	off_btns.add_theme_constant_override("separation", 12)
 	off_stack.add_child(off_btns)
 
 	var skip_btn := Button.new()
-	skip_btn.text = "SKIP"
-	skip_btn.custom_minimum_size = Vector2(160, 58 if is_mob else 52)
+	skip_btn.text = "SKIP TO MENU"
+	skip_btn.custom_minimum_size = Vector2(180, 56 if is_mob else 50)
 	skip_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	skip_btn.focus_mode = Control.FOCUS_NONE
-	ui._style_ui_btn(skip_btn, "btn_steel", "btn_steel_hover", bold_font, 20 if is_mob else 18)
+	ui._style_ui_btn(skip_btn, "btn_steel", "btn_steel_hover", bold_font, 19 if is_mob else 17)
 	skip_btn.pressed.connect(func() -> void:
 		skip_tutorial(host)
 	)
@@ -187,11 +264,11 @@ static func build_ui(host: Node, screen: Control, bold_font: Font, body_font: Fo
 	host.tutorial_skip_btn = skip_btn
 
 	var start_btn := Button.new()
-	start_btn.text = "TUTORIAL (30s)"
-	start_btn.custom_minimum_size = Vector2(240, 58 if is_mob else 52)
+	start_btn.text = "START TUTORIAL (30s)"
+	start_btn.custom_minimum_size = Vector2(240, 56 if is_mob else 50)
 	start_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	start_btn.focus_mode = Control.FOCUS_NONE
-	ui._style_ui_btn(start_btn, "btn_green", "btn_green_hover", bold_font, 21 if is_mob else 19, Color.WHITE)
+	ui._style_ui_btn(start_btn, "btn_green", "btn_green_hover", bold_font, 20 if is_mob else 18, Color.WHITE)
 	start_btn.pressed.connect(func() -> void:
 		start_tutorial(host)
 	)
@@ -337,13 +414,64 @@ static func build_ui(host: Node, screen: Control, bold_font: Font, body_font: Fo
 	dn_btns.add_child(play_btn)
 
 
+static func refresh_welcome_ui(host: Node) -> void:
+	var adv: bool = bool(host.separate_fire_button)
+	var pairs: Array = [
+		[host.welcome_ctrl_basic_btn, not adv],
+		[host.welcome_ctrl_adv_btn, adv],
+	]
+	for pair in pairs:
+		var btn: Button = pair[0]
+		var sel: bool = bool(pair[1])
+		if not is_instance_valid(btn):
+			continue
+		host.HudBuilder._apply_slice_btn_styles(
+			btn,
+			"card_selected" if sel else "card_default",
+			"card_selected_hover" if sel else "card_hover",
+			16.0, 10.0, 6.0
+		)
+		if btn.has_meta("card_title"):
+			var ct: Label = btn.get_meta("card_title")
+			if is_instance_valid(ct):
+				ct.add_theme_color_override("font_color", Color("ffd86b") if sel else Color("eef6ff"))
+
+
+static func set_welcome_controls(host: Node, separate_fire: bool) -> void:
+	host.separate_fire_button = separate_fire
+	host._apply_settings()
+	host._save_settings()
+	refresh_welcome_ui(host)
+	host._play_sound("ui_click", 0.02)
+
+
+static func _apply_welcome_choices(host: Node) -> void:
+	if is_instance_valid(host.welcome_name_field):
+		var clean: String = host._sanitize_name(host.welcome_name_field.text, -1)
+		host.player_name = clean
+		if host.welcome_name_field.text != clean:
+			host.welcome_name_field.text = clean
+		if is_instance_valid(host.name_field):
+			host.name_field.text = clean
+	host._refresh_profile_ui()
+	host._refresh_mobile_summaries()
+	host._save_settings()
+
+
 static func open_offer(host: Node) -> void:
+	if is_instance_valid(host.welcome_name_field):
+		host.welcome_name_field.text = host.player_name
+	refresh_welcome_ui(host)
 	if is_instance_valid(host.tutorial_offer_panel):
 		host.tutorial_offer_panel.visible = true
+		var p: Node = host.tutorial_offer_panel.get_parent()
+		if p != null:
+			p.move_child(host.tutorial_offer_panel, p.get_child_count() - 1)
 	host._clear_controls()
 
 
 static func skip_tutorial(host: Node) -> void:
+	_apply_welcome_choices(host)
 	if is_instance_valid(host.tutorial_offer_panel):
 		host.tutorial_offer_panel.visible = false
 	if not host.onboarding_seen:
@@ -355,7 +483,8 @@ static func skip_tutorial(host: Node) -> void:
 static func start_tutorial(host: Node) -> void:
 	if host.is_dedicated:
 		return
-	if is_instance_valid(host.tutorial_offer_panel):
+	if is_instance_valid(host.tutorial_offer_panel) and host.tutorial_offer_panel.visible:
+		_apply_welcome_choices(host)
 		host.tutorial_offer_panel.visible = false
 	if is_instance_valid(host.settings_panel):
 		host.settings_panel.visible = false

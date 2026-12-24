@@ -530,9 +530,14 @@ static func join_room_by_code(host: Node, code_override: String = "") -> void:
 	var raw: String = code_override if not code_override.is_empty() else (host.room_code_field.text if is_instance_valid(host.room_code_field) else "")
 	var code: String = host._sanitize_room_code(raw)
 	if code.length() != 4:
-		if is_instance_valid(host.menu_status):
+		if is_instance_valid(host.rooms_panel) and host.rooms_panel.visible and is_instance_valid(host.rooms_empty_label):
+			host.rooms_empty_label.text = "Enter a 4-digit room code (e.g. 4829)."
+			host.rooms_empty_label.visible = true
+		elif is_instance_valid(host.menu_status):
 			host.menu_status.text = "Enter a 4-digit room code (e.g. 4829)."
 		return
+	if is_instance_valid(host.rooms_panel):
+		host.rooms_panel.visible = false
 	host.pending_room_action = "join_code"
 	host.pending_room_code = code
 	host._play_sound("ui_click", 0.02)

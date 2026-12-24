@@ -977,65 +977,15 @@ static func build_ui(host: Node, joystick_script: Script) -> void:
 	action_row.add_child(host.private_room_btn)
 
 	host.browse_rooms_btn = Button.new()
-	host.browse_rooms_btn.custom_minimum_size = Vector2(154, 56)
+	host.browse_rooms_btn.custom_minimum_size = Vector2(172, 56)
 	host.browse_rooms_btn.focus_mode = Control.FOCUS_NONE
 	_apply_slice_btn_styles(host.browse_rooms_btn, "btn_cyan", "btn_cyan_hover", 16.0, 14.0, 6.0)
-	_populate_centered_icon_btn(host.browse_rooms_btn, "res://assets/ui/icon_rooms.svg", "ROOMS", 18, 20, Color("f0fcff"), Color("071e2e"), bold_font)
+	_populate_centered_icon_btn(host.browse_rooms_btn, "res://assets/ui/icon_rooms.svg", "JOIN ROOM", 18, 20, Color("f0fcff"), Color("071e2e"), bold_font)
 	_wire_btn_feel(host.browse_rooms_btn, 1.024)
 	host.browse_rooms_btn.pressed.connect(host._open_rooms_browser)
 	action_row.add_child(host.browse_rooms_btn)
 
-	var code_bar := PanelContainer.new()
-	var code_bar_st := StyleBoxFlat.new()
-	code_bar_st.bg_color = Color(0.04, 0.075, 0.13, 0.72)
-	code_bar_st.border_width_left = 1
-	code_bar_st.border_width_top = 1
-	code_bar_st.border_width_right = 1
-	code_bar_st.border_width_bottom = 1
-	code_bar_st.border_color = Color(0.22, 0.38, 0.54, 0.45)
-	code_bar_st.corner_radius_top_left = 10
-	code_bar_st.corner_radius_top_right = 10
-	code_bar_st.corner_radius_bottom_left = 10
-	code_bar_st.corner_radius_bottom_right = 10
-	code_bar_st.content_margin_left = 12
-	code_bar_st.content_margin_right = 8
-	code_bar_st.content_margin_top = 5
-	code_bar_st.content_margin_bottom = 5
-	code_bar.add_theme_stylebox_override("panel", code_bar_st)
-	dock.add_child(code_bar)
-	var code_row := HBoxContainer.new()
-	code_row.add_theme_constant_override("separation", 10)
-	code_bar.add_child(code_row)
-	var code_lbl := make_label("JOIN BY CODE:", 14, Color("d4e6f5"))
-	code_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	code_lbl.add_theme_font_override("font", bold_font)
-	code_lbl.add_theme_constant_override("outline_size", 2)
-	code_lbl.add_theme_color_override("font_outline_color", Color(0.02, 0.05, 0.09, 0.9))
-	code_row.add_child(code_lbl)
-	host.room_code_field = LineEdit.new()
-	host.room_code_field.placeholder_text = "4-digit code (e.g. 4829)"
-	host.room_code_field.max_length = 4
-	host.room_code_field.virtual_keyboard_enabled = true
-	host.room_code_field.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
-	host.room_code_field.select_all_on_focus = true
-	host.room_code_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host.room_code_field.custom_minimum_size = Vector2(0, 38)
-	host.room_code_field.add_theme_font_override("font", body_font)
-	host.room_code_field.add_theme_font_size_override("font_size", 14)
-	host.room_code_field.add_theme_stylebox_override("normal", inp_st.duplicate())
-	host.room_code_field.add_theme_stylebox_override("focus", inp_focus.duplicate())
-	host.room_code_field.text_submitted.connect(func(_t: String) -> void: host._join_room_by_code())
-	code_row.add_child(host.room_code_field)
-	host.join_code_btn = Button.new()
-	host.join_code_btn.custom_minimum_size = Vector2(140, 38)
-	host.join_code_btn.focus_mode = Control.FOCUS_NONE
-	_apply_slice_btn_styles(host.join_code_btn, "btn_steel", "btn_steel_hover", 14.0, 12.0, 4.0)
-	_populate_centered_icon_btn(host.join_code_btn, "", "JOIN CODE", 15, 0, Color("eef7ff"), Color(0.04, 0.08, 0.14, 0.92), bold_font)
-	_wire_btn_feel(host.join_code_btn, 1.02)
-	host.join_code_btn.pressed.connect(host._join_room_by_code)
-	code_row.add_child(host.join_code_btn)
-
-	host.menu_status = make_label("PLAY joins an open public room or starts one. Use PRIVATE ROOM for friends.", 13, Color("b9d2e6"))
+	host.menu_status = make_label("PLAY joins an open public room or starts one. Use CREATE ROOM or JOIN ROOM for friends.", 13, Color("b9d2e6"))
 	host.menu_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	host.menu_status.add_theme_font_override("font", body_font)
 	host.menu_status.add_theme_constant_override("outline_size", 2)

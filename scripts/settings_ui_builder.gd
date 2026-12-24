@@ -36,16 +36,63 @@ static func build_rooms_panel(host: Node, screen: Control, bold_font: Font, body
 	var rooms_stack := VBoxContainer.new()
 	rooms_stack.add_theme_constant_override("separation", 14 if is_mob else 12)
 	host.rooms_panel.add_child(rooms_stack)
-	var rooms_title: Label = ui.make_label("PUBLIC ROOMS", m_title_sz, Color("5ee8ff"))
+	var rooms_title: Label = ui.make_label("JOIN ROOM", m_title_sz, Color("5ee8ff"))
 	rooms_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rooms_title.add_theme_font_override("font", bold_font)
 	rooms_stack.add_child(rooms_title)
-	var rooms_sub: Label = ui.make_label("Join an active arena or click PLAY to auto-match", m_sub_sz, Color("a9cae0"))
+	var rooms_sub: Label = ui.make_label("Enter a 4-digit room code or pick an open public arena", m_sub_sz, Color("a9cae0"))
 	rooms_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rooms_sub.add_theme_font_override("font", body_font)
 	rooms_stack.add_child(rooms_sub)
+
+	# Top section: Join by 4-digit code
+	var inp_st: StyleBoxFlat = ui._make_input_style()
+	var inp_focus: StyleBoxFlat = inp_st.duplicate() as StyleBoxFlat
+	inp_focus.border_color = Color("5cc8ff")
+	var code_row := HBoxContainer.new()
+	code_row.add_theme_constant_override("separation", 10)
+	rooms_stack.add_child(code_row)
+	var code_lbl: Label = ui.make_label("JOIN BY CODE:", 18 if is_mob else 15, Color("cde2f2"))
+	code_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	code_lbl.add_theme_font_override("font", bold_font)
+	code_row.add_child(code_lbl)
+	host.room_code_field = LineEdit.new()
+	host.room_code_field.placeholder_text = "4-digit code (e.g. 4829)"
+	host.room_code_field.max_length = 4
+	host.room_code_field.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	host.room_code_field.virtual_keyboard_enabled = true
+	host.room_code_field.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
+	host.room_code_field.select_all_on_focus = true
+	host.room_code_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.room_code_field.custom_minimum_size = Vector2(0, 52 if is_mob else 44)
+	host.room_code_field.add_theme_font_override("font", bold_font)
+	host.room_code_field.add_theme_font_size_override("font_size", 22 if is_mob else 18)
+	host.room_code_field.add_theme_stylebox_override("normal", inp_st)
+	host.room_code_field.add_theme_stylebox_override("focus", inp_focus)
+	host.room_code_field.text_submitted.connect(func(_t: String) -> void:
+		host._join_room_by_code()
+	)
+	code_row.add_child(host.room_code_field)
+	host.join_code_btn = Button.new()
+	host.join_code_btn.text = "JOIN"
+	host.join_code_btn.custom_minimum_size = Vector2(148 if is_mob else 124, 52 if is_mob else 44)
+	host.join_code_btn.focus_mode = Control.FOCUS_NONE
+	ui._style_ui_btn(host.join_code_btn, "btn_green", "btn_green_hover", bold_font, m_btn_font, Color.WHITE)
+	host.join_code_btn.pressed.connect(host._join_room_by_code)
+	code_row.add_child(host.join_code_btn)
+
+	var rooms_div := ColorRect.new()
+	rooms_div.custom_minimum_size = Vector2(0, 2)
+	rooms_div.color = Color(0.32, 0.78, 0.96, 0.28)
+	rooms_div.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rooms_stack.add_child(rooms_div)
+
+	var rooms_list_hdr: Label = ui.make_label("PUBLIC ROOMS", 16 if is_mob else 14, Color("8cd8ff"))
+	rooms_list_hdr.add_theme_font_override("font", bold_font)
+	rooms_stack.add_child(rooms_list_hdr)
+
 	var rooms_scroll := ScrollContainer.new()
-	rooms_scroll.custom_minimum_size = Vector2(0, 180 if is_mob else 140)
+	rooms_scroll.custom_minimum_size = Vector2(0, 170 if is_mob else 140)
 	rooms_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rooms_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	rooms_stack.add_child(rooms_scroll)
@@ -53,23 +100,15 @@ static func build_rooms_panel(host: Node, screen: Control, bold_font: Font, body
 	host.rooms_list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	host.rooms_list_box.add_theme_constant_override("separation", 8)
 	rooms_scroll.add_child(host.rooms_list_box)
-	host.rooms_empty_label = ui.make_label("No open public rooms yet — press PLAY to start one!", 21 if is_mob else 17, Color("c4dae6"))
+	host.rooms_empty_label = ui.make_label("No open public rooms yet — press PLAY or CREATE ROOM to start one!", 19 if is_mob else 16, Color("c4dae6"))
 	host.rooms_empty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	host.rooms_empty_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	host.rooms_empty_label.custom_minimum_size = Vector2(0, 50)
+	host.rooms_empty_label.custom_minimum_size = Vector2(0, 46)
 	host.rooms_empty_label.add_theme_font_override("font", body_font)
 	rooms_stack.add_child(host.rooms_empty_label)
 	var rooms_btns := HBoxContainer.new()
 	rooms_btns.add_theme_constant_override("separation", 12)
 	rooms_stack.add_child(rooms_btns)
-	var rooms_create_btn := Button.new()
-	rooms_create_btn.text = "CREATE ROOM"
-	rooms_create_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rooms_create_btn.custom_minimum_size.y = m_btn_h
-	rooms_create_btn.focus_mode = Control.FOCUS_NONE
-	ui._style_ui_btn(rooms_create_btn, "btn_green", "btn_green_hover", bold_font, m_btn_font, Color.WHITE)
-	rooms_create_btn.pressed.connect(host._start_public_room)
-	rooms_btns.add_child(rooms_create_btn)
 	var rooms_refresh_btn := Button.new()
 	rooms_refresh_btn.text = "REFRESH"
 	rooms_refresh_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL

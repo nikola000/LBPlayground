@@ -200,10 +200,10 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 	header_row.add_child(header_actions)
 
 	host.profile_badge_btn = Button.new()
-	host.profile_badge_btn.text = "PROFILE  •  NEW"
-	host.profile_badge_btn.custom_minimum_size = Vector2(218, 54)
+	host.profile_badge_btn.custom_minimum_size = Vector2(248, 54)
 	host.profile_badge_btn.focus_mode = Control.FOCUS_NONE
-	HudBuilder._style_ui_btn(host.profile_badge_btn, "btn_steel", "btn_steel_hover", bold_font, 16, Color("ffd86b"), 12.0, 14.0, 6.0)
+	HudBuilder._apply_slice_btn_styles(host.profile_badge_btn, "btn_steel", "btn_steel_hover", 14.0, 12.0, 6.0)
+	HudBuilder._populate_centered_icon_btn(host.profile_badge_btn, "res://assets/ui/icon_profile.svg", "PROFILE  •  NEW", 16, 22, Color("ffd86b"), Color(0.04, 0.09, 0.15, 0.92), bold_font)
 	HudBuilder._wire_btn_feel(host.profile_badge_btn, 1.02)
 	host.profile_badge_btn.pressed.connect(host._open_profile_modal)
 	header_actions.add_child(host.profile_badge_btn)
@@ -258,6 +258,7 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 	stats_bar_center.add_child(stats_bar_row)
 
 	var stats_pill := PanelContainer.new()
+	stats_pill.name = "HeroStatsPill"
 	stats_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var stats_pill_st := StyleBoxFlat.new()
 	stats_pill_st.bg_color = Color(0.045, 0.085, 0.14, 0.90)
@@ -279,14 +280,6 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 	host.class_stats_row = HBoxContainer.new()
 	host.class_stats_row.add_theme_constant_override("separation", 8)
 	stats_pill.add_child(host.class_stats_row)
-
-	var stats_info_btn := Button.new()
-	stats_info_btn.text = "STATS ▸"
-	stats_info_btn.custom_minimum_size = Vector2(110, 44)
-	stats_info_btn.focus_mode = Control.FOCUS_NONE
-	HudBuilder._style_ui_btn(stats_info_btn, "btn_cyan", "btn_cyan_hover", bold_font, 16, Color("f0fcff"), 12.0, 10.0, 4.0)
-	stats_info_btn.pressed.connect(host._open_tank_stats)
-	stats_bar_row.add_child(stats_info_btn)
 
 	host.class_desc_label = HudBuilder.make_label(host.TankClasses.class_desc(host.preferred_class_idx), 14, Color("ffe08a"))
 	host.class_desc_label.visible = false
@@ -353,24 +346,10 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 	host.browse_rooms_btn.custom_minimum_size.y = 66
 	host.browse_rooms_btn.focus_mode = Control.FOCUS_NONE
 	HudBuilder._apply_slice_btn_styles(host.browse_rooms_btn, "btn_cyan", "btn_cyan_hover", 16.0, 10.0, 6.0)
-	HudBuilder._populate_centered_icon_btn(host.browse_rooms_btn, "res://assets/ui/icon_rooms.svg", "ROOMS", 22, 22, Color("f0fcff"), Color("071e2e"), bold_font)
+	HudBuilder._populate_centered_icon_btn(host.browse_rooms_btn, "res://assets/ui/icon_rooms.svg", "JOIN ROOM", 21, 22, Color("f0fcff"), Color("071e2e"), bold_font)
 	HudBuilder._wire_btn_feel(host.browse_rooms_btn, 1.024)
 	host.browse_rooms_btn.pressed.connect(host._open_rooms_browser)
 	sec_row.add_child(host.browse_rooms_btn)
-
-	var code_open_btn := Button.new()
-	code_open_btn.custom_minimum_size = Vector2(126, 66)
-	code_open_btn.focus_mode = Control.FOCUS_NONE
-	HudBuilder._apply_slice_btn_styles(code_open_btn, "btn_steel", "btn_steel_hover", 14.0, 10.0, 6.0)
-	HudBuilder._populate_centered_icon_btn(code_open_btn, "", "CODE", 22, 0, Color("eef7ff"), Color(0.04, 0.08, 0.14, 0.92), bold_font)
-	HudBuilder._wire_btn_feel(code_open_btn, 1.02)
-	code_open_btn.pressed.connect(func() -> void:
-		host._close_mobile_sheets()
-		if is_instance_valid(host.mobile_code_sheet):
-			host.mobile_code_sheet.visible = true
-		host._play_sound("ui_click", 0.02)
-	)
-	sec_row.add_child(code_open_btn)
 
 	host.menu_status = HudBuilder.make_label("Tap PLAY to join or start an arena. Tap LOADOUT or MATCH to customize.", 16, Color("bed7ea"))
 	host.menu_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -388,10 +367,10 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 	host.mobile_loadout_sheet.add_child(lo_stack)
 
 	var lo_stats_btn := Button.new()
-	lo_stats_btn.text = "STATS"
-	lo_stats_btn.custom_minimum_size = Vector2(106, 42)
+	lo_stats_btn.text = "TANK DETAILS"
+	lo_stats_btn.custom_minimum_size = Vector2(158, 44)
 	lo_stats_btn.focus_mode = Control.FOCUS_NONE
-	HudBuilder._style_ui_btn(lo_stats_btn, "btn_cyan", "btn_cyan_hover", bold_font, 17, Color("f0fcff"), 12.0, 10.0, 4.0)
+	HudBuilder._style_ui_btn(lo_stats_btn, "btn_cyan", "btn_cyan_hover", bold_font, 16, Color("f0fcff"), 12.0, 10.0, 4.0)
 	lo_stats_btn.pressed.connect(host._open_tank_stats)
 	lo_stack.add_child(_make_drawer_header("TANK LOADOUT", Color("ffd86b"), bold_font, func() -> void:
 		host._close_mobile_sheets()
@@ -402,29 +381,6 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 	var inp_st := HudBuilder._make_input_style()
 	var inp_focus := inp_st.duplicate() as StyleBoxFlat
 	inp_focus.border_color = Color("5cc8ff")
-
-	var name_row := HBoxContainer.new()
-	name_row.add_theme_constant_override("separation", 10)
-	lo_stack.add_child(name_row)
-	var name_lbl := HudBuilder.make_label("NAME:", 16, Color("cde2f2"))
-	name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	name_lbl.add_theme_font_override("font", bold_font)
-	name_row.add_child(name_lbl)
-	host.name_field = LineEdit.new()
-	host.name_field.text = host.player_name
-	host.name_field.placeholder_text = "Enter nickname (max 14)"
-	host.name_field.max_length = host.NAME_MAX_LEN
-	host.name_field.virtual_keyboard_enabled = true
-	host.name_field.select_all_on_focus = true
-	host.name_field.clear_button_enabled = true
-	host.name_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host.name_field.custom_minimum_size = Vector2(0, 40)
-	host.name_field.add_theme_font_override("font", body_font)
-	host.name_field.add_theme_font_size_override("font_size", 18)
-	host.name_field.add_theme_stylebox_override("normal", inp_st)
-	host.name_field.add_theme_stylebox_override("focus", inp_focus)
-	host.name_field.text_changed.connect(func(_t: String) -> void: host._refresh_mobile_summaries())
-	name_row.add_child(host.name_field)
 
 	var cls_hdr := HudBuilder.make_label("TANK CLASS (%d)" % host.TankClasses.available_classes(host.dev_mode_enabled).size(), 14, Color("cde2f2"))
 	cls_hdr.add_theme_font_override("font", bold_font)
@@ -439,7 +395,7 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 	for cls_i in range(host.TankClasses.CLASS_COUNT):
 		var cls_btn := Button.new()
 		cls_btn.text = ""
-		cls_btn.custom_minimum_size = Vector2(142, 74)
+		cls_btn.custom_minimum_size = Vector2(142, 58)
 		cls_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cls_btn.focus_mode = Control.FOCUS_NONE
 		HudBuilder._wire_btn_feel(cls_btn, 1.0)
@@ -452,7 +408,7 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 		cls_btn.add_child(card_hb)
 		var t_ico := TextureRect.new()
 		t_ico.texture = load(host.TankClasses.class_thumb(cls_i)) as Texture2D
-		t_ico.custom_minimum_size = Vector2(68, 46)
+		t_ico.custom_minimum_size = Vector2(56, 42)
 		t_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		t_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		t_ico.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -662,72 +618,62 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 	host.server_field.visible = false
 	menu.add_child(host.server_field)
 
-	# ------------------------------------------------------------------
-	# CENTERED MODAL: JOIN BY CODE (uses virtual numpad, doesn't need 3D tank)
-	# ------------------------------------------------------------------
-	host.mobile_code_sheet = _make_sheet_panel(Color("52e5ff"), 740.0)
-	screen.add_child(host.mobile_code_sheet)
-	var cd_stack := VBoxContainer.new()
-	cd_stack.add_theme_constant_override("separation", 16)
-	host.mobile_code_sheet.add_child(cd_stack)
-	var cd_title := HudBuilder.make_label("JOIN ROOM BY CODE", 34, Color("5ee8ff"))
-	cd_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	cd_title.add_theme_font_override("font", bold_font)
-	cd_stack.add_child(cd_title)
-	host.room_code_field = LineEdit.new()
-	host.room_code_field.placeholder_text = "Enter 4-digit code (e.g. 4829)"
-	host.room_code_field.max_length = 4
-	host.room_code_field.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	host.room_code_field.virtual_keyboard_enabled = true
-	host.room_code_field.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
-	host.room_code_field.select_all_on_focus = true
-	host.room_code_field.custom_minimum_size = Vector2(0, 66)
-	host.room_code_field.add_theme_font_override("font", bold_font)
-	host.room_code_field.add_theme_font_size_override("font_size", 28)
-	host.room_code_field.add_theme_stylebox_override("normal", inp_st.duplicate())
-	host.room_code_field.add_theme_stylebox_override("focus", inp_focus.duplicate())
-	host.room_code_field.text_submitted.connect(func(_t: String) -> void:
-		host.mobile_code_sheet.visible = false
-		host._join_room_by_code()
-	)
-	cd_stack.add_child(host.room_code_field)
-	var cd_btns := HBoxContainer.new()
-	cd_btns.add_theme_constant_override("separation", 14)
-	cd_stack.add_child(cd_btns)
-	host.join_code_btn = Button.new()
-	host.join_code_btn.text = "JOIN ROOM"
-	host.join_code_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host.join_code_btn.custom_minimum_size.y = 64
-	host.join_code_btn.focus_mode = Control.FOCUS_NONE
-	HudBuilder._style_ui_btn(host.join_code_btn, "btn_green", "btn_green_hover", bold_font, 23, Color.WHITE, 16.0, 14.0, 6.0)
-	host.join_code_btn.pressed.connect(func() -> void:
-		host.mobile_code_sheet.visible = false
-		host._join_room_by_code()
-	)
-	cd_btns.add_child(host.join_code_btn)
-	var cd_cancel := Button.new()
-	cd_cancel.text = "CANCEL"
-	cd_cancel.custom_minimum_size = Vector2(180, 64)
-	cd_cancel.focus_mode = Control.FOCUS_NONE
-	HudBuilder._style_ui_btn(cd_cancel, "btn_steel", "btn_steel_hover", bold_font, 21)
-	cd_cancel.pressed.connect(func() -> void:
-		host.mobile_code_sheet.visible = false
-		host._play_sound("ui_click", 0.02)
-	)
-	cd_btns.add_child(cd_cancel)
+	# Join by Code is now unified inside rooms_panel (JOIN ROOM modal).
+	host.mobile_code_sheet = null
 
 	# ------------------------------------------------------------------
-	# CENTERED MODAL: LOCAL CAREER PROFILE & STATS
+	# CENTERED MODAL: LOCAL CAREER PROFILE & STATS (+ NICKNAME EDIT)
 	# ------------------------------------------------------------------
-	host.profile_modal = _make_sheet_panel(Color("ffd86b"), 700.0)
+	host.profile_modal = _make_sheet_panel(Color("ffd86b"), 720.0)
 	screen.add_child(host.profile_modal)
 	var prof_stack := VBoxContainer.new()
-	prof_stack.add_theme_constant_override("separation", 14)
+	prof_stack.add_theme_constant_override("separation", 12)
 	host.profile_modal.add_child(prof_stack)
-	host.profile_modal_title = HudBuilder.make_label("CAREER PROFILE", 30, Color("ffd86b"))
+	host.profile_modal_title = HudBuilder.make_label("CAREER PROFILE", 28, Color("ffd86b"))
 	host.profile_modal_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	host.profile_modal_title.add_theme_font_override("font", bold_font)
 	prof_stack.add_child(host.profile_modal_title)
+
+	var prof_name_row := HBoxContainer.new()
+	prof_name_row.add_theme_constant_override("separation", 10)
+	prof_stack.add_child(prof_name_row)
+	var prof_name_lbl := HudBuilder.make_label("NICKNAME:", 16, Color("cde2f2"))
+	prof_name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	prof_name_lbl.add_theme_font_override("font", bold_font)
+	prof_name_row.add_child(prof_name_lbl)
+	host.name_field = LineEdit.new()
+	host.name_field.text = host.player_name
+	host.name_field.placeholder_text = "Enter nickname (max 14)"
+	host.name_field.max_length = host.NAME_MAX_LEN
+	host.name_field.virtual_keyboard_enabled = true
+	host.name_field.select_all_on_focus = true
+	host.name_field.clear_button_enabled = true
+	host.name_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.name_field.custom_minimum_size = Vector2(0, 46)
+	host.name_field.add_theme_font_override("font", body_font)
+	host.name_field.add_theme_font_size_override("font_size", 18)
+	host.name_field.add_theme_stylebox_override("normal", inp_st)
+	host.name_field.add_theme_stylebox_override("focus", inp_focus)
+	host.name_field.text_changed.connect(func(_t: String) -> void:
+		host._refresh_mobile_summaries()
+		host._refresh_profile_ui()
+	)
+	host.name_field.text_submitted.connect(func(_t: String) -> void:
+		host._save_player_name_from_field()
+	)
+	host.name_field.focus_exited.connect(func() -> void:
+		host._save_player_name_from_field(false)
+	)
+	prof_name_row.add_child(host.name_field)
+	var prof_save_btn := Button.new()
+	prof_save_btn.text = "SAVE"
+	prof_save_btn.custom_minimum_size = Vector2(104, 46)
+	prof_save_btn.focus_mode = Control.FOCUS_NONE
+	HudBuilder._style_ui_btn(prof_save_btn, "btn_cyan", "btn_cyan_hover", bold_font, 17, Color("f0fcff"), 12.0, 10.0, 4.0)
+	prof_save_btn.pressed.connect(func() -> void:
+		host._save_player_name_from_field(true)
+	)
+	prof_name_row.add_child(prof_save_btn)
 
 	var kpi_grid := GridContainer.new()
 	kpi_grid.columns = 3

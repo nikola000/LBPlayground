@@ -572,6 +572,9 @@ var tutorial_state: Dictionary = {}
 var tutorial_offer_panel: PanelContainer
 var tutorial_skip_btn: Button
 var tutorial_start_btn: Button
+var welcome_name_field: LineEdit
+var welcome_ctrl_basic_btn: Button
+var welcome_ctrl_adv_btn: Button
 var tutorial_banner: PanelContainer
 var tutorial_step_label: Label
 var tutorial_hint_label: Label
@@ -3090,14 +3093,30 @@ func _refresh_profile_ui() -> void:
 
 func _open_profile_modal() -> void:
 	profile_reset_armed = false
+	if is_instance_valid(name_field) and name_field.text != player_name:
+		name_field.text = player_name
 	_refresh_profile_ui()
 	if is_instance_valid(profile_modal):
 		profile_modal.visible = true
 	_play_sound("ui_click", 0.02)
 
 
+func _save_player_name_from_field(play_sfx: bool = true) -> void:
+	if is_instance_valid(name_field):
+		var clean: String = _sanitize_name(name_field.text, -1)
+		player_name = clean
+		if name_field.text != clean:
+			name_field.text = clean
+	_save_settings()
+	_refresh_profile_ui()
+	_refresh_mobile_summaries()
+	if play_sfx:
+		_play_sound("ui_click", 0.04)
+
+
 func _close_profile_modal() -> void:
 	profile_reset_armed = false
+	_save_player_name_from_field(false)
 	if is_instance_valid(profile_modal):
 		profile_modal.visible = false
 	if is_instance_valid(profile_reset_btn):

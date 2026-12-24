@@ -520,27 +520,73 @@ func _run_resolution(cfg: Dictionary, log_sz: Vector2i) -> void:
 	await _capture_shot(svp, "01_main_menu")
 
 	if is_mob:
-		# Mobile Loadout Drawer
+		_check(not is_instance_valid(game.mobile_code_sheet), "main_menu: mobile_code_sheet should be removed (unified into rooms_panel)")
+		if is_instance_valid(game.browse_rooms_btn) and game.browse_rooms_btn.has_meta("btn_label"):
+			var jr_lbl: Label = game.browse_rooms_btn.get_meta("btn_label")
+			_check(is_instance_valid(jr_lbl) and jr_lbl.text == "JOIN ROOM", "main_menu: browse_rooms_btn should be labeled JOIN ROOM")
+		var hero_stats_pill: Control = game.menu_panel.find_child("HeroStatsPill", true, false) as Control
+		_check(hero_stats_pill != null, "main_menu: HeroStatsPill should exist")
+		var stats_y_home: float = hero_stats_pill.get_global_rect().position.y if hero_stats_pill != null else -1.0
+		# Mobile Loadout Drawer (normal mode)
 		game._open_mobile_drawer(game.mobile_loadout_sheet)
 		await _audit_container(svp, game, game.mobile_loadout_sheet, "mobile_loadout_drawer", false, is_mob)
+		var stats_y_norm: float = hero_stats_pill.get_global_rect().position.y if hero_stats_pill != null else -1.0
+		_check(absf(stats_y_norm - stats_y_home) <= 1.5, "mobile_loadout_drawer: HeroStatsPill Y shifted from home (%.1f -> %.1f)" % [stats_y_home, stats_y_norm])
+		# Mobile Loadout Drawer (DEV mode = 9 tanks must not shift HeroStatsPill Y)
+		game.dev_mode_enabled = true
+		game._apply_settings()
+		await _wait_frames(2)
+		var stats_y_dev: float = hero_stats_pill.get_global_rect().position.y if hero_stats_pill != null else -1.0
+		_check(absf(stats_y_dev - stats_y_norm) <= 1.5, "mobile_loadout_drawer: HeroStatsPill Y shifted in DEV mode (%.1f -> %.1f)" % [stats_y_norm, stats_y_dev])
+		game.dev_mode_enabled = false
+		game._apply_settings()
+		await _wait_frames(2)
 		await _capture_shot(svp, "02_mobile_loadout")
 		# Mobile Match Setup Drawer
 		game._open_mobile_drawer(game.mobile_match_sheet)
 		await _audit_container(svp, game, game.mobile_match_sheet, "mobile_match_drawer", false, is_mob)
 		await _capture_shot(svp, "03_mobile_match")
 		game._close_mobile_sheets()
-		# Join by Code Sheet
-		if is_instance_valid(game.mobile_code_sheet):
-			game.mobile_code_sheet.visible = true
-			await _audit_container(svp, game, game.mobile_code_sheet, "mobile_code_sheet", false, is_mob)
-			await _capture_shot(svp, "04_mobile_code")
-			game.mobile_code_sheet.visible = false
-		# Profile Modal
+		# Profile Modal (+ Nickname edit)
 		if is_instance_valid(game.profile_modal):
 			game._open_profile_modal()
+			_check(is_instance_valid(game.name_field) and game.profile_modal.is_ancestor_of(game.name_field), "profile_modal: name_field should live inside profile_modal")
 			await _audit_container(svp, game, game.profile_modal, "profile_modal", false, is_mob)
+			var prev_name: String = game.player_name
+			game.name_field.text = "Commander"
+			game._save_player_name_from_field(false)
+			_check(game.player_name == "Commander", "profile_modal: saving name updates player_name")
+			if is_instance_valid(game.profile_badge_btn) and game.profile_badge_btn.has_meta("btn_label"):
+				var pbl: Label = game.profile_badge_btn.get_meta("btn_label")
+				_check(is_instance_valid(pbl) and "COMMANDER" in pbl.text, "profile_modal: profile_badge_btn reflects updated name")
+			game.name_field.text = prev_name
+			game._save_player_name_from_field(false)
 			await _capture_shot(svp, "05_profile")
 			game._close_profile_modal()
+
+	# 1b. FIRST-LAUNCH WELCOME MODAL (Nickname + BASIC/ADVANCED controls + Tutorial)
+	if is_instance_valid(game.tutorial_offer_panel):
+		var prev_sep_fire: bool = game.separate_fire_button
+		var prev_onb: bool = game.onboarding_seen
+		var prev_pname: String = game.player_name
+		game.TutorialController.open_offer(game)
+		await _audit_container(svp, game, game.tutorial_offer_panel, "welcome_modal", false, is_mob)
+		game.TutorialController.set_welcome_controls(game, true)
+		_check(game.separate_fire_button == true, "welcome_modal: ADVANCED preset sets separate_fire_button=true")
+		game.TutorialController.set_welcome_controls(game, false)
+		_check(game.separate_fire_button == false, "welcome_modal: BASIC preset sets separate_fire_button=false")
+		if is_instance_valid(game.welcome_name_field):
+			game.welcome_name_field.text = "Rookie"
+		game.TutorialController.skip_tutorial(game)
+		_check(not game.tutorial_offer_panel.visible, "welcome_modal: SKIP TO MENU hides modal")
+		_check(game.player_name == "Rookie", "welcome_modal: SKIP TO MENU saves entered nickname")
+		game.player_name = prev_pname
+		if is_instance_valid(game.name_field):
+			game.name_field.text = prev_pname
+		game.separate_fire_button = prev_sep_fire
+		game.onboarding_seen = prev_onb
+		game._apply_settings()
+		game._refresh_profile_ui()
 
 	# 2. MODE PICKER + PREVIEW (from Main Menu) + size stability check
 	game._open_mode_picker()
@@ -562,8 +608,10 @@ func _run_resolution(cfg: Dictionary, log_sz: Vector2i) -> void:
 	await _capture_shot(svp, "07_class_picker")
 	game._close_class_picker()
 
-	# 4. PUBLIC ROOMS BROWSER (with 8 rooms to verify ScrollContainer)
+	# 4. UNIFIED JOIN ROOM MODAL (4-digit code + 8 public rooms ScrollContainer)
 	game.rooms_panel.visible = true
+	_check(is_instance_valid(game.room_code_field) and game.rooms_panel.is_ancestor_of(game.room_code_field), "rooms_browser: room_code_field should live inside unified rooms_panel")
+	_check(is_instance_valid(game.join_code_btn) and game.rooms_panel.is_ancestor_of(game.join_code_btn), "rooms_browser: join_code_btn should live inside unified rooms_panel")
 	var mock_rooms: Array = []
 	for ri in range(8):
 		mock_rooms.append({
