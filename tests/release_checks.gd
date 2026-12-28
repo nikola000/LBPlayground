@@ -726,6 +726,77 @@ func _run() -> void:
 	_check(gf_host.lobby_panel.visible and gf_host.lobby_close_btn.visible and gf_host.lobby_ready_btn.text == "RESUME MATCH", "Opening Lobby mid-match shows CLOSE (✕) button and RESUME MATCH action")
 	gf_host._close_lobby_overlay()
 	_check(not gf_host.lobby_panel.visible and gf_host.connected, "Closing active-match Lobby overlay hides panel without leaving room")
+
+	# Sprint 06: Profile XP bar, 2-tab modal, Last-5 match history, Skin milestones, Post-match progression, 4-team Leaderboard & Off-screen edge projection
+	var s6_prof_path: String = "user://test_s6_profile.cfg"
+	gf_host.ProfileStore.reset_profile(gf_host, s6_prof_path)
+	for mi in range(7):
+		gf_host.ProfileStore.record_match_result(gf_host, mi % 2 == 0, s6_prof_path, {
+			"mode": "tdm" if mi % 2 == 0 else "ffa",
+			"class_idx": mi % 4,
+			"kills": mi + 1,
+			"deaths": 2,
+			"dmg": (mi + 1) * 120,
+			"xp": 50 + mi * 10
+		})
+	var s6_loaded: Dictionary = gf_host.ProfileStore.load_profile(gf_host, s6_prof_path)
+	var s6_hist: Array = s6_loaded.get("recent_matches", [])
+	_check(s6_hist.size() == 5, "ProfileStore caps recent_matches at 5 (got %d)" % s6_hist.size())
+	_check(s6_hist.size() > 0 and int(s6_hist[0]["kills"]) == 7, "ProfileStore recent_matches stores newest match first")
+	gf_host.profile_stats["total_kills"] = 12
+	gf_host.profile_stats["matches_won"] = 10
+	var s6_ms: Array[Dictionary] = gf_host.ProfileStore.skin_milestone_rows(gf_host.profile_stats, false)
+	_check(s6_ms.size() == 5, "ProfileStore skin_milestone_rows returns 5 unlockable skins")
+	_check(int(s6_ms[0]["current"]) == 12 and int(s6_ms[0]["target"]) == 25 and not bool(s6_ms[0]["unlocked"]), "Urban Camo milestone tracks 12/25 kills")
+	_check(bool(s6_ms[2]["unlocked"]), "Carbon milestone marks unlocked at 10 wins")
+	if FileAccess.file_exists(s6_prof_path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(s6_prof_path))
+	OS.set_environment("LBTANKS_MOBILE_UI", "1")
+	var s6_ui_host := MAIN_SCENE.instantiate()
+	s6_ui_host.is_dedicated = false
+	root.add_child(s6_ui_host)
+	await process_frame
+	_check(s6_ui_host.profile_tab_btns.size() == 2 and s6_ui_host.profile_tab_pages.size() == 2, "Profile modal has 2 tabs (OVERVIEW and HISTORY & GOALS)")
+	_check(is_instance_valid(s6_ui_host.profile_rank_label) and is_instance_valid(s6_ui_host.profile_xp_bar), "Profile modal includes Rank label and XP progress bar")
+	_check(is_instance_valid(s6_ui_host.end_prog_panel) and is_instance_valid(s6_ui_host.end_leaderboard_btn) and is_instance_valid(s6_ui_host.hud_menu_leaderboard_btn), "Post-match progression strip and Leaderboard buttons exist")
+	s6_ui_host.queue_free()
+	await process_frame
+	OS.set_environment("LBTANKS_MOBILE_UI", "")
+	# Leaderboard 4-team win attribution (-103 -> team 3 wins)
+	var lb_host := Node3D.new()
+	lb_host.set_script(preload("res://scripts/main.gd"))
+	lb_host.is_dedicated = true
+	lb_host.leaderboard = {}
+	lb_host.leaderboard_path = "user://test_s6_lb.json"
+	lb_host.winner_id = -103
+	lb_host.players = {
+		10: {"name": "Alpha", "kills": 3, "deaths": 1, "dmg_dealt": 250, "best_streak": 2, "team": 3},
+		11: {"name": "Bravo", "kills": 1, "deaths": 3, "dmg_dealt": 90, "best_streak": 1, "team": 1}
+	}
+	gf_host.LeaderboardStore.record_match(lb_host)
+	_check(int(lb_host.leaderboard.get("alpha", {}).get("wins", 0)) == 1 and int(lb_host.leaderboard.get("bravo", {}).get("wins", 0)) == 0, "LeaderboardStore credits Team 3 winner (-103)")
+	if FileAccess.file_exists("user://test_s6_lb.json"):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_s6_lb.json"))
+	lb_host.free()
+	# Off-screen tactical edge projection helper
+	var CombatOverlay = preload("res://scripts/combat_hud_overlay.gd")
+	var test_cam := Camera3D.new()
+	root.add_child(test_cam)
+	test_cam.current = true
+	test_cam.global_position = Vector3(0.0, 10.0, 0.0)
+	test_cam.look_at(Vector3(0.0, 0.0, -10.0), Vector3.UP)
+	await process_frame
+	var test_vp: Vector2 = root.get_visible_rect().size
+	if test_vp.x < 200.0 or test_vp.y < 200.0:
+		test_vp = Vector2(1280.0, 720.0)
+	var proj_front: Dictionary = CombatOverlay.project_edge_indicator(test_cam, test_vp, Vector3(0.0, 0.0, -10.0))
+	var proj_behind: Dictionary = CombatOverlay.project_edge_indicator(test_cam, test_vp, Vector3(0.0, 0.0, 20.0))
+	var proj_side: Dictionary = CombatOverlay.project_edge_indicator(test_cam, test_vp, Vector3(60.0, 0.0, -5.0))
+	_check(not bool(proj_front.get("offscreen", true)), "On-screen target does not show off-screen edge indicator")
+	_check(bool(proj_behind.get("offscreen", false)), "Target behind camera produces off-screen edge indicator")
+	_check(bool(proj_side.get("offscreen", false)) and Vector2(proj_side["pos"]).x >= test_vp.x - 90.0, "Off-screen right target clamps to right screen edge")
+	test_cam.queue_free()
+
 	gf_host.queue_free()
 	await process_frame
 

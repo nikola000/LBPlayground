@@ -622,21 +622,50 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 	host.mobile_code_sheet = null
 
 	# ------------------------------------------------------------------
-	# CENTERED MODAL: LOCAL CAREER PROFILE & STATS (+ NICKNAME EDIT)
+	# CENTERED MODAL: LOCAL CAREER PROFILE & STATS (+ NICKNAME, XP RANK, HISTORY & MILESTONES)
 	# ------------------------------------------------------------------
-	host.profile_modal = _make_sheet_panel(Color("ffd86b"), 720.0)
+	host.profile_modal = _make_sheet_panel(Color("ffd86b"), 740.0)
 	screen.add_child(host.profile_modal)
 	var prof_stack := VBoxContainer.new()
-	prof_stack.add_theme_constant_override("separation", 12)
+	prof_stack.add_theme_constant_override("separation", 10)
 	host.profile_modal.add_child(prof_stack)
-	host.profile_modal_title = HudBuilder.make_label("CAREER PROFILE", 28, Color("ffd86b"))
+	host.profile_modal_title = HudBuilder.make_label("CAREER PROFILE", 26, Color("ffd86b"))
 	host.profile_modal_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	host.profile_modal_title.add_theme_font_override("font", bold_font)
 	prof_stack.add_child(host.profile_modal_title)
 
+	var prof_tabs_row := HBoxContainer.new()
+	prof_tabs_row.add_theme_constant_override("separation", 10)
+	prof_stack.add_child(prof_tabs_row)
+	host.profile_tab_btns.clear()
+	host.profile_tab_pages.clear()
+	host.profile_tab_idx = 0
+	var ptab_titles: Array[String] = ["OVERVIEW", "HISTORY & GOALS"]
+	for pti in range(ptab_titles.size()):
+		var pt_btn := Button.new()
+		pt_btn.text = ptab_titles[pti]
+		pt_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pt_btn.custom_minimum_size = Vector2(0, 44)
+		pt_btn.focus_mode = Control.FOCUS_NONE
+		HudBuilder._style_ui_btn(pt_btn, "btn_cyan" if pti == 0 else "btn_steel", "btn_cyan_hover" if pti == 0 else "btn_steel_hover", bold_font, 16, Color("f0fcff") if pti == 0 else Color("b8d0e0"), 10.0, 10.0, 4.0)
+		var captured_pti: int = pti
+		pt_btn.pressed.connect(func() -> void:
+			host.profile_tab_idx = captured_pti
+			host._refresh_profile_ui()
+			host._play_sound("ui_click", 0.02)
+		)
+		prof_tabs_row.add_child(pt_btn)
+		host.profile_tab_btns.append(pt_btn)
+
+	# TAB 0: OVERVIEW (Nickname, XP Rank Bar, 3x2 KPIs, Top Tanks)
+	var prof_overview := VBoxContainer.new()
+	prof_overview.add_theme_constant_override("separation", 10)
+	prof_stack.add_child(prof_overview)
+	host.profile_tab_pages.append(prof_overview)
+
 	var prof_name_row := HBoxContainer.new()
 	prof_name_row.add_theme_constant_override("separation", 10)
-	prof_stack.add_child(prof_name_row)
+	prof_overview.add_child(prof_name_row)
 	var prof_name_lbl := HudBuilder.make_label("NICKNAME:", 16, Color("cde2f2"))
 	prof_name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	prof_name_lbl.add_theme_font_override("font", bold_font)
@@ -649,7 +678,7 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 	host.name_field.select_all_on_focus = true
 	host.name_field.clear_button_enabled = true
 	host.name_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host.name_field.custom_minimum_size = Vector2(0, 46)
+	host.name_field.custom_minimum_size = Vector2(0, 44)
 	host.name_field.add_theme_font_override("font", body_font)
 	host.name_field.add_theme_font_size_override("font_size", 18)
 	host.name_field.add_theme_stylebox_override("normal", inp_st)
@@ -667,7 +696,7 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 	prof_name_row.add_child(host.name_field)
 	var prof_save_btn := Button.new()
 	prof_save_btn.text = "SAVE"
-	prof_save_btn.custom_minimum_size = Vector2(104, 46)
+	prof_save_btn.custom_minimum_size = Vector2(100, 44)
 	prof_save_btn.focus_mode = Control.FOCUS_NONE
 	HudBuilder._style_ui_btn(prof_save_btn, "btn_cyan", "btn_cyan_hover", bold_font, 17, Color("f0fcff"), 12.0, 10.0, 4.0)
 	prof_save_btn.pressed.connect(func() -> void:
@@ -675,11 +704,50 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 	)
 	prof_name_row.add_child(prof_save_btn)
 
+	# Rank & XP Progress Bar Card
+	var rank_card := PanelContainer.new()
+	var rc_st := HudBuilder.panel_style(Color(0.06, 0.12, 0.20, 0.94))
+	rc_st.border_color = Color(0.36, 0.72, 0.92, 0.50)
+	rc_st.content_margin_left = 12
+	rc_st.content_margin_right = 12
+	rc_st.content_margin_top = 8
+	rc_st.content_margin_bottom = 8
+	rank_card.add_theme_stylebox_override("panel", rc_st)
+	prof_overview.add_child(rank_card)
+	var rc_vb := VBoxContainer.new()
+	rc_vb.add_theme_constant_override("separation", 5)
+	rank_card.add_child(rc_vb)
+	host.profile_rank_label = HudBuilder.make_label("[RCT] RECRUIT  •  0 / 100 XP", 15, Color("ffd86b"))
+	host.profile_rank_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	host.profile_rank_label.add_theme_font_override("font", bold_font)
+	rc_vb.add_child(host.profile_rank_label)
+	host.profile_xp_bar = ProgressBar.new()
+	host.profile_xp_bar.min_value = 0.0
+	host.profile_xp_bar.max_value = 100.0
+	host.profile_xp_bar.value = 0.0
+	host.profile_xp_bar.show_percentage = false
+	host.profile_xp_bar.custom_minimum_size = Vector2(0, 10)
+	var xp_bg := StyleBoxFlat.new()
+	xp_bg.bg_color = Color(0.04, 0.08, 0.13, 0.95)
+	xp_bg.corner_radius_top_left = 5
+	xp_bg.corner_radius_top_right = 5
+	xp_bg.corner_radius_bottom_left = 5
+	xp_bg.corner_radius_bottom_right = 5
+	var xp_fill := StyleBoxFlat.new()
+	xp_fill.bg_color = Color("5ee8ff")
+	xp_fill.corner_radius_top_left = 5
+	xp_fill.corner_radius_top_right = 5
+	xp_fill.corner_radius_bottom_left = 5
+	xp_fill.corner_radius_bottom_right = 5
+	host.profile_xp_bar.add_theme_stylebox_override("background", xp_bg)
+	host.profile_xp_bar.add_theme_stylebox_override("fill", xp_fill)
+	rc_vb.add_child(host.profile_xp_bar)
+
 	var kpi_grid := GridContainer.new()
 	kpi_grid.columns = 3
-	kpi_grid.add_theme_constant_override("h_separation", 12)
-	kpi_grid.add_theme_constant_override("v_separation", 12)
-	prof_stack.add_child(kpi_grid)
+	kpi_grid.add_theme_constant_override("h_separation", 10)
+	kpi_grid.add_theme_constant_override("v_separation", 8)
+	prof_overview.add_child(kpi_grid)
 
 	host.profile_modal_kpi_labels.clear()
 	var kpi_specs: Array = [
@@ -695,21 +763,21 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var cst := HudBuilder.panel_style(Color(0.07, 0.13, 0.21, 0.94))
 		cst.border_color = Color(0.32, 0.56, 0.72, 0.45)
-		cst.content_margin_left = 12
-		cst.content_margin_right = 12
-		cst.content_margin_top = 10
-		cst.content_margin_bottom = 10
+		cst.content_margin_left = 10
+		cst.content_margin_right = 10
+		cst.content_margin_top = 7
+		cst.content_margin_bottom = 7
 		card.add_theme_stylebox_override("panel", cst)
 		kpi_grid.add_child(card)
 		var cvb := VBoxContainer.new()
 		cvb.alignment = BoxContainer.ALIGNMENT_CENTER
-		cvb.add_theme_constant_override("separation", 4)
+		cvb.add_theme_constant_override("separation", 2)
 		card.add_child(cvb)
-		var klbl := HudBuilder.make_label(str(ks["title"]), 13, Color("9ec5de"))
+		var klbl := HudBuilder.make_label(str(ks["title"]), 12, Color("9ec5de"))
 		klbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		klbl.add_theme_font_override("font", bold_font)
 		cvb.add_child(klbl)
-		var vlbl := HudBuilder.make_label("0", 26, ks["col"])
+		var vlbl := HudBuilder.make_label("0", 24, ks["col"])
 		vlbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		vlbl.add_theme_font_override("font", bold_font)
 		cvb.add_child(vlbl)
@@ -718,33 +786,113 @@ static func build_mobile_menu(host: Node, screen: Control, menu: VBoxContainer, 
 	var top_tanks_pill := PanelContainer.new()
 	var ttp_st := HudBuilder.panel_style(Color(0.06, 0.12, 0.19, 0.92))
 	ttp_st.border_color = Color(1.0, 0.85, 0.42, 0.45)
-	ttp_st.content_margin_left = 14
-	ttp_st.content_margin_right = 14
-	ttp_st.content_margin_top = 10
-	ttp_st.content_margin_bottom = 10
+	ttp_st.content_margin_left = 12
+	ttp_st.content_margin_right = 12
+	ttp_st.content_margin_top = 8
+	ttp_st.content_margin_bottom = 8
 	top_tanks_pill.add_theme_stylebox_override("panel", ttp_st)
-	prof_stack.add_child(top_tanks_pill)
-	host.profile_modal_tanks_label = HudBuilder.make_label("FAVORITE TANKS: Play a match to track your top tanks!", 16, Color("f0f6fc"))
+	prof_overview.add_child(top_tanks_pill)
+	host.profile_modal_tanks_label = HudBuilder.make_label("FAVORITE TANKS: Play a match to track your top tanks!", 15, Color("f0f6fc"))
 	host.profile_modal_tanks_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	host.profile_modal_tanks_label.add_theme_font_override("font", bold_font)
 	top_tanks_pill.add_child(host.profile_modal_tanks_label)
+
+	# TAB 1: HISTORY & GOALS (Last 5 Matches + Skin Unlock Milestones)
+	var prof_hist_page := VBoxContainer.new()
+	prof_hist_page.add_theme_constant_override("separation", 8)
+	prof_hist_page.visible = false
+	prof_stack.add_child(prof_hist_page)
+	host.profile_tab_pages.append(prof_hist_page)
+
+	var hist_hdr := HudBuilder.make_label("RECENT MATCHES (LAST 5)", 13, Color("9ec5de"))
+	hist_hdr.add_theme_font_override("font", bold_font)
+	prof_hist_page.add_child(hist_hdr)
+	var hist_box := VBoxContainer.new()
+	hist_box.add_theme_constant_override("separation", 4)
+	prof_hist_page.add_child(hist_box)
+	host.profile_history_rows.clear()
+	for _hi in range(host.ProfileStore.MAX_RECENT_MATCHES):
+		var hrow_p := PanelContainer.new()
+		hrow_p.visible = false
+		var hst := HudBuilder.panel_style(Color(0.07, 0.13, 0.20, 0.92))
+		hst.border_color = Color(0.32, 0.56, 0.72, 0.38)
+		hst.content_margin_left = 10
+		hst.content_margin_right = 10
+		hst.content_margin_top = 4
+		hst.content_margin_bottom = 4
+		hrow_p.add_theme_stylebox_override("panel", hst)
+		hist_box.add_child(hrow_p)
+		var hhb := HBoxContainer.new()
+		hhb.add_theme_constant_override("separation", 8)
+		hrow_p.add_child(hhb)
+		var res_l := HudBuilder.make_label("WIN", 13, Color("6ef0a8"))
+		res_l.custom_minimum_size = Vector2(44, 0)
+		res_l.add_theme_font_override("font", bold_font)
+		var mode_l := HudBuilder.make_label("FFA • MEDIUM", 13, Color("e8f4fc"))
+		mode_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mode_l.add_theme_font_override("font", bold_font)
+		var stat_l := HudBuilder.make_label("0/0 • 0 DMG • +0 XP", 13, Color("ffd86b"))
+		stat_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		stat_l.add_theme_font_override("font", body_font)
+		hhb.add_child(res_l)
+		hhb.add_child(mode_l)
+		hhb.add_child(stat_l)
+		host.profile_history_rows.append({"panel": hrow_p, "style": hst, "res": res_l, "mode": mode_l, "stat": stat_l})
+	host.profile_history_empty_label = HudBuilder.make_label("No finished matches yet. Complete a match to see your history!", 14, Color("9ab1bf"))
+	host.profile_history_empty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hist_box.add_child(host.profile_history_empty_label)
+
+	var ms_hdr := HudBuilder.make_label("SKIN MILESTONES", 13, Color("ffd86b"))
+	ms_hdr.add_theme_font_override("font", bold_font)
+	prof_hist_page.add_child(ms_hdr)
+	var ms_box := VBoxContainer.new()
+	ms_box.add_theme_constant_override("separation", 4)
+	prof_hist_page.add_child(ms_box)
+	host.profile_milestone_rows.clear()
+	for _mi in range(host.ProgressionSystem.SKIN_COUNT - 1):
+		var mp := PanelContainer.new()
+		var mst := HudBuilder.panel_style(Color(0.06, 0.11, 0.18, 0.92))
+		mst.border_color = Color(0.30, 0.50, 0.65, 0.35)
+		mst.content_margin_left = 10
+		mst.content_margin_right = 10
+		mst.content_margin_top = 4
+		mst.content_margin_bottom = 4
+		mp.add_theme_stylebox_override("panel", mst)
+		ms_box.add_child(mp)
+		var mhb := HBoxContainer.new()
+		mhb.add_theme_constant_override("separation", 8)
+		mp.add_child(mhb)
+		var mname := HudBuilder.make_label("SKIN", 13, Color("e8f4fc"))
+		mname.custom_minimum_size = Vector2(140, 0)
+		mname.add_theme_font_override("font", bold_font)
+		var mreq := HudBuilder.make_label("GOAL", 12, Color("9ec5de"))
+		mreq.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mreq.add_theme_font_override("font", body_font)
+		var mprog := HudBuilder.make_label("0 / 25", 13, Color("ffd86b"))
+		mprog.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		mprog.custom_minimum_size = Vector2(110, 0)
+		mprog.add_theme_font_override("font", bold_font)
+		mhb.add_child(mname)
+		mhb.add_child(mreq)
+		mhb.add_child(mprog)
+		host.profile_milestone_rows.append({"panel": mp, "style": mst, "name": mname, "req": mreq, "prog": mprog})
 
 	var prof_btns := HBoxContainer.new()
 	prof_btns.add_theme_constant_override("separation", 14)
 	prof_stack.add_child(prof_btns)
 	host.profile_reset_btn = Button.new()
 	host.profile_reset_btn.text = "RESET STATS"
-	host.profile_reset_btn.custom_minimum_size = Vector2(210, 56)
+	host.profile_reset_btn.custom_minimum_size = Vector2(210, 50)
 	host.profile_reset_btn.focus_mode = Control.FOCUS_NONE
-	HudBuilder._style_ui_btn(host.profile_reset_btn, "btn_steel", "btn_steel_hover", bold_font, 18, Color("ff9d91"), 12.0, 14.0, 6.0)
+	HudBuilder._style_ui_btn(host.profile_reset_btn, "btn_steel", "btn_steel_hover", bold_font, 17, Color("ff9d91"), 12.0, 14.0, 6.0)
 	host.profile_reset_btn.pressed.connect(host._on_profile_reset_pressed)
 	prof_btns.add_child(host.profile_reset_btn)
 	var prof_close_btn := Button.new()
 	prof_close_btn.text = "CLOSE"
 	prof_close_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	prof_close_btn.custom_minimum_size.y = 56
+	prof_close_btn.custom_minimum_size.y = 50
 	prof_close_btn.focus_mode = Control.FOCUS_NONE
-	HudBuilder._style_ui_btn(prof_close_btn, "btn_green", "btn_green_hover", bold_font, 20, Color.WHITE, 14.0, 14.0, 6.0)
+	HudBuilder._style_ui_btn(prof_close_btn, "btn_green", "btn_green_hover", bold_font, 19, Color.WHITE, 14.0, 14.0, 6.0)
 	prof_close_btn.pressed.connect(host._close_profile_modal)
 	prof_btns.add_child(prof_close_btn)
 

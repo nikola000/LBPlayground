@@ -82,6 +82,8 @@ static func show_center_banner(host: Node, text: String, color: Color, dur: floa
 static func show_hit_marker(host: Node, text: String, color: Color, is_kill: bool = false) -> void:
 	host.hit_marker_kill = is_kill
 	host.hit_marker_timer = 0.36 if is_kill else 0.26
+	if is_kill:
+		host.kill_flash = 1.0
 	if is_instance_valid(host.combat_overlay):
 		host.combat_overlay.queue_redraw()
 	if not is_instance_valid(host.hit_marker_label):
@@ -183,6 +185,9 @@ static func update_feed_and_markers(host: Node, delta: float) -> void:
 	if host.damage_flash > 0.0:
 		host.damage_flash = maxf(0.0, host.damage_flash - delta * 1.45)
 		redraw_combat = true
+	if host.kill_flash > 0.0:
+		host.kill_flash = maxf(0.0, host.kill_flash - delta * 2.2)
+		redraw_combat = true
 	if host.rear_hit_pulse > 0.0:
 		host.rear_hit_pulse = maxf(0.0, host.rear_hit_pulse - delta * 1.55)
 		redraw_combat = true
@@ -221,6 +226,15 @@ static func update_feed_and_markers(host: Node, delta: float) -> void:
 			host.minimap_pings[i]["ttl"] = float(host.minimap_pings[i]["ttl"]) - delta
 			if float(host.minimap_pings[i]["ttl"]) <= 0.0:
 				host.minimap_pings.remove_at(i)
+		redraw_combat = true
+	if not redraw_combat and host.connected and not bool(host.current_result.get("lobby", false)) and not bool(host.current_result.get("finished", false)):
+		var cmode: String = str(host.current_result.get("mode", "ffa"))
+		if cmode == "ctf" or cmode == "vip" or cmode == "capture" or cmode == "koth" or cmode == "juggernaut":
+			redraw_combat = true
+		else:
+			var my_id_c: int = host.multiplayer.get_unique_id() if host.multiplayer != null else 0
+			if host.targets.has(my_id_c) and host.targets[my_id_c].size() > 24 and int(host.targets[my_id_c][24]) == host.TankClasses.CLASS_ENGINEER:
+				redraw_combat = true
 	if host.hit_marker_timer > 0.0:
 		host.hit_marker_timer = maxf(0.0, host.hit_marker_timer - delta)
 		redraw_combat = true
@@ -279,6 +293,14 @@ static func track_local_profile_stats(host: Node, snapshot: Dictionary, my_id: i
 		host.profile_last_deaths = cur_deaths
 		host.profile_last_dmg = cur_dmg
 		host.profile_live_streak = 0
+		var st_snap: Dictionary = host.profile_stats if host.profile_stats is Dictionary else {}
+		host.profile_round_start_xp = host.ProgressionSystem.xp_for_stats(st_snap)
+		host.profile_round_start_rank = host.ProgressionSystem.rank_for_xp(host.profile_round_start_xp)
+		host.profile_round_start_skins.clear()
+		for si in range(1, host.ProgressionSystem.SKIN_COUNT):
+			if host.ProgressionSystem.is_skin_unlocked(si, st_snap, false):
+				host.profile_round_start_skins.append(si)
+		host.last_match_prog_summary = {}
 	else:
 		var dk: int = maxi(0, cur_kills - host.profile_last_kills)
 		var dd: int = maxi(0, cur_deaths - host.profile_last_deaths)
@@ -302,7 +324,30 @@ static func track_local_profile_stats(host: Node, snapshot: Dictionary, my_id: i
 			i_won = mine.size() > 22 and int(mine[22]) == win_tm
 		elif win_id == my_id:
 			i_won = true
-		host.ProfileStore.record_match_result(host, i_won)
+		var xp_gain: int = maxi(0, cur_kills * 10 + (50 if i_won else 0) + int(cur_dmg / 100))
+		var match_mode: String = str(snapshot.get("mode", "ffa"))
+		host.ProfileStore.record_match_result(host, i_won, "", {
+			"mode": match_mode,
+			"class_idx": cur_cls,
+			"kills": cur_kills,
+			"deaths": cur_deaths,
+			"dmg": cur_dmg,
+			"xp": xp_gain
+		})
+		var end_xp: int = host.ProgressionSystem.xp_for_stats(host.profile_stats)
+		var end_rank: int = host.ProgressionSystem.rank_for_xp(end_xp)
+		var newly_unlocked: Array[String] = []
+		for si in range(1, host.ProgressionSystem.SKIN_COUNT):
+			if host.ProgressionSystem.is_skin_unlocked(si, host.profile_stats, false) and not host.profile_round_start_skins.has(si):
+				newly_unlocked.append(host.ProgressionSystem.skin_name(si))
+		host.last_match_prog_summary = {
+			"round": snap_round,
+			"xp_gain": maxi(xp_gain, end_xp - host.profile_round_start_xp),
+			"total_xp": end_xp,
+			"rank_idx": end_rank,
+			"rank_up": end_rank > host.profile_round_start_rank,
+			"new_skins": newly_unlocked
+		}
 		refresh_profile_ui(host)
 
 
@@ -331,6 +376,40 @@ static func refresh_profile_ui(host: Node) -> void:
 			host.profile_badge_btn.text = badge_str
 	if is_instance_valid(host.profile_modal_title):
 		host.profile_modal_title.text = "CAREER PROFILE  •  %s" % (cname.to_upper() if not cname.is_empty() else "TANKER")
+	# Sync 2-tab visibility & styling
+	var tab_i: int = clampi(int(host.profile_tab_idx), 0, maxi(0, host.profile_tab_pages.size() - 1))
+	for pi in range(host.profile_tab_pages.size()):
+		if is_instance_valid(host.profile_tab_pages[pi]):
+			host.profile_tab_pages[pi].visible = (pi == tab_i)
+	var bfont_p: Font = host.HudBuilder._make_bold_font()
+	for bi in range(host.profile_tab_btns.size()):
+		var tb: Button = host.profile_tab_btns[bi]
+		if is_instance_valid(tb):
+			var act: bool = (bi == tab_i)
+			host.HudBuilder._style_ui_btn(tb, "btn_cyan" if act else "btn_steel", "btn_cyan_hover" if act else "btn_steel_hover", bfont_p, 16, Color("f0fcff") if act else Color("b8d0e0"), 10.0, 10.0, 4.0)
+	# Rank & XP Progress Bar
+	var cur_xp: int = host.ProgressionSystem.xp_for_stats(host.profile_stats)
+	var cur_r: int = host.ProgressionSystem.rank_for_xp(cur_xp)
+	var cur_floor: int = int(host.ProgressionSystem.RANKS[cur_r]["xp"])
+	var next_xp: int = host.ProgressionSystem.next_rank_xp(cur_r)
+	var is_max_r: bool = cur_r >= host.ProgressionSystem.RANKS.size() - 1
+	if is_instance_valid(host.profile_rank_label):
+		var rtag: String = host.ProgressionSystem.rank_tag(cur_r)
+		var rname: String = host.ProgressionSystem.rank_name(cur_r).to_upper()
+		if is_max_r:
+			host.profile_rank_label.text = "%s %s  •  %d XP (MAX RANK)" % [rtag, rname, cur_xp]
+		else:
+			host.profile_rank_label.text = "%s %s  •  %d / %d XP" % [rtag, rname, cur_xp, next_xp]
+		host.profile_rank_label.add_theme_color_override("font_color", host.ProgressionSystem.rank_color(cur_r))
+	if is_instance_valid(host.profile_xp_bar):
+		if is_max_r:
+			host.profile_xp_bar.min_value = 0.0
+			host.profile_xp_bar.max_value = 100.0
+			host.profile_xp_bar.value = 100.0
+		else:
+			host.profile_xp_bar.min_value = float(cur_floor)
+			host.profile_xp_bar.max_value = float(maxi(cur_floor + 1, next_xp))
+			host.profile_xp_bar.value = float(cur_xp)
 	if not host.profile_modal_kpi_labels.is_empty():
 		var k_val: int = int(host.profile_stats.get("total_kills", 0))
 		var d_val: int = int(host.profile_stats.get("total_deaths", 0))
@@ -364,3 +443,47 @@ static func refresh_profile_ui(host: Node) -> void:
 			host.profile_modal_tanks_label.text = "TOP TANKS:  " + "   •   ".join(parts)
 	if is_instance_valid(host.profile_reset_btn) and not host.profile_reset_armed:
 		host.profile_reset_btn.text = "RESET STATS"
+	# Recent Matches (Last 5)
+	var hist_arr: Variant = host.profile_stats.get("recent_matches", [])
+	var hist_list: Array = hist_arr if hist_arr is Array else []
+	if is_instance_valid(host.profile_history_empty_label):
+		host.profile_history_empty_label.visible = hist_list.is_empty()
+	for hi in range(host.profile_history_rows.size()):
+		var hr: Dictionary = host.profile_history_rows[hi]
+		var hp: PanelContainer = hr["panel"]
+		if not is_instance_valid(hp):
+			continue
+		if hi >= hist_list.size() or not (hist_list[hi] is Dictionary):
+			hp.visible = false
+			continue
+		hp.visible = true
+		var rec: Dictionary = hist_list[hi]
+		var won_m: bool = bool(rec.get("won", false))
+		var hst: StyleBoxFlat = hr["style"]
+		hst.border_color = Color("6ef0a8") if won_m else Color(0.95, 0.45, 0.45, 0.55)
+		var res_l: Label = hr["res"]
+		res_l.text = "WIN" if won_m else "LOSS"
+		res_l.add_theme_color_override("font_color", Color("6ef0a8") if won_m else Color("ff8c8c"))
+		var m_id: String = str(rec.get("mode", "ffa"))
+		var m_lbl: String = host.ModeSystem.mode_short_label(m_id) if host.ModeSystem.has_method("mode_short_label") else m_id.to_upper()
+		var c_lbl: String = host.TankClasses.class_name_str(int(rec.get("class_idx", 0)))
+		(hr["mode"] as Label).text = "%s  •  %s" % [m_lbl, c_lbl]
+		(hr["stat"] as Label).text = "%d/%d  •  %d DMG  •  +%d XP" % [int(rec.get("kills", 0)), int(rec.get("deaths", 0)), int(rec.get("dmg", 0)), int(rec.get("xp", 0))]
+	# Skin Milestones
+	var ms_rows: Array[Dictionary] = host.ProfileStore.skin_milestone_rows(host.profile_stats, bool(host.dev_mode_enabled))
+	for mi in range(mini(host.profile_milestone_rows.size(), ms_rows.size())):
+		var mr: Dictionary = host.profile_milestone_rows[mi]
+		var md: Dictionary = ms_rows[mi]
+		var unlocked: bool = bool(md["unlocked"])
+		(mr["name"] as Label).text = str(md["name"]).to_upper()
+		(mr["req"] as Label).text = str(md["hint"])
+		var pl: Label = mr["prog"]
+		var mst: StyleBoxFlat = mr["style"]
+		if unlocked:
+			pl.text = "✓ UNLOCKED"
+			pl.add_theme_color_override("font_color", Color("6ef0a8"))
+			mst.border_color = Color(0.43, 0.94, 0.66, 0.65)
+		else:
+			pl.text = "%d / %d" % [int(md["current"]), int(md["target"])]
+			pl.add_theme_color_override("font_color", Color("ffd86b"))
+			mst.border_color = Color(0.30, 0.50, 0.65, 0.35)

@@ -22,6 +22,7 @@
 | Pending physical Android tests, known issues, tech debt & future backlog | [BACKLOG_AND_KNOWN_ISSUES.md](BACKLOG_AND_KNOWN_ISSUES.md) | — |
 | Sprint 04 plan: phone UI tests, device logs, refactor, netcode interp/lag-comp, aim assist, wrecks/music, ranks/skins, onboarding | [SPRINT_04_PLAN.md](SPRINT_04_PLAN.md) | — |
 | Sprint 05 plan: HUD/Settings cleanup, Welcome onboarding & Profile, Lobby presets/bot-kick/teams/close, Sniper cloak & `LB Chrome` skins | [SPRINT_05_PLAN.md](SPRINT_05_PLAN.md) | — |
+| Sprint 06 plan: Profile XP bar/milestones/Last-5 history, Post-Match progression & Leaderboard restoration, Off-screen edge indicators & smoke leak fix | [SPRINT_06_PLAN.md](SPRINT_06_PLAN.md) | — |
 | Design & engineering decisions ("what & why" log) | [DECISIONS.md](DECISIONS.md) | — |
 | Tests, Godot export presets, GitHub Releases, ADB, VPS deploy & rollback | [RELEASE_AND_OPS.md](RELEASE_AND_OPS.md) | `tools/verify.ps1`, `tools/publish_release.ps1`, `tools/test_solo.py`, `tools/test_local.py` |
 

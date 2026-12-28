@@ -2,6 +2,7 @@ extends RefCounted
 ## Server-authoritative persistent leaderboard & player career profile store.
 ## Saves lightweight JSON on match finish (zero disk I/O during gameplay).
 
+const ModeSystem = preload("res://scripts/mode_system.gd")
 const DEFAULT_PATH: String = "user://leaderboard.json"
 const MAX_STORED_PLAYERS: int = 200
 const TOP_LIMIT: int = 10
@@ -111,10 +112,9 @@ static func record_match(host: Node) -> bool:
 		rec["dmg_dealt"] = int(rec.get("dmg_dealt", 0)) + int(s.get("dmg_dealt", 0))
 		rec["best_streak"] = maxi(int(rec.get("best_streak", 0)), int(s.get("best_streak", 0)))
 		var tm: int = int(s.get("team", 0))
+		var win_tm: int = ModeSystem.win_id_to_team(win_id)
 		var won: bool = false
-		if win_id == -101 and tm == 1:
-			won = true
-		elif win_id == -102 and tm == 2:
+		if win_tm > 0 and tm == win_tm:
 			won = true
 		elif win_id == int(id) and win_id > 0:
 			won = true

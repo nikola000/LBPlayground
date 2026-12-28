@@ -449,6 +449,17 @@ static func build_match_hud(host: Node, screen: Control, joystick_script: Script
 	)
 	hmenu_box.add_child(host.hud_menu_class_btn)
 
+	host.hud_menu_leaderboard_btn = Button.new()
+	host.hud_menu_leaderboard_btn.text = "LEADERBOARD"
+	host.hud_menu_leaderboard_btn.custom_minimum_size = Vector2(220, 44)
+	host.hud_menu_leaderboard_btn.focus_mode = Control.FOCUS_NONE
+	ui._style_ui_btn(host.hud_menu_leaderboard_btn, "btn_steel", "btn_steel_hover", bold_font, 14, Color("ffd86b"), 12.0, 8.0, 4.0)
+	host.hud_menu_leaderboard_btn.pressed.connect(func() -> void:
+		host._close_hud_menu()
+		host._open_leaderboard()
+	)
+	hmenu_box.add_child(host.hud_menu_leaderboard_btn)
+
 	host.hud_menu_report_btn = Button.new()
 	host.hud_menu_report_btn.text = "SEND REPORT"
 	host.hud_menu_report_btn.custom_minimum_size = Vector2(220, 44)
@@ -1315,6 +1326,22 @@ static func build_end_panel_and_scrim(host: Node, bold_font: Font, body_font: Fo
 	host.end_mvp_label.add_theme_font_override("font", bold_font)
 	host.end_mvp_label.visible = false
 	end_stack.add_child(host.end_mvp_label)
+	host.end_prog_panel = PanelContainer.new()
+	host.end_prog_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ep_st: StyleBoxFlat = ui.panel_style(Color(0.06, 0.14, 0.22, 0.94))
+	ep_st.border_color = Color(0.38, 0.85, 1.0, 0.55)
+	ep_st.content_margin_left = 14
+	ep_st.content_margin_right = 14
+	ep_st.content_margin_top = 6
+	ep_st.content_margin_bottom = 6
+	host.end_prog_panel.add_theme_stylebox_override("panel", ep_st)
+	host.end_prog_panel.visible = false
+	end_stack.add_child(host.end_prog_panel)
+	host.end_prog_label = ui.make_label("+0 XP", 14, Color("86efac"))
+	host.end_prog_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	host.end_prog_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	host.end_prog_label.add_theme_font_override("font", bold_font)
+	host.end_prog_panel.add_child(host.end_prog_label)
 	host.end_ready_label = ui.make_label("Ready: 0 / 0", 14, Color("9fc1d6"))
 	host.end_ready_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	end_stack.add_child(host.end_ready_label)
@@ -1375,13 +1402,13 @@ static func build_end_panel_and_scrim(host: Node, bold_font: Font, body_font: Fo
 	ui._style_ui_btn(host.end_lobby_btn, "btn_amber", "btn_amber_hover", bold_font, 17, Color("fff6dc"), 12.0, 10.0, 4.0)
 	host.end_lobby_btn.pressed.connect(host._request_open_lobby)
 	end_btns.add_child(host.end_lobby_btn)
-	var end_lb_btn := Button.new()
-	end_lb_btn.text = "RANKS"
-	end_lb_btn.custom_minimum_size = Vector2(120, 54)
-	end_lb_btn.focus_mode = Control.FOCUS_NONE
-	ui._style_ui_btn(end_lb_btn, "btn_cyan", "btn_cyan_hover", bold_font, 17, Color("f0fcff"), 12.0, 10.0, 4.0)
-	end_lb_btn.pressed.connect(host._open_leaderboard)
-	end_btns.add_child(end_lb_btn)
+	host.end_leaderboard_btn = Button.new()
+	host.end_leaderboard_btn.text = "RANKS"
+	host.end_leaderboard_btn.custom_minimum_size = Vector2(120, 54)
+	host.end_leaderboard_btn.focus_mode = Control.FOCUS_NONE
+	ui._style_ui_btn(host.end_leaderboard_btn, "btn_cyan", "btn_cyan_hover", bold_font, 17, Color("f0fcff"), 12.0, 10.0, 4.0)
+	host.end_leaderboard_btn.pressed.connect(host._open_leaderboard)
+	end_btns.add_child(host.end_leaderboard_btn)
 	var end_leave_btn := Button.new()
 	end_leave_btn.text = "LEAVE"
 	end_leave_btn.custom_minimum_size = Vector2(114, 54)
@@ -1767,6 +1794,29 @@ static func update_hud(host: Node) -> void:
 				host.end_mvp_label.visible = not parts.is_empty()
 			else:
 				host.end_mvp_label.visible = false
+		if is_instance_valid(host.end_prog_panel) and is_instance_valid(host.end_prog_label):
+			var ps: Dictionary = host.last_match_prog_summary if host.last_match_prog_summary is Dictionary else {}
+			if not ps.is_empty():
+				var xpg: int = int(ps.get("xp_gain", 0))
+				var tot_xp: int = int(ps.get("total_xp", 0))
+				var r_idx: int = int(ps.get("rank_idx", 0))
+				var r_tag: String = host.ProgressionSystem.rank_tag(r_idx)
+				var r_name: String = host.ProgressionSystem.rank_name(r_idx).to_upper()
+				var nxt_xp: int = host.ProgressionSystem.next_rank_xp(r_idx)
+				var is_max_r: bool = r_idx >= host.ProgressionSystem.RANKS.size() - 1
+				var p_parts: Array[String] = ["+%d XP" % xpg]
+				p_parts.append("%s %s (%d XP)" % [r_tag, r_name, tot_xp] if is_max_r else "%s %s (%d/%d XP)" % [r_tag, r_name, tot_xp, nxt_xp])
+				if bool(ps.get("rank_up", false)):
+					p_parts.append("★ RANK UP!")
+				var ns: Variant = ps.get("new_skins", [])
+				if ns is Array and not (ns as Array).is_empty():
+					p_parts.append("★ SKIN UNLOCKED: %s" % ", ".join(ns))
+				host.end_prog_label.text = "   •   ".join(p_parts)
+				var has_milestone: bool = bool(ps.get("rank_up", false)) or (ns is Array and not (ns as Array).is_empty())
+				host.end_prog_label.add_theme_color_override("font_color", Color("ffd86b") if has_milestone else Color("86efac"))
+				host.end_prog_panel.visible = true
+			else:
+				host.end_prog_panel.visible = false
 		if is_instance_valid(host.end_ready_label):
 			var human_total: int = int(host.current_result.get("humans", players_data.size()))
 			var rematch_t: float = float(host.current_result.get("rematch_t", 0.0))

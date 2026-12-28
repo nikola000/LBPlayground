@@ -533,13 +533,29 @@ var profile_last_kills: int = 0
 var profile_last_deaths: int = 0
 var profile_last_dmg: int = 0
 var profile_live_streak: int = 0
+var profile_round_start_xp: int = 0
+var profile_round_start_rank: int = 0
+var profile_round_start_skins: Array[int] = []
+var last_match_prog_summary: Dictionary = {}
 var profile_reset_armed: bool = false
 var profile_badge_btn: Button
 var profile_modal: PanelContainer
 var profile_modal_title: Label
+var profile_tab_idx: int = 0
+var profile_tab_btns: Array[Button] = []
+var profile_tab_pages: Array[Control] = []
+var profile_rank_label: Label
+var profile_xp_bar: ProgressBar
 var profile_modal_kpi_labels: Dictionary = {}
 var profile_modal_tanks_label: Label
+var profile_history_rows: Array[Dictionary] = []
+var profile_history_empty_label: Label
+var profile_milestone_rows: Array[Dictionary] = []
 var profile_reset_btn: Button
+var end_prog_panel: PanelContainer
+var end_prog_label: Label
+var end_leaderboard_btn: Button
+var hud_menu_leaderboard_btn: Button
 var mobile_home_stack: Control
 var mobile_loadout_sheet: PanelContainer
 var mobile_match_sheet: PanelContainer
@@ -615,6 +631,7 @@ var scope_pitch_offset: float = 0.0
 var local_dash_cd: float = 0.0
 var combat_overlay: Control
 var damage_flash: float = 0.0
+var kill_flash: float = 0.0
 var rear_hit_pulse: float = 0.0
 var special_hit_audio_t: float = 0.0
 var low_hp_pulse: float = 0.0
@@ -3067,6 +3084,8 @@ func _update_damage_smoke(delta: float) -> void:
 		var hp_val: int = int(data[3])
 		var max_hp_val: int = TankClasses.max_hp(int(data[24]) if data.size() > 24 else 0)
 		if hp_val <= 0 or max_hp_val <= 0:
+			continue
+		if not visual_tanks.has(id) or not is_instance_valid(visual_tanks[id].get("root")) or not (visual_tanks[id]["root"] as Node3D).visible:
 			continue
 		var hp_ratio: float = float(hp_val) / float(max_hp_val)
 		if hp_ratio > 0.40:

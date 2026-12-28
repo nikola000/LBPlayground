@@ -3,8 +3,10 @@ extends RefCounted
 ## No login/account required — tracks kills, deaths, K/D, wins, best streak, damage, and favorite tank.
 
 const TankClasses = preload("res://scripts/tank_classes.gd")
+const ProgressionSystem = preload("res://scripts/progression_system.gd")
 const PROFILE_PATH: String = "user://profile_stats.cfg"
-const PROFILE_SCHEMA_VERSION: int = 1
+const PROFILE_SCHEMA_VERSION: int = 2
+const MAX_RECENT_MATCHES: int = 5
 
 
 static func default_stats() -> Dictionary:
@@ -15,8 +17,30 @@ static func default_stats() -> Dictionary:
 		"matches_won": 0,
 		"best_streak": 0,
 		"total_dmg": 0,
-		"class_kills": {}
+		"class_kills": {},
+		"recent_matches": []
 	}
+
+
+static func _sanitize_recent_matches(raw: Variant) -> Array:
+	var out: Array = []
+	if not (raw is Array):
+		return out
+	for entry in raw:
+		if not (entry is Dictionary):
+			continue
+		out.append({
+			"mode": str(entry.get("mode", "ffa")).left(16),
+			"class_idx": TankClasses.clamp_class(int(entry.get("class_idx", 0))),
+			"won": bool(entry.get("won", false)),
+			"kills": maxi(0, int(entry.get("kills", 0))),
+			"deaths": maxi(0, int(entry.get("deaths", 0))),
+			"dmg": maxi(0, int(entry.get("dmg", 0))),
+			"xp": maxi(0, int(entry.get("xp", 0)))
+		})
+		if out.size() >= MAX_RECENT_MATCHES:
+			break
+	return out
 
 
 static func load_profile(host: Node, path_override: String = "") -> Dictionary:
@@ -41,6 +65,7 @@ static func load_profile(host: Node, path_override: String = "") -> Dictionary:
 				if kv > 0:
 					clean_ck[str(k)] = kv
 		stats["class_kills"] = clean_ck
+		stats["recent_matches"] = _sanitize_recent_matches(cfg.get_value("stats", "recent_matches", []))
 	host.profile_stats = stats
 	return stats
 
@@ -59,6 +84,7 @@ static func save_profile(host: Node, path_override: String = "") -> void:
 	cfg.set_value("stats", "best_streak", int(stats.get("best_streak", 0)))
 	cfg.set_value("stats", "total_dmg", int(stats.get("total_dmg", 0)))
 	cfg.set_value("stats", "class_kills", stats.get("class_kills", {}))
+	cfg.set_value("stats", "recent_matches", _sanitize_recent_matches(stats.get("recent_matches", [])))
 	cfg.save(use_path)
 
 
@@ -94,7 +120,7 @@ static func record_combat_deltas(host: Node, kills_delta: int, deaths_delta: int
 	return changed
 
 
-static func record_match_result(host: Node, won: bool, path_override: String = "") -> void:
+static func record_match_result(host: Node, won: bool, path_override: String = "", match_summary: Dictionary = {}) -> void:
 	var stats: Dictionary = host.profile_stats
 	if stats.is_empty():
 		stats = default_stats()
@@ -102,7 +128,42 @@ static func record_match_result(host: Node, won: bool, path_override: String = "
 	stats["matches_played"] = int(stats.get("matches_played", 0)) + 1
 	if won:
 		stats["matches_won"] = int(stats.get("matches_won", 0)) + 1
+	if not match_summary.is_empty():
+		var rec: Dictionary = {
+			"mode": str(match_summary.get("mode", "ffa")).left(16),
+			"class_idx": TankClasses.clamp_class(int(match_summary.get("class_idx", 0))),
+			"won": won,
+			"kills": maxi(0, int(match_summary.get("kills", 0))),
+			"deaths": maxi(0, int(match_summary.get("deaths", 0))),
+			"dmg": maxi(0, int(match_summary.get("dmg", 0))),
+			"xp": maxi(0, int(match_summary.get("xp", 0)))
+		}
+		var hist: Array = _sanitize_recent_matches(stats.get("recent_matches", []))
+		hist.push_front(rec)
+		if hist.size() > MAX_RECENT_MATCHES:
+			hist.resize(MAX_RECENT_MATCHES)
+		stats["recent_matches"] = hist
 	save_profile(host, path_override)
+
+
+static func skin_milestone_rows(stats: Dictionary, dev_override: bool = false) -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	for sidx in range(1, ProgressionSystem.SKIN_COUNT):
+		var cfg: Dictionary = ProgressionSystem.SKINS[sidx]
+		var req_key: String = str(cfg.get("req_key", ""))
+		var req_val: int = maxi(1, int(cfg.get("req_val", 1)))
+		var cur_val: int = maxi(0, int(stats.get(req_key, 0)))
+		var unlocked: bool = ProgressionSystem.is_skin_unlocked(sidx, stats, dev_override)
+		rows.append({
+			"skin_idx": sidx,
+			"name": str(cfg.get("name", "Skin")),
+			"hint": str(cfg.get("hint", "")),
+			"current": mini(cur_val, req_val),
+			"raw_current": cur_val,
+			"target": req_val,
+			"unlocked": unlocked
+		})
+	return rows
 
 
 static func kd_ratio(stats: Dictionary) -> float:
