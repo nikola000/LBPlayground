@@ -133,17 +133,28 @@ func _run() -> void:
 	_check(not bool(host.local_aim.get("fire_only_mode")), "Toggling scope_stick_fire_only restores aim+fire in scope")
 	host._set_scope(false)
 	_check(is_equal_approx(host.local_drive.anchor_right - host.local_drive.anchor_left, un_w), "Closing scope restores normal stick width")
-	# Per-element HUD custom scale check (buttons + sticks)
+	# Per-element HUD custom scale check (buttons + sticks + resizable floating trigger zones)
 	host.dash_button = Button.new()
 	host.chat_button = Button.new()
-	host.hud_custom_scales = {"dash": 1.4, "chat": 1.3, "drive": 1.25}
+	var aim_w_default: float = host.local_aim.anchor_right - host.local_aim.anchor_left
+	var aim_h_default: float = host.local_aim.anchor_bottom - host.local_aim.anchor_top
+	_check(aim_w_default <= 0.24 and aim_h_default <= 0.38, "Default normal aim floating trigger zone is tightened (<=24% x 38%)")
+	host.hud_custom_scales = {"dash": 1.4, "chat": 1.3, "drive": 1.25, "aim": 0.65}
 	host.SettingsStore.apply_hud_layout(host)
 	var dash_w_scaled: float = host.dash_button.offset_right - host.dash_button.offset_left
 	var dash_h_scaled: float = host.dash_button.offset_bottom - host.dash_button.offset_top
 	var chat_w_scaled: float = host.chat_button.offset_right - host.chat_button.offset_left
 	var chat_h_scaled: float = host.chat_button.offset_bottom - host.chat_button.offset_top
+	var aim_w_shrunk: float = host.local_aim.anchor_right - host.local_aim.anchor_left
+	var aim_h_shrunk: float = host.local_aim.anchor_bottom - host.local_aim.anchor_top
 	_check(dash_w_scaled > 115.0 and is_equal_approx(dash_w_scaled, dash_h_scaled) and chat_w_scaled > 68.0 and is_equal_approx(chat_w_scaled, chat_h_scaled), "Per-element hud_custom_scales resizes circular dash and square chat buttons")
 	_check(float(host.local_drive.get("stick_radius")) > un_r + 10.0, "Per-element hud_custom_scales resizes drive stick radius")
+	_check(aim_w_shrunk < aim_w_default - 0.03 and aim_h_shrunk < aim_h_default - 0.05, "Per-element hud_custom_scales['aim'] resizes aim floating trigger zone")
+	host.hud_custom_scales["aim"] = 1.45
+	host.SettingsStore.apply_hud_layout(host)
+	var aim_w_grown: float = host.local_aim.anchor_right - host.local_aim.anchor_left
+	var aim_h_grown: float = host.local_aim.anchor_bottom - host.local_aim.anchor_top
+	_check(aim_w_grown > aim_w_default + 0.04 and aim_h_grown > aim_h_default + 0.06, "Per-element hud_custom_scales['aim'] expands aim floating trigger zone when scaled up")
 	host.dash_button.free()
 	host.chat_button.free()
 	host.hud_custom_scales.clear()
@@ -294,8 +305,8 @@ func _run() -> void:
 	_check(mob_host.preferred_class_idx == mob_host.TankClasses.CLASS_RICOCHET and not mob_host.class_picker_modal.visible, "Confirming tank in class_picker_modal updates class and closes modal")
 	mob_host._toggle_dev_mode()
 	_check((not mob_host.dev_mode_enabled) and mob_host.preferred_class_idx == mob_host.TankClasses.CLASS_MEDIUM, "Turning DEV MODE off resets DEV-only tank selection back to core Medium")
-	# Respawn class bar sits above local_drive in child order so Ricochet (bottom-left) is always tappable
-	_check(mob_host.respawn_class_bar.get_index() > mob_host.local_drive.get_index() and mob_host.respawn_class_bar.z_index >= 10, "respawn_class_bar sits above local_drive in Z/child order so Ricochet is never blocked")
+	# Legacy respawn_class_bar removed (replaced by GARAGE class_picker_modal)
+	_check(not is_instance_valid(mob_host.respawn_class_bar), "Legacy respawn_class_bar is removed in favor of GARAGE class_picker_modal")
 	mob_host._set_lobby_tab(0)
 	_check(mob_host.lobby_tab_pages[0].visible and not mob_host.lobby_tab_pages[1].visible, "Switching back to PLAYERS tab shows roster page")
 	# Lobby blocks sticks and minimap expansion
@@ -320,18 +331,10 @@ func _run() -> void:
 	_check(bool(mob_host.local_drive.get("input_locked")), "Visible leave_confirm_panel locks touch sticks")
 	mob_host.leave_confirm_panel.visible = false
 	mob_host._sync_stick_input_lock()
-	# Enlarged Mobile Forge Drawer, Prep Banner, Visual Respawn Class Bar & Spectator Bar checks
+	# Enlarged Mobile Forge Drawer, Prep Banner & Spectator Bar checks
 	_check(is_instance_valid(mob_host.prep_banner) and is_instance_valid(mob_host.forge_prep_ready_btn), "Mobile UI builds prep_banner and forge_prep_ready_btn")
 	_check((mob_host.forge_drawer.offset_right - mob_host.forge_drawer.offset_left) >= 520.0, "Mobile Forge drawer is enlarged for touch ergonomics")
-	_check(mob_host.respawn_class_btns.size() == mob_host.TankClasses.CLASS_COUNT, "Mobile respawn_class_bar builds all 9 tank class cards")
-	var first_rcb_ico: TextureRect = mob_host.respawn_class_btns[0].find_child("*", true, false) as TextureRect
-	if first_rcb_ico == null:
-		for ch in mob_host.respawn_class_btns[0].get_children():
-			for sub in ch.get_children():
-				if sub is TextureRect:
-					first_rcb_ico = sub as TextureRect
-					break
-	_check(first_rcb_ico != null and first_rcb_ico.custom_minimum_size.x >= 90.0, "Respawn/spawn-swap class cards show enlarged tank icons (>=90px)")
+	_check(mob_host.respawn_class_btns.is_empty(), "Legacy respawn_class_btns array is empty after respawn_class_bar removal")
 	_check(mob_host.spectate_bar.offset_bottom <= mob_host.minimap.offset_top, "Spectator bar sits cleanly above minimap with zero overlap")
 	# Cold-start Reconnect Prompt (asks RECONNECT / NO instead of hijacking Main Menu)
 	_check(is_instance_valid(mob_host.reconnect_prompt_overlay) and is_instance_valid(mob_host.reconnect_prompt_label), "Cold-start Reconnect Prompt overlay is built")

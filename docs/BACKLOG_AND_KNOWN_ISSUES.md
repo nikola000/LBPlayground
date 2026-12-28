@@ -1,24 +1,21 @@
 # LBTanks — Backlog, Pending Tests & Known Issues
 
-## 1. Pending Physical Android & Live Visual Verification (`v1.0.30`)
-*(Automated/headless checks all PASS; physical device testing is tracked separately per `AGENTS.md`.)*
-- [ ] Reconnect after backgrounding app (home screen / switch apps and return `< 90s`)
-- [ ] Cold-start reconnect after killing the app and reopening `< 90s`
-- [ ] Lobby 1-tap presets (`CLASSIC`, `TURBO CHAOS`, `HARDCORE`) update rules and stay stable (no flicker/resize)
-- [ ] Settings → Display: `FPS LIMIT` (`30` / `60`) and `GRAPHICS` (`LOW` / `HIGH`) persist across restarts and improve thermals
-- [ ] Circular ability button replaces dash on classes with special abilities; touch bounds reliable in scope & normal view
-- [ ] Team tactical ping (tap enlarged minimap in team modes → minimap marker + 3D beam + sound for teammates)
-- [ ] Death Recap card (`Eliminated by <Name> (<CLASS>) • <DMG> DMG • <HP> HP left`) during death cooldown
-- [ ] Local profile badge in Main Menu (kills, wins, K/D, best streak, favorite tank)
-- [ ] `SEND REPORT` in Settings → About and Hamburger menu sends device log over ENet and displays `R-XXXX` code
-- [ ] AFK handling: no input `90s` in active match → moved to spectator; another `90s` → kicked (never triggers in lobby or death cooldown)
-- [ ] All buttons, sliders, and scroll containers work with touch across Main Menu, Mode Picker + preview, Lobby, Settings, and Tank Forge picker
+## 1. Physical Android Verification Status (`v1.0.42+`)
+*(Automated/headless checks all PASS including `tests/bot_checks.gd` inside `tools/verify.ps1`; physical device testing is tracked separately per `AGENTS.md`.)*
+- [x] `v1.0.42` general Android playtest passed ("cini se ok" — tactical bots, `+ ADD BOT` / per-bot difficulty, 4-faction selection, cover rubble vs clean barrel blast, stylized low-poly fire). Follow-up requested & implemented: tighter Aim floating zone + `EDIT HUD` zone resizing.
+- [ ] Verify tightened Aim floating zone (`22% × 36%`) and `EDIT HUD` `AIM ZONE` / `DRIVE ZONE` resizing (`55%–165%`) on physical Android.
+- [ ] Reconnect after backgrounding app (home screen / switch apps and return `< 90s`) and cold-start reconnect prompt (`NO` / `RECONNECT`).
+- [ ] Settings → Display: `FPS LIMIT` (`30` / `60`) and `GRAPHICS` (`LOW` / `HIGH`) persistence and thermal impact.
+- [ ] Team tactical ping (tap enlarged minimap in team modes → minimap marker + 3D beam + bot rally + sound for teammates).
+- [ ] `SEND REPORT` in Settings → Display and Hamburger menu sends device log over ENet and displays `R-XXXX` code.
+- [ ] AFK handling: 30s pre-AFK countdown banner → AFK Spectator + `I'M BACK — REJOIN` → public-room kick reason (never triggers in lobby, death cooldown, or private/solo rooms).
 
 ## 2. Known Limitations & Tech Debt
-- **WAN Jitter Monitoring:** Adaptive WAN jitter smoothing (`net_jitter_ms`, burst-safe velocity, deadband local reconciliation) is implemented; full interpolation buffer is scheduled for Sprint 04 P5.
-- **VPS Disk Space:** `/dev/vda1` is at `87%` (`1.2 GB` free) on `87.106.165.69`; keep only `/opt/terrace-tanks/backup-prev/` as rollback. Reports in `user://reports/` are capped at `200` files × `64 KB`.
+- **VPS Disk Space:** `/dev/vda1` is at `87%` (`1.2 GB` free) on `87.106.165.69`; keep only `/opt/terrace-tanks/backup-prev/` as rollback and audit old logs/files before future growth. Reports in `user://reports/` are capped at `200` files × `64 KB`.
+- **Large Core Scripts:** `scripts/main.gd` (~147 KB), `scripts/arena_visuals.gd` (~115 KB), and `scripts/match_hud_builder.gd` (~103 KB) remain large; split incrementally on future feature work.
+- **Orphaned Leaderboard Panel:** `leaderboard_panel` & `request_leaderboard` remain wired in code after Settings → Match was streamlined to `GUIDE`; decide whether to surface it inside `PROFILE` / `☰` menu or retire it.
 
-## 3. Future Ideas (Not Scheduled Yet)
-- Sprint 04 P5–P10: interpolation buffer, lag compensation, aim assist + camera shake, wrecks/tracks/music, ranks/skins, onboarding tutorial (`docs/SPRINT_04_PLAN.md`)
-- Additional map layouts / real Yellow-sector geographic assets (`ROADMAP.md` v0.5)
-- Expanded match history / seasonal leaderboard
+## 3. Future Roadmap Candidates (Not Scheduled Yet)
+- Unlocking vetted modes/classes from DEV mode into the default player roster.
+- Second arena / map layout (e.g. tight urban CQB block or real Yellow-sector geographic assets per `ROADMAP.md` v0.5).
+- Global leaderboard / match history tab inside `PROFILE`.

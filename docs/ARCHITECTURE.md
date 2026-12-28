@@ -16,8 +16,8 @@
 | `room_manager.gd` | Server room state bind/unbind, room code generation, room creation, public room list, smart spawn & round start, and snapshot packing |
 | `combat_sim.gd` | Server-authoritative shell firing, projectile stepping/bouncing, AoE splash, tank damage/kills, and respawning |
 | `tank_classes.gd` | Single source of truth for all 9 tank classes (stats, scaling, cooldowns, range, thumbnails) |
-| `mode_system.gd` | 10 game modes, player-count gating, team balancing, mutators, Supply Drop, MVP awards |
-| `bot_ai.gd` | Server-authoritative AI bots (negative IDs `-1..-4`), 4 difficulty profiles, LOS & obstacle/cover avoidance |
+| `mode_system.gd` | 11 game modes, player-count gating, team balancing, mutators, Supply Drop, MVP awards |
+| `bot_ai.gd` | Server-authoritative AI bots (negative IDs `-1..-7`), 4 difficulty profiles, minimap/objective/team-coop tactics, LOS & obstacle/cover avoidance |
 | `cover_system.gd` | Server-authoritative destructible cover (crates & barriers, 3 Arena Layout presets `STD/OPEN/CQB`, reset per round, dash-ram & Artillery lob-over) |
 | `repair_pad_system.gd` | Optional server-authoritative Repair Pads (2 pads, Lobby toggle `REPAIR: OFF/ON`, pulsed healing up to 36 HP + 10s recharge) |
 | `barrel_system.gd` | Server-authoritative explosive barrels (6 spots, AoE chain reactions, 18s respawn) |

@@ -7,6 +7,7 @@ var title_lbl: Label = null
 var size_minus_btn: Button = null
 var size_plus_btn: Button = null
 var handles: Dictionary = {}        # key -> PanelContainer
+var handle_labels: Dictionary = {}  # key -> Label
 var resize_grips: Dictionary = {}   # key -> Control (bottom-right corner grip)
 var handle_styles: Dictionary = {}  # key -> StyleBoxFlat
 
@@ -19,7 +20,7 @@ var drag_start_pos: Vector2 = Vector2.ZERO
 var drag_start_scale: float = 1.0
 var _hud_was_hidden: bool = false
 
-const MIN_ELEM_SCALE: float = 0.65
+const MIN_ELEM_SCALE: float = 0.55
 const MAX_ELEM_SCALE: float = 1.65
 const RESIZE_HIT_PX: float = 40.0
 
@@ -29,8 +30,8 @@ const ITEMS: Array[Dictionary] = [
 	{"key": "fire", "label": "FIRE BTN", "color": Color("ff5c38")},
 	{"key": "chat", "label": "CHAT", "color": Color("74f2ce")},
 	{"key": "minimap", "label": "MINIMAP", "color": Color("ff9e5e")},
-	{"key": "drive", "label": "DRIVE STICK", "color": Color("86d7ef")},
-	{"key": "aim", "label": "AIM / FIRE", "color": Color("ff7a5c")},
+	{"key": "drive", "label": "DRIVE ZONE", "color": Color("86d7ef")},
+	{"key": "aim", "label": "AIM / FIRE ZONE", "color": Color("ff7a5c")},
 ]
 
 
@@ -178,6 +179,7 @@ func setup(host_node: Node) -> void:
 
 		add_child(box)
 		handles[k] = box
+		handle_labels[k] = lbl
 		resize_grips[k] = grip
 
 
@@ -227,14 +229,28 @@ func _elem_scale(key: String) -> float:
 	return clampf(float(host.hud_custom_scales.get(key, 1.0)), MIN_ELEM_SCALE, MAX_ELEM_SCALE)
 
 
+func _label_for_key(k: String) -> String:
+	if k == "aim":
+		if host != null and bool(host.get("separate_fire_button")):
+			return "AIM ZONE"
+		return "AIM / FIRE ZONE"
+	for item in ITEMS:
+		if str(item["key"]) == k:
+			return str(item["label"])
+	return k.to_upper()
+
+
 func _refresh_selection_ui() -> void:
-	var label_name: String = selected_key.to_upper()
+	var label_name: String = _label_for_key(selected_key)
 	var pct: int = int(round(_elem_scale(selected_key) * 100.0))
 	if is_instance_valid(title_lbl):
 		title_lbl.text = "%s  %d%%  (DRAG / ↘ RESIZE)" % [label_name, pct]
 	for item in ITEMS:
 		var k: String = str(item["key"])
 		var col: Color = item["color"]
+		var lbl: Label = handle_labels.get(k) as Label
+		if is_instance_valid(lbl):
+			lbl.text = "✥ " + _label_for_key(k)
 		var st: StyleBoxFlat = handle_styles.get(k) as StyleBoxFlat
 		if st == null:
 			continue

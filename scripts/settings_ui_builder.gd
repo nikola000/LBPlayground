@@ -1046,7 +1046,7 @@ static func build_screen_info_modals(host: Node, screen: Control, bold_font: Fon
 		cvb.add_child(btn_spacer)
 		var sel_btn := Button.new()
 		sel_btn.text = "SELECT %s" % str(d["name"])
-		sel_btn.custom_minimum_size.y = 44 if is_mob else 38
+		sel_btn.custom_minimum_size.y = 46 if is_mob else 44
 		sel_btn.focus_mode = Control.FOCUS_NONE
 		ui._style_ui_btn(sel_btn, "btn_steel", "btn_steel_hover", bold_font, 17 if is_mob else 14)
 		sel_btn.pressed.connect(host._select_tank_class.bind(ci))

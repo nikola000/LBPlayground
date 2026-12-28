@@ -43,7 +43,7 @@ static func load_settings(host: Node) -> void:
 	host.hud_custom_scales = {}
 	if raw_scales is Dictionary:
 		for sk in raw_scales.keys():
-			host.hud_custom_scales[str(sk)] = clampf(float(raw_scales[sk]), 0.65, 1.65)
+			host.hud_custom_scales[str(sk)] = clampf(float(raw_scales[sk]), 0.55, 1.65)
 	var legacy_shake_on: bool = bool(cfg.get_value("visuals", "camera_shake_enabled", true))
 	host.camera_shake_mode = host.AimAssist.clamp_shake_mode(int(cfg.get_value("visuals", "camera_shake_mode", 2 if legacy_shake_on else 0)))
 	host.camera_shake_enabled = host.camera_shake_mode > 0
@@ -241,11 +241,11 @@ static func apply_hud_layout(host: Node) -> void:
 	var dash_off: Vector2 = Vector2(custom_offs.get("dash", Vector2.ZERO))
 	var scope_off: Vector2 = Vector2(custom_offs.get("scope", Vector2.ZERO))
 	var fire_off: Vector2 = Vector2(custom_offs.get("fire", Vector2.ZERO))
-	var mm_sc: float = clampf(float(custom_scales.get("minimap", 1.0)), 0.65, 1.65)
-	var chat_sc: float = clampf(float(custom_scales.get("chat", 1.0)), 0.65, 1.65)
-	var dash_sc: float = clampf(float(custom_scales.get("dash", 1.0)), 0.65, 1.65)
-	var scope_sc: float = clampf(float(custom_scales.get("scope", 1.0)), 0.65, 1.65)
-	var fire_sc: float = clampf(float(custom_scales.get("fire", 1.0)), 0.65, 1.65)
+	var mm_sc: float = clampf(float(custom_scales.get("minimap", 1.0)), 0.55, 1.65)
+	var chat_sc: float = clampf(float(custom_scales.get("chat", 1.0)), 0.55, 1.65)
+	var dash_sc: float = clampf(float(custom_scales.get("dash", 1.0)), 0.55, 1.65)
+	var scope_sc: float = clampf(float(custom_scales.get("scope", 1.0)), 0.55, 1.65)
+	var fire_sc: float = clampf(float(custom_scales.get("fire", 1.0)), 0.55, 1.65)
 	var mm_sz: float = round(148.0 * sc * mm_sc)
 	var chat_sz: float = round(56.0 * sc * chat_sc)
 	if is_instance_valid(host.minimap):
@@ -294,11 +294,11 @@ static func apply_hud_layout(host: Node) -> void:
 		var fire_only_aim: bool = scoped and bool(host.get("scope_stick_fire_only"))
 		var drive_off: Vector2 = Vector2(custom_offs.get("drive", Vector2.ZERO))
 		var aim_off: Vector2 = Vector2(custom_offs.get("aim", Vector2.ZERO))
-		var drive_sc: float = clampf(float(custom_scales.get("drive", 1.0)), 0.65, 1.65)
-		var aim_sc: float = clampf(float(custom_scales.get("aim", 1.0)), 0.65, 1.65)
-		# Keep joystick / FIRE visual radius full-size in Scope mode (scaled by user HUD + per-stick scale).
-		var drive_rad: float = round(82.0 * clampf(sc, 0.85, 1.18) * drive_sc)
-		var aim_rad: float = round(82.0 * clampf(sc, 0.85, 1.18) * aim_sc)
+		var drive_sc: float = clampf(float(custom_scales.get("drive", 1.0)), 0.55, 1.65)
+		var aim_sc: float = clampf(float(custom_scales.get("aim", 1.0)), 0.55, 1.65)
+		# Keep joystick / FIRE visual radius proportional to user HUD + per-stick scale.
+		var drive_rad: float = round(82.0 * clampf(sc, 0.85, 1.18) * clampf(drive_sc, 0.72, 1.35))
+		var aim_rad: float = round(76.0 * clampf(sc, 0.85, 1.18) * clampf(aim_sc, 0.72, 1.35))
 		host.local_drive.set("stick_radius", drive_rad)
 		host.local_aim.set("stick_radius", aim_rad)
 		host.local_drive.set("compact_zone", scoped)
@@ -310,9 +310,10 @@ static func apply_hud_layout(host: Node) -> void:
 		host.local_drive.modulate.a = op
 		host.local_aim.modulate.a = op
 
-		# Drive trigger zone: 34% x 52% normal, 25% x 42% (24px inset) in Scope.
-		var drv_w: float = clampf(0.25 * sc, 0.21, 0.30) if scoped else clampf(0.34 * sc, 0.28, 0.40)
-		var drv_top: float = clampf(1.0 - 0.42 * sc, 0.52, 0.64) if scoped else clampf(1.0 - 0.52 * sc, 0.38, 0.56)
+		# Drive floating trigger zone: 32% x 48% normal, 25% x 40% (24px inset) in Scope; resizable via EDIT HUD (drive_sc).
+		var drv_w: float = clampf(0.25 * sc * drive_sc, 0.16, 0.36) if scoped else clampf(0.32 * sc * drive_sc, 0.19, 0.44)
+		var drv_h: float = clampf(0.40 * sc * drive_sc, 0.25, 0.56) if scoped else clampf(0.48 * sc * drive_sc, 0.28, 0.62)
+		var drv_top: float = 1.0 - drv_h
 		var drv_edge_x: float = 24.0 if scoped else 8.0
 		var drv_edge_y: float = 24.0 if scoped else 8.0
 		if lh:
@@ -336,12 +337,12 @@ static func apply_hud_layout(host: Node) -> void:
 			host.local_drive.offset_top = -drv_edge_y + drive_off.y
 			host.local_drive.offset_bottom = -drv_edge_y + drive_off.y
 
-		# Aim / FIRE zone:
+		# Aim / FIRE floating trigger zone (resizable via EDIT HUD aim_sc):
 		# - Scope FIRE ONLY: compact fixed FIRE button (~192x192px) placed at natural thumb position so ~80% of screen is open for touch-drag aiming.
-		# - Scope AIM+FIRE: compact 25% x 42% (24px inset).
-		# - Normal: 30% x 48%.
+		# - Scope AIM+FIRE: compact 19% x 32% (24px inset).
+		# - Normal (AIM+FIRE or AIM-only): tightened 22% x 36% (resizable 55%..165% in EDIT HUD).
 		if fire_only_aim:
-			var fire_box: float = maxf(156.0, round(192.0 * clampf(sc, 0.85, 1.18) * aim_sc))
+			var fire_box: float = maxf(140.0, round(192.0 * clampf(sc, 0.85, 1.18) * aim_sc))
 			var f_pad_x: float = 54.0
 			var f_pad_y: float = 44.0
 			if lh:
@@ -365,8 +366,9 @@ static func apply_hud_layout(host: Node) -> void:
 				host.local_aim.offset_top = -f_pad_y - fire_box + aim_off.y
 				host.local_aim.offset_bottom = -f_pad_y + aim_off.y
 		else:
-			var aim_w: float = clampf(0.25 * sc, 0.21, 0.30) if scoped else clampf(0.30 * sc, 0.24, 0.36)
-			var aim_top: float = clampf(1.0 - 0.42 * sc, 0.52, 0.64) if scoped else clampf(1.0 - 0.48 * sc, 0.40, 0.60)
+			var aim_w: float = clampf(0.19 * sc * aim_sc, 0.13, 0.34) if scoped else clampf(0.22 * sc * aim_sc, 0.14, 0.38)
+			var aim_h: float = clampf(0.32 * sc * aim_sc, 0.22, 0.54) if scoped else clampf(0.36 * sc * aim_sc, 0.24, 0.58)
+			var aim_top: float = 1.0 - aim_h
 			var aim_edge_x: float = 24.0 if scoped else 8.0
 			var aim_edge_y: float = 24.0 if scoped else 8.0
 			if lh:

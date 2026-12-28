@@ -628,75 +628,10 @@ static func build_match_hud(host: Node, screen: Control, joystick_script: Script
 	host.afk_rejoin_btn.visible = false
 	host.hud_safe.add_child(host.afk_rejoin_btn)
 
-	# Quick visual class switcher while dead (death cooldown) or at spawn before moving
-	# Unified Phone & PC 5x2 grid with large tank icons, raised above sticks so Ricochet (bottom-left) is always tappable
-	host.respawn_class_bar = PanelContainer.new()
-	host.respawn_class_bar.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	host.respawn_class_bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	host.respawn_class_bar.offset_left = -318
-	host.respawn_class_bar.offset_right = 318
-	host.respawn_class_bar.offset_top = 180
-	host.respawn_class_bar.offset_bottom = 414
-	host.respawn_class_bar.z_index = 15
-	host.respawn_class_bar.mouse_filter = Control.MOUSE_FILTER_STOP
-	var rcb_style: StyleBoxFlat = ui.panel_style(Color(0.05, 0.10, 0.17, 0.95))
-	rcb_style.border_width_left = 2
-	rcb_style.border_width_top = 2
-	rcb_style.border_width_right = 2
-	rcb_style.border_width_bottom = 2
-	rcb_style.border_color = Color(1.0, 0.81, 0.44, 0.72)
-	rcb_style.content_margin_left = 12
-	rcb_style.content_margin_right = 12
-	rcb_style.content_margin_top = 8
-	rcb_style.content_margin_bottom = 8
-	host.respawn_class_bar.add_theme_stylebox_override("panel", rcb_style)
-	host.respawn_class_bar.visible = false
-	host.hud_safe.add_child(host.respawn_class_bar)
-	var rcb_vb := VBoxContainer.new()
-	rcb_vb.add_theme_constant_override("separation", 6)
-	host.respawn_class_bar.add_child(rcb_vb)
-	host.respawn_class_title = ui.make_label("SWITCH TANK:", 15, Color("ffcf70"))
-	host.respawn_class_title.add_theme_font_override("font", bold_font)
-	host.respawn_class_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rcb_vb.add_child(host.respawn_class_title)
-	var rcb_grid := GridContainer.new()
-	rcb_grid.columns = 5 if host.dev_mode_enabled else 3
-	rcb_grid.add_theme_constant_override("h_separation", 6)
-	rcb_grid.add_theme_constant_override("v_separation", 6)
-	rcb_vb.add_child(rcb_grid)
-	host.respawn_class_bar.set_meta("class_grid", rcb_grid)
+	# Legacy respawn_class_bar removed (replaced by GARAGE class_picker_modal + CHANGE TANK flow)
+	host.respawn_class_bar = null
+	host.respawn_class_title = null
 	host.respawn_class_btns.clear()
-	for rcls_i in range(host.TankClasses.CLASS_COUNT):
-		var rbtn := Button.new()
-		rbtn.text = ""
-		rbtn.custom_minimum_size = Vector2(116, 96)
-		rbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		rbtn.focus_mode = Control.FOCUS_NONE
-		ui._wire_btn_feel(rbtn, 1.0)
-		rbtn.pressed.connect(host._select_respawn_class.bind(rcls_i))
-		var rcard_vb := VBoxContainer.new()
-		rcard_vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		rcard_vb.alignment = BoxContainer.ALIGNMENT_CENTER
-		rcard_vb.add_theme_constant_override("separation", 1)
-		rcard_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		rbtn.add_child(rcard_vb)
-		var r_ico := TextureRect.new()
-		r_ico.texture = load(host.TankClasses.class_thumb(rcls_i)) as Texture2D
-		r_ico.custom_minimum_size = Vector2(96, 64)
-		r_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		r_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		r_ico.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		r_ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		rcard_vb.add_child(r_ico)
-		var r_lbl: Label = ui.make_label(host.TankClasses.class_short(rcls_i), 13, Color("eef6ff"))
-		r_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		r_lbl.add_theme_font_override("font", bold_font)
-		r_lbl.add_theme_constant_override("outline_size", 2)
-		r_lbl.add_theme_color_override("font_outline_color", Color(0.03, 0.06, 0.10, 0.95))
-		rcard_vb.add_child(r_lbl)
-		rbtn.set_meta("card_label", r_lbl)
-		rcb_grid.add_child(rbtn)
-		host.respawn_class_btns.append(rbtn)
 
 	# solo_practice_bar removed in Sprint 05 P1 (bots and tank switching live in Lobby and ☰ menu)
 	host.solo_practice_bar = null
@@ -1223,8 +1158,7 @@ static func build_match_hud(host: Node, screen: Control, joystick_script: Script
 		host.chat_button.icon = null if enabled else chat_ico_tex
 	)
 
-	# Keep full-screen overlays and respawn class bar above HUD buttons & joysticks so taps are never swallowed
-	host.hud_safe.move_child(host.respawn_class_bar, host.hud_safe.get_child_count() - 1)
+	# Keep full-screen overlays above HUD buttons & joysticks so taps are never swallowed
 	host.hud_safe.move_child(host.scoreboard_overlay, host.hud_safe.get_child_count() - 1)
 	host.hud_safe.move_child(host.minimap_overlay, host.hud_safe.get_child_count() - 1)
 	return hdr_col
