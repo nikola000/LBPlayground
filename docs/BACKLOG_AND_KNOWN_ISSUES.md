@@ -13,9 +13,9 @@
 ## 2. Known Limitations & Tech Debt
 - **VPS Disk Space:** `/dev/vda1` is at `87%` (`1.2 GB` free) on `87.106.165.69`; keep only `/opt/terrace-tanks/backup-prev/` as rollback and audit old logs/files before future growth. Reports in `user://reports/` are capped at `200` files × `64 KB`.
 - **Large Core Scripts:** `scripts/main.gd` (~147 KB), `scripts/arena_visuals.gd` (~115 KB), and `scripts/match_hud_builder.gd` (~103 KB) remain large; split incrementally on future feature work.
-- **Orphaned Leaderboard Panel:** `leaderboard_panel` & `request_leaderboard` remain wired in code after Settings → Match was streamlined to `GUIDE`; decide whether to surface it inside `PROFILE` / `☰` menu or retire it.
 
 ## 3. Future Roadmap Candidates (Not Scheduled Yet)
 - Unlocking vetted modes/classes from DEV mode into the default player roster.
+- PC Main Menu parity for `profile_modal` (currently built in `mobile_menu_builder.gd`).
 - Second arena / map layout (e.g. tight urban CQB block or real Yellow-sector geographic assets per `ROADMAP.md` v0.5).
-- Global leaderboard / match history tab inside `PROFILE`.
+- Daily / session missions in `PROFILE → HISTORY & GOALS`.
